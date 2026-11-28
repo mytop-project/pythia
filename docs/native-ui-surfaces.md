@@ -45,7 +45,8 @@ Game notes have a separate editor for this computer's record. Cancel discards th
 draft; a failed save retains it with the backend's reason. The dialog closes and
 the game details refresh only after a successful answer.
 The library retains its scroll position and requests focus on the opened game
-when returning from its page. Runtime keyboard/pad verification remains open.
+when returning from its page. If that game is no longer in the filtered list,
+focus returns to Search games. Runtime keyboard/pad verification remains open.
 
 For each surface, source review must follow a press to the backend, distinguish
 loading/empty/unavailable/error states, retain failure feedback, prevent duplicate

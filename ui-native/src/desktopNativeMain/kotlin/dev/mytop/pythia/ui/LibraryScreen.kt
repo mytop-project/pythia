@@ -37,6 +37,7 @@ fun LibraryScreen(connection: PythiaConnection) {
     var installed by remember { mutableStateOf(false) }
     var favourites by remember { mutableStateOf(false) }
     val libraryScroll = rememberLazyListState()
+    val searchFocus = remember { FocusRequester() }
     var returnFocus by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().padding(16.dp).onPreviewKeyEvent {
         if (it.type == KeyEventType.KeyDown && it.key == Key.Escape && selected != null) {
@@ -57,7 +58,7 @@ fun LibraryScreen(connection: PythiaConnection) {
                     GamePage(connection, selected!!, onBack = { selected = null })
                 } else {
                     OutlinedTextField(value = query, onValueChange = { query = it }, label = { Text("Search games") },
-                        singleLine = true, modifier = Modifier.fillMaxWidth())
+                        singleLine = true, modifier = Modifier.fillMaxWidth().focusRequester(searchFocus))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(installed, { installed = !installed }, label = { Text("Installed") })
                         FilterChip(favourites, { favourites = !favourites }, label = { Text("Favourites") })
@@ -72,6 +73,13 @@ fun LibraryScreen(connection: PythiaConnection) {
                                 answer.value.games.filter {
                                     it.title.contains(query.trim(), ignoreCase = true) &&
                                         (!installed || it.installed) && (!favourites || it.favourite)
+                                }
+                            }
+                            val returning = returnFocus
+                            LaunchedEffect(returning, games) {
+                                if (returning != null && games.none { it.id == returning }) {
+                                    searchFocus.requestFocus()
+                                    returnFocus = null
                                 }
                             }
                             Text("${ValueFormat.count(games.size.toLong())} games")
