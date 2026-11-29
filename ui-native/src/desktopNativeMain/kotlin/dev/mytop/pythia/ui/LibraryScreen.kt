@@ -301,15 +301,15 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
                     val currentExe = current?.get("exe")?.text().orEmpty()
                     val currentVia = current?.get("via")?.text()
                     val manual = fields?.get("chose")?.text() == "true"
-                    val options = launchOptions(choices)
+                    val complete = fields?.get("candidates") is JsonArray && fields["vias"] is JsonArray &&
+                        (fields["windows"] as? JsonPrimitive)?.booleanOrNull != null
+                    val options = if (complete) launchOptions(choices) else emptyList()
                     if (fields != null) item {
                         if (currentExe.isNotBlank()) {
                             val method = if (currentVia == "wine") "with Wine" else "natively"
                             Text("Play starts $currentExe $method.")
                             Text(if (manual) "Custom choice" else "Automatic choice")
                         }
-                        val complete = fields["candidates"] is JsonArray && fields["vias"] is JsonArray &&
-                            (fields["windows"] as? JsonPrimitive)?.booleanOrNull != null
                         if (!complete) {
                             Text("Pythia returned incomplete launch options. Reopen How it runs to try again.")
                         } else if (options.isEmpty()) {
@@ -339,7 +339,7 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
                             }
                         }
                     }
-                    if (manual) item {
+                    if (complete && manual) item {
                         TextButton(enabled = !busy, onClick = { scope.launch {
                             busy = true
                             try {
