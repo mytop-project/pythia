@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 import threading
+from contextlib import suppress
 from pathlib import Path
 
 from pythia import instance
@@ -133,13 +134,17 @@ def run(executable: Path, *, error_console: bool = False, background: bool = Fal
             child = frontend
         try:
             if child is not None and child.poll() is None:
-                child.terminate()
+                with suppress(ProcessLookupError):
+                    child.terminate()
                 try:
                     child.wait(timeout=5)
                 except subprocess.TimeoutExpired:
-                    child.kill()
+                    with suppress(ProcessLookupError):
+                        child.kill()
                     child.wait()
         finally:
-            if server is not None:
-                server.stop()
-            running.stop()
+            try:
+                if server is not None:
+                    server.stop()
+            finally:
+                running.stop()
