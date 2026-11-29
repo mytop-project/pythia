@@ -1837,14 +1837,23 @@ class Backend:
     @_guarded
     def get_ui_config(self):
         """What the page needs to know at start: whether the error console is on
-        (--error-console, or `error_console = True` in pythia.conf) and the log level."""
-        from pythia import settings
+        (--error-console, or `error_console = True` in pythia.conf), log level, and sign-in startup."""
+        from pythia import autostart, settings
 
         return {
             "status": "ok",
             "error_console": self._error_console or settings.sio.read_bool_setting("error_console", False),
             "log_level": logging.getLevelName(logger.level).lower(),
+            "start_at_sign_in": autostart.enabled(),
         }
+
+    @method("boolean", returns="answer")
+    @_guarded
+    def set_start_at_sign_in(self, enabled: bool):
+        from pythia import autostart
+
+        autostart.set_enabled(enabled)
+        return {"status": "ok"}
 
     @method("string", returns="answer")
     @_guarded

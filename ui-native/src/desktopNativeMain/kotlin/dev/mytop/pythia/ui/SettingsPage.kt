@@ -85,6 +85,19 @@ internal fun SettingsPage(connection: PythiaConnection) {
             } else if (modes is Answer.Ok) Text("Service settings are unavailable. Refresh to try again.")
         }
         item {
+            Text("Startup", style = MaterialTheme.typography.titleMedium)
+            val startAtSignIn = ((config as? Answer.Ok)?.fields?.get("start_at_sign_in") as? JsonPrimitive)
+                ?.booleanOrNull
+            if (startAtSignIn != null) {
+                Text("Start Pythia in the background so paired devices can connect after you sign in.")
+                ToggleRow("Start at sign-in", startAtSignIn, enabled = !busy && !quitting) {
+                    change { connection.call { setStartAtSignIn(!startAtSignIn) } }
+                }
+            } else {
+                Text("The startup setting is unavailable.")
+            }
+        }
+        item {
             Text("Diagnostics", style = MaterialTheme.typography.titleMedium)
             AnswerMessage(config)
             val level = (((config as? Answer.Ok)?.fields?.get("log_level")) as? JsonPrimitive)?.contentOrNull

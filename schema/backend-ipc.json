@@ -1957,6 +1957,16 @@
       "async": true
     },
     {
+      "name": "set_start_at_sign_in",
+      "params": [
+        {
+          "name": "enabled",
+          "type": "boolean"
+        }
+      ],
+      "returns": "answer"
+    },
+    {
       "name": "set_start_in",
       "params": [
         {
