@@ -576,7 +576,10 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
         }
         val folders = answer.rows("folders")
         if (answer is Answer.Ok && folders.isEmpty()) item { Text("No folders added yet.") }
-        items(folders) { row ->
+        itemsIndexed(folders, key = { index, row ->
+            val path = row["path"]?.text().orEmpty()
+            if (path.isBlank()) "unidentified-folder:$index" else "folder:${row["kind"]?.text()}:$path"
+        }) { _, row ->
             val folderPath = row["path"]?.text().orEmpty()
             val present = row["present"]?.text() == "true"
             var openResult by remember(folderPath) { mutableStateOf<Answer?>(null) }
