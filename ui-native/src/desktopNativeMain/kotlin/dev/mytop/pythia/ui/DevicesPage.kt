@@ -196,7 +196,8 @@ internal fun DevicesPage(connection: PythiaConnection) {
 }
 
 @Composable
-internal fun SaveBackupsPage(connection: PythiaConnection) {
+internal fun SaveBackupsPage(connection: PythiaConnection, initialQuery: String = "", onBack: (() -> Unit)? = null) {
+    var query by remember(initialQuery) { mutableStateOf(initialQuery) }
     var answer by remember { mutableStateOf<Answer?>(null) }
     var result by remember { mutableStateOf<Answer?>(null) }
     var restoring by remember { mutableStateOf<JsonObject?>(null) }
@@ -204,7 +205,11 @@ internal fun SaveBackupsPage(connection: PythiaConnection) {
     val scope = rememberCoroutineScope()
     LaunchedEffect(connection) { answer = connection.call { getSaveBackups() } }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text("Save backups", style = MaterialTheme.typography.titleLarge) }
+        item {
+            onBack?.let { TextButton(onClick = it) { Text("Back to game") } }
+            Text("Save backups", style = MaterialTheme.typography.titleLarge)
+            OutlinedTextField(query, { query = it }, label = { Text("Find backups by game") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        }
         item {
             Button(enabled = !busy, onClick = { scope.launch {
                 busy = true
@@ -229,7 +234,12 @@ internal fun SaveBackupsPage(connection: PythiaConnection) {
         }
         val backups = answer.rows("backups")
         if (answer is Answer.Ok && backups.isEmpty()) item { Text("No kept save copies yet.") }
-        items(backups) { copy ->
+        val visibleBackups = backups.filter { it["game"]?.text().orEmpty().contains(query.trim(), ignoreCase = true) }
+        if (backups.isNotEmpty() && visibleBackups.isEmpty()) item {
+            Text("No save backups match your search.")
+            TextButton(onClick = { query = "" }) { Text("Clear search") }
+        }
+        items(visibleBackups) { copy ->
             Column {
                 Text(copy["game"]?.text() ?: "Game saves", style = MaterialTheme.typography.titleMedium)
                 Text(listOf("system", "last_snapshot", "state", "size").mapNotNull { copy[it]?.text()?.takeIf(String::isNotBlank) }.joinToString(" · "))
