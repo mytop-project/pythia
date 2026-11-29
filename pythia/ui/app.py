@@ -16,6 +16,7 @@ turns on the web UI's error console for this run (the config key
 """
 
 import logging
+import os
 import sys
 from pathlib import Path
 
@@ -37,13 +38,20 @@ def run(argv: list[str] | None = None) -> int:
     name = "pythia-ui.exe" if sys.platform == "win32" else "pythia-ui"
     bundled_ui = Path(sys.executable).parent / "native-ui" / name
     executable = None
-    if ui_hint == "native":
-        if not bundled_ui.is_file():
-            logger.error("The shared Pythia UI is missing from this installation.")
+    if ui_hint in (None, "native"):
+        if getattr(sys, "frozen", False):
+            executable = bundled_ui if bundled_ui.is_file() else None
+        else:
+            configured_ui = os.environ.get("PYTHIA_NATIVE_UI")
+            if configured_ui:
+                candidate = Path(configured_ui).expanduser()
+                if not candidate.is_absolute() or not candidate.is_file():
+                    logger.error("PYTHIA_NATIVE_UI must point to an existing executable by absolute path.")
+                    return 1
+                executable = candidate
+        if ui_hint == "native" and executable is None:
+            logger.error("The shared Pythia UI was not found. For a source install, set PYTHIA_NATIVE_UI.")
             return 1
-        executable = bundled_ui
-    elif ui_hint is None and getattr(sys, "frozen", False) and bundled_ui.is_file():
-        executable = bundled_ui
 
     # Settings > Advanced > Log level (Backend.set_log_level writes the same key).
     saved_level = {"debug": logging.DEBUG, "info": logging.INFO}.get(settings.read_setting("log_level").lower())
