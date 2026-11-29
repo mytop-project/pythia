@@ -721,8 +721,8 @@ private fun ActivityPage(connection: PythiaConnection) {
         } }) { Text("Clear finished jobs") } }
         item {
             if (answer == null || intake == null) LoadingStatus("Loading activity…")
-            AnswerMessage(answer)
-            AnswerMessage(intake)
+            answer?.let { AnswerMessage(it) }
+            intake?.let { AnswerMessage(it) }
             if (listOfNotNull(answer, intake).any { it !is Answer.Ok }) {
                 TextButton(enabled = !busy, onClick = {
                     if (answer !is Answer.Ok) answer = null
@@ -765,7 +765,9 @@ private fun ActivityPage(connection: PythiaConnection) {
         }
     }
     review?.let { decision ->
-        IntakeDecisionDialog(connection, decision, onClose = { review = null }, onResolved = {
+        val path = decision["path"]?.text()
+        val withdrawn = intake is Answer.Ok && intake.rows("decisions").none { it["path"]?.text() == path }
+        IntakeDecisionDialog(connection, decision, withdrawn, onClose = { review = null }, onResolved = {
             review = null
             scope.launch { intake = connection.call { getIntake() } }
         })
@@ -776,6 +778,7 @@ private fun ActivityPage(connection: PythiaConnection) {
 private fun IntakeDecisionDialog(
     connection: PythiaConnection,
     decision: JsonObject,
+    withdrawn: Boolean,
     onClose: () -> Unit,
     onResolved: () -> Unit,
 ) {
@@ -807,20 +810,20 @@ private fun IntakeDecisionDialog(
             ) {
                 item {
                     Text(path)
-                    Text("Keep this as a new game or link it as a version of an existing game.")
+                    Text(if (withdrawn) "This game no longer needs review." else "Keep this as a new game or link it as a version of an existing game.")
                     result?.let { AnswerMessage(it) }
                 }
                 items(candidates.orEmpty().mapNotNull { it as? JsonObject }) { candidate ->
                     val id = candidate["game_id"]?.text().orEmpty()
                     val name = candidate["canonical_name"]?.text()?.takeIf { it.isNotBlank() } ?: id
-                    TextButton(enabled = !busy && id.isNotBlank(), onClick = { resolve(id) }) {
+                    TextButton(enabled = !busy && !withdrawn && id.isNotBlank(), onClick = { resolve(id) }) {
                         Text("Link to $name")
                     }
                 }
             }
         },
-        confirmButton = { TextButton(enabled = !busy, onClick = { resolve() }) { Text("Keep as new") } },
-        dismissButton = { TextButton(enabled = !busy, onClick = onClose) { Text("Decide later") } },
+        confirmButton = { TextButton(enabled = !busy && !withdrawn, onClick = { resolve() }) { Text("Keep as new") } },
+        dismissButton = { TextButton(enabled = !busy, onClick = onClose) { Text(if (withdrawn) "Close" else "Decide later") } },
     )
 }
 
