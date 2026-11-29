@@ -421,7 +421,8 @@ the droidtop coordinator for this lane. Later sections follow them.
       standalone and installed bundle's real native window, authenticated IPC
       and explicit `--ui native` entry/quit path, without importing Qt. Existing
       installer names, CLI/self-command handling and update assets are kept.
-      This opt-in candidate does not change the packaged default, supply tray
+      A frozen installation that includes the native window opens it directly
+      when launched without a UI override. This candidate does not supply tray
       or clipboard parity, or claim a macOS native window. Qt-free macOS
       packaging waits for a real renderer for both supported architectures.
     - **Not yet:** a macOS window, the remaining screens, default packaging and

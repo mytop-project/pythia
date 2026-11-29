@@ -34,13 +34,16 @@ def run(argv: list[str] | None = None) -> int:
         if i + 1 < len(argv):
             ui_hint = argv[i + 1]
     error_console = "--error-console" in argv
+    name = "pythia-ui.exe" if sys.platform == "win32" else "pythia-ui"
+    bundled_ui = Path(sys.executable).parent / "native-ui" / name
     executable = None
     if ui_hint == "native":
-        name = "pythia-ui.exe" if sys.platform == "win32" else "pythia-ui"
-        executable = Path(sys.executable).parent / "native-ui" / name
-        if not executable.is_file():
+        if not bundled_ui.is_file():
             logger.error("The shared Pythia UI is missing from this installation.")
             return 1
+        executable = bundled_ui
+    elif ui_hint is None and getattr(sys, "frozen", False) and bundled_ui.is_file() and "--tray" not in argv:
+        executable = bundled_ui
 
     # Settings > Advanced > Log level (Backend.set_log_level writes the same key).
     saved_level = {"debug": logging.DEBUG, "info": logging.INFO}.get(settings.read_setting("log_level").lower())
