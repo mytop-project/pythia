@@ -87,10 +87,15 @@ internal fun AccountsPage(connection: PythiaConnection) {
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("Accounts", style = MaterialTheme.typography.titleLarge) }
         item {
-            TextButton(enabled = !busy, onClick = { scope.launch {
+            TextButton(enabled = !busy && answer is Answer.Ok, onClick = sync@{
+                if (busy) return@sync
                 busy = true
-                try { result = connection.call { syncAllAccounts() } } finally { busy = false }
-            } }) { Text("Sync connected accounts") }
+                result = null
+                scope.launch {
+                    try { result = connection.call { syncAllAccounts() } } finally { busy = false }
+                }
+            }) { Text("Sync connected accounts") }
+            if (busy) LoadingStatus("Requesting account sync…")
             when (val snapshot = answer) {
                 null -> LoadingStatus("Loading accounts…")
                 is Answer.Ok -> Unit
@@ -99,7 +104,13 @@ internal fun AccountsPage(connection: PythiaConnection) {
                     TextButton(onClick = { answer = null; refresh++ }) { Text("Retry loading accounts") }
                 }
             }
-            result?.let { AnswerMessage(it, "Sync requested. See Activity for progress.") }
+            result?.let {
+                val started = (it as? Answer.Ok)?.fields?.get("started") as? JsonArray
+                val message = if (started?.isEmpty() == true) {
+                    "There are no connected accounts to sync."
+                } else "Sync requested. See Activity for progress."
+                AnswerMessage(it, message)
+            }
         }
         val rows = inventory(answer)
         if (answer is Answer.Ok && rows.isEmpty()) item { Text("No installed source provides an account.") }
