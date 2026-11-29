@@ -9,6 +9,7 @@ and web modes use the legacy frontend selector. --tray starts in the background.
 import logging
 import os
 import sys
+from importlib.util import find_spec
 from pathlib import Path
 
 from pythia import settings
@@ -29,6 +30,7 @@ def run(argv: list[str] | None = None) -> int:
     name = "pythia-ui.exe" if sys.platform == "win32" else "pythia-ui"
     bundled_ui = Path(sys.executable).parent / "native-ui" / name
     frozen = getattr(sys, "frozen", False)
+    legacy_available = not frozen or find_spec("pythia.ui.mode") is not None
     executable = None
     if ui_hint in (None, "native"):
         if frozen:
@@ -41,14 +43,24 @@ def run(argv: list[str] | None = None) -> int:
                     logger.error("PYTHIA_NATIVE_UI must point to an existing executable by absolute path.")
                     return 1
                 executable = candidate
-        if ui_hint == "native" and executable is None:
-            if frozen:
-                logger.error("This Pythia installation does not include the shared UI executable at %s.", bundled_ui)
-            else:
-                logger.error("Set PYTHIA_NATIVE_UI to the absolute path of the shared UI executable.")
-            return 1
 
     background = "--tray" in argv
+    if executable is None and (ui_hint == "native" or not legacy_available):
+        if ui_hint not in (None, "native"):
+            message = f"This Pythia installation cannot open the '{ui_hint}' frontend. Start Pythia without --ui."
+        elif frozen:
+            message = f"The shared Pythia UI is missing from {bundled_ui}."
+            if not legacy_available:
+                message += " Reinstall Pythia to restore it."
+        else:
+            message = "Set PYTHIA_NATIVE_UI to the absolute path of the shared UI executable."
+        logger.error("%s", message)
+        if frozen and sys.platform == "win32" and sys.stderr is None and not background:
+            from ctypes import windll  # noqa: PLC0415
+
+            windll.user32.MessageBoxW(None, message, "Pythia", 0x10)
+        return 1
+
     if executable is not None:
         from pythia import instance
 
