@@ -218,6 +218,9 @@ private fun ExportDiagnosticsDialog(connection: PythiaConnection, onClose: () ->
                     }) { Text("Browse…") }
                 } else {
                     SelectionContainer { Text("Report saved to $report") }
+                    (result as? Answer.Ok)?.fields?.get("warning")?.text()?.takeIf { it.isNotBlank() }?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error)
+                    }
                     (result as? Answer.Ok)?.fields?.get("log")?.text()?.takeIf { it.isNotBlank() }?.let {
                         SelectionContainer { Text("Log saved to $it") }
                     }

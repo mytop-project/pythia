@@ -1978,13 +1978,27 @@ class Backend:
         payload = json.dumps(data, indent=2, default=str)
         with report.open("x", encoding="utf-8") as output:
             output.write(payload)
-        copied = None
-        if Path(LOG_FILENAME).is_file():
+        result = {"status": "ok", "report": str(report), "log": None}
+        source = Path(LOG_FILENAME)
+        if source.is_file():
             copied = dest / f"pythia-{stamp}.log"
-            log_data = Path(LOG_FILENAME).read_bytes()
-            with copied.open("xb") as output:
-                output.write(log_data)
-        return {"status": "ok", "report": str(report), "log": str(copied) if copied else None}
+            created = False
+            try:
+                log_data = source.read_bytes()
+                with copied.open("xb") as output:
+                    created = True
+                    output.write(log_data)
+            except OSError:
+                logger.exception("Could not copy the diagnostic log")
+                result["warning"] = "The report was saved, but the diagnostic log could not be copied."
+                if created:
+                    try:
+                        copied.unlink(missing_ok=True)
+                    except OSError:
+                        logger.exception("Could not remove the incomplete diagnostic log")
+            else:
+                result["log"] = str(copied)
+        return result
 
     @method()
     def quit_app(self):
