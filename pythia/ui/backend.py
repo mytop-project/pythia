@@ -461,10 +461,7 @@ class Backend:
         self._record("info" if ok else "warn", "pythia", summary)
 
     def _emit_intake(self):
-        watcher = self._watcher and {k: v for k, v in self._watcher.items() if k != "job"}
-        self.intakeChanged.emit(
-            _jsonable({"detected": self._detected, "decisions": self._decisions, "watcher": watcher})
-        )
+        self.intakeChanged.emit({key: value for key, value in self.get_intake().items() if key != "status"})
 
     # ---- games list -----------------------------------------------------------
     def refresh_games(self):
@@ -511,6 +508,7 @@ class Backend:
     def _onboard_worker(self, path_str: str, job: str):
         from pythia import archives
 
+        source_path = path_str
         if archives.is_archive(Path(path_str)):
             # A downloaded archive: unpacked beside itself, then added as that folder.
             try:
@@ -540,6 +538,8 @@ class Backend:
         self._job_finish(
             job, f"Added {result.get('name') or Path(path_str).name}" if ok else result.get("message", ""), ok
         )
+        if ok:
+            self.forget_detected(source_path)
         self.onboardComplete.emit(_jsonable(result))
 
     # ---- scan a library (automatic; ambiguous results reviewed afterward) -----
@@ -808,10 +808,13 @@ class Backend:
         ).start()
 
     def _on_new_file(self, path: Path):
+        path_str = str(path)
         with self._lock:
-            self._detected.insert(0, {"path": str(path), "at": _now()})
+            if any(entry["path"] == path_str for entry in self._detected):
+                return
+            self._detected.insert(0, {"path": path_str, "at": _now()})
         self._emit_intake()
-        self.downloadDetected.emit(str(path))
+        self.downloadDetected.emit(path_str)
 
     def _watch_worker(self, command_str, watch_dir_str, stop_event, job):
         try:
@@ -837,7 +840,10 @@ class Backend:
     @method("string")
     def forget_detected(self, path: str):
         with self._lock:
-            self._detected = [d for d in self._detected if d["path"] != path]
+            remaining = [d for d in self._detected if d["path"] != path]
+            if len(remaining) == len(self._detected):
+                return
+            self._detected = remaining
         self._emit_intake()
 
     # ---- reconciliation ---------------------------------------------------------
