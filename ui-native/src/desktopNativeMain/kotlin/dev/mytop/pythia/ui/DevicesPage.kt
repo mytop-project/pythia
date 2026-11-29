@@ -37,7 +37,13 @@ internal fun DevicesPage(connection: PythiaConnection) {
         if (request.mode == "typed") {
             result = connection.call { pairWithCode(request.code) }
             if (result is Answer.Ok) code = ""
-        } else mode = request.mode
+        } else {
+            result = null
+            status = null
+            invitation = null
+            found = null
+            mode = request.mode
+        }
     }
     fun requestPairing(request: PairingRequest) {
         if (busy) return
@@ -79,21 +85,30 @@ internal fun DevicesPage(connection: PythiaConnection) {
     }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("Devices", style = MaterialTheme.typography.titleLarge) }
-        item { Text("Pairing connects your library and saves to another device. Compare the code on both screens before agreeing.") }
+        item { Text("Pair a handheld or another computer to share your library and saves.") }
         item {
             Button(enabled = !busy && mode.isEmpty(), onClick = { requestPairing(PairingRequest("compare")) }) { Text("Pair on this network") }
             TextButton(enabled = !busy && mode.isEmpty(), onClick = { requestPairing(PairingRequest("code")) }) { Text("Show a code for a handheld") }
             if (checkingNetwork) LoadingStatus("Checking pairing…")
-            if (mode.isNotEmpty()) TextButton(onClick = { mode = ""; status = null; found = null }) { Text("Stop pairing") }
+            if (mode.isNotEmpty()) {
+                val state = (status as? Answer.Ok)?.fields?.get("state")?.text()
+                val finished = state == "paired" || state == "failed" || (status != null && status !is Answer.Ok)
+                TextButton(onClick = { mode = ""; status = null; found = null }) {
+                    Text(if (finished) "Done" else "Stop pairing")
+                }
+            }
         }
         if (mode.isNotEmpty()) {
             item {
                 AnswerMessage(status)
                 val fields = (status as? Answer.Ok)?.fields
-                (fields?.get("code") ?: (invitation as? Answer.Ok)?.fields?.get("code"))?.text()
-                    ?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.headlineLarge) }
+                val state = fields?.get("state")?.text()
+                if (status is Answer.Ok && state != "paired" && state != "failed") {
+                    (fields?.get("code") ?: (invitation as? Answer.Ok)?.fields?.get("code"))?.text()
+                        ?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.headlineLarge) }
+                }
                 fields?.get("name")?.text()?.let { Text(it) }
-                when (fields?.get("state")?.text()) {
+                when (state) {
                     "paired" -> Text("Paired with ${fields?.get("paired")?.text().orEmpty()}")
                     "failed" -> Text(fields?.get("error")?.text() ?: "Pairing did not finish.", color = MaterialTheme.colorScheme.error)
                     "finishing" -> Text("Waiting for the other device…")
@@ -111,7 +126,12 @@ internal fun DevicesPage(connection: PythiaConnection) {
                             }
                         }
                     }
-                    else -> Text("Waiting for another device…")
+                    else -> when {
+                        status == null -> LoadingStatus("Starting pairing…")
+                        status !is Answer.Ok -> Unit
+                        mode == "code" -> Text("Enter this code on the handheld you want to pair.")
+                        else -> Text("Open pairing on the other device. To pair another computer from here, choose Find computers.")
+                    }
                 }
             }
             if (mode == "compare") {
