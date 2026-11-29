@@ -131,14 +131,19 @@ def run(executable: Path, *, error_console: bool = False, background: bool = Fal
         while not stop.wait(0.2):
             with lock:
                 result = frontend.poll() if frontend is not None else None
-                if result is not None:
-                    if result != 0:
-                        logger.error("The shared UI exited with status %s", result)
-                    if background:
-                        frontend = None
-                        continue
+                if result is None:
+                    continue
+                if background:
+                    frontend = None
+                else:
                     stop.set()
-                    return result
+            if result != 0:
+                report_startup_error(
+                    f"The shared Pythia UI exited unexpectedly (status {result}). See the Pythia log for details.",
+                    background=background,
+                )
+            if not background:
+                return result
         return 0
     finally:
         stop.set()
