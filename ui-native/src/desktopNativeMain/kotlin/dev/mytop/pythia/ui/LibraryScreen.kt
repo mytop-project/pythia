@@ -174,6 +174,7 @@ private fun GameRow(game: Card, restoreFocus: Boolean, restored: () -> Unit, ope
 @Composable
 private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Unit, onFindBackups: (String, Set<String>) -> Unit) {
     var detail by remember(id) { mutableStateOf<TypedAnswer<GetGameDetailResult>?>(null) }
+    var detailRetry by remember(id) { mutableIntStateOf(0) }
     var play by remember(id) { mutableStateOf<Answer?>(null) }
     var choices by remember(id) { mutableStateOf<Answer?>(null) }
     var showChoices by remember(id) { mutableStateOf(false) }
@@ -193,7 +194,9 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
     val scope = rememberCoroutineScope()
     val events by connection.events.collectAsState()
     suspend fun reload() {
-        detail = connection.gameDetail(id)
+        val loadedDetail = connection.gameDetail(id)
+        detail = loadedDetail
+        if (loadedDetail !is TypedAnswer.Ok) return
         play = connection.call { getPlayState(id) }
         val active = connection.call { getRunningGames().asAnswer() }
         running = ((active as? Answer.Ok)?.fields?.get("games") as? JsonArray)?.any {
@@ -215,12 +218,18 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
     val detailChange = events.firstOrNull {
         it.name == "gamesChanged" || it.name == "gameStarted" || it.name == "gameStopped"
     }?.number
-    LaunchedEffect(connection, id, detailChange) { reload() }
+    LaunchedEffect(connection, id, detailChange, detailRetry) { reload() }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { TextButton(onClick = onBack) { Text("Back to library") } }
         when (val d = detail) {
             null -> item { ShellLoading() }
-            is TypedAnswer.Other -> item { AnswerMessage(d.answer) }
+            is TypedAnswer.Other -> item {
+                AnswerMessage(d.answer)
+                TextButton(onClick = {
+                    detail = null
+                    detailRetry++
+                }) { Text("Try again") }
+            }
             is TypedAnswer.Ok -> {
                 val game = d.value.fields
                 item {
