@@ -76,3 +76,17 @@ CI checks the frozen and installed programs with `packaging/check_qt_free.py`:
 no importable PySide/Qt binaries, a real native smoke window against the frozen
 backend, then the installed `--ui native` launcher, authenticated IPC and quit.
 These checks run in disposable data directories.
+
+## macOS shared UI dependency
+
+The macOS job in `.github/workflows/ui-native.yml` builds the Apple silicon IPC
+probe. The pinned patched Compose Native distribution lacks macOS desktop
+artifacts, so that probe does not provide a window executable for the disk
+image. The release job in `.github/workflows/build.yml` still freezes the Qt
+frontend for both Apple silicon and Intel.
+
+Switching the disk images requires a shared desktop frontend and its native
+libraries for both architectures. The frozen launcher currently looks for
+`native-ui/pythia-ui` beside the host executable, which PyInstaller places in
+`Pythia.app/Contents/MacOS`. The window and authenticated IPC checks need to
+exercise the installed app bundle before the macOS release job drops Qt.
