@@ -1380,17 +1380,14 @@ class Backend:
         threading.Thread(target=self._sync_account_worker, args=(plugin_id, job), daemon=True).start()
 
     def _sync_account_worker(self, plugin_id: str, job: str):
-        from pythia.plugins import library as library_plugins
-
-        plugin = next((p for p in library_plugins.all_plugins() if p.id == plugin_id), None)
-        if plugin is None:
-            self._job_finish(job, f"No game source named '{plugin_id}'", ok=False)
-            self.accountSyncComplete.emit(
-                plugin_id, {"status": "error", "message": f"No game source named '{plugin_id}'."}
-            )
-            return
         try:
-            result = onboarding.sync_owned(plugin, should_cancel=self._cancel_flag(job))
+            from pythia.plugins import library as library_plugins
+
+            plugin = next((p for p in library_plugins.all_plugins() if p.id == plugin_id), None)
+            if plugin is None:
+                result = {"status": "error", "message": f"No game source named '{plugin_id}'."}
+            else:
+                result = onboarding.sync_owned(plugin, should_cancel=self._cancel_flag(job))
         except Exception as exc:  # noqa: BLE001 -- a store's failure is the job's result
             self._record("error", "python", f"sync_account({plugin_id}) failed: {exc}", "sync_account")
             logger.exception("sync_account(%s) failed", plugin_id)
