@@ -72,7 +72,13 @@ def run(argv: list[str] | None = None) -> int:
         if background:
             existing = instance.request("ping")
         else:
-            existing = instance.request("show", on_line=logger.error)
+            messages: list[str] = []
+            existing = instance.request("show", on_line=messages.append)
+            if existing not in (None, 0):
+                report_startup_error(
+                    "\n".join(messages) or "The running Pythia instance could not open its window.",
+                    background=False,
+                )
         if existing is not None:
             return existing
 
