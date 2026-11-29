@@ -49,17 +49,26 @@ def _snapshot(watch_dir: Path) -> set[str]:
 
 
 def _poll(
-    watch_dir: Path, seen: set, on_new_file, poll_interval: float, stop_event, proc=None, stop_when_process_exits=True
+    watch_dir: Path, seen: set, on_new_file, poll_interval: float, stop_event, proc=None, stop_when_process_exits=True,
+    on_read_error=None,
 ):
     """The folder poll both entry points share: report files not in `seen` (the
     listing taken before anything was launched), until `stop_event` is set (or the
     launched process exits)."""
+    read_failed = False
     while stop_event is None or not stop_event.is_set():
         try:
             current = _snapshot(watch_dir)
         except OSError:
             # A temporary read failure doesn't make everything new next time.
             current = seen
+            if not read_failed and on_read_error is not None:
+                on_read_error(True)
+            read_failed = True
+        else:
+            if read_failed and on_read_error is not None:
+                on_read_error(False)
+            read_failed = False
         for name in sorted(current - seen):
             if stop_event is not None and stop_event.is_set():
                 return
@@ -79,12 +88,13 @@ def watch(
     on_new_file: Callable[[Path], None],
     poll_interval: float = DEFAULT_POLL_INTERVAL,
     stop_event: Optional[threading.Event] = None,
+    on_read_error: Callable[[bool], None] | None = None,
 ) -> None:
     """Poll `watch_dir` (in the calling thread) for files that appear from now on,
     calling `on_new_file(path)` for each, until `stop_event` is set."""
     watch_dir = Path(watch_dir)
     watch_dir.mkdir(parents=True, exist_ok=True)
-    _poll(watch_dir, _snapshot(watch_dir), on_new_file, poll_interval, stop_event)
+    _poll(watch_dir, _snapshot(watch_dir), on_new_file, poll_interval, stop_event, on_read_error=on_read_error)
 
 
 def launch_and_watch(
@@ -95,6 +105,7 @@ def launch_and_watch(
     poll_interval: float = DEFAULT_POLL_INTERVAL,
     stop_when_process_exits: bool = True,
     stop_event: Optional[threading.Event] = None,
+    on_read_error: Callable[[bool], None] | None = None,
 ) -> subprocess.Popen:
     """
     Launch `command` as its own process/window, then poll `watch_dir` (in the calling
@@ -118,7 +129,7 @@ def launch_and_watch(
 
         threading.Thread(target=_read_stdout, daemon=True).start()
 
-    _poll(watch_dir, seen, on_new_file, poll_interval, stop_event, proc, stop_when_process_exits)
+    _poll(watch_dir, seen, on_new_file, poll_interval, stop_event, proc, stop_when_process_exits, on_read_error)
     return proc
 
 

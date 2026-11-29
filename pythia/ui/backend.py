@@ -828,11 +828,21 @@ class Backend:
 
     def _watch_worker(self, command_str, watch_dir_str, stop_event, job):
         failure = None
+
+        def read_error(unavailable: bool) -> None:
+            with self._lock:
+                if not self._watcher or self._watcher.get("job") != job or stop_event.is_set():
+                    return
+                self._watcher["folder_unavailable"] = unavailable
+            self._emit_intake()
+
         try:
             if command_str:
-                downloads.launch_and_watch([command_str], Path(watch_dir_str), self._on_new_file, stop_event=stop_event)
+                downloads.launch_and_watch(
+                    [command_str], Path(watch_dir_str), self._on_new_file, stop_event=stop_event, on_read_error=read_error
+                )
             else:
-                downloads.watch(Path(watch_dir_str), self._on_new_file, stop_event=stop_event)
+                downloads.watch(Path(watch_dir_str), self._on_new_file, stop_event=stop_event, on_read_error=read_error)
         except OSError as e:
             failure = f"Could not watch '{watch_dir_str}': {e}"
             self._job_finish(job, failure, ok=False)
