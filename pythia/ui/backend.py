@@ -1966,7 +1966,7 @@ class Backend:
         dest = Path(desktop_open.local_path(dest_dir))
         if not dest.is_dir():
             return {"status": "error", "message": f"{dest} is not a folder."}
-        stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+        stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
         report = dest / f"pythia-diagnostics-{stamp}.json"
         data = {
             "app": self.get_app_info(),
@@ -1975,11 +1975,15 @@ class Backend:
             "ui_log": self.get_ui_log().get("entries", []),
             "jobs": self.get_jobs().get("jobs", []),
         }
-        report.write_text(json.dumps(data, indent=2, default=str), encoding="utf-8")
+        payload = json.dumps(data, indent=2, default=str)
+        with report.open("x", encoding="utf-8") as output:
+            output.write(payload)
         copied = None
         if Path(LOG_FILENAME).is_file():
             copied = dest / f"pythia-{stamp}.log"
-            copied.write_bytes(Path(LOG_FILENAME).read_bytes())
+            log_data = Path(LOG_FILENAME).read_bytes()
+            with copied.open("xb") as output:
+                output.write(log_data)
         return {"status": "ok", "report": str(report), "log": str(copied) if copied else None}
 
     @method()
