@@ -78,9 +78,10 @@ internal fun AccountsPage(connection: PythiaConnection) {
     var answer by remember { mutableStateOf<Answer?>(null) }
     var result by remember { mutableStateOf<Answer?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var refresh by remember(connection) { mutableIntStateOf(0) }
     val events by connection.events.collectAsState()
     val scope = rememberCoroutineScope()
-    LaunchedEffect(events.firstOrNull { it.name == "accountSyncComplete" }?.number) {
+    LaunchedEffect(connection, refresh, events.firstOrNull { it.name == "accountSyncComplete" }?.number) {
         answer = connection.call { getAccountPlugins() }
     }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -90,13 +91,20 @@ internal fun AccountsPage(connection: PythiaConnection) {
                 busy = true
                 try { result = connection.call { syncAllAccounts() } } finally { busy = false }
             } }) { Text("Sync connected accounts") }
-            AnswerMessage(answer)
+            when (val snapshot = answer) {
+                null -> LoadingStatus("Loading accounts…")
+                is Answer.Ok -> Unit
+                else -> {
+                    AnswerMessage(snapshot)
+                    TextButton(onClick = { answer = null; refresh++ }) { Text("Retry loading accounts") }
+                }
+            }
             result?.let { AnswerMessage(it, "Sync requested. See Activity for progress.") }
         }
         val rows = inventory(answer)
         if (answer is Answer.Ok && rows.isEmpty()) item { Text("No installed source provides an account.") }
         items(rows, key = { it["id"]!!.text() }) { row ->
-            AccountRow(connection, row) { scope.launch { answer = connection.call { getAccountPlugins() } } }
+            AccountRow(connection, row) { refresh++ }
         }
     }
 }
