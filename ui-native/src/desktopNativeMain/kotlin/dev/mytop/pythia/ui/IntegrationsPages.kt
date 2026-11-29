@@ -79,10 +79,17 @@ internal fun AccountsPage(connection: PythiaConnection) {
     var result by remember { mutableStateOf<Answer?>(null) }
     var busy by remember { mutableStateOf(false) }
     var refresh by remember(connection) { mutableIntStateOf(0) }
+    var activeSyncs by remember(connection) { mutableStateOf(emptySet<String>()) }
     val events by connection.events.collectAsState()
     val scope = rememberCoroutineScope()
     LaunchedEffect(connection, refresh, events.firstOrNull { it.name == "accountSyncComplete" }?.number) {
         answer = connection.call { getAccountPlugins() }
+    }
+    LaunchedEffect(connection, events.firstOrNull { it.name == "jobsChanged" }?.number) {
+        activeSyncs = connection.call { getJobs() }.rows("jobs")
+            .filter { it["state"]?.text() == "running" }
+            .mapNotNull { it["kind"]?.text()?.takeIf { kind -> kind.startsWith("sync:") }?.removePrefix("sync:") }
+            .toSet()
     }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("Accounts", style = MaterialTheme.typography.titleLarge) }
@@ -121,13 +128,13 @@ internal fun AccountsPage(connection: PythiaConnection) {
         val rows = inventory(answer)
         if (answer is Answer.Ok && rows.isEmpty()) item { Text("No installed source provides an account.") }
         items(rows, key = { it["id"]!!.text() }) { row ->
-            AccountRow(connection, row) { refresh++ }
+            AccountRow(connection, row, syncing = row["id"]?.text().orEmpty() in activeSyncs) { refresh++ }
         }
     }
 }
 
 @Composable
-private fun AccountRow(connection: PythiaConnection, row: JsonObject, reload: () -> Unit) {
+private fun AccountRow(connection: PythiaConnection, row: JsonObject, syncing: Boolean, reload: () -> Unit) {
     val id = row["id"]!!.text()
     var result by remember(id) { mutableStateOf<Answer?>(null) }
     var busy by remember(id) { mutableStateOf(false) }
@@ -169,9 +176,9 @@ private fun AccountRow(connection: PythiaConnection, row: JsonObject, reload: ()
                 if (result is Answer.Ok) { value = ""; reload() }
             } }) { Text("Save ${spec["label"]?.text() ?: "account value"}") }
         }
-        if (connected) TextButton(enabled = !busy, onClick = { runAction {
+        if (connected) TextButton(enabled = !busy && !syncing, onClick = { runAction {
             result = connection.call { syncAccount(id) }
-        } }) { Text("Sync library") }
+        } }) { Text(if (syncing) "Syncing library…" else "Sync library") }
         if (busy) LoadingStatus("Updating account…")
         result?.let { AnswerMessage(it) }
     }
