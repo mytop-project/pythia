@@ -308,7 +308,16 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
                             Text("Play starts $currentExe $method.")
                             Text(if (manual) "Custom choice" else "Automatic choice")
                         }
-                        if (options.isEmpty()) Text("No compatible launch programs were found in this folder.")
+                        val complete = fields["candidates"] is JsonArray && fields["vias"] is JsonArray &&
+                            (fields["windows"] as? JsonPrimitive)?.booleanOrNull != null
+                        if (!complete) {
+                            Text("Pythia returned incomplete launch options. Reopen How it runs to try again.")
+                        } else if (options.isEmpty()) {
+                            Text("No compatible launch programs were found in this folder.")
+                        }
+                        if (options.any { it.via == "wine" } && fields["wine"]?.text().isNullOrBlank()) {
+                            Text("Wine is required for the Windows programs listed here. Pythia could not find it.")
+                        }
                     }
                     items(options) { option ->
                         val selected = option.exe == currentExe && option.via == currentVia
