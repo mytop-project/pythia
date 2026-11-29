@@ -438,6 +438,8 @@ private fun AddGameDialog(connection: PythiaConnection, onClose: () -> Unit, onA
 
 @Composable
 private fun ActivityPage(connection: PythiaConnection) {
+    var intake by remember { mutableStateOf<Answer?>(null) }
+    var review by remember { mutableStateOf<JsonObject?>(null) }
     var answer by remember { mutableStateOf<Answer?>(null) }
     var result by remember { mutableStateOf<Answer?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -447,9 +449,22 @@ private fun ActivityPage(connection: PythiaConnection) {
     LaunchedEffect(connection, events.firstOrNull { it.name == "jobsChanged" }?.number) {
         answer = connection.call { getJobs() }
     }
+    LaunchedEffect(connection, events.firstOrNull { it.name == "intakeChanged" }?.number) {
+        intake = connection.call { getIntake() }
+    }
     val jobs = answer.rows("jobs")
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("Activity", style = MaterialTheme.typography.titleLarge) }
+        val decisions = intake.rows("decisions")
+        if (decisions.isNotEmpty()) {
+            item { Text("Games to review", style = MaterialTheme.typography.titleMedium) }
+            items(decisions) { decision ->
+                val path = decision["path"]?.text().orEmpty()
+                TextButton(enabled = path.isNotBlank(), onClick = { review = decision }) {
+                    Text(decision["name"]?.text()?.takeIf { it.isNotBlank() } ?: path)
+                }
+            }
+        }
         item { TextButton(enabled = !busy && jobs.any { it["state"]?.text() in listOf("done", "failed") }, onClick = { scope.launch {
             busy = true
             try { result = connection.call { clearFinishedJobs() }; answer = connection.call { getJobs() } }
@@ -487,6 +502,64 @@ private fun ActivityPage(connection: PythiaConnection) {
             }
         }
     }
+    review?.let { decision ->
+        IntakeDecisionDialog(connection, decision, onClose = { review = null }, onResolved = {
+            review = null
+            scope.launch { intake = connection.call { getIntake() } }
+        })
+    }
+}
+
+@Composable
+private fun IntakeDecisionDialog(
+    connection: PythiaConnection,
+    decision: JsonObject,
+    onClose: () -> Unit,
+    onResolved: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<Answer?>(null) }
+    val path = decision["path"]?.text().orEmpty()
+    val candidates = (decision["candidates"] as? JsonObject)?.get("suggested") as? JsonArray
+    fun resolve(gameId: String? = null) {
+        busy = true
+        val choice = buildJsonObject {
+            put("action", if (gameId == null) "new" else "link")
+            if (gameId != null) put("game_id", gameId)
+        }
+        scope.launch {
+            try {
+                val answer = connection.call { resolveDecision(path, choice) }
+                if (answer is Answer.Ok) onResolved() else result = answer
+            } finally { busy = false }
+        }
+    }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onClose() },
+        title = { Text("Review game match") },
+        text = {
+            LazyColumn(
+                modifier = Modifier.heightIn(max = 360.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                item {
+                    Text(path)
+                    Text("Keep this as a new game or link it as a version of an existing game.")
+                    result?.let { AnswerMessage(it) }
+                }
+                items(candidates.orEmpty().mapNotNull { it as? JsonObject }) { candidate ->
+                    val id = candidate["game_id"]?.text().orEmpty()
+                    val name = candidate["canonical_name"]?.text()?.takeIf { it.isNotBlank() } ?: id
+                    TextButton(enabled = !busy && id.isNotBlank(), onClick = { resolve(id) }) {
+                        Text("Link to $name")
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(enabled = !busy, onClick = { resolve() }) { Text("Keep as new") } },
+        dismissButton = { TextButton(enabled = !busy, onClick = onClose) { Text("Decide later") } },
+    )
 }
 
 @Composable

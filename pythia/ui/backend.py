@@ -203,7 +203,8 @@ class Backend:
         self._ring: Callable[[], None] | None = None
         self._decision_event = threading.Event()
         self._decision_result = None
-        self._awaiting_live_decision = False
+        self._live_decision_path: str | None = None
+        self._live_decision_lock = threading.Lock()
         self._watch_stop_event = None
         self._watcher: dict[str, Any] | None = None
         self._async_requests = 0
@@ -722,27 +723,29 @@ class Backend:
     # ---- decision resolution ---------------------------------------------------
     def _ask_live(self, preview: dict):
         """Block the calling (background) thread until the UI resolves this decision."""
-        self._decision_event.clear()
-        self._decision_result = None
-        self._awaiting_live_decision = True
-        self._queue_decision(_jsonable(preview))
-        self._decision_event.wait()
-        self._awaiting_live_decision = False
-        return self._decision_result
+        with self._live_decision_lock:
+            self._decision_event.clear()
+            self._decision_result = None
+            self._live_decision_path = preview["path"]
+            try:
+                self._queue_decision(_jsonable(preview))
+                self._decision_event.wait()
+                return self._decision_result
+            finally:
+                self._live_decision_path = None
 
     @method("string", "any")
     def resolveDecision(self, path_str: str, decision):
-        # Assumes at most one operation (a single onboard, or a scan's post-review
-        # queue) is being driven through the UI at a time -- reasonable for a single
-        # window with one action in flight, same assumption the old tkinter GUI made
-        # by disabling its Start button mid-run. Not safe for concurrent operations.
         decision = dict(decision) if decision else None
         with self._lock:
-            pending = next((d for d in self._decisions if d.get("path") == path_str), {})
+            pending = next((d for d in self._decisions if d.get("path") == path_str), None)
+            if pending is None:
+                return
+            live = self._live_decision_path == path_str
             self._decisions = [d for d in self._decisions if d.get("path") != path_str]
             self._keep_decisions()
         self._emit_intake()
-        if self._awaiting_live_decision:
+        if live:
             self._decision_result = decision
             self._decision_event.set()
             return
