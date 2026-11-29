@@ -677,12 +677,13 @@ private fun ActivityPage(connection: PythiaConnection) {
     var result by remember { mutableStateOf<Answer?>(null) }
     var busy by remember { mutableStateOf(false) }
     var stopping by remember(connection) { mutableStateOf(emptySet<String>()) }
+    var retry by remember(connection) { mutableStateOf(0) }
     val events by connection.events.collectAsState()
     val scope = rememberCoroutineScope()
-    LaunchedEffect(connection, events.firstOrNull { it.name == "jobsChanged" }?.number) {
+    LaunchedEffect(connection, retry, events.firstOrNull { it.name == "jobsChanged" }?.number) {
         answer = connection.call { getJobs() }
     }
-    LaunchedEffect(connection, events.firstOrNull { it.name == "intakeChanged" }?.number) {
+    LaunchedEffect(connection, retry, events.firstOrNull { it.name == "intakeChanged" }?.number) {
         intake = connection.call { getIntake() }
     }
     val jobs = answer.rows("jobs")
@@ -715,7 +716,19 @@ private fun ActivityPage(connection: PythiaConnection) {
             try { result = connection.call { clearFinishedJobs() }; answer = connection.call { getJobs() } }
             finally { busy = false }
         } }) { Text("Clear finished jobs") } }
-        item { AnswerMessage(answer); result?.let { AnswerMessage(it) } }
+        item {
+            if (answer == null || intake == null) LoadingStatus("Loading activity…")
+            AnswerMessage(answer)
+            AnswerMessage(intake)
+            if (listOfNotNull(answer, intake).any { it !is Answer.Ok }) {
+                TextButton(enabled = !busy, onClick = {
+                    if (answer !is Answer.Ok) answer = null
+                    if (intake !is Answer.Ok) intake = null
+                    retry++
+                }) { Text("Retry loading activity") }
+            }
+            result?.let { AnswerMessage(it) }
+        }
         if (answer is Answer.Ok && jobs.isEmpty()) item { Text("No jobs yet.") }
         items(jobs) { row ->
             val id = row["id"]?.text().orEmpty()
