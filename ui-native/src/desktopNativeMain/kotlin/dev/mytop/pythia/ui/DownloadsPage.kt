@@ -1,0 +1,91 @@
+package dev.mytop.pythia.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import dev.droidtop.lib.ui.contract.Answer
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+
+@Composable
+internal fun DownloadsPage(connection: PythiaConnection, onActivity: () -> Unit) {
+    var intake by remember { mutableStateOf<Answer?>(null) }
+    var result by remember { mutableStateOf<Answer?>(null) }
+    var folder by remember { mutableStateOf("") }
+    var selected by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val events by connection.events.collectAsState()
+    val scope = rememberCoroutineScope()
+    suspend fun reload() { intake = connection.call { getIntake() } }
+    fun runAction(action: suspend () -> Unit) {
+        busy = true
+        result = null
+        scope.launch {
+            try { action() } finally { busy = false }
+        }
+    }
+    LaunchedEffect(connection, events.firstOrNull { it.name == "intakeChanged" }?.number) { reload() }
+    val watcher = (intake as? Answer.Ok)?.fields?.get("watcher") as? JsonObject
+    val detected = intake.rows("detected")
+
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Text("Downloads", style = MaterialTheme.typography.titleLarge)
+            AnswerMessage(intake)
+            if (watcher != null) {
+                Text("Watching ${watcher["folder"]?.text().orEmpty()}")
+                Button(enabled = !busy, onClick = {
+                    runAction { result = connection.call { stopWatch() }; reload() }
+                }) { Text("Stop watching") }
+            } else if (intake is Answer.Ok) {
+                Text("Watch a folder for new files you may want to add to the library.")
+                OutlinedTextField(
+                    folder, { folder = it }, enabled = !busy, singleLine = true,
+                    label = { Text("Download folder") }, modifier = Modifier.fillMaxWidth(),
+                )
+                TextButton(enabled = !busy, onClick = {
+                    runAction {
+                        val picked = connection.call { pickFolder("Choose a download folder", timeoutMs = 120_000) }
+                        if (picked is Answer.Ok) {
+                            picked.fields["value"]?.text()?.takeIf { it.isNotEmpty() }?.let { folder = it }
+                        } else result = picked
+                    }
+                }) { Text("Browse…") }
+                Button(enabled = !busy && folder.isNotBlank(), onClick = {
+                    runAction {
+                        result = connection.call { startWatch("", folder.trim()) }
+                        reload()
+                    }
+                }) { Text("Watch folder") }
+            }
+            if (busy) LoadingStatus()
+            result?.let { AnswerMessage(it) }
+        }
+        if (intake is Answer.Ok && detected.isEmpty()) item { Text("No new downloads detected.") }
+        items(detected) { entry ->
+            val path = entry["path"]?.text().orEmpty()
+            Column {
+                Text(path)
+                TextButton(enabled = !busy && path.isNotBlank(), onClick = { selected = path }) {
+                    Text("Add to library…")
+                }
+                TextButton(enabled = !busy && path.isNotBlank(), onClick = {
+                    runAction { result = connection.call { forgetDetected(path) }; reload() }
+                }) { Text("Dismiss") }
+            }
+        }
+    }
+    selected?.let { path ->
+        AddGameDialog(connection, onClose = { selected = null }, onActivity = onActivity, initialPath = path)
+    }
+}

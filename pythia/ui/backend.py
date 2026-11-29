@@ -786,21 +786,25 @@ class Backend:
         manager = modes.manager_mode()
         if not manager["on"] and "downloads" in manager["pages"]:
             self._record("warn", "pythia", "Not watching: manager mode is off", "start_watch")
-            return
+            return self._unavailable("start_watch", "Turn on Manager mode in Settings to watch a download folder.")
         watch_dir_str = desktop_open.local_path(watch_dir_str)
-        self.stop_watch()
-        self._watch_stop_event = threading.Event()
+        if not watch_dir_str or not Path(watch_dir_str).is_dir():
+            return {"status": "error", "message": "Choose an existing download folder."}
+        stop_event = threading.Event()
         job = self._job_start("watch", f"Watching {watch_dir_str}", f"Running {command_str}" if command_str else "")
-        self._watcher = {
-            "program": command_str,
-            "folder": watch_dir_str,
-            "plugin": plugin_id or None,
-            "started_at": _now(),
-            "job": job,
-        }
+        with self._lock:
+            self.stop_watch()
+            self._watch_stop_event = stop_event
+            self._watcher = {
+                "program": command_str,
+                "folder": watch_dir_str,
+                "plugin": plugin_id or None,
+                "started_at": _now(),
+                "job": job,
+            }
         self._emit_intake()
         threading.Thread(
-            target=self._watch_worker, args=(command_str, watch_dir_str, self._watch_stop_event, job), daemon=True
+            target=self._watch_worker, args=(command_str, watch_dir_str, stop_event, job), daemon=True
         ).start()
 
     def _on_new_file(self, path: Path):
@@ -817,12 +821,13 @@ class Backend:
                 downloads.watch(Path(watch_dir_str), self._on_new_file, stop_event=stop_event)
         except OSError as e:
             self._job_finish(job, f"Could not watch '{watch_dir_str}': {e}", ok=False)
-            self._watcher = None
+        else:
+            self._job_finish(job, "Stopped watching")
+        finally:
+            with self._lock:
+                if self._watcher and self._watcher.get("job") == job:
+                    self._watcher = None
             self._emit_intake()
-            return
-        self._job_finish(job, "Stopped watching")
-        self._watcher = None
-        self._emit_intake()
 
     @method()
     def stop_watch(self):

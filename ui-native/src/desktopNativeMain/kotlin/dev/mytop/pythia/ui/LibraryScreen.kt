@@ -100,6 +100,7 @@ fun LibraryScreen(connection: PythiaConnection) {
                     }
                 }
                 "Folders" -> FoldersPage(connection, onActivity = { page = "Activity" })
+                "Downloads" -> DownloadsPage(connection, onActivity = { page = "Activity" })
                 "Activity" -> ActivityPage(connection)
                 "Accounts" -> AccountsPage(connection)
                 "Plugins" -> PluginsPage(connection)
@@ -122,7 +123,7 @@ fun LibraryScreen(connection: PythiaConnection) {
 @Composable
 private fun LibraryNavigation(page: String, navigate: (String) -> Unit) {
     val primary = listOf("Library", "Activity", "Devices")
-    val secondary = listOf("Folders", "Accounts", "Plugins", "Save backups", "Settings", "Diagnostics")
+    val secondary = listOf("Folders", "Downloads", "Accounts", "Plugins", "Save backups", "Settings", "Diagnostics")
     var expanded by remember { mutableStateOf(false) }
     val selected = primary.indexOf(page).takeIf { it >= 0 } ?: primary.size
     Column {
@@ -377,8 +378,13 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
 }
 
 @Composable
-private fun AddGameDialog(connection: PythiaConnection, onClose: () -> Unit, onActivity: () -> Unit) {
-    var path by remember { mutableStateOf("") }
+internal fun AddGameDialog(
+    connection: PythiaConnection,
+    onClose: () -> Unit,
+    onActivity: () -> Unit,
+    initialPath: String = "",
+) {
+    var path by remember(initialPath) { mutableStateOf(initialPath) }
     var result by remember { mutableStateOf<Answer?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
