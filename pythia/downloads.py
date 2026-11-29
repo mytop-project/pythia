@@ -54,21 +54,24 @@ def _poll(
     """The folder poll both entry points share: report files not in `seen` (the
     listing taken before anything was launched), until `stop_event` is set (or the
     launched process exits)."""
-    while True:
+    while stop_event is None or not stop_event.is_set():
         try:
             current = _snapshot(watch_dir)
         except OSError:
             # A temporary read failure doesn't make everything new next time.
             current = seen
         for name in sorted(current - seen):
+            if stop_event is not None and stop_event.is_set():
+                return
             on_new_file(watch_dir / name)
         seen = current
 
-        if stop_event is not None and stop_event.is_set():
-            break
         if proc is not None and stop_when_process_exits and proc.poll() is not None:
             break
-        time.sleep(poll_interval)
+        if stop_event is None:
+            time.sleep(poll_interval)
+        elif stop_event.wait(poll_interval):
+            break
 
 
 def watch(
