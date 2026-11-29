@@ -196,7 +196,12 @@ private fun ExportDiagnosticsDialog(connection: PythiaConnection, onClose: () ->
                 Text("Save a report and any available log to a folder on this computer. Review the files before sharing them.")
                 if (report.isNullOrBlank()) {
                     OutlinedTextField(
-                        value = path, onValueChange = { path = it }, enabled = working == null,
+                        value = path,
+                        onValueChange = {
+                            path = it
+                            result = null
+                        },
+                        enabled = working == null,
                         singleLine = true, label = { Text("Destination folder") },
                     )
                     TextButton(enabled = working == null, onClick = {
@@ -228,7 +233,10 @@ private fun ExportDiagnosticsDialog(connection: PythiaConnection, onClose: () ->
                 result = null
                 scope.launch {
                     try {
-                        result = connection.call { exportDiagnostics(path.trim()) }
+                        val exported = connection.call { exportDiagnostics(path.trim()) }
+                        result = if (exported is Answer.Ok && exported.fields["report"]?.text().isNullOrBlank()) {
+                            Answer.Error("Pythia did not report where diagnostics were saved.")
+                        } else exported
                     } finally { working = null }
                 }
             }) { Text("Export") }
