@@ -553,7 +553,11 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
                     busy = true
                     result = null
                     working = "Adding folder…"
-                    success = "Folder added. Games are being scanned."
+                    success = if (roms) {
+                        "Console ROM folder added."
+                    } else {
+                        "Folder added. Games are being scanned."
+                    }
                     try {
                         result = connection.call { addLibraryFolder(path.trim(), if (roms) "roms" else "games") }
                         if (result is Answer.Ok) { path = ""; answer = connection.call { getLibraryFolders() }; connection.refreshGames() }
