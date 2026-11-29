@@ -279,15 +279,21 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
                 item {
                     TextButton(enabled = !busy, onClick = {
                         showChoices = !showChoices
-                        if (showChoices) scope.launch {
-                            reloadLock.withLock {
-                                if (showChoices) choices = connection.call { getLaunchChoices(id) }
+                        if (showChoices) {
+                            choices = null
+                            scope.launch {
+                                reloadLock.withLock {
+                                    if (showChoices) choices = connection.call { getLaunchChoices(id) }
+                                }
                             }
                         }
                     }) { Text(if (showChoices) "Hide launch options" else "How it runs") }
                 }
                 if (showChoices) {
-                    item { AnswerMessage(choices) }
+                    item {
+                        if (choices == null) LoadingStatus("Reading launch options…")
+                        else AnswerMessage(choices)
+                    }
                     val fields = (choices as? Answer.Ok)?.fields
                     val current = fields?.get("current") as? JsonObject
                     val currentExe = current?.get("exe")?.text().orEmpty()
