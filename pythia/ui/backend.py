@@ -868,6 +868,10 @@ class Backend:
         except OSError as e:
             failure = f"Could not watch '{watch_dir_str}': {e}"
             self._job_finish(job, failure, ok=False)
+        except Exception:  # noqa: BLE001 -- end the visible job when the watcher fails
+            logger.exception("Download folder watch failed for %s", watch_dir_str)
+            failure = f"Could not watch '{watch_dir_str}'. Try starting the folder watch again."
+            self._job_finish(job, failure, ok=False)
         else:
             self._job_finish(job, "Stopped watching")
         finally:
