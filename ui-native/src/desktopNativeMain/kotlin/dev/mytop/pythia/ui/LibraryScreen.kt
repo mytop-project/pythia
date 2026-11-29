@@ -511,7 +511,8 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
 
 @Composable
 private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
-    var answer by remember { mutableStateOf<Answer?>(null) }
+    var answer by remember(connection) { mutableStateOf<Answer?>(null) }
+    var lastFolders by remember(connection) { mutableStateOf<Answer.Ok?>(null) }
     var result by remember { mutableStateOf<Answer?>(null) }
     var path by remember { mutableStateOf("") }
     var roms by remember { mutableStateOf(false) }
@@ -524,7 +525,9 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
     val events by connection.events.collectAsState()
     val foldersChanged = events.firstOrNull { it.name == "libraryFoldersChanged" }?.number
     LaunchedEffect(connection, retry, foldersChanged) {
-        answer = connection.call { getLibraryFolders() }
+        val loaded = connection.call { getLibraryFolders() }
+        if (loaded is Answer.Ok) lastFolders = loaded
+        answer = loaded
     }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
@@ -580,13 +583,14 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
             if (foldersStatus == null) LoadingStatus("Loading library folders…")
             else if (foldersStatus !is Answer.Ok) {
                 AnswerMessage(foldersStatus)
+                if (lastFolders.rows("folders").isNotEmpty()) Text("Showing the last loaded folders.")
                 TextButton(enabled = !busy, onClick = {
                     answer = null
                     retry++
                 }) { Text("Retry loading folders") }
             }
         }
-        val folders = answer.rows("folders")
+        val folders = lastFolders.rows("folders")
         if (answer is Answer.Ok && folders.isEmpty()) item { Text("No folders added yet.") }
         itemsIndexed(folders, key = { index, row ->
             val path = row["path"]?.text().orEmpty()
@@ -613,7 +617,7 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
                     }
                 }) { Text("Open folder") }
                 openResult?.let { AnswerMessage(it) }
-                TextButton(enabled = !busy && folderPath.isNotBlank() && folderKind in setOf("games", "roms"), onClick = {
+                TextButton(enabled = !busy && answer is Answer.Ok && folderPath.isNotBlank() && folderKind in setOf("games", "roms"), onClick = {
                     scope.launch {
                         busy = true
                         result = null
