@@ -307,7 +307,8 @@ internal fun SaveBackupsPage(
             }
         }
         item {
-            Button(enabled = !busy && answer != null, onClick = {
+            Button(enabled = !busy && answer != null, onClick = backUp@{
+                if (working != null) return@backUp
                 working = "Backing up saves…"
                 scope.launch {
                     try {
@@ -317,7 +318,8 @@ internal fun SaveBackupsPage(
                     } finally { working = null }
                 }
             }) { Text(if (gameId != null) "Back up this game" else "Back up saves now") }
-            TextButton(enabled = !busy && answer != null, onClick = {
+            TextButton(enabled = !busy && answer != null, onClick = refresh@{
+                if (working != null) return@refresh
                 working = "Refreshing save backups…"
                 scope.launch {
                     try { refreshBackups() }
@@ -389,7 +391,8 @@ internal fun SaveBackupsPage(
                 }
             },
             dismissButton = { TextButton(onClick = { restoring = null }) { Text("Cancel") } },
-            confirmButton = { TextButton(enabled = !busy, onClick = {
+            confirmButton = { TextButton(enabled = !busy, onClick = confirm@{
+                if (working != null || restoring !== copy) return@confirm
                 restoring = null
                 working = "Restoring saves…"
                 scope.launch {
