@@ -27,6 +27,7 @@ sealed interface PythiaState {
         val systemInfo: Answer?,
         val games: TypedAnswer<GetGamesResult>? = null,
         val gamesRefreshError: Answer? = null,
+        val refreshingGames: Boolean = false,
     ) : PythiaState
 
     /** Not connected; [reason] says why in words a screen can show. */
@@ -85,13 +86,21 @@ class PythiaConnection(
     fun refreshGames() { refresh.trySend(Unit) }
 
     private suspend fun updateGames(current: PythiaBackend) = snapshotLock.withLock {
-        val answer = current.getGames()
-        // An old connection must never replace a new connection's library.
-        if (backend === current) _state.update { s ->
-            when {
-                s !is PythiaState.Ready -> s
-                answer is TypedAnswer.Other && s.games is TypedAnswer.Ok -> s.copy(gamesRefreshError = answer.answer)
-                else -> s.copy(games = answer, gamesRefreshError = null)
+        if (backend !== current) return@withLock
+        _state.update { s -> if (s is PythiaState.Ready) s.copy(refreshingGames = true) else s }
+        try {
+            val answer = current.getGames()
+            // An old connection must never replace a new connection's library.
+            if (backend === current) _state.update { s ->
+                when {
+                    s !is PythiaState.Ready -> s
+                    answer is TypedAnswer.Other && s.games is TypedAnswer.Ok -> s.copy(gamesRefreshError = answer.answer)
+                    else -> s.copy(games = answer, gamesRefreshError = null)
+                }
+            }
+        } finally {
+            if (backend === current) _state.update { s ->
+                if (s is PythiaState.Ready) s.copy(refreshingGames = false) else s
             }
         }
     }

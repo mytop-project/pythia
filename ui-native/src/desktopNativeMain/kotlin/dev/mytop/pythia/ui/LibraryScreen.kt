@@ -71,7 +71,9 @@ fun LibraryScreen(connection: PythiaConnection) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(installed, { installed = !installed }, label = { Text("Installed") })
                         FilterChip(favourites, { favourites = !favourites }, label = { Text("Favourites") })
-                        TextButton(onClick = connection::refreshGames) { Text("Refresh") }
+                        TextButton(enabled = !s.refreshingGames, onClick = connection::refreshGames) {
+                            Text(if (s.refreshingGames) "Refreshing…" else "Refresh")
+                        }
                     }
                     s.gamesRefreshError?.let {
                         Text("Could not refresh. Showing the last loaded library.")
