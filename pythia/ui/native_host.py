@@ -1,6 +1,7 @@
 """Run the Python backend and the shared Compose frontend without Qt."""
 
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -24,6 +25,45 @@ def _frontend_environment() -> dict[str, str]:
         else:
             environment["LD_LIBRARY_PATH"] = original
     return environment
+
+
+def _choose_path(title: str, folder: bool) -> str:
+    environment = _frontend_environment()
+    if sys.platform == "win32":
+        windows = Path(os.environ.get("SystemRoot", r"C:\Windows"))
+        powershell = windows / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+        environment["PYTHIA_PICKER_TITLE"] = title
+        dialog = (
+            "$d = New-Object System.Windows.Forms.FolderBrowserDialog; "
+            "$d.Description = $env:PYTHIA_PICKER_TITLE; $d.ShowNewFolderButton = $false; "
+            "if ($d.ShowDialog() -eq 'OK') { [Console]::WriteLine($d.SelectedPath) }"
+            if folder
+            else "$d = New-Object System.Windows.Forms.OpenFileDialog; $d.Title = $env:PYTHIA_PICKER_TITLE; "
+            "if ($d.ShowDialog() -eq 'OK') { [Console]::WriteLine($d.FileName) }"
+        )
+        command = [
+            str(powershell), "-NoProfile", "-NonInteractive", "-STA", "-Command",
+            "$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.Encoding]::UTF8; "
+            "Add-Type -AssemblyName System.Windows.Forms; " + dialog,
+        ]
+    elif zenity := shutil.which("zenity"):
+        command = [zenity, "--file-selection", f"--title={title}", *(["--directory"] if folder else [])]
+    elif kdialog := shutil.which("kdialog"):
+        command = [
+            kdialog, f"--title={title}", "--getexistingdirectory" if folder else "--getopenfilename", str(Path.home())
+        ]
+    else:
+        raise RuntimeError("No desktop file picker is installed. Enter the path directly.")
+
+    completed = subprocess.run(
+        command, env=environment, capture_output=True, encoding="utf-8", errors="replace", timeout=115,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+    if completed.returncode == 0:
+        return completed.stdout.rstrip("\r\n").removeprefix("\ufeff")
+    if sys.platform != "win32" and completed.returncode == 1 and not completed.stderr.strip():
+        return ""
+    raise RuntimeError("The desktop file picker could not open. Enter the path directly.")
 
 
 def run(executable: Path, *, error_console: bool = False, background: bool = False) -> int:
@@ -64,7 +104,7 @@ def run(executable: Path, *, error_console: bool = False, background: bool = Fal
 
     server = None
     try:
-        backend = Backend(error_console=error_console, on_quit=stop.set)
+        backend = Backend(error_console=error_console, on_quit=stop.set, choose_path=_choose_path)
         server = host.start(backend)
         if server is None:
             logger.error("Could not start the shared UI backend channel")

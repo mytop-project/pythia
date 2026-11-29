@@ -311,7 +311,25 @@ private fun FoldersPage(connection: PythiaConnection) {
     LaunchedEffect(connection) { answer = connection.call { getLibraryFolders() } }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("Library folders", style = MaterialTheme.typography.titleLarge) }
-        item { OutlinedTextField(path, { path = it }, label = { Text("Folder path on this computer") }, modifier = Modifier.fillMaxWidth()) }
+        item {
+            OutlinedTextField(
+                path, { path = it }, enabled = !busy, singleLine = true,
+                label = { Text("Folder path on this computer") }, modifier = Modifier.fillMaxWidth(),
+            )
+            TextButton(enabled = !busy, onClick = {
+                busy = true
+                result = null
+                working = "Choose a folder in the system dialog…"
+                scope.launch {
+                    try {
+                        when (val picked = connection.call { pickFolder("Choose a library folder", timeoutMs = 120_000) }) {
+                            is Answer.Ok -> picked.fields["value"]?.text()?.takeIf { it.isNotEmpty() }?.let { path = it }
+                            else -> result = picked
+                        }
+                    } finally { busy = false }
+                }
+            }) { Text("Browse…") }
+        }
         item { ToggleRow("Console ROM folder", roms, enabled = !busy, change = { roms = !roms }) }
         item {
             Button(enabled = path.isNotBlank() && !busy, onClick = {
