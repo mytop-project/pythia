@@ -170,9 +170,17 @@ internal fun DevicesPage(connection: PythiaConnection) {
             }
         }
         item {
-            OutlinedTextField(code, { code = it }, label = { Text("Code shown on a handheld") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            TextButton(enabled = !busy && mode.isEmpty() && code.isNotBlank(),
-                onClick = { requestPairing(PairingRequest("typed", code.trim())) }) { Text("Pair using this code") }
+            val enteredCode = code.trim()
+            val numericCode = enteredCode.all { it in '0'..'9' || it.isWhitespace() }
+            val pairingCode = if (numericCode) enteredCode.filterNot(Char::isWhitespace) else enteredCode
+            val invalidLength = numericCode && pairingCode.isNotEmpty() && pairingCode.length != 6
+            OutlinedTextField(
+                code, { code = it }, label = { Text("Code shown on a handheld") },
+                singleLine = true, modifier = Modifier.fillMaxWidth(), isError = invalidLength,
+                supportingText = { Text("Enter six digits or paste the QR code text.") },
+            )
+            TextButton(enabled = !busy && mode.isEmpty() && pairingCode.isNotEmpty() && !invalidLength,
+                onClick = { requestPairing(PairingRequest("typed", pairingCode)) }) { Text("Pair using this code") }
             result?.let { AnswerMessage(it) }
             (result as? Answer.Ok)?.fields?.let { feedback ->
                 if (feedback["job"] != null) Text("Pairing started. See Activity for progress.")
