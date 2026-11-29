@@ -118,7 +118,7 @@ internal fun SettingsPage(connection: PythiaConnection) {
             OutlinedButton(enabled = !busy && !quitting, onClick = { confirmQuit = true }) {
                 Text("Quit Pythia")
             }
-            AnswerMessage(quitResult)
+            quitResult?.let { AnswerMessage(it) }
         }
     }
     if (showLog) DiagnosticLogDialog(connection, onClose = { showLog = false })
@@ -198,7 +198,7 @@ private fun ExportDiagnosticsDialog(connection: PythiaConnection, onClose: () ->
                     }
                 }
                 working?.let { LoadingStatus(it) }
-                AnswerMessage(result)
+                result?.let { AnswerMessage(it) }
             }
         },
         confirmButton = {

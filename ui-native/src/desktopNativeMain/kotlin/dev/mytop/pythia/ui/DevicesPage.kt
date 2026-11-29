@@ -154,7 +154,7 @@ internal fun DevicesPage(connection: PythiaConnection) {
                         }
                     }) { Text(if (found == null) "Find computers" else "Search again") }
                     if (findingComputers) LoadingStatus("Looking for computers on this network…")
-                    AnswerMessage(found)
+                    found?.let { AnswerMessage(it) }
                     if (found is Answer.Ok && computers.isEmpty()) {
                         Text("No computers are offering to pair. Open pairing on the other computer, then search again.")
                     }

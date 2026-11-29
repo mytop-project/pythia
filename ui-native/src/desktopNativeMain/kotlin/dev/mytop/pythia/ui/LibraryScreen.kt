@@ -376,31 +376,47 @@ private fun ActivityPage(connection: PythiaConnection) {
     var answer by remember { mutableStateOf<Answer?>(null) }
     var result by remember { mutableStateOf<Answer?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var stopping by remember(connection) { mutableStateOf(emptySet<String>()) }
     val events by connection.events.collectAsState()
     val scope = rememberCoroutineScope()
-    LaunchedEffect(events.firstOrNull { it.name == "jobsChanged" }?.number) { answer = connection.call { getJobs() } }
+    LaunchedEffect(connection, events.firstOrNull { it.name == "jobsChanged" }?.number) {
+        answer = connection.call { getJobs() }
+    }
+    val jobs = answer.rows("jobs")
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("Activity", style = MaterialTheme.typography.titleLarge) }
-        item { TextButton(enabled = !busy, onClick = { scope.launch {
+        item { TextButton(enabled = !busy && jobs.any { it["state"]?.text() in listOf("done", "failed") }, onClick = { scope.launch {
             busy = true
             try { result = connection.call { clearFinishedJobs() }; answer = connection.call { getJobs() } }
             finally { busy = false }
         } }) { Text("Clear finished jobs") } }
         item { AnswerMessage(answer); result?.let { AnswerMessage(it) } }
-        val jobs = (answer as? Answer.Ok)?.fields?.get("jobs") as? JsonArray ?: JsonArray(emptyList())
         if (answer is Answer.Ok && jobs.isEmpty()) item { Text("No jobs yet.") }
-        items(jobs) { job ->
-            val row = job.jsonObject
+        items(jobs) { row ->
+            val id = row["id"]?.text().orEmpty()
+            val state = row["state"]?.text()
+            val label = when {
+                state == "failed" -> "Failed"
+                row["cancelled"]?.text() == "true" -> "Cancelled"
+                state == "done" -> "Completed"
+                state == "running" && id in stopping -> "Stopping…"
+                state == "running" -> "Running"
+                else -> state.orEmpty()
+            }
             Column {
                 Text(row["title"]?.text() ?: row["label"]?.text() ?: "Job")
-                Text(row["state"]?.text().orEmpty())
+                Text(label, color = if (state == "failed") MaterialTheme.colorScheme.error else LocalContentColor.current)
                 row["detail"]?.text()?.takeIf { it.isNotBlank() }?.let { Text(it) }
                 row["summary"]?.text()?.takeIf { it.isNotBlank() }?.let { Text(it) }
-                if (row["state"]?.text() == "running" && row["cancellable"]?.text() == "true") TextButton(enabled = !busy, onClick = {
+                if (state == "running" && id.isNotBlank() && id !in stopping && row["cancellable"]?.text() == "true") TextButton(enabled = !busy, onClick = {
+                    busy = true
                     scope.launch {
-                        busy = true
-                        try { result = connection.call { cancelJob(row["id"]?.text().orEmpty()).asAnswer() }; answer = connection.call { getJobs() } }
-                        finally { busy = false }
+                        try {
+                            val cancelled = connection.call { cancelJob(id).asAnswer() }
+                            result = cancelled
+                            if (cancelled is Answer.Ok) stopping = stopping + id
+                            answer = connection.call { getJobs() }
+                        } finally { busy = false }
                     }
                 }) { Text("Cancel") }
             }
