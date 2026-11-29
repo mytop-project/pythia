@@ -261,7 +261,8 @@ internal fun SaveBackupsPage(
     var answer by remember { mutableStateOf<Answer?>(null) }
     var result by remember { mutableStateOf<Answer?>(null) }
     var restoring by remember { mutableStateOf<JsonObject?>(null) }
-    var busy by remember { mutableStateOf(false) }
+    var working by remember { mutableStateOf<String?>(null) }
+    val busy = working != null
     val scope = rememberCoroutineScope()
     LaunchedEffect(connection) { answer = connection.call { getSaveBackups() } }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -275,22 +276,24 @@ internal fun SaveBackupsPage(
             }
         }
         item {
-            Button(enabled = !busy, onClick = { scope.launch {
-                busy = true
-                try {
-                    result = null
-                    result = connection.call { if (gameId == null) backUpSavesNow() else backUpGameSaves(gameId) }
-                    answer = connection.call { getSaveBackups() }
+            Button(enabled = !busy, onClick = {
+                working = "Backing up saves…"
+                scope.launch {
+                    try {
+                        result = null
+                        result = connection.call { if (gameId == null) backUpSavesNow() else backUpGameSaves(gameId) }
+                        answer = connection.call { getSaveBackups() }
+                    } finally { working = null }
                 }
-                finally { busy = false }
-            } }) { Text(if (busy) "Working…" else if (gameId != null) "Back up this game" else "Back up saves now") }
+            }) { Text(if (gameId != null) "Back up this game" else "Back up saves now") }
             TextButton(enabled = !busy && answer != null, onClick = {
-                busy = true
+                working = "Refreshing save backups…"
                 scope.launch {
                     try { answer = connection.call { getSaveBackups() } }
-                    finally { busy = false }
+                    finally { working = null }
                 }
             }) { Text("Refresh") }
+            working?.let { LoadingStatus(it) }
             AnswerMessage(answer)
             result?.let { AnswerMessage(it) }
             (result as? Answer.Ok)?.fields?.let { feedback ->
@@ -349,13 +352,16 @@ internal fun SaveBackupsPage(
                 }
             },
             dismissButton = { TextButton(onClick = { restoring = null }) { Text("Cancel") } },
-            confirmButton = { TextButton(onClick = { restoring = null; scope.launch {
-                busy = true
-                try {
-                    result = null
-                    result = connection.call { restoreSaveCopy(copy["key"]?.text().orEmpty(), copy["path"]?.text().orEmpty(), copy["title"]?.text().orEmpty()) }
-                    answer = connection.call { getSaveBackups() }
-                } finally { busy = false }
-            } }) { Text("Restore") } })
+            confirmButton = { TextButton(enabled = !busy, onClick = {
+                restoring = null
+                working = "Restoring saves…"
+                scope.launch {
+                    try {
+                        result = null
+                        result = connection.call { restoreSaveCopy(copy["key"]?.text().orEmpty(), copy["path"]?.text().orEmpty(), copy["title"]?.text().orEmpty()) }
+                        answer = connection.call { getSaveBackups() }
+                    } finally { working = null }
+                }
+            }) { Text("Restore") } })
     }
 }
