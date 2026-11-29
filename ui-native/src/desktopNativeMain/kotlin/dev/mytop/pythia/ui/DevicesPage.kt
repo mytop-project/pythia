@@ -3,6 +3,7 @@ package dev.mytop.pythia.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -191,7 +192,9 @@ internal fun DevicesPage(connection: PythiaConnection) {
         }
         val rows = devices.rows("devices")
         if (devices is Answer.Ok && rows.isEmpty()) item { Text("No devices are paired yet.") }
-        items(rows) { device ->
+        itemsIndexed(rows, key = { index, device ->
+            device["id"]?.text()?.takeIf { it.isNotBlank() }?.let { "device:$it" } ?: "unidentified-device:$index"
+        }) { _, device ->
             val id = device["id"]?.text().orEmpty()
             Column {
                 Text(device["name"]?.text() ?: "Paired device", style = MaterialTheme.typography.titleMedium)
