@@ -676,7 +676,6 @@ private fun ActivityPage(connection: PythiaConnection) {
     var answer by remember { mutableStateOf<Answer?>(null) }
     var result by remember { mutableStateOf<Answer?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var stopping by remember(connection) { mutableStateOf(emptySet<String>()) }
     var retry by remember(connection) { mutableStateOf(0) }
     val events by connection.events.collectAsState()
     val scope = rememberCoroutineScope()
@@ -737,7 +736,7 @@ private fun ActivityPage(connection: PythiaConnection) {
                 state == "failed" -> "Failed"
                 row["cancelled"]?.text() == "true" -> "Cancelled"
                 state == "done" -> "Completed"
-                state == "running" && id in stopping -> "Stopping…"
+                state == "running" && row["stopping"]?.text() == "true" -> "Stopping…"
                 state == "running" -> "Running"
                 else -> state.orEmpty()
             }
@@ -746,13 +745,12 @@ private fun ActivityPage(connection: PythiaConnection) {
                 Text(label, color = if (state == "failed") MaterialTheme.colorScheme.error else LocalContentColor.current)
                 row["detail"]?.text()?.takeIf { it.isNotBlank() }?.let { Text(it) }
                 row["summary"]?.text()?.takeIf { it.isNotBlank() }?.let { Text(it) }
-                if (state == "running" && id.isNotBlank() && id !in stopping && row["cancellable"]?.text() == "true") TextButton(enabled = !busy, onClick = {
+                if (state == "running" && id.isNotBlank() && row["stopping"]?.text() != "true" && row["cancellable"]?.text() == "true") TextButton(enabled = !busy, onClick = {
                     busy = true
                     scope.launch {
                         try {
                             val cancelled = connection.call { cancelJob(id).asAnswer() }
                             result = cancelled
-                            if (cancelled is Answer.Ok) stopping = stopping + id
                             answer = connection.call { getJobs() }
                         } finally { busy = false }
                     }

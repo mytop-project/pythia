@@ -456,6 +456,7 @@ class Backend:
                 job["summary"] = summary
                 job["ended_at"] = _now()
                 job["cancelled"] = cancelled
+                job.pop("stopping", None)
             self._cancels.pop(job_id, None)
         self.jobsChanged.emit(_jsonable(self._jobs))
         self._record("info" if ok else "warn", "pythia", summary)
@@ -3146,9 +3147,15 @@ class Backend:
         if watching:
             self.stop_watch()
             return ui_contract.ok("cancel_job", job=job_id, stopping=True)
-        flag = self._cancels.get(job_id)
-        if job.get("cancellable") and flag is not None:
-            flag.set()
+        with self._lock:
+            flag = self._cancels.get(job_id)
+            requested = False
+            if job["state"] == "running" and job.get("cancellable") and flag is not None:
+                requested = True
+                job["stopping"] = True
+                flag.set()
+        if requested:
+            self.jobsChanged.emit(self.get_jobs()["jobs"])
             return ui_contract.ok("cancel_job", job=job_id, stopping=True)
         return self._unavailable(
             "cancel_job",
