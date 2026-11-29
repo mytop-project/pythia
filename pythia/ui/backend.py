@@ -1418,11 +1418,17 @@ class Backend:
         from pythia.plugins import library as library_plugins
 
         started = []
+        failed = []
         for p in library_plugins.enabled_plugins():
             if p.credential_fields and p.is_connected():
-                self.sync_account(p.id)
-                started.append(p.id)
-        return {"status": "ok", "started": started}
+                try:
+                    self.sync_account(p.id)
+                except RuntimeError:
+                    logger.exception("Could not start account sync for %s", p.id)
+                    failed.append(p.id)
+                else:
+                    started.append(p.id)
+        return {"status": "ok", "started": started, "failed": failed}
 
     @method("string")
     def import_f95(self, db_path: str):
