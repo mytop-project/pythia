@@ -1650,6 +1650,11 @@
         {
           "name": "path_str",
           "type": "string"
+        },
+        {
+          "name": "kind",
+          "type": "string",
+          "optional": true
         }
       ],
       "returns": "answer"

@@ -2687,9 +2687,9 @@ class Backend:
             self.start_scan(path_str)
         return {"status": "ok"}
 
-    @method("string", returns="answer")
+    @method("string", "string", returns="answer")
     @_guarded
-    def remove_library_folder(self, path_str: str):
+    def remove_library_folder(self, path_str: str, kind: str = ""):
         """Stops tracking a library folder. Nothing in it is touched, and the games already added stay."""
         from pythia import droidtop
 
@@ -2698,9 +2698,10 @@ class Backend:
         from pythia.droidtop import store
 
         folders = store.library_folders()
-        store.set_library_folders(
-            games=[p for p in folders["games"] if p != path_str], roms=[p for p in folders["roms"] if p != path_str]
-        )
+        if kind and kind not in folders:
+            return {"status": "error", "message": "Unknown library folder type."}
+        kinds = (kind,) if kind else ("games", "roms")
+        store.set_library_folders(**{name: [path for path in folders[name] if path != path_str] for name in kinds})
         self.libraryFoldersChanged.emit()
         return {"status": "ok"}
 

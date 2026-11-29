@@ -585,6 +585,7 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
             if (path.isBlank()) "unidentified-folder:$index" else "folder:${row["kind"]?.text()}:$path"
         }) { _, row ->
             val folderPath = row["path"]?.text().orEmpty()
+            val folderKind = row["kind"]?.text().orEmpty()
             val present = row["present"]?.text() == "true"
             var openResult by remember(folderPath) { mutableStateOf<Answer?>(null) }
             var opening by remember(folderPath) { mutableStateOf(false) }
@@ -604,13 +605,13 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
                     }
                 }) { Text("Open folder") }
                 openResult?.let { AnswerMessage(it) }
-                TextButton(enabled = !busy, onClick = {
+                TextButton(enabled = !busy && folderPath.isNotBlank() && folderKind in setOf("games", "roms"), onClick = {
                     scope.launch {
                         busy = true
                         result = null
                         working = "Stopping tracking…"
                         success = "Folder is no longer tracked. Its files remain in place."
-                        try { result = connection.call { removeLibraryFolder(folderPath) }; answer = connection.call { getLibraryFolders() } }
+                        try { result = connection.call { removeLibraryFolder(folderPath, folderKind) }; answer = connection.call { getLibraryFolders() } }
                         finally { busy = false }
                     }
                 }) { Text("Stop tracking folder") }
