@@ -11,6 +11,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.droidtop.lib.ui.contract.Answer
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.*
 
 /** Settings use backend state; a rejected write never leaves an optimistic switch enabled. */
@@ -29,9 +31,12 @@ internal fun SettingsPage(connection: PythiaConnection) {
     var showExport by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val events by connection.events.collectAsState()
-    suspend fun reload() {
-        modes = connection.call { getModes() }
-        config = connection.call { getUiConfig() }
+    val reloadLock = remember(connection) { Mutex() }
+    suspend fun reload() = reloadLock.withLock {
+        val refreshedModes = connection.call { getModes() }
+        val refreshedConfig = connection.call { getUiConfig() }
+        modes = refreshedModes
+        config = refreshedConfig
     }
     fun change(onResult: (Answer) -> Unit = { result = it }, action: suspend () -> Answer) {
         if (busy) return
@@ -62,7 +67,7 @@ internal fun SettingsPage(connection: PythiaConnection) {
                 try { reload() } finally { busy = false }
             } }) { Text("Refresh settings") }
             result?.let { AnswerMessage(it, "Setting saved.") }
-            if (busy) LoadingStatus("Saving settings…")
+            if (busy) LoadingStatus("Updating settings…")
         }
         item {
             Text("Library management", style = MaterialTheme.typography.titleMedium)
