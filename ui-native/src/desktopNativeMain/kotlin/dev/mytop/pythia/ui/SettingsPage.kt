@@ -272,6 +272,7 @@ private fun DiagnosticLogDialog(connection: PythiaConnection, onClose: () -> Uni
                         returnedEntries == null -> Text("Pythia did not return the diagnostic log. Refresh to try again.")
                         returnedEntries.isEmpty() -> Text("No diagnostic entries yet.")
                         entries.isEmpty() -> Text("The diagnostic entries could not be read. Refresh to try again.")
+                        else -> Unit
                     }
                     else -> AnswerMessage(answer)
                 }
