@@ -290,7 +290,7 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
                     }
                 }
                 if (game.versions.isNotEmpty()) {
-                    val currentVersion = game.currentVersion.text()
+                    val currentVersion = game.currentVersion?.text().orEmpty()
                     val canChoose = game.versions.count { !it.version.isNullOrBlank() } > 1 || currentVersion.isNotBlank()
                     item {
                         Text("Versions", style = MaterialTheme.typography.titleMedium)
