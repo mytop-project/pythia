@@ -176,6 +176,7 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
     var renameDraft by remember(id) { mutableStateOf<String?>(null) }
     var renameResult by remember(id) { mutableStateOf<Answer?>(null) }
     var renaming by remember(id) { mutableStateOf(false) }
+    var versionResult by remember(id) { mutableStateOf<Answer?>(null) }
     var running by remember(id) { mutableStateOf(false) }
     var result by remember(id) { mutableStateOf<Answer?>(null) }
     var busy by remember(id) { mutableStateOf(false) }
@@ -188,6 +189,17 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
         running = ((active as? Answer.Ok)?.fields?.get("games") as? JsonArray)?.any {
             it.jsonObject["game_id"]?.text() == id && it.jsonObject["quittable"]?.text() == "true"
         } == true
+    }
+    fun chooseVersion(version: String) {
+        busy = true
+        versionResult = null
+        scope.launch {
+            try {
+                val changed = connection.call { setCurrentVersion(id, version) }
+                versionResult = changed
+                if (changed is Answer.Ok) reload()
+            } finally { busy = false }
+        }
     }
     val detailChange = events.firstOrNull {
         it.name == "gamesChanged" || it.name == "gameStarted" || it.name == "gameStopped"
@@ -277,8 +289,32 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
                         Text("Edit notes on this computer")
                     }
                 }
-                item { Text("Versions", style = MaterialTheme.typography.titleMedium) }
-                items(game.versions) { Text(it.version ?: "Version not recorded") }
+                if (game.versions.isNotEmpty()) {
+                    val currentVersion = game.currentVersion.text()
+                    val canChoose = game.versions.count { !it.version.isNullOrBlank() } > 1 || currentVersion.isNotBlank()
+                    item {
+                        Text("Versions", style = MaterialTheme.typography.titleMedium)
+                        versionResult?.let { AnswerMessage(it, "Version preference saved.") }
+                        if (currentVersion.isNotBlank()) {
+                            TextButton(enabled = !busy, onClick = { chooseVersion("") }) {
+                                Text("Choose version automatically")
+                            }
+                        }
+                    }
+                    items(game.versions) { row ->
+                        val version = row.version.orEmpty()
+                        Column {
+                            Text(version.ifBlank { "Version not recorded" })
+                            if (version.isNotBlank() && version == currentVersion) {
+                                Text("Preferred version", style = MaterialTheme.typography.labelMedium)
+                            } else if (canChoose && version.isNotBlank()) {
+                                TextButton(enabled = !busy, onClick = { chooseVersion(version) }) {
+                                    Text("Prefer $version")
+                                }
+                            }
+                        }
+                    }
+                }
                 if (game.stores.isNotEmpty()) item { Text(game.stores.joinToString(" · ") { it.platform }) }
             }
         }
