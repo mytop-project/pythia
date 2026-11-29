@@ -1400,6 +1400,7 @@ class Backend:
             job,
             f"{result.get('linked', 0)} linked, {result.get('created', 0)} new" if ok else result.get("message", ""),
             ok,
+            cancelled=bool(result.get("cancelled")),
         )
         try:
             self.refresh_games()
