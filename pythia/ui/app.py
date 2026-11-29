@@ -37,6 +37,12 @@ def run(argv: list[str] | None = None) -> int:
     if ui_hint in (None, "native"):
         if frozen:
             executable = bundled_ui if bundled_ui.is_file() else None
+            if executable is not None and not os.access(executable, os.X_OK):
+                report_startup_error(
+                    f"The shared Pythia UI cannot run at {executable}. Reinstall Pythia to restore it.",
+                    background=background,
+                )
+                return 1
         else:
             configured_ui = os.environ.get("PYTHIA_NATIVE_UI")
             if configured_ui:
