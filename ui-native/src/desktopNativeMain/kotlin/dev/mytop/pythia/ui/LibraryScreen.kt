@@ -200,7 +200,8 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
         play = connection.call { getPlayState(id) }
         val active = connection.call { getRunningGames().asAnswer() }
         running = ((active as? Answer.Ok)?.fields?.get("games") as? JsonArray)?.any {
-            it.jsonObject["game_id"]?.text() == id && it.jsonObject["quittable"]?.text() == "true"
+            val game = it as? JsonObject ?: return@any false
+            game["game_id"]?.text() == id && game["quittable"]?.text() == "true"
         } == true
         if (showChoices) choices = connection.call { getLaunchChoices(id) }
     }
