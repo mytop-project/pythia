@@ -1866,7 +1866,15 @@ class Backend:
     def set_start_at_sign_in(self, enabled: bool):
         from pythia import autostart
 
-        autostart.set_enabled(enabled)
+        try:
+            autostart.set_enabled(enabled)
+        except OSError:
+            logger.exception("Could not change start at sign-in")
+            action = "enable" if enabled else "disable"
+            return {
+                "status": "error",
+                "message": f"Could not {action} start at sign-in. See the diagnostic log for details.",
+            }
         return {"status": "ok"}
 
     @method("string", returns="answer")
