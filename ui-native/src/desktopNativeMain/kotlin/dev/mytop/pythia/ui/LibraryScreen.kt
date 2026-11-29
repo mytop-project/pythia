@@ -437,14 +437,29 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
         }
         if (busy) item { LoadingStatus(working) }
         item { result?.let { AnswerMessage(it, success) }; AnswerMessage(answer) }
-        val folders = (answer as? Answer.Ok)?.fields?.get("folders") as? JsonArray ?: JsonArray(emptyList())
+        val folders = answer.rows("folders")
         if (answer is Answer.Ok && folders.isEmpty()) item { Text("No folders added yet.") }
-        items(folders) { folder ->
-            val row = folder.jsonObject
+        items(folders) { row ->
             val folderPath = row["path"]?.text().orEmpty()
+            val present = row["present"]?.text() == "true"
+            var openResult by remember(folderPath) { mutableStateOf<Answer?>(null) }
+            var opening by remember(folderPath) { mutableStateOf(false) }
             Column {
                 Text(folderPath)
-                Text(if (row["present"]?.text() == "true") row["kind"]?.text().orEmpty() else "Folder is not available on this computer")
+                Text(when {
+                    !present -> "Folder is not available on this computer"
+                    row["kind"]?.text() == "roms" -> "Console ROMs"
+                    else -> "Games"
+                })
+                TextButton(enabled = present && folderPath.isNotBlank() && !busy && !opening, onClick = {
+                    opening = true
+                    openResult = null
+                    scope.launch {
+                        try { openResult = connection.call { openPath(folderPath) } }
+                        finally { opening = false }
+                    }
+                }) { Text("Open folder") }
+                openResult?.let { AnswerMessage(it) }
                 TextButton(enabled = !busy, onClick = {
                     scope.launch {
                         busy = true
