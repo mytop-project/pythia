@@ -30,6 +30,7 @@ import functools
 import json
 import logging
 import threading
+import uuid
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -414,7 +415,7 @@ class Backend:
     # ---- jobs: the backend's own operations, start to finish -------------------
     def _job_start(self, kind: str, title: str, detail: str = "", cancellable: bool = False) -> str:
         job = {
-            "id": f"{kind}-{len(self._jobs) + 1}-{int(datetime.datetime.now().timestamp() * 1000)}",
+            "id": f"{kind}-{uuid.uuid4().hex}",
             "kind": kind,
             "title": title,
             "detail": detail,

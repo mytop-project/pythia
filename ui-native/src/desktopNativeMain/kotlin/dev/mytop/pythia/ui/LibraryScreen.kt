@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -729,7 +730,9 @@ private fun ActivityPage(connection: PythiaConnection) {
             result?.let { AnswerMessage(it) }
         }
         if (answer is Answer.Ok && jobs.isEmpty()) item { Text("No jobs yet.") }
-        items(jobs) { row ->
+        itemsIndexed(jobs, key = { index, row ->
+            row["id"]?.text()?.takeIf { it.isNotBlank() }?.let { "job:$it" } ?: "unidentified-job:$index"
+        }) { _, row ->
             val id = row["id"]?.text().orEmpty()
             val state = row["state"]?.text()
             val label = when {
