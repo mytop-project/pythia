@@ -196,7 +196,7 @@ internal fun DevicesPage(connection: PythiaConnection) {
 }
 
 @Composable
-internal fun SaveBackupsPage(connection: PythiaConnection, initialQuery: String = "", onBack: (() -> Unit)? = null) {
+internal fun SaveBackupsPage(connection: PythiaConnection, initialQuery: String = "", gameKeys: Set<String> = emptySet(), onBack: (() -> Unit)? = null) {
     var query by remember(initialQuery) { mutableStateOf(initialQuery) }
     var answer by remember { mutableStateOf<Answer?>(null) }
     var result by remember { mutableStateOf<Answer?>(null) }
@@ -208,7 +208,11 @@ internal fun SaveBackupsPage(connection: PythiaConnection, initialQuery: String 
         item {
             onBack?.let { TextButton(onClick = it) { Text("Back to game") } }
             Text("Save backups", style = MaterialTheme.typography.titleLarge)
-            OutlinedTextField(query, { query = it }, label = { Text("Find backups by game") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            if (gameKeys.isEmpty()) {
+                OutlinedTextField(query, { query = it }, label = { Text("Find backups by game") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            } else {
+                Text(initialQuery, style = MaterialTheme.typography.titleMedium)
+            }
         }
         item {
             Button(enabled = !busy, onClick = { scope.launch {
@@ -226,18 +230,27 @@ internal fun SaveBackupsPage(connection: PythiaConnection, initialQuery: String 
             AnswerMessage(answer)
             result?.let { AnswerMessage(it, "Finished") }
             (result as? Answer.Ok)?.fields?.let { feedback ->
-                feedback["backed_up"]?.text()?.let { Text("$it games backed up") }
+                val backedUp = feedback["backed_up"]?.text()
+                backedUp?.let { Text("$it games backed up") }
                 feedback["files"]?.text()?.let { count ->
-                    Text(if (count == "0") "No save files were put back." else "Restored $count save files.")
+                    Text(when {
+                        backedUp != null -> "$count save files backed up."
+                        count == "0" -> "No save files were put back."
+                        else -> "Restored $count save files."
+                    })
                 }
             }
         }
         val backups = answer.rows("backups")
         if (answer is Answer.Ok && backups.isEmpty()) item { Text("No kept save copies yet.") }
-        val visibleBackups = backups.filter { it["game"]?.text().orEmpty().contains(query.trim(), ignoreCase = true) }
+        val visibleBackups = if (gameKeys.isEmpty()) {
+            backups.filter { it["game"]?.text().orEmpty().contains(query.trim(), ignoreCase = true) }
+        } else {
+            backups.filter { it["key"]?.text().orEmpty() in gameKeys }
+        }
         if (backups.isNotEmpty() && visibleBackups.isEmpty()) item {
-            Text("No save backups match your search.")
-            TextButton(onClick = { query = "" }) { Text("Clear search") }
+            Text(if (gameKeys.isEmpty()) "No save backups match your search." else "No save backups for this game.")
+            if (gameKeys.isEmpty()) TextButton(onClick = { query = "" }) { Text("Clear search") }
         }
         items(visibleBackups) { copy ->
             Column {

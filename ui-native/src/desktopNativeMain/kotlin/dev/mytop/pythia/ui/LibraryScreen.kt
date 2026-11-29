@@ -39,6 +39,7 @@ fun LibraryScreen(connection: PythiaConnection) {
     val libraryScroll = rememberLazyListState()
     var returnFocus by remember { mutableStateOf<String?>(null) }
     var saveSearch by remember { mutableStateOf("") }
+    var saveKeys by remember { mutableStateOf(emptySet<String>()) }
     Column(Modifier.fillMaxSize().padding(16.dp).onPreviewKeyEvent {
         if (it.type == KeyEventType.KeyDown && it.key == Key.Escape && selected != null) {
             if (page == "Save backups") page = "Library" else selected = null
@@ -46,7 +47,7 @@ fun LibraryScreen(connection: PythiaConnection) {
         } else false
     }, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Pythia", style = MaterialTheme.typography.headlineMedium)
-        LibraryNavigation(page) { page = it; selected = null; returnFocus = null; saveSearch = "" }
+        LibraryNavigation(page) { page = it; selected = null; returnFocus = null; saveSearch = ""; saveKeys = emptySet() }
         when (val s = state) {
             PythiaState.Connecting -> { ShellLoading(); Text("Connecting to Pythia…") }
             is PythiaState.Unavailable -> {
@@ -55,8 +56,9 @@ fun LibraryScreen(connection: PythiaConnection) {
             }
             is PythiaState.Ready -> when (page) {
                 "Library" -> if (selected != null) {
-                    GamePage(connection, selected!!, onBack = { selected = null }, onFindBackups = { title ->
+                    GamePage(connection, selected!!, onBack = { selected = null }, onFindBackups = { title, keys ->
                         saveSearch = title
+                        saveKeys = keys
                         page = "Save backups"
                     })
                 } else {
@@ -102,7 +104,7 @@ fun LibraryScreen(connection: PythiaConnection) {
                 "Accounts" -> AccountsPage(connection)
                 "Plugins" -> PluginsPage(connection)
                 "Devices" -> DevicesPage(connection)
-                "Save backups" -> SaveBackupsPage(connection, initialQuery = saveSearch, onBack = if (selected != null) ({ page = "Library" }) else null)
+                "Save backups" -> SaveBackupsPage(connection, initialQuery = saveSearch, gameKeys = saveKeys, onBack = if (selected != null) ({ page = "Library" }) else null)
                 "Settings" -> SettingsPage(connection)
                 else -> {
                     AnswerMessage(s.systemInfo)
@@ -154,7 +156,7 @@ private fun GameRow(game: Card, restoreFocus: Boolean, restored: () -> Unit, ope
 }
 
 @Composable
-private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Unit, onFindBackups: (String) -> Unit) {
+private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Unit, onFindBackups: (String, Set<String>) -> Unit) {
     var detail by remember(id) { mutableStateOf<TypedAnswer<GetGameDetailResult>?>(null) }
     var play by remember(id) { mutableStateOf<Answer?>(null) }
     var choices by remember(id) { mutableStateOf<Answer?>(null) }
@@ -185,7 +187,7 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
                 val game = d.value.fields
                 item { Text(game.title, style = MaterialTheme.typography.headlineMedium) }
                 item { Text((game.platforms + game.runners).joinToString(" · ")) }
-                item { TextButton(onClick = { onFindBackups(game.title) }) { Text("Find save backups") } }
+                item { TextButton(onClick = { onFindBackups(game.title, game.saveKeys.orEmpty().toSet()) }) { Text("Find save backups") } }
                 item {
                     val primary = primaryAction(play)
                     Button(enabled = !busy && primary.enabled, onClick = {

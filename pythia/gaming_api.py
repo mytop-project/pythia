@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from pythia import platform_systems
+from pythia.droidtop.library import keys_of
 from pythia.util.strings import slugify
 
 # What a game page reads that Pythia's records do not carry (docs: the entry shape in pythia.datadir has the name,
@@ -230,6 +231,7 @@ def detail(game: dict, system_uuid: str) -> dict:
         "sort_name": summary["sort_name"],
         "year": summary["year"],
         "notes": notes,
+        "save_keys": sorted({key for entry in entries for key in keys_of(entry) if key not in {"title:", "title2:"}}),
         "platforms": summary["platforms"],
         "runners": summary["runners"],
         "stores": store_ids,

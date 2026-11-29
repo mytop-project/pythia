@@ -366,6 +366,12 @@
             "array": "string"
           }
         },
+        "save_keys": {
+          "type": {
+            "array": "string"
+          },
+          "optional": true
+        },
         "sort_name": {
           "type": "string"
         },
