@@ -269,7 +269,7 @@ internal fun SaveBackupsPage(
         item {
             onBack?.let { TextButton(onClick = it) { Text("Back to game") } }
             Text("Save backups", style = MaterialTheme.typography.titleLarge)
-            if (gameKeys.isEmpty()) {
+            if (gameId == null) {
                 OutlinedTextField(query, { query = it }, label = { Text("Find backups by game") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             } else {
                 Text(initialQuery, style = MaterialTheme.typography.titleMedium)
@@ -321,15 +321,18 @@ internal fun SaveBackupsPage(
             }
         }
         val backups = answer.rows("backups")
-        if (answer is Answer.Ok && backups.isEmpty()) item { Text("No kept save copies yet.") }
-        val visibleBackups = if (gameKeys.isEmpty()) {
+        val visibleBackups = if (gameId == null) {
             backups.filter { it["game"]?.text().orEmpty().contains(query.trim(), ignoreCase = true) }
         } else {
             backups.filter { it["key"]?.text().orEmpty() in gameKeys }
         }
-        if (backups.isNotEmpty() && visibleBackups.isEmpty()) item {
-            Text(if (gameKeys.isEmpty()) "No save backups match your search." else "No save backups for this game.")
-            if (gameKeys.isEmpty()) TextButton(onClick = { query = "" }) { Text("Clear search") }
+        if (answer is Answer.Ok && visibleBackups.isEmpty()) item {
+            Text(when {
+                gameId != null -> "No save backups for this game."
+                backups.isEmpty() -> "No kept save copies yet."
+                else -> "No save backups match your search."
+            })
+            if (gameId == null && backups.isNotEmpty()) TextButton(onClick = { query = "" }) { Text("Clear search") }
         }
         items(visibleBackups) { copy ->
             Column {
