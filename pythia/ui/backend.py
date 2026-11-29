@@ -221,6 +221,7 @@ class Backend:
         self._jobs: list[dict] = []
         self._cancels: dict[str, threading.Event] = {}  # a job's cancel flag, set by cancel_job
         self._detected: list[dict] = []
+        self._watch_error: str | None = None
         # Scan decisions waiting survive a restart (pythia.intake_store; UX review A16).
         from pythia import intake_store
 
@@ -802,6 +803,7 @@ class Backend:
         with self._lock:
             self.stop_watch()
             self._watch_stop_event = stop_event
+            self._watch_error = None
             self._watcher = {
                 "program": command_str,
                 "folder": watch_dir_str,
@@ -825,19 +827,22 @@ class Backend:
         self.downloadDetected.emit(path_str)
 
     def _watch_worker(self, command_str, watch_dir_str, stop_event, job):
+        failure = None
         try:
             if command_str:
                 downloads.launch_and_watch([command_str], Path(watch_dir_str), self._on_new_file, stop_event=stop_event)
             else:
                 downloads.watch(Path(watch_dir_str), self._on_new_file, stop_event=stop_event)
         except OSError as e:
-            self._job_finish(job, f"Could not watch '{watch_dir_str}': {e}", ok=False)
+            failure = f"Could not watch '{watch_dir_str}': {e}"
+            self._job_finish(job, failure, ok=False)
         else:
             self._job_finish(job, "Stopped watching")
         finally:
             with self._lock:
                 if self._watcher and self._watcher.get("job") == job:
                     self._watcher = None
+                    self._watch_error = failure
             self._emit_intake()
 
     @method()
@@ -1949,6 +1954,7 @@ class Backend:
                     "detected": list(self._detected),
                     "decisions": list(self._decisions),
                     "watcher": watcher,
+                    "watch_error": self._watch_error,
                 }
             )
 

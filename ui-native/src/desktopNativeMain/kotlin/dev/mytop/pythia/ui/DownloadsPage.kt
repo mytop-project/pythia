@@ -64,6 +64,9 @@ internal fun DownloadsPage(connection: PythiaConnection, onActivity: () -> Unit)
                     runAction("Stopping the folder watch…") { result = connection.call { stopWatch() }; reload() }
                 }) { Text("Stop watching") }
             } else if (intake is Answer.Ok) {
+                (intake as? Answer.Ok)?.fields?.get("watch_error")?.text()?.takeIf { it.isNotBlank() }?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error)
+                }
                 Text("Watch a folder for new files you may want to add to the library.")
                 OutlinedTextField(
                     folder, { folder = it }, enabled = !busy, singleLine = true,
