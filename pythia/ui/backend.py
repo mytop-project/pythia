@@ -818,7 +818,8 @@ class Backend:
         stop_event = threading.Event()
         job = self._job_start("watch", f"Watching {watch_dir_str}", f"Running {command_str}" if command_str else "")
         with self._lock:
-            self.stop_watch()
+            if self._watch_stop_event is not None:
+                self._watch_stop_event.set()
             self._watch_stop_event = stop_event
             self._watch_error = None
             self._watcher = {
@@ -884,9 +885,12 @@ class Backend:
 
     @method()
     def stop_watch(self):
-        stop_event = self._watch_stop_event
-        if stop_event is not None:
+        with self._lock:
+            stop_event = self._watch_stop_event
+            if stop_event is None or stop_event.is_set():
+                return
             stop_event.set()
+        self._emit_intake()
 
     @method("string")
     def forget_detected(self, path: str):
@@ -3196,13 +3200,14 @@ class Backend:
 
         with self._lock:
             job = next((j for j in self._jobs if j["id"] == job_id), None)
-            watching = bool(self._watcher and self._watcher.get("job") == job_id)
+            watch_stop = self._watch_stop_event if self._watcher and self._watcher.get("job") == job_id else None
         if job is None:
             return ui_contract.error(f"No job {job_id}", slot="cancel_job", code="no-such-job")
         if job["state"] != "running":
             return self._unavailable("cancel_job", f"This job already ended ({job['state']}).")
-        if watching:
-            self.stop_watch()
+        if watch_stop is not None:
+            watch_stop.set()
+            self._emit_intake()
             return ui_contract.ok("cancel_job", job=job_id, stopping=True)
         with self._lock:
             flag = self._cancels.get(job_id)
