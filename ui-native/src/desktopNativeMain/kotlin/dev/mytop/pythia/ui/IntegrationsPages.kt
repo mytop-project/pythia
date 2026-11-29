@@ -26,12 +26,26 @@ internal fun PluginsPage(connection: PythiaConnection) {
     var result by remember { mutableStateOf<Answer?>(null) }
     var query by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf<String?>(null) }
+    var retry by remember(connection) { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(connection) { answer = connection.call { getAllPlugins() } }
+    LaunchedEffect(connection, retry) { answer = connection.call { getAllPlugins() } }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("Plugins", style = MaterialTheme.typography.titleLarge) }
         item { OutlinedTextField(query, { query = it }, label = { Text("Find a plugin") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
-        item { AnswerMessage(answer); result?.let { AnswerMessage(it) } }
+        item {
+            when (val snapshot = answer) {
+                null -> LoadingStatus("Loading plugins…")
+                is Answer.Ok -> Unit
+                else -> {
+                    AnswerMessage(snapshot)
+                    TextButton(enabled = busy == null, onClick = {
+                        answer = null
+                        retry++
+                    }) { Text("Retry loading plugins") }
+                }
+            }
+            result?.let { AnswerMessage(it) }
+        }
         val all = inventory(answer)
         val rows = all.filter { it["display_name"]?.text().orEmpty().contains(query.trim(), ignoreCase = true) }
         if (answer is Answer.Ok && rows.isEmpty()) item { Text(if (all.isEmpty()) "No plugins are installed." else "No plugins match your search.") }
@@ -42,15 +56,18 @@ internal fun PluginsPage(connection: PythiaConnection) {
                 Text(row["display_name"]?.text().orEmpty(), style = MaterialTheme.typography.titleMedium)
                 val kinds = (row["categories"] as? JsonArray).orEmpty().map { categories[it.text()] ?: "Other" }
                 Text((kinds + listOfNotNull(row["version"]?.text(), row["origin"]?.text())).filter { it.isNotBlank() }.joinToString(" · "))
-                ToggleRow(label = "Use ${row["display_name"]?.text().orEmpty()}", on = enabled, enabled = busy == null, change = {
+                ToggleRow(label = "Use ${row["display_name"]?.text().orEmpty()}", on = enabled, enabled = busy == null, change = toggle@{
+                    if (busy != null) return@toggle
+                    busy = id
+                    result = null
                     scope.launch {
-                        busy = id
                         try {
                             result = connection.call { setPluginEnabled(id, !enabled) }
                             answer = connection.call { getAllPlugins() }
                         } finally { busy = null }
                     }
                 })
+                if (busy == id) LoadingStatus("Updating plugin…")
             }
         }
     }
