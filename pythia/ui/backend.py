@@ -513,6 +513,15 @@ class Backend:
         return {"status": "ok"}
 
     def _onboard_worker(self, path_str: str, job: str):
+        try:
+            self._onboard_path(path_str, job)
+        except Exception:  # noqa: BLE001 -- a worker failure must end the visible job
+            logger.exception("Game import failed for %s", path_str)
+            message = "Could not add this game. See the Pythia log for details."
+            self._job_finish(job, message, ok=False)
+            self.onboardComplete.emit({"status": "error", "message": message})
+
+    def _onboard_path(self, path_str: str, job: str):
         from pythia import archives
 
         source_path = path_str
