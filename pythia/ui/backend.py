@@ -238,6 +238,7 @@ class Backend:
         # The library folders are scanned on their own, a minute after start and then every scan_minutes.
         self._library_scan_stop = threading.Event()
         self._library_scan_running = threading.Lock()
+        self._save_archive_lock = threading.Lock()
         threading.Thread(target=self._scan_library_folders_loop, daemon=True, name="pythia-library-scan").start()
         self._follow_agent_events()
         # The handhelds' state changed (a pairing, a session): droidtop-agent's
@@ -2399,9 +2400,11 @@ class Backend:
             return self._agent_unavailable("get_save_backups")
         from pythia.droidtop import saves
 
-        return self._answer_later(
-            "get_save_backups", lambda: {"status": "ok", "backups": self._save_backup_rows(saves)}
-        )
+        def work():
+            with self._save_archive_lock:
+                return {"status": "ok", "backups": self._save_backup_rows(saves)}
+
+        return self._answer_later("get_save_backups", work)
 
     @staticmethod
     def _save_backup_rows(saves) -> list[dict]:
@@ -2440,18 +2443,19 @@ class Backend:
         from pythia.droidtop import saves
 
         def work():
-            selected = next(
-                (row for row in self._save_backup_rows(saves) if key and path and row["key"] == key and row["path"] == path),
-                None,
-            )
-            if selected is None:
-                return ui_contract.error(
-                    "That saved copy is no longer listed for this game. Refresh Save backups and choose it again.",
-                    slot="restore_save_copy",
-                    code="save-copy-unavailable",
+            with self._save_archive_lock:
+                selected = next(
+                    (row for row in self._save_backup_rows(saves) if key and path and row["key"] == key and row["path"] == path),
+                    None,
                 )
-            saved_title = selected["title"]
-            files = saves.restore(key, path, saved_title)
+                if selected is None:
+                    return ui_contract.error(
+                        "That saved copy is no longer listed for this game. Refresh Save backups and choose it again.",
+                        slot="restore_save_copy",
+                        code="save-copy-unavailable",
+                    )
+                saved_title = selected["title"]
+                files = saves.restore(key, path, saved_title)
             self._record("info", "python", f"Put back {files} save files for {saved_title or key}", "restore_save_copy")
             return {"status": "ok", "files": files}
 
@@ -2500,7 +2504,8 @@ class Backend:
                 for e in datadir.list_all_entries()
                 if e.get("system_uuid") == uuid
             ]
-            done = saves.back_up_all(games)
+            with self._save_archive_lock:
+                done = saves.back_up_all(games)
             self._record(
                 "info",
                 "pythia",
