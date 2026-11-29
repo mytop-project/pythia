@@ -59,8 +59,10 @@ internal fun DownloadsPage(connection: PythiaConnection, onActivity: () -> Unit)
                 }
             }
             if (watcher != null) {
-                Text("Watching ${watcher["folder"]?.text().orEmpty()}")
-                Button(enabled = !busy, onClick = {
+                val stopping = watcher["stopping"]?.text() == "true"
+                val watchedFolder = watcher["folder"]?.text().orEmpty()
+                Text(if (stopping) "Stopping watch for $watchedFolder" else "Watching $watchedFolder")
+                Button(enabled = !busy && !stopping, onClick = {
                     runAction("Stopping the folder watch…") { result = connection.call { stopWatch() }; reload() }
                 }) { Text("Stop watching") }
             } else if (intake is Answer.Ok) {

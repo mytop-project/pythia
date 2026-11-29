@@ -842,13 +842,15 @@ class Backend:
             with self._lock:
                 if self._watcher and self._watcher.get("job") == job:
                     self._watcher = None
+                    self._watch_stop_event = None
                     self._watch_error = failure
             self._emit_intake()
 
     @method()
     def stop_watch(self):
-        if self._watch_stop_event is not None:
-            self._watch_stop_event.set()
+        stop_event = self._watch_stop_event
+        if stop_event is not None:
+            stop_event.set()
 
     @method("string")
     def forget_detected(self, path: str):
@@ -1948,6 +1950,8 @@ class Backend:
         decision. Both lists are real and both start empty."""
         with self._lock:
             watcher = self._watcher and {k: v for k, v in self._watcher.items() if k != "job"}
+            if watcher is not None:
+                watcher["stopping"] = self._watch_stop_event is not None and self._watch_stop_event.is_set()
             return _jsonable(
                 {
                     "status": "ok",
