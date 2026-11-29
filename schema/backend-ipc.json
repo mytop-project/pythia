@@ -2115,7 +2115,7 @@
           "optional": true
         }
       ],
-      "returns": "none"
+      "returns": "answer"
     },
     {
       "name": "start_watch_for",

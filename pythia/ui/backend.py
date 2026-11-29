@@ -780,7 +780,8 @@ class Backend:
         row say Watching (mytop-project/tracker#538 retest D4)."""
         self.start_watch(command_str, watch_dir_str, plugin_id)
 
-    @method("string", "string")
+    @method("string", "string", returns="answer")
+    @_guarded
     def start_watch(self, command_str: str, watch_dir_str: str, plugin_id: str = ""):
         """Launch `command_str` (a single executable path -- no argument splitting
         yet) and watch `watch_dir_str` for new files, emitting downloadDetected for
@@ -812,6 +813,7 @@ class Backend:
         threading.Thread(
             target=self._watch_worker, args=(command_str, watch_dir_str, stop_event, job), daemon=True
         ).start()
+        return {"status": "ok"}
 
     def _on_new_file(self, path: Path):
         path_str = str(path)
