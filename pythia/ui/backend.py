@@ -779,13 +779,17 @@ class Backend:
         return ui_contract.ok("resolveDecision")
 
     def _reonboard_worker(self, path_str, decision, job, recorded=None):
-        result = scanning.resolve_decision(path_str, decision, recorded)
+        try:
+            result = scanning.resolve_decision(path_str, decision, recorded)
+        except Exception:  # noqa: BLE001 -- the review job must end even when its worker fails
+            logger.exception("Game review failed for %s", path_str)
+            result = {"status": "error", "message": "Could not apply this review. See the Pythia log for details."}
         ok = result.get("status") == "ok"
-        self.refresh_games()
         self._job_finish(
             job, f"Recorded {result.get('name') or Path(path_str).name}" if ok else result.get("message", ""), ok
         )
         self.onboardComplete.emit(_jsonable(result))
+        self.refresh_games()
 
     # ---- download watching -----------------------------------------------------
     @method("string", "string", "string")
