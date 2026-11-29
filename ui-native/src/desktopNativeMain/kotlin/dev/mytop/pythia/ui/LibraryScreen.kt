@@ -178,6 +178,9 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
     var renameResult by remember(id) { mutableStateOf<Answer?>(null) }
     var renaming by remember(id) { mutableStateOf(false) }
     var versionResult by remember(id) { mutableStateOf<Answer?>(null) }
+    var storeDraft by remember(id) { mutableStateOf<String?>(null) }
+    var storeResult by remember(id) { mutableStateOf<Answer?>(null) }
+    var savingStore by remember(id) { mutableStateOf(false) }
     var running by remember(id) { mutableStateOf(false) }
     var result by remember(id) { mutableStateOf<Answer?>(null) }
     var busy by remember(id) { mutableStateOf(false) }
@@ -339,9 +342,56 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
                         Text(if (version.isBlank()) "A newer version was reported." else "Version $version")
                     }
                 }
-                if (game.stores.isNotEmpty()) item { Text(game.stores.joinToString(" · ") { it.platform }) }
+                item {
+                    Text("Store links", style = MaterialTheme.typography.titleMedium)
+                    if (game.stores.isNotEmpty()) Text(game.stores.map { it.platform }.distinct().joinToString(" · "))
+                    val url = (play as? Answer.Ok)?.fields?.get("store_url")?.text().orEmpty()
+                    if (url.isNotBlank()) {
+                        TextButton(enabled = !busy, onClick = {
+                            scope.launch { storeResult = connection.call { openUrl(url) } }
+                        }) { Text("Open store page") }
+                    }
+                    TextButton(enabled = !busy, onClick = {
+                        storeResult = null
+                        storeDraft = ""
+                    }) { Text("Link a store page…") }
+                    if (storeDraft == null) storeResult?.let { AnswerMessage(it) }
+                }
             }
         }
+    }
+    storeDraft?.let { draft ->
+        AlertDialog(
+            onDismissRequest = { if (!savingStore) { storeResult = null; storeDraft = null } },
+            title = { Text("Link a store page") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = draft, onValueChange = { storeDraft = it }, enabled = !savingStore,
+                        singleLine = true, label = { Text("Store URL or DLsite work code") },
+                    )
+                    storeResult?.let { AnswerMessage(it) }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !savingStore && draft.isNotBlank(), onClick = {
+                    savingStore = true
+                    scope.launch {
+                        try {
+                            val linked = connection.call { setStoreLink(id, "", draft.trim()) }
+                            storeResult = linked
+                            if (linked is Answer.Ok) {
+                                reload()
+                                storeDraft = null
+                            }
+                        } finally { savingStore = false }
+                    }
+                }) { Text(if (savingStore) "Saving…" else "Link page") }
+            },
+            dismissButton = {
+                TextButton(enabled = !savingStore, onClick = { storeResult = null; storeDraft = null }) { Text("Cancel") }
+            },
+        )
     }
     renameDraft?.let { draft ->
         AlertDialog(
