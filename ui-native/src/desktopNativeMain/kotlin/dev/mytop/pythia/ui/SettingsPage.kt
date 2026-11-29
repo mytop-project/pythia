@@ -39,9 +39,10 @@ internal fun SettingsPage(connection: PythiaConnection) {
         modes = refreshedModes
         config = refreshedConfig
     }
-    fun change(onResult: (Answer) -> Unit = { result = it }, action: suspend () -> Answer) {
+    fun change(onResult: (Answer?) -> Unit = { result = it }, action: suspend () -> Answer) {
         if (busy) return
         busy = true
+        onResult(null)
         scope.launch {
             try {
                 onResult(action())
