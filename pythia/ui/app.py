@@ -42,7 +42,7 @@ def run(argv: list[str] | None = None) -> int:
             logger.error("The shared Pythia UI is missing from this installation.")
             return 1
         executable = bundled_ui
-    elif ui_hint is None and getattr(sys, "frozen", False) and bundled_ui.is_file() and "--tray" not in argv:
+    elif ui_hint is None and getattr(sys, "frozen", False) and bundled_ui.is_file():
         executable = bundled_ui
 
     # Settings > Advanced > Log level (Backend.set_log_level writes the same key).
@@ -68,7 +68,7 @@ def run(argv: list[str] | None = None) -> int:
     if executable is not None:
         from pythia.ui import native_host
 
-        return native_host.run(executable, error_console=error_console)
+        return native_host.run(executable, error_console=error_console, background="--tray" in argv)
 
     from pythia.ui import mode
 

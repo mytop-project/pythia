@@ -26,7 +26,7 @@ def _frontend_environment() -> dict[str, str]:
     return environment
 
 
-def run(executable: Path, *, error_console: bool = False) -> int:
+def run(executable: Path, *, error_console: bool = False, background: bool = False) -> int:
     stop = threading.Event()
     ready = threading.Event()
     lock = threading.Lock()
@@ -53,7 +53,8 @@ def run(executable: Path, *, error_console: bool = False) -> int:
 
     running = instance.Instance({"show": show, "quit": quit_app, **commands.HANDLERS})
     if not running.start():
-        instance.request("show")
+        if not background:
+            instance.request("show")
         return 0
 
     server = None
@@ -64,12 +65,15 @@ def run(executable: Path, *, error_console: bool = False) -> int:
             logger.error("Could not start the shared UI backend channel")
             return 1
         ready.set()
-        if show([], logger.error):
+        if not background and show([], logger.error):
             return 1
         while not stop.wait(0.2):
             with lock:
                 result = frontend.poll() if frontend is not None else None
                 if result is not None:
+                    if background:
+                        frontend = None
+                        continue
                     stop.set()
                     return result
         return 0
