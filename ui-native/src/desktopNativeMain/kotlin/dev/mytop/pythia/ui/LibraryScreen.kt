@@ -521,7 +521,11 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
     var importing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var retry by remember(connection) { mutableStateOf(0) }
-    LaunchedEffect(connection, retry) { answer = connection.call { getLibraryFolders() } }
+    val events by connection.events.collectAsState()
+    val foldersChanged = events.firstOrNull { it.name == "libraryFoldersChanged" }?.number
+    LaunchedEffect(connection, retry, foldersChanged) {
+        answer = connection.call { getLibraryFolders() }
+    }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Text("Library folders", style = MaterialTheme.typography.titleLarge)
@@ -560,7 +564,11 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
                     }
                     try {
                         result = connection.call { addLibraryFolder(path.trim(), if (roms) "roms" else "games") }
-                        if (result is Answer.Ok) { path = ""; answer = connection.call { getLibraryFolders() }; connection.refreshGames() }
+                        if (result is Answer.Ok) {
+                            path = ""
+                            retry++
+                            connection.refreshGames()
+                        }
                     } finally { busy = false }
                 }
             }) { Text("Add folder") }
@@ -611,7 +619,10 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
                         result = null
                         working = "Stopping tracking…"
                         success = "Folder is no longer tracked. Its files remain in place."
-                        try { result = connection.call { removeLibraryFolder(folderPath, folderKind) }; answer = connection.call { getLibraryFolders() } }
+                        try {
+                            result = connection.call { removeLibraryFolder(folderPath, folderKind) }
+                            if (result is Answer.Ok) retry++
+                        }
                         finally { busy = false }
                     }
                 }) { Text("Stop tracking folder") }
