@@ -520,7 +520,8 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
     var working by remember { mutableStateOf("") }
     var importing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(connection) { answer = connection.call { getLibraryFolders() } }
+    var retry by remember(connection) { mutableStateOf(0) }
+    LaunchedEffect(connection, retry) { answer = connection.call { getLibraryFolders() } }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Text("Library folders", style = MaterialTheme.typography.titleLarge)
@@ -561,7 +562,18 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
             }) { Text("Add folder") }
         }
         if (busy) item { LoadingStatus(working) }
-        item { result?.let { AnswerMessage(it, success) }; AnswerMessage(answer) }
+        item {
+            result?.let { AnswerMessage(it, success) }
+            val foldersStatus = answer
+            if (foldersStatus == null) LoadingStatus("Loading library folders…")
+            else if (foldersStatus !is Answer.Ok) {
+                AnswerMessage(foldersStatus)
+                TextButton(enabled = !busy, onClick = {
+                    answer = null
+                    retry++
+                }) { Text("Retry loading folders") }
+            }
+        }
         val folders = answer.rows("folders")
         if (answer is Answer.Ok && folders.isEmpty()) item { Text("No folders added yet.") }
         items(folders) { row ->
