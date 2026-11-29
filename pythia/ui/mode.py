@@ -83,9 +83,9 @@ def launch(hint: str | None = None, error_console: bool = False, tray_only: bool
         from PySide6.QtWidgets import QApplication, QFileDialog
     except ImportError:
         print(
-            "Pythia's UI needs PySide6, which isn't installed.\n"
-            "Install it with:  pip install pyside6\n"
-            "(CLI commands -- scan/onboard/list/renpy-patch -- don't need it.)",
+            "The legacy Pythia UI needs PySide6, which is not installed.\n"
+            "To use the shared UI from source, set PYTHIA_NATIVE_UI and launch with --ui native.\n"
+            "For the legacy UI, install the legacy-qt extra: pip install .[legacy-qt]",
             file=sys.stderr,
         )
         sys.exit(1)

@@ -1,18 +1,9 @@
-"""Pythia's Qt application entry point (2026-08-04) -- real replacement for
-the deleted pythia/gui/application.py's GTK Application. Runs the real core
-startup sequence (same as the headless CLI), then hands off to
-pythia.ui.mode.launch() -- the real, already-designed mode selector that
-picks between the three real front ends: the QtWidgets desktop UI
-(pythia/ui/desktop/app.py, the stable/shipped target), the QML big-picture UI
-(pythia/ui/bigpicture/app.py), and "UI-next" (pythia/ui/webview/app.py,
-QtWebEngine rendering the real HTML/CSS/JS mockup at pythia/ui/desktop/web/
-index.html) -- the fast-iteration testing surface for UI changes, explicit-
-hint-only per mode.py's own docstring, never auto-selected.
+"""Start Pythia and select a frontend.
 
-Flags: `--ui <desktop|bigpicture|web>` picks the front end; `--tray` starts with the window
-hidden in the tray (start at sign-in, pythia.autostart); `--error-console`
-turns on the web UI's error console for this run (the config key
-`error_console = True` in pythia.conf turns it on permanently). Off by default.
+With no UI override, frozen installs open their bundled shared UI when present.
+Source installs can point PYTHIA_NATIVE_UI at a separately built executable.
+Use --ui native to require the shared UI explicitly. The desktop, bigpicture,
+and web modes use the legacy frontend selector. --tray starts in the background.
 """
 
 import logging
