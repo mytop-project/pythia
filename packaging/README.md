@@ -12,11 +12,16 @@ Windows and Linux carry the shared native UI. The macOS disk image still carries
 | Linux (x86-64, glibc 2.35+) | `pythia-linux-amd64.deb`, `pythia-linux-x86_64.rpm` | `linux/nfpm.yaml` (nfpm) |
 
 All of them wrap one standalone build, `pyinstaller/pythia.spec`, made from Pythia installed straight into
-the build's environment (`pip install .`, which compiles `pythia._native` with cargo) and
-`freeze_requirements.py`'s list (the dependencies less PyGObject and dbus-python). `.github/workflows/build.yml`
+the build environment, which compiles `pythia._native` with Cargo, using
+`freeze_requirements.py` to select dependencies. The freezer omits PyGObject and dbus-python and includes
+the legacy Qt dependency only for packages that still use it. `.github/workflows/build.yml`
 has one job per system (macOS twice, one per chip), each building, installing and starting what it makes,
 on every push to main and by hand on a `ci/` branch. No wheels are built; one can still be built from the
 repository by hand (`python -m build`).
+
+For development, `pip install .` installs the backend without Qt. Set `PYTHIA_NATIVE_UI` to the absolute
+path of an existing shared UI executable and run `pythia --ui native`. The legacy frontend needs the
+optional dependency from `pip install ".[legacy-qt]"` in the checkout.
 
 The `ci/native-preview` Windows installer bundles the shared Compose front end
 in the `native-ui` directory. Launch Pythia from Start as usual. The Python
