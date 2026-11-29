@@ -79,7 +79,7 @@ internal fun DownloadsPage(connection: PythiaConnection, onActivity: () -> Unit)
                 }) { Text("Browse…") }
                 Button(enabled = !busy && folder.isNotBlank(), onClick = {
                     runAction("Starting the folder watch…") {
-                        result = connection.call { startWatch("", folder.trim()) }
+                        result = connection.call { startWatch("", folder) }
                         reload()
                     }
                 }) { Text("Watch folder") }

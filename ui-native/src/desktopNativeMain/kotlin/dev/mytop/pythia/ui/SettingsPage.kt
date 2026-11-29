@@ -236,7 +236,7 @@ private fun ExportDiagnosticsDialog(connection: PythiaConnection, onClose: () ->
                 result = null
                 scope.launch {
                     try {
-                        val exported = connection.call { exportDiagnostics(path.trim()) }
+                        val exported = connection.call { exportDiagnostics(path) }
                         result = if (exported is Answer.Ok && exported.fields["report"]?.text().isNullOrBlank()) {
                             Answer.Error("Pythia did not report where diagnostics were saved.")
                         } else exported

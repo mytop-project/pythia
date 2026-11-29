@@ -567,7 +567,7 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
                         "Folder added. Games are being scanned."
                     }
                     try {
-                        val added = connection.call { addLibraryFolder(path.trim(), if (roms) "roms" else "games") }
+                        val added = connection.call { addLibraryFolder(path, if (roms) "roms" else "games") }
                         result = added
                         if (added is Answer.Ok) {
                             if (added.fields["already_tracked"]?.text() == "true") {
@@ -698,7 +698,7 @@ internal fun AddGameDialog(
                 result = null
                 scope.launch {
                     try {
-                        val started = connection.call { startOnboard(path.trim()) }
+                        val started = connection.call { startOnboard(path) }
                         if (started is Answer.Ok) {
                             onClose()
                             onActivity()
