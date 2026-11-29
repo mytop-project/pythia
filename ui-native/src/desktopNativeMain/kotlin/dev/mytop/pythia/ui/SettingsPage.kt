@@ -20,6 +20,9 @@ internal fun SettingsPage(connection: PythiaConnection) {
     var result by remember { mutableStateOf<Answer?>(null) }
     var busy by remember { mutableStateOf(false) }
     var confirmation by remember { mutableStateOf<String?>(null) }
+    var confirmQuit by remember { mutableStateOf(false) }
+    var quitting by remember { mutableStateOf(false) }
+    var quitResult by remember { mutableStateOf<Answer?>(null) }
     val scope = rememberCoroutineScope()
     val events by connection.events.collectAsState()
     suspend fun reload() {
@@ -93,6 +96,33 @@ internal fun SettingsPage(connection: PythiaConnection) {
                 }
             } else if (config is Answer.Ok) Text("Log settings are unavailable. Refresh to try again.")
         }
+        item {
+            OutlinedButton(enabled = !busy && !quitting, onClick = { confirmQuit = true }) {
+                Text("Quit Pythia")
+            }
+            AnswerMessage(quitResult)
+        }
+    }
+    if (confirmQuit) {
+        AlertDialog(
+            onDismissRequest = { confirmQuit = false },
+            title = { Text("Quit Pythia?") },
+            text = { Text("This closes Pythia and disconnects paired devices from this computer.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmQuit = false
+                    quitting = true
+                    scope.launch {
+                        try {
+                            quitResult = connection.call { quitApp().asAnswer() }
+                        } finally {
+                            quitting = false
+                        }
+                    }
+                }) { Text("Quit Pythia") }
+            },
+            dismissButton = { TextButton(onClick = { confirmQuit = false }) { Text("Cancel") } },
+        )
     }
     confirmation?.let { action ->
         AlertDialog(onDismissRequest = { confirmation = null },
