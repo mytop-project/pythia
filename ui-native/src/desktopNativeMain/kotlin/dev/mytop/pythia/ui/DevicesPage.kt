@@ -248,6 +248,16 @@ internal fun SaveBackupsPage(
                         else -> "Restored $count save files."
                     })
                 }
+                feedback["no_saves"]?.text()?.toIntOrNull()?.takeIf { it > 0 }?.let { count ->
+                    Text(if (gameId != null) "No local saves were found for this game." else "$count entries had no local saves.")
+                }
+                feedback["unknown"]?.text()?.toIntOrNull()?.takeIf { it > 0 }?.let { count ->
+                    Text(if (gameId != null) "Pythia couldn’t locate some or all of this game’s saves." else "Save locations are unknown for $count entries.")
+                }
+                (feedback["failures"] as? JsonArray).orEmpty().forEach { failure ->
+                    val row = failure as? JsonObject ?: return@forEach
+                    Text("${row["title"]?.text().orEmpty()}: ${row["message"]?.text().orEmpty()}", color = MaterialTheme.colorScheme.error)
+                }
             }
         }
         val backups = answer.rows("backups")
