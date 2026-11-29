@@ -258,9 +258,8 @@ private fun DiagnosticLogDialog(connection: PythiaConnection, onClose: () -> Uni
         answer = null
         answer = connection.call { getUiLog() }
     }
-    val entries = ((answer as? Answer.Ok)?.fields?.get("entries") as? JsonArray)
-        ?.mapNotNull { it as? JsonObject }
-        .orEmpty()
+    val returnedEntries = (answer as? Answer.Ok)?.fields?.get("entries") as? JsonArray
+    val entries = returnedEntries?.mapNotNull { it as? JsonObject }.orEmpty()
 
     AlertDialog(
         onDismissRequest = onClose,
@@ -269,7 +268,11 @@ private fun DiagnosticLogDialog(connection: PythiaConnection, onClose: () -> Uni
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 when (answer) {
                     null -> LoadingStatus("Loading diagnostic log…")
-                    is Answer.Ok -> if (entries.isEmpty()) Text("No diagnostic entries yet.")
+                    is Answer.Ok -> when {
+                        returnedEntries == null -> Text("Pythia did not return the diagnostic log. Refresh to try again.")
+                        returnedEntries.isEmpty() -> Text("No diagnostic entries yet.")
+                        entries.isEmpty() -> Text("The diagnostic entries could not be read. Refresh to try again.")
+                    }
                     else -> AnswerMessage(answer)
                 }
                 if (entries.isNotEmpty()) {
