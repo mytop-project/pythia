@@ -567,8 +567,12 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
                         "Folder added. Games are being scanned."
                     }
                     try {
-                        result = connection.call { addLibraryFolder(path.trim(), if (roms) "roms" else "games") }
-                        if (result is Answer.Ok) {
+                        val added = connection.call { addLibraryFolder(path.trim(), if (roms) "roms" else "games") }
+                        result = added
+                        if (added is Answer.Ok) {
+                            if (added.fields["already_tracked"]?.text() == "true") {
+                                success = "This folder is already tracked under that type."
+                            }
                             path = ""
                             retry++
                             connection.refreshGames()

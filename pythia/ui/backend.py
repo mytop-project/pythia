@@ -2679,9 +2679,10 @@ class Backend:
         if not Path(path_str).is_dir():
             return {"status": "error", "message": f"{path_str} is not a folder on this computer"}
         folders = store.library_folders()
-        if path_str not in folders[kind]:
-            folders[kind].append(path_str)
-            store.set_library_folders(**{kind: folders[kind]})
+        if path_str in folders[kind]:
+            return {"status": "ok", "already_tracked": True}
+        folders[kind].append(path_str)
+        store.set_library_folders(**{kind: folders[kind]})
         self.libraryFoldersChanged.emit()
         if kind == "games":
             self.start_scan(path_str)
