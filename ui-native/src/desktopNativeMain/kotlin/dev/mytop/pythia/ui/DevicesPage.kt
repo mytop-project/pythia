@@ -278,6 +278,7 @@ internal fun SaveBackupsPage(
             Button(enabled = !busy, onClick = { scope.launch {
                 busy = true
                 try {
+                    result = null
                     result = connection.call { if (gameId == null) backUpSavesNow() else backUpGameSaves(gameId) }
                     answer = connection.call { getSaveBackups() }
                 }
@@ -291,8 +292,10 @@ internal fun SaveBackupsPage(
                 }
             }) { Text("Refresh") }
             AnswerMessage(answer)
-            result?.let { AnswerMessage(it, "Finished") }
+            result?.let { AnswerMessage(it) }
             (result as? Answer.Ok)?.fields?.let { feedback ->
+                val failures = (feedback["failures"] as? JsonArray).orEmpty()
+                if (failures.isNotEmpty()) Text("Some saves could not be backed up.", color = MaterialTheme.colorScheme.error)
                 val backedUp = feedback["backed_up"]?.text()
                 backedUp?.let { Text("$it games backed up") }
                 feedback["files"]?.text()?.let { count ->
@@ -308,7 +311,7 @@ internal fun SaveBackupsPage(
                 feedback["unknown"]?.text()?.toIntOrNull()?.takeIf { it > 0 }?.let { count ->
                     Text(if (gameId != null) "Pythia couldn’t locate some or all of this game’s saves." else "Save locations are unknown for $count entries.")
                 }
-                (feedback["failures"] as? JsonArray).orEmpty().forEach { failure ->
+                failures.forEach { failure ->
                     val row = failure as? JsonObject ?: return@forEach
                     Text("${row["title"]?.text().orEmpty()}: ${row["message"]?.text().orEmpty()}", color = MaterialTheme.colorScheme.error)
                 }
@@ -349,6 +352,7 @@ internal fun SaveBackupsPage(
             confirmButton = { TextButton(onClick = { restoring = null; scope.launch {
                 busy = true
                 try {
+                    result = null
                     result = connection.call { restoreSaveCopy(copy["key"]?.text().orEmpty(), copy["path"]?.text().orEmpty(), copy["title"]?.text().orEmpty()) }
                     answer = connection.call { getSaveBackups() }
                 } finally { busy = false }
