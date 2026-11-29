@@ -16,6 +16,7 @@ from pythia import settings
 from pythia.database.games import rebuild_cache
 from pythia.migrations import migrate
 from pythia.startup import init_pythia, run_all_checks
+from pythia.ui.startup_error import report_startup_error
 from pythia.util.log import logger
 
 
@@ -54,11 +55,7 @@ def run(argv: list[str] | None = None) -> int:
                 message += " Reinstall Pythia to restore it."
         else:
             message = "Set PYTHIA_NATIVE_UI to the absolute path of the shared UI executable."
-        logger.error("%s", message)
-        if frozen and sys.platform == "win32" and sys.__stderr__ is None and not background:
-            from ctypes import windll  # noqa: PLC0415
-
-            windll.user32.MessageBoxW(None, message, "Pythia", 0x10)
+        report_startup_error(message, background=background)
         return 1
 
     if executable is not None:

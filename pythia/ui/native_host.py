@@ -12,6 +12,7 @@ from pythia import instance
 from pythia.droidtop import commands
 from pythia.ipc import host
 from pythia.ui.backend import Backend
+from pythia.ui.startup_error import report_startup_error
 from pythia.util.log import logger
 
 
@@ -113,12 +114,19 @@ def run(executable: Path, *, error_console: bool = False, background: bool = Fal
         if stop.is_set():
             return 0
         if server is None:
-            logger.error("Could not start the shared UI backend channel")
+            report_startup_error(
+                "Could not start the shared UI backend channel. See the Pythia log for details.",
+                background=background,
+            )
             return 1
         with lock:
             ready.set()
             open_window = not background or show_requested
-        if open_window and show([], logger.error) and not background:
+        startup_errors: list[str] = []
+        failed_to_show = open_window and show([], startup_errors.append) != 0
+        for message in startup_errors:
+            report_startup_error(message, background=background)
+        if failed_to_show and not background:
             return 0 if stop.is_set() else 1
         while not stop.wait(0.2):
             with lock:
