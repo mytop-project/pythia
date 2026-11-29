@@ -94,6 +94,15 @@ fun LibraryScreen(connection: PythiaConnection) {
                                         (!installed || it.installed) && (!favourites || it.favourite)
                                 }
                             }
+                            LaunchedEffect(games, returnFocus) {
+                                val target = returnFocus ?: return@LaunchedEffect
+                                val index = games.indexOfFirst { it.id == target }
+                                if (index < 0) {
+                                    returnFocus = null
+                                } else if (libraryScroll.layoutInfo.visibleItemsInfo.none { it.key == target }) {
+                                    libraryScroll.scrollToItem(index)
+                                }
+                            }
                             val count = ValueFormat.count(games.size.toLong())
                             Text(if (games.size == 1) "$count game" else "$count games")
                             if (answer.value.games.isEmpty()) {
