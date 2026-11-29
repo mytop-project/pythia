@@ -1377,7 +1377,12 @@ class Backend:
     @method("string")
     def sync_account(self, plugin_id: str):
         job = self._job_start(f"sync:{plugin_id}", f"Sync {plugin_id}", "Owned games", cancellable=True)
-        threading.Thread(target=self._sync_account_worker, args=(plugin_id, job), daemon=True).start()
+        try:
+            threading.Thread(target=self._sync_account_worker, args=(plugin_id, job), daemon=True).start()
+        except RuntimeError as exc:
+            message = "Could not start account sync. Try again."
+            self._job_finish(job, message, ok=False)
+            raise RuntimeError(message) from exc
 
     def _sync_account_worker(self, plugin_id: str, job: str):
         try:
