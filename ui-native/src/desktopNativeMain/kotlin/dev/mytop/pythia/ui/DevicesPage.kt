@@ -258,12 +258,20 @@ internal fun SaveBackupsPage(
     onBack: (() -> Unit)? = null,
 ) {
     var query by remember(initialQuery) { mutableStateOf(initialQuery) }
+    var currentGameKeys by remember(connection, gameId, gameKeys) { mutableStateOf(gameKeys) }
     var answer by remember { mutableStateOf<Answer?>(null) }
     var result by remember { mutableStateOf<Answer?>(null) }
     var restoring by remember { mutableStateOf<JsonObject?>(null) }
     var working by remember { mutableStateOf<String?>(null) }
     val busy = working != null
     val scope = rememberCoroutineScope()
+    suspend fun refreshBackups() {
+        if (gameId != null) {
+            val detail = connection.gameDetail(gameId)
+            if (detail is TypedAnswer.Ok) currentGameKeys = detail.value.saveKeys.orEmpty().toSet()
+        }
+        answer = connection.call { getSaveBackups() }
+    }
     LaunchedEffect(connection) { answer = connection.call { getSaveBackups() } }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
@@ -282,14 +290,14 @@ internal fun SaveBackupsPage(
                     try {
                         result = null
                         result = connection.call { if (gameId == null) backUpSavesNow() else backUpGameSaves(gameId) }
-                        answer = connection.call { getSaveBackups() }
+                        refreshBackups()
                     } finally { working = null }
                 }
             }) { Text(if (gameId != null) "Back up this game" else "Back up saves now") }
             TextButton(enabled = !busy && answer != null, onClick = {
                 working = "Refreshing save backups…"
                 scope.launch {
-                    try { answer = connection.call { getSaveBackups() } }
+                    try { refreshBackups() }
                     finally { working = null }
                 }
             }) { Text("Refresh") }
@@ -327,7 +335,7 @@ internal fun SaveBackupsPage(
         val visibleBackups = if (gameId == null) {
             backups.filter { it["game"]?.text().orEmpty().contains(query.trim(), ignoreCase = true) }
         } else {
-            backups.filter { it["key"]?.text().orEmpty() in gameKeys }
+            backups.filter { it["key"]?.text().orEmpty() in currentGameKeys }
         }
         if (answer is Answer.Ok && visibleBackups.isEmpty()) item {
             Text(when {
