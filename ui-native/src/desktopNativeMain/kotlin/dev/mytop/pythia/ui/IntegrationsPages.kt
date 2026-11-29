@@ -118,22 +118,26 @@ private fun AccountRow(connection: PythiaConnection, row: JsonObject, reload: ()
     val scope = rememberCoroutineScope()
     val browser = row["browser"] as? JsonObject
     val connected = row["connected"]?.text() == "true"
+    fun runAction(action: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        result = null
+        scope.launch {
+            try { action() } finally { busy = false }
+        }
+    }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(row["display_name"]?.text().orEmpty(), style = MaterialTheme.typography.titleMedium)
         Text(if (connected) "Connected" else "Not connected")
         if (browser != null && browser.isNotEmpty()) {
-            TextButton(enabled = !busy, onClick = { scope.launch {
-                busy = true
-                try { result = connection.call { openAccountLogin(id) } } finally { busy = false }
+            TextButton(enabled = !busy, onClick = { runAction {
+                result = connection.call { openAccountLogin(id) }
             } }) { Text("Sign in with your browser") }
             OutlinedTextField(pasted, { pasted = it }, label = { Text(browser["paste"]?.text() ?: "Paste the sign-in response") },
-                modifier = Modifier.fillMaxWidth(), visualTransformation = PasswordVisualTransformation(), singleLine = true)
-            Button(enabled = !busy && pasted.isNotBlank(), onClick = { scope.launch {
-                busy = true
-                try {
-                    result = connection.call { finishAccountConnect(id, pasted.trim()) }
-                    if (result is Answer.Ok) { pasted = ""; reload() }
-                } finally { busy = false }
+                modifier = Modifier.fillMaxWidth(), visualTransformation = PasswordVisualTransformation(), singleLine = true, enabled = !busy)
+            Button(enabled = !busy && pasted.isNotBlank(), onClick = { runAction {
+                result = connection.call { finishAccountConnect(id, pasted.trim()) }
+                if (result is Answer.Ok) { pasted = ""; reload() }
             } }) { Text("Finish sign-in") }
         }
         for (field in (row["fields"] as? JsonArray).orEmpty()) {
@@ -141,20 +145,17 @@ private fun AccountRow(connection: PythiaConnection, row: JsonObject, reload: ()
             val key = spec["key"]!!.text()
             var value by remember(id, key) { mutableStateOf("") }
             OutlinedTextField(value, { value = it }, label = { Text(spec["label"]?.text() ?: "Account value") },
-                modifier = Modifier.fillMaxWidth(), singleLine = true,
+                modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !busy,
                 visualTransformation = if (spec["secret"]?.text() == "true") PasswordVisualTransformation() else VisualTransformation.None)
-            TextButton(enabled = !busy && value.isNotBlank(), onClick = { scope.launch {
-                busy = true
-                try {
-                    result = connection.call { setAccountCredential(id, key, value) }
-                    if (result is Answer.Ok) { value = ""; reload() }
-                } finally { busy = false }
+            TextButton(enabled = !busy && value.isNotBlank(), onClick = { runAction {
+                result = connection.call { setAccountCredential(id, key, value) }
+                if (result is Answer.Ok) { value = ""; reload() }
             } }) { Text("Save ${spec["label"]?.text() ?: "account value"}") }
         }
-        if (connected) TextButton(enabled = !busy, onClick = { scope.launch {
-            busy = true
-            try { result = connection.call { syncAccount(id) } } finally { busy = false }
+        if (connected) TextButton(enabled = !busy, onClick = { runAction {
+            result = connection.call { syncAccount(id) }
         } }) { Text("Sync library") }
+        if (busy) LoadingStatus("Updating account…")
         result?.let { AnswerMessage(it) }
     }
 }
