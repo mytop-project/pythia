@@ -25,6 +25,7 @@ internal fun SettingsPage(connection: PythiaConnection) {
     var quitting by remember { mutableStateOf(false) }
     var quitResult by remember { mutableStateOf<Answer?>(null) }
     var showLog by remember { mutableStateOf(false) }
+    var showExport by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val events by connection.events.collectAsState()
     suspend fun reload() {
@@ -111,6 +112,7 @@ internal fun SettingsPage(connection: PythiaConnection) {
                 }
             } else if (config is Answer.Ok) Text("Log settings are unavailable. Refresh to try again.")
             TextButton(onClick = { showLog = true }) { Text("View diagnostic log") }
+            TextButton(onClick = { showExport = true }) { Text("Export diagnostics…") }
         }
         item {
             OutlinedButton(enabled = !busy && !quitting, onClick = { confirmQuit = true }) {
@@ -120,6 +122,7 @@ internal fun SettingsPage(connection: PythiaConnection) {
         }
     }
     if (showLog) DiagnosticLogDialog(connection, onClose = { showLog = false })
+    if (showExport) ExportDiagnosticsDialog(connection, onClose = { showExport = false })
     if (confirmQuit) {
         AlertDialog(
             onDismissRequest = { confirmQuit = false },
@@ -155,6 +158,65 @@ internal fun SettingsPage(connection: PythiaConnection) {
             }) { Text(when (action) { "enable" -> "Turn on"; "disable" -> "Turn off"; else -> "Remove" }) } },
             dismissButton = { TextButton(onClick = { confirmation = null }) { Text("Cancel") } })
     }
+}
+
+@Composable
+private fun ExportDiagnosticsDialog(connection: PythiaConnection, onClose: () -> Unit) {
+    var path by remember { mutableStateOf("") }
+    var result by remember { mutableStateOf<Answer?>(null) }
+    var working by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val report = (result as? Answer.Ok)?.fields?.get("report")?.text()
+
+    AlertDialog(
+        onDismissRequest = { if (working == null) onClose() },
+        title = { Text("Export diagnostics") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Save a report and any available log to a folder on this computer. Review the files before sharing them.")
+                if (report.isNullOrBlank()) {
+                    OutlinedTextField(
+                        value = path, onValueChange = { path = it }, enabled = working == null,
+                        singleLine = true, label = { Text("Destination folder") },
+                    )
+                    TextButton(enabled = working == null, onClick = {
+                        working = "Choose a destination in the system dialog…"
+                        result = null
+                        scope.launch {
+                            try {
+                                when (val picked = connection.call { pickFolder("Choose a destination", timeoutMs = 120_000) }) {
+                                    is Answer.Ok -> picked.fields["value"]?.text()?.takeIf { it.isNotEmpty() }?.let { path = it }
+                                    else -> result = picked
+                                }
+                            } finally { working = null }
+                        }
+                    }) { Text("Browse…") }
+                } else {
+                    SelectionContainer { Text("Report saved to $report") }
+                    (result as? Answer.Ok)?.fields?.get("log")?.text()?.takeIf { it.isNotBlank() }?.let {
+                        SelectionContainer { Text("Log saved to $it") }
+                    }
+                }
+                working?.let { LoadingStatus(it) }
+                AnswerMessage(result)
+            }
+        },
+        confirmButton = {
+            if (!report.isNullOrBlank()) TextButton(onClick = onClose) { Text("Done") }
+            else TextButton(enabled = working == null && path.isNotBlank(), onClick = {
+                working = "Exporting diagnostics…"
+                result = null
+                scope.launch {
+                    try {
+                        result = connection.call { exportDiagnostics(path.trim()) }
+                    } finally { working = null }
+                }
+            }) { Text("Export") }
+        },
+        dismissButton = {
+            if (report.isNullOrBlank()) TextButton(enabled = working == null, onClick = onClose) { Text("Cancel") }
+        },
+    )
 }
 
 @Composable
