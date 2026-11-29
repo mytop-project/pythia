@@ -22,6 +22,7 @@ internal fun SettingsPage(connection: PythiaConnection) {
     var config by remember { mutableStateOf<Answer?>(null) }
     var result by remember { mutableStateOf<Answer?>(null) }
     var startupResult by remember { mutableStateOf<Answer?>(null) }
+    var serviceResult by remember { mutableStateOf<Answer?>(null) }
     var busy by remember { mutableStateOf(false) }
     var confirmation by remember { mutableStateOf<String?>(null) }
     var confirmQuit by remember { mutableStateOf(false) }
@@ -84,6 +85,7 @@ internal fun SettingsPage(connection: PythiaConnection) {
         }
         item {
             Text("Windows security screens", style = MaterialTheme.typography.titleMedium)
+            serviceResult?.let { AnswerMessage(it, "Service setting saved.") }
             Text("Service mode lets a paired device see and answer UAC prompts and the lock and sign-in screen.")
             if (serviceOn != null && serviceAvailable != null && serviceInstalled != null) {
                 Text(service?.get("state")?.text().orEmpty())
@@ -169,7 +171,10 @@ internal fun SettingsPage(connection: PythiaConnection) {
             }, Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) },
             confirmButton = { TextButton(enabled = !busy && (action != "enable" || consent.isNotBlank()), onClick = {
                 confirmation = null
-                change { connection.call { setServiceMode(action, timeoutMs = 150_000) } }
+                serviceResult = null
+                change(onResult = { serviceResult = it }) {
+                    connection.call { setServiceMode(action, timeoutMs = 150_000) }
+                }
             }) { Text(when (action) { "enable" -> "Turn on"; "disable" -> "Turn off"; else -> "Remove" }) } },
             dismissButton = { TextButton(onClick = { confirmation = null }) { Text("Cancel") } })
     }
@@ -179,7 +184,6 @@ internal fun SettingsPage(connection: PythiaConnection) {
 private fun ExportDiagnosticsDialog(connection: PythiaConnection, onClose: () -> Unit) {
     var path by remember { mutableStateOf("") }
     var result by remember { mutableStateOf<Answer?>(null) }
-    var startupResult by remember { mutableStateOf<Answer?>(null) }
     var working by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val report = (result as? Answer.Ok)?.fields?.get("report")?.text()
