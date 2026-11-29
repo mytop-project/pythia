@@ -2440,8 +2440,19 @@ class Backend:
         from pythia.droidtop import saves
 
         def work():
-            files = saves.restore(key, path, title)
-            self._record("info", "python", f"Put back {files} save files for {title or key}", "restore_save_copy")
+            selected = next(
+                (row for row in self._save_backup_rows(saves) if key and path and row["key"] == key and row["path"] == path),
+                None,
+            )
+            if selected is None:
+                return ui_contract.error(
+                    "That saved copy is no longer listed for this game. Refresh Save backups and choose it again.",
+                    slot="restore_save_copy",
+                    code="save-copy-unavailable",
+                )
+            saved_title = selected["title"]
+            files = saves.restore(key, path, saved_title)
+            self._record("info", "python", f"Put back {files} save files for {saved_title or key}", "restore_save_copy")
             return {"status": "ok", "files": files}
 
         return self._answer_later("restore_save_copy", work)
