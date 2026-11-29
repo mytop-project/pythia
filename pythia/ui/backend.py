@@ -817,9 +817,11 @@ class Backend:
         ).start()
         return {"status": "ok"}
 
-    def _on_new_file(self, path: Path):
+    def _on_new_file(self, path: Path, stop_event: threading.Event):
         path_str = str(path)
         with self._lock:
+            if self._watch_stop_event is not stop_event or stop_event.is_set():
+                return
             if any(entry["path"] == path_str for entry in self._detected):
                 return
             self._detected.insert(0, {"path": path_str, "at": _now()})
@@ -828,6 +830,9 @@ class Backend:
 
     def _watch_worker(self, command_str, watch_dir_str, stop_event, job):
         failure = None
+
+        def detected(path: Path) -> None:
+            self._on_new_file(path, stop_event)
 
         def read_error(unavailable: bool) -> None:
             with self._lock:
@@ -839,10 +844,10 @@ class Backend:
         try:
             if command_str:
                 downloads.launch_and_watch(
-                    [command_str], Path(watch_dir_str), self._on_new_file, stop_event=stop_event, on_read_error=read_error
+                    [command_str], Path(watch_dir_str), detected, stop_event=stop_event, on_read_error=read_error
                 )
             else:
-                downloads.watch(Path(watch_dir_str), self._on_new_file, stop_event=stop_event, on_read_error=read_error)
+                downloads.watch(Path(watch_dir_str), detected, stop_event=stop_event, on_read_error=read_error)
         except OSError as e:
             failure = f"Could not watch '{watch_dir_str}': {e}"
             self._job_finish(job, failure, ok=False)
