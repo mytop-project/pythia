@@ -276,7 +276,7 @@ internal fun SaveBackupsPage(
             }
         }
         item {
-            Button(enabled = !busy, onClick = {
+            Button(enabled = !busy && answer != null, onClick = {
                 working = "Backing up saves…"
                 scope.launch {
                     try {
@@ -294,7 +294,10 @@ internal fun SaveBackupsPage(
                 }
             }) { Text("Refresh") }
             working?.let { LoadingStatus(it) }
-            AnswerMessage(answer)
+            when (val snapshot = answer) {
+                null -> LoadingStatus("Loading save backups…")
+                else -> AnswerMessage(snapshot)
+            }
             result?.let { AnswerMessage(it) }
             (result as? Answer.Ok)?.fields?.let { feedback ->
                 val failures = (feedback["failures"] as? JsonArray).orEmpty()
