@@ -24,6 +24,7 @@ internal fun DownloadsPage(connection: PythiaConnection, onActivity: () -> Unit)
     var folder by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var retry by remember(connection) { mutableStateOf(0) }
     val events by connection.events.collectAsState()
     val scope = rememberCoroutineScope()
     suspend fun reload() { intake = connection.call { getIntake() } }
@@ -34,14 +35,25 @@ internal fun DownloadsPage(connection: PythiaConnection, onActivity: () -> Unit)
             try { action() } finally { busy = false }
         }
     }
-    LaunchedEffect(connection, events.firstOrNull { it.name == "intakeChanged" }?.number) { reload() }
+    LaunchedEffect(connection, retry, events.firstOrNull { it.name == "intakeChanged" }?.number) { reload() }
     val watcher = (intake as? Answer.Ok)?.fields?.get("watcher") as? JsonObject
     val detected = intake.rows("detected")
 
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Text("Downloads", style = MaterialTheme.typography.titleLarge)
-            AnswerMessage(intake)
+            val snapshot = intake
+            when (snapshot) {
+                null -> LoadingStatus("Loading downloads…")
+                is Answer.Ok -> Unit
+                else -> {
+                    AnswerMessage(snapshot)
+                    TextButton(enabled = !busy, onClick = {
+                        intake = null
+                        retry++
+                    }) { Text("Retry loading downloads") }
+                }
+            }
             if (watcher != null) {
                 Text("Watching ${watcher["folder"]?.text().orEmpty()}")
                 Button(enabled = !busy, onClick = {
