@@ -211,7 +211,13 @@ internal fun SaveBackupsPage(connection: PythiaConnection) {
                 try { result = connection.call { backUpSavesNow() }; answer = connection.call { getSaveBackups() } }
                 finally { busy = false }
             } }) { Text(if (busy) "Working…" else "Back up saves now") }
-            TextButton(enabled = !busy, onClick = { scope.launch { answer = connection.call { getSaveBackups() } } }) { Text("Refresh") }
+            TextButton(enabled = !busy && answer != null, onClick = {
+                busy = true
+                scope.launch {
+                    try { answer = connection.call { getSaveBackups() } }
+                    finally { busy = false }
+                }
+            }) { Text("Refresh") }
             AnswerMessage(answer)
             result?.let { AnswerMessage(it, "Finished") }
             (result as? Answer.Ok)?.fields?.let { feedback ->
