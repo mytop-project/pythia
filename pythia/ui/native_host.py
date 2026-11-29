@@ -30,13 +30,17 @@ def run(executable: Path, *, error_console: bool = False, background: bool = Fal
     stop = threading.Event()
     ready = threading.Event()
     lock = threading.Lock()
+    show_requested = False
     frontend: subprocess.Popen | None = None
 
     def show(_args, say):
-        nonlocal frontend
+        nonlocal frontend, show_requested
         with lock:
-            if not ready.is_set() or stop.is_set():
+            if stop.is_set():
                 return 1
+            if not ready.is_set():
+                show_requested = True
+                return 0
             if frontend is not None and frontend.poll() is None:
                 return 0
             try:
@@ -64,8 +68,10 @@ def run(executable: Path, *, error_console: bool = False, background: bool = Fal
         if server is None:
             logger.error("Could not start the shared UI backend channel")
             return 1
-        ready.set()
-        if not background and show([], logger.error):
+        with lock:
+            ready.set()
+            open_window = not background or show_requested
+        if open_window and show([], logger.error) and not background:
             return 1
         while not stop.wait(0.2):
             with lock:
