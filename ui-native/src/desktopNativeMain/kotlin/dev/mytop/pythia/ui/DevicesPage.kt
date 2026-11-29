@@ -21,7 +21,7 @@ private data class PairingRequest(val mode: String, val code: String = "")
 @Composable
 internal fun DevicesPage(connection: PythiaConnection) {
     var devices by remember(connection) { mutableStateOf<Answer?>(null) }
-    var retryDevices by remember(connection) { mutableStateOf(0) }
+    var deviceRefresh by remember(connection) { mutableStateOf(0) }
     var found by remember { mutableStateOf<Answer?>(null) }
     var result by remember { mutableStateOf<Answer?>(null) }
     var status by remember { mutableStateOf<Answer?>(null) }
@@ -62,7 +62,7 @@ internal fun DevicesPage(connection: PythiaConnection) {
             } finally { checkingNetwork = false; busy = false }
         }
     }
-    LaunchedEffect(connection, retryDevices, events.firstOrNull { it.name == "handheldsChanged" }?.number) {
+    LaunchedEffect(connection, deviceRefresh, events.firstOrNull { it.name == "handheldsChanged" }?.number) {
         devices = connection.call { getHandhelds() }
     }
     // Serialize withdrawal while this connection survives. A lost IPC client still needs a backend-owned offer lease.
@@ -78,7 +78,7 @@ internal fun DevicesPage(connection: PythiaConnection) {
                     status = call { if (activeMode == "compare") pairCompareStatus() else pairingStatus() }
                     val state = (status as? Answer.Ok)?.fields?.get("state")?.text()
                     if (state == "paired" || state == "failed" || status !is Answer.Ok) {
-                        devices = call { getHandhelds() }
+                        deviceRefresh++
                         break
                     }
                 }
@@ -123,7 +123,7 @@ internal fun DevicesPage(connection: PythiaConnection) {
                                     busy = true
                                     try {
                                         result = connection.call { confirmPairing(same, timeoutMs = 150_000) }
-                                        if (result is Answer.Ok) { mode = ""; devices = connection.call { getHandhelds() } }
+                                        if (result is Answer.Ok) { mode = ""; deviceRefresh++ }
                                     } finally { busy = false }
                                 } }) { Text(label) }
                             }
@@ -185,7 +185,7 @@ internal fun DevicesPage(connection: PythiaConnection) {
                     AnswerMessage(snapshot)
                     TextButton(enabled = !busy, onClick = {
                         devices = null
-                        retryDevices++
+                        deviceRefresh++
                     }) { Text("Retry loading devices") }
                 }
             }
@@ -205,7 +205,7 @@ internal fun DevicesPage(connection: PythiaConnection) {
                         busy = true
                         try {
                             result = connection.call { if (key == "launch") setHandheldLaunch(id, !on) else setDeviceOffer(id, key, !on) }
-                            devices = connection.call { getHandhelds() }
+                            deviceRefresh++
                         } finally { busy = false }
                     } })
                 }
@@ -243,7 +243,10 @@ internal fun DevicesPage(connection: PythiaConnection) {
             dismissButton = { TextButton(onClick = { forgetting = null }) { Text("Cancel") } },
             confirmButton = { TextButton(onClick = { forgetting = null; scope.launch {
                 busy = true
-                try { result = connection.call { forgetHandheld(device["id"]?.text().orEmpty()) }; devices = connection.call { getHandhelds() } }
+                try {
+                    result = connection.call { forgetHandheld(device["id"]?.text().orEmpty()) }
+                    deviceRefresh++
+                }
                 finally { busy = false }
             } }) { Text("Forget") } })
     }
