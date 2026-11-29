@@ -44,6 +44,17 @@ def run(argv: list[str] | None = None) -> int:
             logger.error("The shared Pythia UI was not found. For a source install, set PYTHIA_NATIVE_UI.")
             return 1
 
+    background = "--tray" in argv
+    if executable is not None:
+        from pythia import instance
+
+        if background:
+            existing = instance.request("ping")
+        else:
+            existing = instance.request("show", on_line=logger.error)
+        if existing is not None:
+            return existing
+
     # Settings > Advanced > Log level (Backend.set_log_level writes the same key).
     saved_level = {"debug": logging.DEBUG, "info": logging.INFO}.get(settings.read_setting("log_level").lower())
     if saved_level is not None:
@@ -67,11 +78,11 @@ def run(argv: list[str] | None = None) -> int:
     if executable is not None:
         from pythia.ui import native_host
 
-        return native_host.run(executable, error_console=error_console, background="--tray" in argv)
+        return native_host.run(executable, error_console=error_console, background=background)
 
     from pythia.ui import mode
 
-    mode.launch(hint=ui_hint, error_console=error_console, tray_only="--tray" in argv)
+    mode.launch(hint=ui_hint, error_console=error_console, tray_only=background)
     return 0
 
 
