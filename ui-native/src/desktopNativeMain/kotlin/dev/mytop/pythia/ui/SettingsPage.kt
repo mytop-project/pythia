@@ -19,6 +19,7 @@ internal fun SettingsPage(connection: PythiaConnection) {
     var modes by remember { mutableStateOf<Answer?>(null) }
     var config by remember { mutableStateOf<Answer?>(null) }
     var result by remember { mutableStateOf<Answer?>(null) }
+    var startupResult by remember { mutableStateOf<Answer?>(null) }
     var busy by remember { mutableStateOf(false) }
     var confirmation by remember { mutableStateOf<String?>(null) }
     var confirmQuit by remember { mutableStateOf(false) }
@@ -32,11 +33,16 @@ internal fun SettingsPage(connection: PythiaConnection) {
         modes = connection.call { getModes() }
         config = connection.call { getUiConfig() }
     }
-    fun change(action: suspend () -> Answer) {
+    fun change(onResult: (Answer) -> Unit = { result = it }, action: suspend () -> Answer) {
         if (busy) return
         busy = true
         scope.launch {
-            try { result = action(); reload() } finally { busy = false }
+            try {
+                onResult(action())
+                reload()
+            } finally {
+                busy = false
+            }
         }
     }
     LaunchedEffect(connection, events.firstOrNull { it.name == "modesChanged" }?.number) { reload() }
@@ -89,12 +95,16 @@ internal fun SettingsPage(connection: PythiaConnection) {
         }
         item {
             Text("Startup", style = MaterialTheme.typography.titleMedium)
+            startupResult?.let { AnswerMessage(it, "Startup setting saved.") }
             val startAtSignIn = ((config as? Answer.Ok)?.fields?.get("start_at_sign_in") as? JsonPrimitive)
                 ?.booleanOrNull
             if (startAtSignIn != null) {
                 Text("Start Pythia in the background so paired devices can connect after you sign in.")
                 ToggleRow("Start at sign-in", startAtSignIn, enabled = !busy && !quitting) {
-                    change { connection.call { setStartAtSignIn(!startAtSignIn) } }
+                    startupResult = null
+                    change(onResult = { startupResult = it }) {
+                        connection.call { setStartAtSignIn(!startAtSignIn) }
+                    }
                 }
             } else {
                 Text("The startup setting is unavailable.")
@@ -164,6 +174,7 @@ internal fun SettingsPage(connection: PythiaConnection) {
 private fun ExportDiagnosticsDialog(connection: PythiaConnection, onClose: () -> Unit) {
     var path by remember { mutableStateOf("") }
     var result by remember { mutableStateOf<Answer?>(null) }
+    var startupResult by remember { mutableStateOf<Answer?>(null) }
     var working by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val report = (result as? Answer.Ok)?.fields?.get("report")?.text()
