@@ -189,6 +189,7 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
         running = ((active as? Answer.Ok)?.fields?.get("games") as? JsonArray)?.any {
             it.jsonObject["game_id"]?.text() == id && it.jsonObject["quittable"]?.text() == "true"
         } == true
+        if (showChoices) choices = connection.call { getLaunchChoices(id) }
     }
     fun chooseVersion(version: String) {
         busy = true
@@ -256,25 +257,40 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
                     TextButton(enabled = !busy, onClick = {
                         showChoices = !showChoices
                         if (showChoices) scope.launch { choices = connection.call { getLaunchChoices(id) } }
-                    }) { Text("How it runs") }
+                    }) { Text(if (showChoices) "Hide launch options" else "How it runs") }
                 }
                 if (showChoices) {
                     item { AnswerMessage(choices) }
                     val fields = (choices as? Answer.Ok)?.fields
+                    val current = fields?.get("current") as? JsonObject
+                    val currentExe = current?.get("exe")?.text().orEmpty()
+                    val currentVia = current?.get("via")?.text()
+                    val manual = fields?.get("chose")?.text() == "true"
                     val options = launchOptions(choices)
+                    if (fields != null) item {
+                        if (currentExe.isNotBlank()) {
+                            val method = if (currentVia == "wine") "with Wine" else "natively"
+                            Text("Play starts $currentExe $method.")
+                            Text(if (manual) "Custom choice" else "Automatic choice")
+                        }
+                        if (options.isEmpty()) Text("No compatible launch programs were found in this folder.")
+                    }
                     items(options) { option ->
+                        val selected = option.exe == currentExe && option.via == currentVia
                         Column {
                             Text(option.exe)
-                            TextButton(enabled = !busy, onClick = {
+                            TextButton(enabled = !busy && !(manual && selected), onClick = {
                                 scope.launch {
                                     busy = true
                                     try { result = connection.call { setLaunch(id, option.exe, option.via) }; reload() }
                                     finally { busy = false }
                                 }
-                            }) { Text("Run ${if (option.via == "wine") "with Wine" else "natively"}") }
+                            }) {
+                                Text(if (manual && selected) "Selected" else if (option.via == "wine") "Choose Wine" else "Choose native")
+                            }
                         }
                     }
-                    if (fields != null) item {
+                    if (manual) item {
                         TextButton(enabled = !busy, onClick = { scope.launch {
                             busy = true
                             try { result = connection.call { setLaunch(id, "", "native") }; reload() }
