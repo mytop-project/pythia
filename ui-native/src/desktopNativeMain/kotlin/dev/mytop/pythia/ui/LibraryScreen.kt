@@ -702,11 +702,14 @@ private fun ActivityPage(connection: PythiaConnection) {
             }) { Text(if (checkingUpdates) "Checking F95zone for updates…" else "Check F95zone for updates") }
         }
         val decisions = intake.rows("decisions")
+            .mapNotNull { decision ->
+                decision["path"]?.text()?.takeIf { it.isNotBlank() }?.let { it to decision }
+            }
+            .distinctBy { it.first }
         if (decisions.isNotEmpty()) {
             item { Text("Games to review", style = MaterialTheme.typography.titleMedium) }
-            items(decisions) { decision ->
-                val path = decision["path"]?.text().orEmpty()
-                TextButton(enabled = path.isNotBlank(), onClick = { review = decision }) {
+            items(decisions, key = { "review:${it.first}" }) { (path, decision) ->
+                TextButton(onClick = { review = decision }) {
                     Text(decision["name"]?.text()?.takeIf { it.isNotBlank() } ?: path)
                 }
             }
