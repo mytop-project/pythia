@@ -28,6 +28,7 @@ internal fun DevicesPage(connection: PythiaConnection) {
     var invitation by remember { mutableStateOf<Answer?>(null) }
     var mode by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
+    var codePairingRequest by remember(connection) { mutableStateOf<Answer?>(null) }
     var busy by remember { mutableStateOf(false) }
     var forgetting by remember { mutableStateOf<JsonObject?>(null) }
     var networkRequest by remember { mutableStateOf<PairingRequest?>(null) }
@@ -38,8 +39,9 @@ internal fun DevicesPage(connection: PythiaConnection) {
     val events by connection.events.collectAsState()
     suspend fun startPairing(request: PairingRequest) {
         if (request.mode == "typed") {
-            result = connection.call { pairWithCode(request.code) }
-            if (result is Answer.Ok) code = ""
+            val requestAnswer = connection.call { pairWithCode(request.code) }
+            codePairingRequest = requestAnswer
+            if (requestAnswer is Answer.Ok) code = ""
         } else {
             result = null
             status = null
@@ -180,7 +182,12 @@ internal fun DevicesPage(connection: PythiaConnection) {
                 supportingText = { Text("Enter six digits or paste the QR code text.") },
             )
             TextButton(enabled = !busy && mode.isEmpty() && pairingCode.isNotEmpty() && !invalidLength,
-                onClick = { requestPairing(PairingRequest("typed", pairingCode)) }) { Text("Pair using this code") }
+                onClick = {
+                    codePairingRequest = null
+                    result = null
+                    requestPairing(PairingRequest("typed", pairingCode))
+                }) { Text("Pair using this code") }
+            codePairingRequest?.let { AnswerMessage(it, "Pairing started. See Activity for the result.") }
             result?.let { AnswerMessage(it) }
             (result as? Answer.Ok)?.fields?.let { feedback ->
                 if (feedback["job"] != null) Text("Pairing started. See Activity for progress.")
