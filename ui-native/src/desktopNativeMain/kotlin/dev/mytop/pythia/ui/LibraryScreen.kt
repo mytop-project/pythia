@@ -43,6 +43,7 @@ fun LibraryScreen(connection: PythiaConnection) {
     var returnFocus by remember { mutableStateOf<String?>(null) }
     var saveSearch by remember { mutableStateOf("") }
     var saveKeys by remember { mutableStateOf(emptySet<String>()) }
+    var downloadFolder by remember(connection) { mutableStateOf("") }
     val search = query.trim()
     LaunchedEffect(search, installed, favourites) {
         libraryScroll.scrollToItem(0)
@@ -114,7 +115,10 @@ fun LibraryScreen(connection: PythiaConnection) {
                     }
                 }
                 "Folders" -> FoldersPage(connection, onActivity = { page = "Activity" })
-                "Downloads" -> DownloadsPage(connection, onActivity = { page = "Activity" })
+                "Downloads" -> DownloadsPage(
+                    connection, folder = downloadFolder, onFolderChange = { downloadFolder = it },
+                    onActivity = { page = "Activity" },
+                )
                 "Activity" -> ActivityPage(connection)
                 "Accounts" -> AccountsPage(connection)
                 "Plugins" -> PluginsPage(connection)

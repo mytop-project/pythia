@@ -18,11 +18,15 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 
 @Composable
-internal fun DownloadsPage(connection: PythiaConnection, onActivity: () -> Unit) {
+internal fun DownloadsPage(
+    connection: PythiaConnection,
+    folder: String,
+    onFolderChange: (String) -> Unit,
+    onActivity: () -> Unit,
+) {
     var intake by remember { mutableStateOf<Answer?>(null) }
     var result by remember { mutableStateOf<Answer?>(null) }
     var successMessage by remember { mutableStateOf<String?>(null) }
-    var folder by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var working by remember { mutableStateOf("") }
@@ -84,14 +88,14 @@ internal fun DownloadsPage(connection: PythiaConnection, onActivity: () -> Unit)
                 }
                 Text("Watch a folder for new files you may want to add to the library.")
                 OutlinedTextField(
-                    folder, { folder = it }, enabled = !busy, singleLine = true,
+                    folder, onFolderChange, enabled = !busy, singleLine = true,
                     label = { Text("Download folder") }, modifier = Modifier.fillMaxWidth(),
                 )
                 TextButton(enabled = !busy, onClick = {
                     runAction("Choose a folder in the system dialog…") {
                         val picked = connection.call { pickFolder("Choose a download folder", timeoutMs = 120_000) }
                         if (picked is Answer.Ok) {
-                            picked.fields["value"]?.text()?.takeIf { it.isNotEmpty() }?.let { folder = it }
+                            picked.fields["value"]?.text()?.takeIf { it.isNotEmpty() }?.let(onFolderChange)
                         } else result = picked
                     }
                 }) { Text("Browse…") }
