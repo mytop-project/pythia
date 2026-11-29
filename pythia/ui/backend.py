@@ -2193,6 +2193,11 @@ class Backend:
         except AgentError as exc:
             result = {"status": "error", "message": str(exc)}
             self._job_finish(job, str(exc), ok=False)
+        except Exception:  # noqa: BLE001 -- the pairing job must finish even when the worker fails
+            logger.exception("Pairing with a handheld failed")
+            message = "Could not finish pairing. Try again with a new code."
+            result = {"status": "error", "message": message}
+            self._job_finish(job, message, ok=False)
         self.pairingFinished.emit(result)
         self.handheldsChanged.emit()
 
