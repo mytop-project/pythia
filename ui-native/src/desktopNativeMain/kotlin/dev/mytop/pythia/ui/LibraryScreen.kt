@@ -525,6 +525,7 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
     val events by connection.events.collectAsState()
     val foldersChanged = events.firstOrNull { it.name == "libraryFoldersChanged" }?.number
     LaunchedEffect(connection, retry, foldersChanged) {
+        answer = null
         val loaded = connection.call { getLibraryFolders() }
         if (loaded is Answer.Ok) lastFolders = loaded
         answer = loaded
@@ -580,8 +581,9 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
         item {
             result?.let { AnswerMessage(it, success) }
             val foldersStatus = answer
-            if (foldersStatus == null) LoadingStatus("Loading library folders…")
-            else if (foldersStatus !is Answer.Ok) {
+            if (foldersStatus == null) {
+                LoadingStatus(if (lastFolders == null) "Loading library folders…" else "Refreshing library folders…")
+            } else if (foldersStatus !is Answer.Ok) {
                 AnswerMessage(foldersStatus)
                 if (lastFolders.rows("folders").isNotEmpty()) Text("Showing the last loaded folders.")
                 TextButton(enabled = !busy, onClick = {
