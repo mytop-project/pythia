@@ -73,6 +73,10 @@ fun LibraryScreen(connection: PythiaConnection) {
                         FilterChip(favourites, { favourites = !favourites }, label = { Text("Favourites") })
                         TextButton(onClick = connection::refreshGames) { Text("Refresh") }
                     }
+                    s.gamesRefreshError?.let {
+                        Text("Could not refresh. Showing the last loaded library.")
+                        AnswerMessage(it)
+                    }
                     when (val answer = s.games) {
                         null -> { ShellLoading(); Text("Reading your library…") }
                         is TypedAnswer.Other -> AnswerMessage(answer.answer)

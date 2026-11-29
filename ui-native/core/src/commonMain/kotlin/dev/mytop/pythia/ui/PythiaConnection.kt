@@ -22,7 +22,12 @@ sealed interface PythiaState {
     data object Connecting : PythiaState
 
     /** Connected: Pythia's `hello`, `get_system_info` once it has answered, and `get_games`, a typed answer, after it. */
-    data class Ready(val hello: Answer, val systemInfo: Answer?, val games: TypedAnswer<GetGamesResult>? = null) : PythiaState
+    data class Ready(
+        val hello: Answer,
+        val systemInfo: Answer?,
+        val games: TypedAnswer<GetGamesResult>? = null,
+        val gamesRefreshError: Answer? = null,
+    ) : PythiaState
 
     /** Not connected; [reason] says why in words a screen can show. */
     data class Unavailable(val reason: String) : PythiaState
@@ -83,7 +88,11 @@ class PythiaConnection(
         val answer = current.getGames()
         // An old connection must never replace a new connection's library.
         if (backend === current) _state.update { s ->
-            if (s is PythiaState.Ready) s.copy(games = answer) else s
+            when {
+                s !is PythiaState.Ready -> s
+                answer is TypedAnswer.Other && s.games is TypedAnswer.Ok -> s.copy(gamesRefreshError = answer.answer)
+                else -> s.copy(games = answer, gamesRefreshError = null)
+            }
         }
     }
 
