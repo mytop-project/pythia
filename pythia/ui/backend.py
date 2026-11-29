@@ -1395,13 +1395,16 @@ class Backend:
             self._record("error", "python", f"sync_account({plugin_id}) failed: {exc}", "sync_account")
             logger.exception("sync_account(%s) failed", plugin_id)
             result = {"status": "error", "message": str(exc)}
-        self.refresh_games()
         ok = result.get("status") == "ok"
         self._job_finish(
             job,
             f"{result.get('linked', 0)} linked, {result.get('created', 0)} new" if ok else result.get("message", ""),
             ok,
         )
+        try:
+            self.refresh_games()
+        except Exception:  # noqa: BLE001 -- the sync result is already recorded
+            logger.exception("Could not refresh the library after syncing %s", plugin_id)
         self.accountSyncComplete.emit(plugin_id, _jsonable(result))
 
     @method(returns="answer")
