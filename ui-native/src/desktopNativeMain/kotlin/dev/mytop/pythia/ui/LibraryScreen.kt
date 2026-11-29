@@ -24,6 +24,8 @@ import dev.droidtop.shell.gamepad.rowFocus
 import dev.mytop.pythia.ui.backend.Card
 import dev.mytop.pythia.ui.backend.GetGameDetailResult
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.*
 
 /** The native library calls the existing core; it never opens game files or guesses an action's result. */
@@ -193,10 +195,11 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
     var busy by remember(id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val events by connection.events.collectAsState()
-    suspend fun reload() {
+    val reloadLock = remember(connection, id) { Mutex() }
+    suspend fun reload() = reloadLock.withLock {
         val loadedDetail = connection.gameDetail(id)
         detail = loadedDetail
-        if (loadedDetail !is TypedAnswer.Ok) return
+        if (loadedDetail !is TypedAnswer.Ok) return@withLock
         play = connection.call { getPlayState(id) }
         val active = connection.call { getRunningGames().asAnswer() }
         running = ((active as? Answer.Ok)?.fields?.get("games") as? JsonArray)?.any {
@@ -276,7 +279,11 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
                 item {
                     TextButton(enabled = !busy, onClick = {
                         showChoices = !showChoices
-                        if (showChoices) scope.launch { choices = connection.call { getLaunchChoices(id) } }
+                        if (showChoices) scope.launch {
+                            reloadLock.withLock {
+                                if (showChoices) choices = connection.call { getLaunchChoices(id) }
+                            }
+                        }
                     }) { Text(if (showChoices) "Hide launch options" else "How it runs") }
                 }
                 if (showChoices) {
