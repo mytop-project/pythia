@@ -19,7 +19,8 @@ private data class PairingRequest(val mode: String, val code: String = "")
 
 @Composable
 internal fun DevicesPage(connection: PythiaConnection) {
-    var devices by remember { mutableStateOf<Answer?>(null) }
+    var devices by remember(connection) { mutableStateOf<Answer?>(null) }
+    var retryDevices by remember(connection) { mutableStateOf(0) }
     var found by remember { mutableStateOf<Answer?>(null) }
     var result by remember { mutableStateOf<Answer?>(null) }
     var status by remember { mutableStateOf<Answer?>(null) }
@@ -60,7 +61,7 @@ internal fun DevicesPage(connection: PythiaConnection) {
             } finally { checkingNetwork = false; busy = false }
         }
     }
-    LaunchedEffect(events.firstOrNull { it.name == "handheldsChanged" }?.number) {
+    LaunchedEffect(connection, retryDevices, events.firstOrNull { it.name == "handheldsChanged" }?.number) {
         devices = connection.call { getHandhelds() }
     }
     // Serialize withdrawal while this connection survives. A lost IPC client still needs a backend-owned offer lease.
@@ -176,7 +177,17 @@ internal fun DevicesPage(connection: PythiaConnection) {
                 if (feedback["job"] != null) Text("Pairing started. See Activity for progress.")
                 feedback["paired"]?.text()?.let { Text("Paired with $it") }
             }
-            AnswerMessage(devices)
+            when (val snapshot = devices) {
+                null -> LoadingStatus("Loading paired devices…")
+                is Answer.Ok -> Unit
+                else -> {
+                    AnswerMessage(snapshot)
+                    TextButton(enabled = !busy, onClick = {
+                        devices = null
+                        retryDevices++
+                    }) { Text("Retry loading devices") }
+                }
+            }
         }
         val rows = devices.rows("devices")
         if (devices is Answer.Ok && rows.isEmpty()) item { Text("No devices are paired yet.") }
