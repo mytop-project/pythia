@@ -1976,8 +1976,16 @@ class Backend:
             "jobs": self.get_jobs().get("jobs", []),
         }
         payload = json.dumps(data, indent=2, default=str)
-        with report.open("x", encoding="utf-8") as output:
-            output.write(payload)
+        output = report.open("x", encoding="utf-8")
+        try:
+            with output:
+                output.write(payload)
+        except OSError:
+            try:
+                report.unlink(missing_ok=True)
+            except OSError:
+                logger.exception("Could not remove the incomplete diagnostic report")
+            raise
         result = {"status": "ok", "report": str(report), "log": None}
         source = Path(LOG_FILENAME)
         if source.is_file():
