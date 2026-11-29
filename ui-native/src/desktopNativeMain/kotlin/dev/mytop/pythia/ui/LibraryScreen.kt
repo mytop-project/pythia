@@ -160,7 +160,8 @@ private fun GameRow(game: Card, restoreFocus: Boolean, restored: () -> Unit, ope
         .clickable(onClick = open).padding(12.dp)) {
         Text(game.title, style = MaterialTheme.typography.titleMedium)
         Text(listOfNotNull(if (game.installed) "Installed" else "Not installed", game.runner,
-            if (game.favourite) "Favourite" else null).joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (game.favourite) "Favourite" else null,
+            if (game.hasUpdate) "Update found" else null).joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -329,6 +330,13 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
                                 }
                             }
                         }
+                    }
+                }
+                if (game.availableUpdates.isNotEmpty()) {
+                    item { Text("Updates found", style = MaterialTheme.typography.titleMedium) }
+                    items(game.availableUpdates.distinct()) { update ->
+                        val version = update["version"]?.text().orEmpty()
+                        Text(if (version.isBlank()) "A newer version was reported." else "Version $version")
                     }
                 }
                 if (game.stores.isNotEmpty()) item { Text(game.stores.joinToString(" · ") { it.platform }) }
@@ -577,6 +585,18 @@ private fun ActivityPage(connection: PythiaConnection) {
     val jobs = answer.rows("jobs")
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("Activity", style = MaterialTheme.typography.titleLarge) }
+        item {
+            val checkingUpdates = jobs.any { it["kind"]?.text() == "updates" && it["state"]?.text() == "running" }
+            TextButton(enabled = !busy && !checkingUpdates && answer is Answer.Ok, onClick = {
+                busy = true
+                scope.launch {
+                    try {
+                        result = connection.call { checkUpdates() }
+                        answer = connection.call { getJobs() }
+                    } finally { busy = false }
+                }
+            }) { Text(if (checkingUpdates) "Checking F95zone for updates…" else "Check F95zone for updates") }
+        }
         val decisions = intake.rows("decisions")
         if (decisions.isNotEmpty()) {
             item { Text("Games to review", style = MaterialTheme.typography.titleMedium) }
