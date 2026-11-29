@@ -40,6 +40,8 @@ internal fun DownloadsPage(connection: PythiaConnection, onActivity: () -> Unit)
     LaunchedEffect(connection, retry, events.firstOrNull { it.name == "intakeChanged" }?.number) { reload() }
     val watcher = (intake as? Answer.Ok)?.fields?.get("watcher") as? JsonObject
     val detected = intake.rows("detected")
+        .mapNotNull { it["path"]?.text()?.takeIf(String::isNotBlank) }
+        .distinct()
 
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
@@ -86,14 +88,13 @@ internal fun DownloadsPage(connection: PythiaConnection, onActivity: () -> Unit)
             result?.let { AnswerMessage(it) }
         }
         if (intake is Answer.Ok && detected.isEmpty()) item { Text("No new downloads detected.") }
-        items(detected) { entry ->
-            val path = entry["path"]?.text().orEmpty()
+        items(detected, key = { it }) { path ->
             Column {
                 Text(path)
-                TextButton(enabled = !busy && path.isNotBlank(), onClick = { selected = path }) {
+                TextButton(enabled = !busy, onClick = { selected = path }) {
                     Text("Add to library…")
                 }
-                TextButton(enabled = !busy && path.isNotBlank(), onClick = {
+                TextButton(enabled = !busy, onClick = {
                     runAction("Dismissing download…") { result = connection.call { forgetDetected(path) }; reload() }
                 }) { Text("Dismiss") }
             }
