@@ -216,7 +216,9 @@ internal fun SaveBackupsPage(connection: PythiaConnection) {
             result?.let { AnswerMessage(it, "Finished") }
             (result as? Answer.Ok)?.fields?.let { feedback ->
                 feedback["backed_up"]?.text()?.let { Text("$it games backed up") }
-                feedback["files"]?.text()?.let { Text("$it save files copied") }
+                feedback["files"]?.text()?.let { count ->
+                    Text(if (count == "0") "No save files were put back." else "Restored $count save files.")
+                }
             }
         }
         val backups = answer.rows("backups")
@@ -233,7 +235,14 @@ internal fun SaveBackupsPage(connection: PythiaConnection) {
     }
     restoring?.let { copy ->
         AlertDialog(onDismissRequest = { restoring = null }, title = { Text("Restore this save copy?") },
-            text = { Text("This replaces the current saves for ${copy["game"]?.text() ?: "this game"}. Pythia keeps the current saves as another copy first.") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("This replaces the current saves for ${copy["game"]?.text() ?: "this game"}. Pythia keeps the current saves as another copy first.")
+                    val copyDetails = listOf("system", "last_snapshot", "size")
+                        .mapNotNull { copy[it]?.text()?.takeIf(String::isNotBlank) }.joinToString(" · ")
+                    if (copyDetails.isNotEmpty()) Text(copyDetails)
+                }
+            },
             dismissButton = { TextButton(onClick = { restoring = null }) { Text("Cancel") } },
             confirmButton = { TextButton(onClick = { restoring = null; scope.launch {
                 busy = true
