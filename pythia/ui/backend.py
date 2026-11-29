@@ -502,11 +502,15 @@ class Backend:
         return self._games
 
     # ---- onboard a single path (interactive) -----------------------------------
-    @method("string")
+    @method("string", returns="answer")
+    @_guarded
     def start_onboard(self, path_str: str):
         path_str = desktop_open.local_path(path_str)
+        if not path_str or not Path(path_str).exists():
+            return {"status": "error", "message": "This path is unavailable. Choose an existing game folder or archive."}
         job = self._job_start("onboard", f"Add {Path(path_str).name or path_str}", path_str)
         threading.Thread(target=self._onboard_worker, args=(path_str, job), daemon=True).start()
+        return {"status": "ok"}
 
     def _onboard_worker(self, path_str: str, job: str):
         from pythia import archives
