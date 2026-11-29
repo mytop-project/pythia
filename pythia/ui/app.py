@@ -28,6 +28,7 @@ def run(argv: list[str] | None = None) -> int:
         if i + 1 < len(argv):
             ui_hint = argv[i + 1]
     error_console = "--error-console" in argv
+    background = "--tray" in argv
     name = "pythia-ui.exe" if sys.platform == "win32" else "pythia-ui"
     bundled_ui = Path(sys.executable).parent / "native-ui" / name
     frozen = getattr(sys, "frozen", False)
@@ -40,12 +41,13 @@ def run(argv: list[str] | None = None) -> int:
             configured_ui = os.environ.get("PYTHIA_NATIVE_UI")
             if configured_ui:
                 candidate = Path(configured_ui).expanduser()
-                if not candidate.is_absolute() or not candidate.is_file():
-                    logger.error("PYTHIA_NATIVE_UI must point to an existing executable by absolute path.")
+                if not candidate.is_absolute() or not candidate.is_file() or not os.access(candidate, os.X_OK):
+                    report_startup_error(
+                        "PYTHIA_NATIVE_UI must point to an existing executable by absolute path.", background=background
+                    )
                     return 1
                 executable = candidate
 
-    background = "--tray" in argv
     if executable is None and (ui_hint == "native" or not legacy_available):
         if ui_hint not in (None, "native"):
             message = f"This Pythia installation cannot open the '{ui_hint}' frontend. Start Pythia without --ui."
