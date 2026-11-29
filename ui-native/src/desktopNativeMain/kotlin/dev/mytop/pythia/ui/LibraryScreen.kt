@@ -611,9 +611,11 @@ internal fun AddGameDialog(
     var path by remember(initialPath) { mutableStateOf(initialPath) }
     var result by remember { mutableStateOf<Answer?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var working by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
     fun browse(folder: Boolean) {
+        working = if (folder) "Choose a folder in the system dialog…" else "Choose an archive in the system dialog…"
         busy = true
         result = null
         scope.launch {
@@ -643,12 +645,13 @@ internal fun AddGameDialog(
                     TextButton(enabled = !busy, onClick = { browse(true) }) { Text("Choose folder") }
                     TextButton(enabled = !busy, onClick = { browse(false) }) { Text("Choose archive") }
                 }
-                if (busy) LoadingStatus()
+                if (busy) LoadingStatus(working)
                 result?.let { AnswerMessage(it) }
             }
         },
         confirmButton = {
             TextButton(enabled = !busy && path.isNotBlank(), onClick = {
+                working = "Adding game…"
                 busy = true
                 result = null
                 scope.launch {

@@ -24,11 +24,13 @@ internal fun DownloadsPage(connection: PythiaConnection, onActivity: () -> Unit)
     var folder by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var working by remember { mutableStateOf("") }
     var retry by remember(connection) { mutableStateOf(0) }
     val events by connection.events.collectAsState()
     val scope = rememberCoroutineScope()
     suspend fun reload() { intake = connection.call { getIntake() } }
-    fun runAction(action: suspend () -> Unit) {
+    fun runAction(label: String, action: suspend () -> Unit) {
+        working = label
         busy = true
         result = null
         scope.launch {
@@ -57,7 +59,7 @@ internal fun DownloadsPage(connection: PythiaConnection, onActivity: () -> Unit)
             if (watcher != null) {
                 Text("Watching ${watcher["folder"]?.text().orEmpty()}")
                 Button(enabled = !busy, onClick = {
-                    runAction { result = connection.call { stopWatch() }; reload() }
+                    runAction("Stopping the folder watch…") { result = connection.call { stopWatch() }; reload() }
                 }) { Text("Stop watching") }
             } else if (intake is Answer.Ok) {
                 Text("Watch a folder for new files you may want to add to the library.")
@@ -66,7 +68,7 @@ internal fun DownloadsPage(connection: PythiaConnection, onActivity: () -> Unit)
                     label = { Text("Download folder") }, modifier = Modifier.fillMaxWidth(),
                 )
                 TextButton(enabled = !busy, onClick = {
-                    runAction {
+                    runAction("Choose a folder in the system dialog…") {
                         val picked = connection.call { pickFolder("Choose a download folder", timeoutMs = 120_000) }
                         if (picked is Answer.Ok) {
                             picked.fields["value"]?.text()?.takeIf { it.isNotEmpty() }?.let { folder = it }
@@ -74,13 +76,13 @@ internal fun DownloadsPage(connection: PythiaConnection, onActivity: () -> Unit)
                     }
                 }) { Text("Browse…") }
                 Button(enabled = !busy && folder.isNotBlank(), onClick = {
-                    runAction {
+                    runAction("Starting the folder watch…") {
                         result = connection.call { startWatch("", folder.trim()) }
                         reload()
                     }
                 }) { Text("Watch folder") }
             }
-            if (busy) LoadingStatus()
+            if (busy) LoadingStatus(working)
             result?.let { AnswerMessage(it) }
         }
         if (intake is Answer.Ok && detected.isEmpty()) item { Text("No new downloads detected.") }
@@ -92,7 +94,7 @@ internal fun DownloadsPage(connection: PythiaConnection, onActivity: () -> Unit)
                     Text("Add to library…")
                 }
                 TextButton(enabled = !busy && path.isNotBlank(), onClick = {
-                    runAction { result = connection.call { forgetDetected(path) }; reload() }
+                    runAction("Dismissing download…") { result = connection.call { forgetDetected(path) }; reload() }
                 }) { Text("Dismiss") }
             }
         }
