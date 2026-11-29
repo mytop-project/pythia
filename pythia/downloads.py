@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 DEFAULT_POLL_INTERVAL = 3.0
+_PARTIAL_SUFFIXES = (".crdownload", ".part", ".partial", ".download")
 
 
 class StdoutWatcher:
@@ -31,8 +32,20 @@ class StdoutWatcher:
         raise NotImplementedError
 
 
-def _snapshot(watch_dir: Path) -> set:
-    return {p.name for p in watch_dir.iterdir() if p.is_file()}
+def _snapshot(watch_dir: Path) -> set[str]:
+    paths = list(watch_dir.iterdir())
+    # Some browsers create both a placeholder and a partial file beside it.
+    # Ignore the placeholder until the browser removes the partial file.
+    incomplete = {
+        path.name[:-len(suffix)]
+        for path in paths
+        if (suffix := path.suffix.lower()) in _PARTIAL_SUFFIXES
+    }
+    return {
+        path.name
+        for path in paths
+        if path.name not in incomplete and path.suffix.lower() not in _PARTIAL_SUFFIXES and path.is_file()
+    }
 
 
 def _poll(
@@ -43,9 +56,10 @@ def _poll(
     launched process exits)."""
     while True:
         try:
-            current = {p.name for p in watch_dir.iterdir() if p.is_file()}
+            current = _snapshot(watch_dir)
         except OSError:
-            current = set()
+            # A temporary read failure doesn't make everything new next time.
+            current = seen
         for name in sorted(current - seen):
             on_new_file(watch_dir / name)
         seen = current
