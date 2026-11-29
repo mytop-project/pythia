@@ -85,9 +85,10 @@ def run(executable: Path, *, error_console: bool = False, background: bool = Fal
                 return 0
             try:
                 frontend = subprocess.Popen([str(executable)], cwd=executable.parent, env=_frontend_environment())
-            except OSError:
-                logger.exception("Could not start the shared UI")
-                say("Could not start the shared UI.")
+            except OSError as error:
+                logger.exception("Could not start the shared UI at %s", executable)
+                reason = error.strerror or str(error)
+                say(f"Could not start the shared UI at {executable}: {reason}")
                 return 1
         return 0
 
