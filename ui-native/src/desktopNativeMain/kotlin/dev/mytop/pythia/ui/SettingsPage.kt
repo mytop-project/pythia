@@ -3,6 +3,7 @@ package dev.mytop.pythia.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -23,6 +24,7 @@ internal fun SettingsPage(connection: PythiaConnection) {
     var confirmQuit by remember { mutableStateOf(false) }
     var quitting by remember { mutableStateOf(false) }
     var quitResult by remember { mutableStateOf<Answer?>(null) }
+    var showLog by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val events by connection.events.collectAsState()
     suspend fun reload() {
@@ -108,6 +110,7 @@ internal fun SettingsPage(connection: PythiaConnection) {
                     TextButton(enabled = !busy && level != "debug", onClick = { change { connection.call { setLogLevel("debug") } } }) { Text("Debug") }
                 }
             } else if (config is Answer.Ok) Text("Log settings are unavailable. Refresh to try again.")
+            TextButton(onClick = { showLog = true }) { Text("View diagnostic log") }
         }
         item {
             OutlinedButton(enabled = !busy && !quitting, onClick = { confirmQuit = true }) {
@@ -116,6 +119,7 @@ internal fun SettingsPage(connection: PythiaConnection) {
             AnswerMessage(quitResult)
         }
     }
+    if (showLog) DiagnosticLogDialog(connection, onClose = { showLog = false })
     if (confirmQuit) {
         AlertDialog(
             onDismissRequest = { confirmQuit = false },
@@ -151,4 +155,54 @@ internal fun SettingsPage(connection: PythiaConnection) {
             }) { Text(when (action) { "enable" -> "Turn on"; "disable" -> "Turn off"; else -> "Remove" }) } },
             dismissButton = { TextButton(onClick = { confirmation = null }) { Text("Cancel") } })
     }
+}
+
+@Composable
+private fun DiagnosticLogDialog(connection: PythiaConnection, onClose: () -> Unit) {
+    var answer by remember { mutableStateOf<Answer?>(null) }
+    var refresh by remember { mutableStateOf(0) }
+    LaunchedEffect(connection, refresh) {
+        answer = null
+        answer = connection.call { getUiLog() }
+    }
+    val entries = ((answer as? Answer.Ok)?.fields?.get("entries") as? JsonArray)
+        ?.mapNotNull { it as? JsonObject }
+        .orEmpty()
+
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Diagnostic log") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                when (answer) {
+                    null -> LoadingStatus("Loading diagnostic log…")
+                    is Answer.Ok -> if (entries.isEmpty()) Text("No diagnostic entries yet.")
+                    else -> AnswerMessage(answer)
+                }
+                if (entries.isNotEmpty()) {
+                    Text("Newest first")
+                    SelectionContainer {
+                        LazyColumn(
+                            modifier = Modifier.heightIn(max = 360.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(entries.size) { index ->
+                                val entry = entries[entries.lastIndex - index]
+                                Text(
+                                    listOfNotNull(entry["ts"]?.text(), entry["level"]?.text(), entry["source"]?.text())
+                                        .joinToString(" · "),
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                                Text(entry["message"]?.text().orEmpty())
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
+        dismissButton = {
+            TextButton(enabled = answer != null, onClick = { refresh++ }) { Text("Refresh") }
+        },
+    )
 }
