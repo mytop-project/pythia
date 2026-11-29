@@ -28,9 +28,10 @@ def run(argv: list[str] | None = None) -> int:
     error_console = "--error-console" in argv
     name = "pythia-ui.exe" if sys.platform == "win32" else "pythia-ui"
     bundled_ui = Path(sys.executable).parent / "native-ui" / name
+    frozen = getattr(sys, "frozen", False)
     executable = None
     if ui_hint in (None, "native"):
-        if getattr(sys, "frozen", False):
+        if frozen:
             executable = bundled_ui if bundled_ui.is_file() else None
         else:
             configured_ui = os.environ.get("PYTHIA_NATIVE_UI")
@@ -41,7 +42,10 @@ def run(argv: list[str] | None = None) -> int:
                     return 1
                 executable = candidate
         if ui_hint == "native" and executable is None:
-            logger.error("The shared Pythia UI was not found. For a source install, set PYTHIA_NATIVE_UI.")
+            if frozen:
+                logger.error("This Pythia installation does not include the shared UI executable at %s.", bundled_ui)
+            else:
+                logger.error("Set PYTHIA_NATIVE_UI to the absolute path of the shared UI executable.")
             return 1
 
     background = "--tray" in argv
