@@ -55,7 +55,19 @@ def main() -> None:
     if sys.argv[1:] == ["--window-only"]:
         check_window(executable)
         return
-    assert importlib.util.find_spec("PySide6") is None, "Qt is importable in the frozen host"
+    excluded_modules = (
+        "PySide6",
+        "PyQt6",
+        "PyQt5",
+        "pythia.ipc.qt",
+        "pythia.ui.bigpicture",
+        "pythia.ui.desktop",
+        "pythia.ui.mode",
+        "pythia.ui.tray",
+        "pythia.ui.webview",
+    )
+    for module in excluded_modules:
+        assert importlib.util.find_spec(module) is None, f"{module} is importable in the frozen host"
     forbidden = [
         path
         for path in root.rglob("*")
