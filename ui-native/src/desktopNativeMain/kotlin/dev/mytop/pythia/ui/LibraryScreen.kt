@@ -99,7 +99,7 @@ fun LibraryScreen(connection: PythiaConnection) {
                         }
                     }
                 }
-                "Folders" -> FoldersPage(connection)
+                "Folders" -> FoldersPage(connection, onActivity = { page = "Activity" })
                 "Activity" -> ActivityPage(connection)
                 "Accounts" -> AccountsPage(connection)
                 "Plugins" -> PluginsPage(connection)
@@ -299,7 +299,7 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
 }
 
 @Composable
-private fun FoldersPage(connection: PythiaConnection) {
+private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
     var answer by remember { mutableStateOf<Answer?>(null) }
     var result by remember { mutableStateOf<Answer?>(null) }
     var path by remember { mutableStateOf("") }
@@ -307,10 +307,14 @@ private fun FoldersPage(connection: PythiaConnection) {
     var busy by remember { mutableStateOf(false) }
     var success by remember { mutableStateOf("") }
     var working by remember { mutableStateOf("") }
+    var importing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(connection) { answer = connection.call { getLibraryFolders() } }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text("Library folders", style = MaterialTheme.typography.titleLarge) }
+        item {
+            Text("Library folders", style = MaterialTheme.typography.titleLarge)
+            TextButton(onClick = { importing = true }) { Text("Add a single game…") }
+        }
         item {
             OutlinedTextField(
                 path, { path = it }, enabled = !busy, singleLine = true,
@@ -369,6 +373,67 @@ private fun FoldersPage(connection: PythiaConnection) {
         }
         item { Text("Stopping tracking leaves the folder, its files and games already added untouched.") }
     }
+    if (importing) AddGameDialog(connection, onClose = { importing = false }, onActivity = onActivity)
+}
+
+@Composable
+private fun AddGameDialog(connection: PythiaConnection, onClose: () -> Unit, onActivity: () -> Unit) {
+    var path by remember { mutableStateOf("") }
+    var result by remember { mutableStateOf<Answer?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    fun browse(folder: Boolean) {
+        busy = true
+        result = null
+        scope.launch {
+            try {
+                val picked = connection.call {
+                    if (folder) pickFolder("Choose a game folder", timeoutMs = 120_000)
+                    else pickFile("Choose a game archive", timeoutMs = 120_000)
+                }
+                if (picked is Answer.Ok) {
+                    picked.fields["value"]?.text()?.takeIf { it.isNotEmpty() }?.let { path = it }
+                } else result = picked
+            } finally { busy = false }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!busy) onClose() },
+        title = { Text("Add a single game") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Choose an installed game folder or a downloaded archive. Pythia unpacks archives beside the original file.")
+                OutlinedTextField(
+                    value = path, onValueChange = { path = it }, singleLine = true, enabled = !busy,
+                    label = { Text("Folder or archive path") },
+                )
+                Row {
+                    TextButton(enabled = !busy, onClick = { browse(true) }) { Text("Choose folder") }
+                    TextButton(enabled = !busy, onClick = { browse(false) }) { Text("Choose archive") }
+                }
+                if (busy) LoadingStatus()
+                result?.let { AnswerMessage(it) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !busy && path.isNotBlank(), onClick = {
+                busy = true
+                result = null
+                scope.launch {
+                    try {
+                        val started = connection.call { startOnboard(path.trim()) }
+                        if (started is Answer.Ok) {
+                            onClose()
+                            onActivity()
+                        } else result = started
+                    } finally { busy = false }
+                }
+            }) { Text("Add game") }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = onClose) { Text("Cancel") } },
+    )
 }
 
 @Composable
