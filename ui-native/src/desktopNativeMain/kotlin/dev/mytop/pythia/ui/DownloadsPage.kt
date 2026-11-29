@@ -26,9 +26,15 @@ internal fun DownloadsPage(connection: PythiaConnection, onActivity: () -> Unit)
     var busy by remember { mutableStateOf(false) }
     var working by remember { mutableStateOf("") }
     var retry by remember(connection) { mutableStateOf(0) }
+    var loadGeneration by remember(connection) { mutableStateOf(0L) }
     val events by connection.events.collectAsState()
     val scope = rememberCoroutineScope()
-    suspend fun reload() { intake = connection.call { getIntake() } }
+    suspend fun reload() {
+        val generation = ++loadGeneration
+        val snapshot = connection.call { getIntake() }
+        // Watch events can start a refresh while an action is already refreshing the list.
+        if (generation == loadGeneration) intake = snapshot
+    }
     fun runAction(label: String, action: suspend () -> Unit) {
         working = label
         busy = true
