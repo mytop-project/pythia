@@ -21,6 +21,7 @@ import kotlinx.serialization.json.JsonObject
 internal fun DownloadsPage(connection: PythiaConnection, onActivity: () -> Unit) {
     var intake by remember { mutableStateOf<Answer?>(null) }
     var result by remember { mutableStateOf<Answer?>(null) }
+    var successMessage by remember { mutableStateOf<String?>(null) }
     var folder by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -36,9 +37,11 @@ internal fun DownloadsPage(connection: PythiaConnection, onActivity: () -> Unit)
         if (generation == loadGeneration) intake = snapshot
     }
     fun runAction(label: String, action: suspend () -> Unit) {
+        if (busy) return
         working = label
         busy = true
         result = null
+        successMessage = null
         scope.launch {
             try { action() } finally { busy = false }
         }
@@ -100,7 +103,7 @@ internal fun DownloadsPage(connection: PythiaConnection, onActivity: () -> Unit)
                 }) { Text("Watch folder") }
             }
             if (busy) LoadingStatus(working)
-            result?.let { AnswerMessage(it) }
+            result?.let { AnswerMessage(it, successMessage) }
         }
         if (intake is Answer.Ok && detected.isEmpty()) item { Text("No new downloads detected.") }
         items(detected, key = { it }) { path ->
@@ -110,7 +113,12 @@ internal fun DownloadsPage(connection: PythiaConnection, onActivity: () -> Unit)
                     Text("Add to library…")
                 }
                 TextButton(enabled = !busy, onClick = {
-                    runAction("Dismissing download…") { result = connection.call { forgetDetected(path) }; reload() }
+                    runAction("Dismissing download…") {
+                        val answer = connection.call { forgetDetected(path) }
+                        reload()
+                        successMessage = "Download dismissed from this list. The file is still on disk."
+                        result = answer
+                    }
                 }) { Text("Dismiss") }
             }
         }
