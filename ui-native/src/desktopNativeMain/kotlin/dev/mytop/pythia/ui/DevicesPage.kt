@@ -19,7 +19,7 @@ internal fun Answer?.rows(name: String): List<JsonObject> =
 private data class PairingRequest(val mode: String, val code: String = "")
 
 @Composable
-internal fun DevicesPage(connection: PythiaConnection) {
+internal fun DevicesPage(connection: PythiaConnection, onActivity: () -> Unit) {
     var devices by remember(connection) { mutableStateOf<Answer?>(null) }
     var deviceRefresh by remember(connection) { mutableStateOf(0) }
     var found by remember { mutableStateOf<Answer?>(null) }
@@ -187,7 +187,12 @@ internal fun DevicesPage(connection: PythiaConnection) {
                     result = null
                     requestPairing(PairingRequest("typed", pairingCode))
                 }) { Text("Pair using this code") }
-            codePairingRequest?.let { AnswerMessage(it, "Pairing started. See Activity for the result.") }
+            codePairingRequest?.let { request ->
+                AnswerMessage(request, "Pairing started.")
+                if (request is Answer.Ok) {
+                    TextButton(enabled = !busy && mode.isEmpty(), onClick = onActivity) { Text("View pairing in Activity") }
+                }
+            }
             result?.let { AnswerMessage(it) }
             (result as? Answer.Ok)?.fields?.let { feedback ->
                 if (feedback["job"] != null) Text("Pairing started. See Activity for progress.")

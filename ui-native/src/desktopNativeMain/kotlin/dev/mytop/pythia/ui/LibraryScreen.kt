@@ -131,7 +131,7 @@ fun LibraryScreen(connection: PythiaConnection) {
                 "Activity" -> ActivityPage(connection)
                 "Accounts" -> AccountsPage(connection)
                 "Plugins" -> PluginsPage(connection)
-                "Devices" -> DevicesPage(connection)
+                "Devices" -> DevicesPage(connection, onActivity = { page = "Activity" })
                 "Save backups" -> SaveBackupsPage(
                     connection, initialQuery = saveSearch, gameKeys = saveKeys, gameId = selected,
                     onBack = if (selected != null) ({ page = "Library" }) else null,
