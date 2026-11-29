@@ -168,6 +168,9 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
     var notesDraft by remember(id) { mutableStateOf<String?>(null) }
     var notesResult by remember(id) { mutableStateOf<Answer?>(null) }
     var savingNotes by remember(id) { mutableStateOf(false) }
+    var renameDraft by remember(id) { mutableStateOf<String?>(null) }
+    var renameResult by remember(id) { mutableStateOf<Answer?>(null) }
+    var renaming by remember(id) { mutableStateOf(false) }
     var running by remember(id) { mutableStateOf(false) }
     var result by remember(id) { mutableStateOf<Answer?>(null) }
     var busy by remember(id) { mutableStateOf(false) }
@@ -189,7 +192,13 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
             is TypedAnswer.Other -> item { AnswerMessage(d.answer) }
             is TypedAnswer.Ok -> {
                 val game = d.value.fields
-                item { Text(game.title, style = MaterialTheme.typography.headlineMedium) }
+                item {
+                    Text(game.title, style = MaterialTheme.typography.headlineMedium)
+                    TextButton(enabled = !busy, onClick = {
+                        renameResult = null
+                        renameDraft = game.title
+                    }) { Text("Rename game…") }
+                }
                 item { Text((game.platforms + game.runners).joinToString(" · ")) }
                 item { TextButton(onClick = { onFindBackups(game.title, game.saveKeys.orEmpty().toSet()) }) { Text("Find save backups") } }
                 item {
@@ -265,6 +274,38 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
                 if (game.stores.isNotEmpty()) item { Text(game.stores.joinToString(" · ") { it.platform }) }
             }
         }
+    }
+    renameDraft?.let { draft ->
+        AlertDialog(
+            onDismissRequest = { if (!renaming) renameDraft = null },
+            title = { Text("Rename game") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Change the name this computer uses for the game.")
+                    OutlinedTextField(
+                        value = draft, onValueChange = { renameDraft = it }, enabled = !renaming,
+                        singleLine = true, label = { Text("Game name") },
+                    )
+                    renameResult?.let { AnswerMessage(it) }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !renaming && draft.isNotBlank(), onClick = {
+                    renaming = true
+                    scope.launch {
+                        try {
+                            val renamed = connection.call { renameGame(id, draft.trim()) }
+                            if (renamed is Answer.Ok) {
+                                reload()
+                                connection.refreshGames()
+                                renameDraft = null
+                            } else renameResult = renamed
+                        } finally { renaming = false }
+                    }
+                }) { Text(if (renaming) "Saving…" else "Save name") }
+            },
+            dismissButton = { TextButton(enabled = !renaming, onClick = { renameDraft = null }) { Text("Cancel") } },
+        )
     }
     notesDraft?.let { draft ->
         AlertDialog(

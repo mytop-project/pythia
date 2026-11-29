@@ -134,7 +134,7 @@ internal fun SettingsPage(connection: PythiaConnection) {
                     quitting = true
                     scope.launch {
                         try {
-                            quitResult = connection.call { quitApp().asAnswer() }
+                            quitResult = connection.call { quitApp() }
                         } finally {
                             quitting = false
                         }
