@@ -846,6 +846,16 @@
       "returns": "answer"
     },
     {
+      "name": "back_up_game_saves",
+      "params": [
+        {
+          "name": "game_id",
+          "type": "string"
+        }
+      ],
+      "returns": "answer"
+    },
+    {
       "name": "back_up_saves_now",
       "params": [],
       "returns": "answer"

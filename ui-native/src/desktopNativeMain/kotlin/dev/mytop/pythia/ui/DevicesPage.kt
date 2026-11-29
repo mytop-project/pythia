@@ -196,7 +196,13 @@ internal fun DevicesPage(connection: PythiaConnection) {
 }
 
 @Composable
-internal fun SaveBackupsPage(connection: PythiaConnection, initialQuery: String = "", gameKeys: Set<String> = emptySet(), onBack: (() -> Unit)? = null) {
+internal fun SaveBackupsPage(
+    connection: PythiaConnection,
+    initialQuery: String = "",
+    gameKeys: Set<String> = emptySet(),
+    gameId: String? = null,
+    onBack: (() -> Unit)? = null,
+) {
     var query by remember(initialQuery) { mutableStateOf(initialQuery) }
     var answer by remember { mutableStateOf<Answer?>(null) }
     var result by remember { mutableStateOf<Answer?>(null) }
@@ -217,9 +223,12 @@ internal fun SaveBackupsPage(connection: PythiaConnection, initialQuery: String 
         item {
             Button(enabled = !busy, onClick = { scope.launch {
                 busy = true
-                try { result = connection.call { backUpSavesNow() }; answer = connection.call { getSaveBackups() } }
+                try {
+                    result = connection.call { if (gameId == null) backUpSavesNow() else backUpGameSaves(gameId) }
+                    answer = connection.call { getSaveBackups() }
+                }
                 finally { busy = false }
-            } }) { Text(if (busy) "Working…" else "Back up saves now") }
+            } }) { Text(if (busy) "Working…" else if (gameId != null) "Back up this game" else "Back up saves now") }
             TextButton(enabled = !busy && answer != null, onClick = {
                 busy = true
                 scope.launch {

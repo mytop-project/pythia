@@ -2437,6 +2437,7 @@ class Backend:
         """Puts a kept copy of saves back where the game keeps them; the agent
         keeps what is there now as this computer's own copy first."""
         from pythia import droidtop
+        from pythia.ipc import ui_contract
 
         if not droidtop.available():
             return self._agent_unavailable("restore_save_copy")
@@ -2516,6 +2517,34 @@ class Backend:
             return {"status": "ok", **done, "games": len(games)}
 
         return self._answer_later("back_up_saves_now", work)
+
+    @method("string", returns="answer")
+    @_guarded
+    def back_up_game_saves(self, game_id: str):
+        """Keep a copy of the selected game's local saves."""
+        from pythia import droidtop
+        from pythia.ipc import ui_contract
+
+        if not droidtop.available():
+            return self._agent_unavailable("back_up_game_saves")
+        from pythia.droidtop import library, saves
+
+        def work():
+            game = self._game_of(game_id)
+            local = {
+                library.game_key(entry): entry.get("canonical_name") or ""
+                for entry in (game or {}).get("entries", [])
+                if entry.get("system_uuid") == get_system_uuid()
+            }
+            if not local:
+                return ui_contract.error(
+                    "This game has no local library entry to back up.", slot="back_up_game_saves", code="no-local-game"
+                )
+            with self._save_archive_lock:
+                done = saves.back_up_all([{"key": key, "title": title} for key, title in local.items()])
+            return {"status": "ok", **done}
+
+        return self._answer_later("back_up_game_saves", work)
 
     @method(returns="answer")
     @_guarded
