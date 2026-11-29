@@ -107,9 +107,11 @@ internal fun AccountsPage(connection: PythiaConnection) {
             result?.let {
                 val started = (it as? Answer.Ok)?.fields?.get("started") as? JsonArray
                 val failed = (it as? Answer.Ok)?.fields?.get("failed") as? JsonArray
+                val alreadySyncing = (it as? Answer.Ok)?.fields?.get("already_syncing") as? JsonArray
                 val message = when {
                     !failed.isNullOrEmpty() && started.isNullOrEmpty() -> "No account sync could start. See Activity for details."
                     !failed.isNullOrEmpty() -> "Some account syncs could not start. See Activity for details."
+                    started.isNullOrEmpty() && !alreadySyncing.isNullOrEmpty() -> "Account sync is already running. See Activity for progress."
                     started?.isEmpty() == true -> "There are no connected accounts to sync."
                     else -> "Sync requested. See Activity for progress."
                 }

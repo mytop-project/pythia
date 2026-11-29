@@ -214,6 +214,7 @@ class Backend:
         self._games_version = ""
         self._collections_version = ""
         self._lock = threading.Lock()
+        self._syncing_accounts: set[str] = set()
         from pythia.pairing_offers import PairingOffers
 
         self._pairing_offers = PairingOffers()
@@ -1376,13 +1377,33 @@ class Backend:
 
     @method("string")
     def sync_account(self, plugin_id: str):
-        job = self._job_start(f"sync:{plugin_id}", f"Sync {plugin_id}", "Owned games", cancellable=True)
+        self._start_account_sync(plugin_id)
+
+    def _start_account_sync(self, plugin_id: str) -> bool:
+        with self._lock:
+            if plugin_id in self._syncing_accounts:
+                return False
+            self._syncing_accounts.add(plugin_id)
+
+        def work(job_id: str):
+            try:
+                self._sync_account_worker(plugin_id, job_id)
+            finally:
+                with self._lock:
+                    self._syncing_accounts.discard(plugin_id)
+
+        job = None
         try:
-            threading.Thread(target=self._sync_account_worker, args=(plugin_id, job), daemon=True).start()
-        except RuntimeError as exc:
+            job = self._job_start(f"sync:{plugin_id}", f"Sync {plugin_id}", "Owned games", cancellable=True)
+            threading.Thread(target=work, args=(job,), daemon=True).start()
+        except Exception as exc:  # noqa: BLE001 -- release the reservation if startup fails
             message = "Could not start account sync. Try again."
-            self._job_finish(job, message, ok=False)
+            with self._lock:
+                self._syncing_accounts.discard(plugin_id)
+            if job is not None:
+                self._job_finish(job, message, ok=False)
             raise RuntimeError(message) from exc
+        return True
 
     def _sync_account_worker(self, plugin_id: str, job: str):
         try:
@@ -1419,16 +1440,18 @@ class Backend:
 
         started = []
         failed = []
+        already_syncing = []
         for p in library_plugins.enabled_plugins():
             if p.credential_fields and p.is_connected():
                 try:
-                    self.sync_account(p.id)
+                    if self._start_account_sync(p.id):
+                        started.append(p.id)
+                    else:
+                        already_syncing.append(p.id)
                 except RuntimeError:
                     logger.exception("Could not start account sync for %s", p.id)
                     failed.append(p.id)
-                else:
-                    started.append(p.id)
-        return {"status": "ok", "started": started, "failed": failed}
+        return {"status": "ok", "started": started, "failed": failed, "already_syncing": already_syncing}
 
     @method("string")
     def import_f95(self, db_path: str):
