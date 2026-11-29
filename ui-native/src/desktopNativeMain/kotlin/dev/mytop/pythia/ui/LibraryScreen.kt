@@ -788,7 +788,9 @@ private fun IntakeDecisionDialog(
     val path = decision["path"]?.text().orEmpty()
     val candidates = (decision["candidates"] as? JsonObject)?.get("suggested") as? JsonArray
     fun resolve(gameId: String? = null) {
+        if (busy || withdrawn) return
         busy = true
+        result = null
         val choice = buildJsonObject {
             put("action", if (gameId == null) "new" else "link")
             if (gameId != null) put("game_id", gameId)
@@ -822,7 +824,10 @@ private fun IntakeDecisionDialog(
                 }
             }
         },
-        confirmButton = { TextButton(enabled = !busy && !withdrawn, onClick = { resolve() }) { Text("Keep as new") } },
+        confirmButton = {
+            if (busy) LoadingStatus("Submitting review…")
+            else TextButton(enabled = !withdrawn, onClick = { resolve() }) { Text("Keep as new") }
+        },
         dismissButton = { TextButton(enabled = !busy, onClick = onClose) { Text(if (withdrawn) "Close" else "Decide later") } },
     )
 }
