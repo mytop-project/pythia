@@ -40,6 +40,10 @@ fun LibraryScreen(connection: PythiaConnection) {
     var returnFocus by remember { mutableStateOf<String?>(null) }
     var saveSearch by remember { mutableStateOf("") }
     var saveKeys by remember { mutableStateOf(emptySet<String>()) }
+    val search = query.trim()
+    LaunchedEffect(search, installed, favourites) {
+        libraryScroll.scrollToItem(0)
+    }
     Column(Modifier.fillMaxSize().padding(16.dp).onPreviewKeyEvent {
         if (it.type == KeyEventType.KeyDown && it.key == Key.Escape && selected != null) {
             if (page == "Save backups") page = "Library" else selected = null
@@ -74,13 +78,14 @@ fun LibraryScreen(connection: PythiaConnection) {
                         is TypedAnswer.Other -> AnswerMessage(answer.answer)
                         is TypedAnswer.Ok -> {
                             LaunchedEffect(answer.value.version) { uiLog("ui: rendered library games=${answer.value.games.size}") }
-                            val games = remember(answer.value, query, installed, favourites) {
+                            val games = remember(answer.value, search, installed, favourites) {
                                 answer.value.games.filter {
-                                    it.title.contains(query.trim(), ignoreCase = true) &&
+                                    it.title.contains(search, ignoreCase = true) &&
                                         (!installed || it.installed) && (!favourites || it.favourite)
                                 }
                             }
-                            Text("${ValueFormat.count(games.size.toLong())} games")
+                            val count = ValueFormat.count(games.size.toLong())
+                            Text(if (games.size == 1) "$count game" else "$count games")
                             if (answer.value.games.isEmpty()) {
                                 Text("Your library is empty. Add a game folder in Folders to get started.")
                                 Button(onClick = { page = "Folders" }) { Text("Add a folder") }
@@ -184,7 +189,10 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
             it.jsonObject["game_id"]?.text() == id && it.jsonObject["quittable"]?.text() == "true"
         } == true
     }
-    LaunchedEffect(id, events.firstOrNull { it.name == "gameStarted" || it.name == "gameStopped" }?.number) { reload() }
+    val detailChange = events.firstOrNull {
+        it.name == "gamesChanged" || it.name == "gameStarted" || it.name == "gameStopped"
+    }?.number
+    LaunchedEffect(connection, id, detailChange) { reload() }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { TextButton(onClick = onBack) { Text("Back to library") } }
         when (val d = detail) {
