@@ -55,7 +55,7 @@ def run(argv: list[str] | None = None) -> int:
         else:
             message = "Set PYTHIA_NATIVE_UI to the absolute path of the shared UI executable."
         logger.error("%s", message)
-        if frozen and sys.platform == "win32" and sys.stderr is None and not background:
+        if frozen and sys.platform == "win32" and sys.__stderr__ is None and not background:
             from ctypes import windll  # noqa: PLC0415
 
             windll.user32.MessageBoxW(None, message, "Pythia", 0x10)
