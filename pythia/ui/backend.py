@@ -2678,11 +2678,12 @@ class Backend:
         path_str = desktop_open.local_path(path_str)
         if not Path(path_str).is_dir():
             return {"status": "error", "message": f"{path_str} is not a folder on this computer"}
-        folders = store.library_folders()
-        if path_str in folders[kind]:
-            return {"status": "ok", "already_tracked": True}
-        folders[kind].append(path_str)
-        store.set_library_folders(**{kind: folders[kind]})
+        with self._lock:
+            folders = store.library_folders()
+            if path_str in folders[kind]:
+                return {"status": "ok", "already_tracked": True}
+            folders[kind].append(path_str)
+            store.set_library_folders(**{kind: folders[kind]})
         self.libraryFoldersChanged.emit()
         if kind == "games":
             self.start_scan(path_str)
@@ -2698,11 +2699,12 @@ class Backend:
             return self._agent_unavailable("remove_library_folder")
         from pythia.droidtop import store
 
-        folders = store.library_folders()
-        if kind and kind not in folders:
-            return {"status": "error", "message": "Unknown library folder type."}
-        kinds = (kind,) if kind else ("games", "roms")
-        store.set_library_folders(**{name: [path for path in folders[name] if path != path_str] for name in kinds})
+        with self._lock:
+            folders = store.library_folders()
+            if kind and kind not in folders:
+                return {"status": "error", "message": "Unknown library folder type."}
+            kinds = (kind,) if kind else ("games", "roms")
+            store.set_library_folders(**{name: [path for path in folders[name] if path != path_str] for name in kinds})
         self.libraryFoldersChanged.emit()
         return {"status": "ok"}
 
