@@ -736,13 +736,16 @@ class Backend:
             finally:
                 self._live_decision_path = None
 
-    @method("string", "any")
+    @method("string", "any", returns="answer")
+    @_guarded
     def resolveDecision(self, path_str: str, decision):
+        from pythia.ipc import ui_contract
+
         decision = dict(decision) if decision else None
         with self._lock:
             pending = next((d for d in self._decisions if d.get("path") == path_str), None)
             if pending is None:
-                return
+                return ui_contract.unavailable("This game no longer needs review.", slot="resolveDecision")
             live = self._live_decision_path == path_str
             self._decisions = [d for d in self._decisions if d.get("path") != path_str]
             self._keep_decisions()
@@ -750,15 +753,16 @@ class Backend:
         if live:
             self._decision_result = decision
             self._decision_event.set()
-            return
+            return ui_contract.ok("resolveDecision")
         # No live onboard is waiting -- this is a post-scan review item, which the
         # scan already recorded as a new game (`recorded`, the game id it made).
         recorded = (decision or {}).pop("recorded_game_id", None) or pending.get("recorded_game_id")
         if scanning.keeps_scan_record(decision, recorded):
             self._record("info", "pythia", f"Kept {Path(path_str).name} as a new game", "resolveDecision")
-            return
+            return ui_contract.ok("resolveDecision")
         job = self._job_start("onboard", f"Record {Path(path_str).name}", path_str)
         threading.Thread(target=self._reonboard_worker, args=(path_str, decision, job, recorded), daemon=True).start()
+        return ui_contract.ok("resolveDecision")
 
     def _reonboard_worker(self, path_str, decision, job, recorded=None):
         result = scanning.resolve_decision(path_str, decision, recorded)

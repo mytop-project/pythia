@@ -1737,7 +1737,7 @@
           "type": "any"
         }
       ],
-      "returns": "none"
+      "returns": "answer"
     },
     {
       "name": "restore_save_copy",
