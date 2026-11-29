@@ -106,8 +106,12 @@ def run(executable: Path, *, error_console: bool = False, background: bool = Fal
 
     server = None
     try:
+        if stop.is_set():
+            return 0
         backend = Backend(error_console=error_console, on_quit=stop.set, choose_path=_choose_path)
         server = host.start(backend)
+        if stop.is_set():
+            return 0
         if server is None:
             logger.error("Could not start the shared UI backend channel")
             return 1
@@ -115,7 +119,7 @@ def run(executable: Path, *, error_console: bool = False, background: bool = Fal
             ready.set()
             open_window = not background or show_requested
         if open_window and show([], logger.error) and not background:
-            return 1
+            return 0 if stop.is_set() else 1
         while not stop.wait(0.2):
             with lock:
                 result = frontend.poll() if frontend is not None else None
