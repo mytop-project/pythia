@@ -179,6 +179,7 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
     var detailRetry by remember(id) { mutableIntStateOf(0) }
     var play by remember(id) { mutableStateOf<Answer?>(null) }
     var choices by remember(id) { mutableStateOf<Answer?>(null) }
+    var launchChoiceResult by remember(id) { mutableStateOf<Answer?>(null) }
     var showChoices by remember(id) { mutableStateOf(false) }
     var notesDraft by remember(id) { mutableStateOf<String?>(null) }
     var notesResult by remember(id) { mutableStateOf<Answer?>(null) }
@@ -293,6 +294,7 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
                     item {
                         if (choices == null) LoadingStatus("Reading launch options…")
                         else AnswerMessage(choices)
+                        launchChoiceResult?.let { AnswerMessage(it, "Launch choice saved.") }
                     }
                     val fields = (choices as? Answer.Ok)?.fields
                     val current = fields?.get("current") as? JsonObject
@@ -315,7 +317,12 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
                             TextButton(enabled = !busy && !(manual && selected), onClick = {
                                 scope.launch {
                                     busy = true
-                                    try { result = connection.call { setLaunch(id, option.exe, option.via) }; reload() }
+                                    try {
+                                        launchChoiceResult = null
+                                        val changed = connection.call { setLaunch(id, option.exe, option.via) }
+                                        launchChoiceResult = changed
+                                        if (changed is Answer.Ok) reload()
+                                    }
                                     finally { busy = false }
                                 }
                             }) {
@@ -326,7 +333,12 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
                     if (manual) item {
                         TextButton(enabled = !busy, onClick = { scope.launch {
                             busy = true
-                            try { result = connection.call { setLaunch(id, "", "native") }; reload() }
+                            try {
+                                launchChoiceResult = null
+                                val changed = connection.call { setLaunch(id, "", "native") }
+                                launchChoiceResult = changed
+                                if (changed is Answer.Ok) reload()
+                            }
                             finally { busy = false }
                         } }) { Text("Use automatic choice") }
                     }
