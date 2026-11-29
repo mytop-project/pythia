@@ -36,8 +36,10 @@ dependencies = [
     "pypresence",
     "protobuf",
     "moddb",
-    "PySide6",
 ]
+
+[project.optional-dependencies]
+legacy-qt = ["PySide6"]
 
 [project.scripts]
 pythia = "pythia.launch:main"
