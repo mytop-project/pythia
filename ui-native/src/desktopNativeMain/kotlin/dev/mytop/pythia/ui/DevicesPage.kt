@@ -31,6 +31,7 @@ internal fun DevicesPage(connection: PythiaConnection) {
     var networkRequest by remember { mutableStateOf<PairingRequest?>(null) }
     var networkResult by remember { mutableStateOf<Answer?>(null) }
     var checkingNetwork by remember { mutableStateOf(false) }
+    var findingComputers by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val events by connection.events.collectAsState()
     suspend fun startPairing(request: PairingRequest) {
@@ -134,12 +135,31 @@ internal fun DevicesPage(connection: PythiaConnection) {
                     }
                 }
             }
-            if (mode == "compare") {
-                item { TextButton(enabled = !busy, onClick = { scope.launch {
-                    busy = true
-                    try { found = connection.call { findComputers() } } finally { busy = false }
-                } }) { Text("Find computers") }; found?.let { AnswerMessage(it) } }
-                items(found.rows("computers")) { computer ->
+            val comparisonState = (status as? Answer.Ok)?.fields?.get("state")?.text()
+            if (mode == "compare" && comparisonState == "offering") {
+                val computers = found.rows("computers")
+                item {
+                    TextButton(enabled = !busy, onClick = {
+                        busy = true
+                        findingComputers = true
+                        found = null
+                        scope.launch {
+                            try {
+                                val discovered = connection.call { findComputers() }
+                                if (mode == "compare") found = discovered
+                            } finally {
+                                findingComputers = false
+                                busy = false
+                            }
+                        }
+                    }) { Text(if (found == null) "Find computers" else "Search again") }
+                    if (findingComputers) LoadingStatus("Looking for computers on this network…")
+                    AnswerMessage(found)
+                    if (found is Answer.Ok && computers.isEmpty()) {
+                        Text("No computers are offering to pair. Open pairing on the other computer, then search again.")
+                    }
+                }
+                items(computers) { computer ->
                     TextButton(enabled = !busy, onClick = { scope.launch {
                         busy = true
                         try { result = connection.call { pickComputer(computer) } } finally { busy = false }
