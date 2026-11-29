@@ -12,7 +12,7 @@ from pythia import instance
 from pythia.droidtop import commands
 from pythia.ipc import host
 from pythia.ui.backend import Backend
-from pythia.ui.startup_error import report_startup_error
+from pythia.ui.startup_error import report_startup_error, request_existing_window
 from pythia.util.log import logger
 
 
@@ -108,7 +108,7 @@ def run(executable: Path, *, error_console: bool = False, background: bool = Fal
     if not running.start():
         if background:
             return 0
-        result = instance.request("show", on_line=logger.error)
+        result = request_existing_window()
         return result if result is not None else 1
 
     server = None

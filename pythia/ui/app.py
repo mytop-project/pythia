@@ -16,7 +16,7 @@ from pythia import settings
 from pythia.database.games import rebuild_cache
 from pythia.migrations import migrate
 from pythia.startup import init_pythia, run_all_checks
-from pythia.ui.startup_error import report_startup_error
+from pythia.ui.startup_error import report_startup_error, request_existing_window
 from pythia.util.log import logger
 
 
@@ -72,13 +72,7 @@ def run(argv: list[str] | None = None) -> int:
         if background:
             existing = instance.request("ping")
         else:
-            messages: list[str] = []
-            existing = instance.request("show", on_line=messages.append)
-            if existing not in (None, 0):
-                report_startup_error(
-                    "\n".join(messages) or "The running Pythia instance could not open its window.",
-                    background=False,
-                )
+            existing = request_existing_window()
         if existing is not None:
             return existing
 
