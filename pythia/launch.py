@@ -2,9 +2,9 @@
 what bin/pythia runs once it has set up the search path (source tree, or the
 meson and Debian layouts).
 
-A bare `pythia`, `--ui <desktop|bigpicture|web>` picking a front end (see
-pythia.ui.mode), or `--tray` (start in the tray, as at sign-in) starts the Qt UI
-when PySide6 is installed, or shows the one already running (pythia.instance).
+A bare `pythia` opens the desktop UI or shows the one already running
+(pythia.instance). `--ui` selects a frontend and `--tray` starts in the
+background, as at sign-in.
 The droidtop commands are requests to that running Pythia, which they start when
 none runs; the other flags (list, install, export, exec...) are the command line.
 """
@@ -65,16 +65,16 @@ def main() -> None:
         # One Pythia per person (pythia.instance): when one runs, it shows its window and this copy ends.
         from pythia import instance  # noqa: PLC0415
 
-        if instance.request("ping") is not None:
-            if "--tray" not in sys.argv:
-                instance.request("show")
-            return
+        background = "--tray" in sys.argv
+        result = instance.request("ping" if background else "show", on_line=lambda line: print(line, file=sys.stderr))
+        if result is not None:
+            sys.exit(result)
         try:
-            from pythia.ui.app import main as qt_main  # noqa: PLC0415
+            from pythia.ui.app import main as ui_main  # noqa: PLC0415
         except ImportError as ex:
-            sys.stderr.write(f"Qt UI unavailable ({ex}), falling back to the headless CLI.\n")
+            sys.stderr.write(f"Desktop UI unavailable ({ex}), falling back to the headless CLI.\n")
         else:
-            qt_main()
+            ui_main()
             return
 
     from pythia.app import main as cli_main  # noqa: PLC0415

@@ -57,9 +57,10 @@ def run(executable: Path, *, error_console: bool = False, background: bool = Fal
 
     running = instance.Instance({"show": show, "quit": quit_app, **commands.HANDLERS})
     if not running.start():
-        if not background:
-            instance.request("show")
-        return 0
+        if background:
+            return 0
+        result = instance.request("show", on_line=logger.error)
+        return result if result is not None else 1
 
     server = None
     try:
@@ -77,6 +78,8 @@ def run(executable: Path, *, error_console: bool = False, background: bool = Fal
             with lock:
                 result = frontend.poll() if frontend is not None else None
                 if result is not None:
+                    if result != 0:
+                        logger.error("The shared UI exited with status %s", result)
                     if background:
                         frontend = None
                         continue
