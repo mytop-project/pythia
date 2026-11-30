@@ -71,7 +71,6 @@ fun LibraryScreen(connection: PythiaConnection) {
             true
         } else false
     }, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Pythia", style = MaterialTheme.typography.headlineMedium)
         LibraryNavigation(page) { page = it; selected = null; returnFocus = null; saveSearch = ""; saveKeys = emptySet() }
         when (val s = state) {
             PythiaState.Connecting -> { ShellLoading(); Text("Connecting to Pythia…") }
