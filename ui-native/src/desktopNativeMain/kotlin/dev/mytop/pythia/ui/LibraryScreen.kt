@@ -202,7 +202,10 @@ private fun LibraryNavigation(page: String, navigate: (String) -> Unit) {
                         DropdownMenuItem(
                             text = { Text(name) },
                             modifier = Modifier.semantics { this.selected = page == name },
-                            onClick = { expanded = false; navigate(name) },
+                            onClick = {
+                                expanded = false
+                                if (name != page || name == "Library") navigate(name)
+                            },
                         )
                     }
                 }
