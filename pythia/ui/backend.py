@@ -2580,9 +2580,21 @@ class Backend:
     @method(returns="answer")
     @_guarded
     def clear_finished_jobs(self):
+        return self._clear_finished_jobs()
+
+    @method("any", returns="answer")
+    @_guarded
+    def clear_selected_finished_jobs(self, job_ids):
+        if not isinstance(job_ids, list) or any(not isinstance(job_id, str) for job_id in job_ids):
+            return {"status": "error", "message": "Expected a list of finished job IDs."}
+        return self._clear_finished_jobs(set(job_ids))
+
+    def _clear_finished_jobs(self, job_ids: set[str] | None = None):
         with self._lock:
             previous_count = len(self._jobs)
-            self._jobs = [j for j in self._jobs if j["state"] == "running"]
+            self._jobs = [
+                j for j in self._jobs if j["state"] == "running" or (job_ids is not None and j["id"] not in job_ids)
+            ]
             cleared = previous_count - len(self._jobs)
         self.jobsChanged.emit(_jsonable(self._jobs))
         return {"status": "ok", "cleared": cleared}

@@ -992,6 +992,16 @@
       "returns": "answer"
     },
     {
+      "name": "clear_selected_finished_jobs",
+      "params": [
+        {
+          "name": "job_ids",
+          "type": "any"
+        }
+      ],
+      "returns": "answer"
+    },
+    {
       "name": "clear_ui_log",
       "params": [],
       "returns": "answer"

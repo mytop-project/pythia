@@ -2029,7 +2029,7 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
     var submittedReview by remember(connection) { mutableStateOf<String?>(null) }
     var inspectedJob by remember(connection) { mutableStateOf<String?>(null) }
     var copiedFolderToImport by remember(connection) { mutableStateOf<String?>(null) }
-    var confirmClearJobs by remember(connection) { mutableStateOf(false) }
+    var pendingClearJobs by remember(connection) { mutableStateOf<List<String>?>(null) }
     var jobQuery by remember(connection) { mutableStateOf("") }
     var answer by remember(connection) { mutableStateOf<Answer?>(null) }
     var result by remember(connection) { mutableStateOf<Answer?>(null) }
@@ -2134,12 +2134,15 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
                 }
             }
         }
-        item { TextButton(enabled = !busy && jobsError == null && finishedJobs.any { it["state"]?.text() in listOf("done", "failed") }, onClick = {
-            if (!busy && jobsError == null) {
+        item { TextButton(enabled = !busy && !retryingJobs && jobsError == null && finishedJobs.any { it["state"]?.text() in listOf("done", "failed") }, onClick = {
+            if (!busy && !retryingJobs && jobsError == null) {
+                val ids = finishedJobs.mapNotNull { it["id"]?.text()?.takeIf(String::isNotBlank) }
                 if (finishedJobs.any { it["state"]?.text() == "failed" && it["copied_imported"]?.text() != "true" && !it["copied_folder"]?.text().isNullOrBlank() }) {
-                    confirmClearJobs = true
+                    pendingClearJobs = ids
                 } else {
-                    runJobAction("Clearing finished jobs…") { connection.call { clearFinishedJobs() } }
+                    runJobAction("Clearing finished jobs…") {
+                        connection.call { clearSelectedFinishedJobs(JsonArray(ids.map { JsonPrimitive(it) })) }
+                    }
                 }
             }
         }) { Text("Clear all finished jobs") } }
@@ -2244,20 +2247,22 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
             }
         }
     }
-    if (confirmClearJobs) {
+    pendingClearJobs?.let { ids ->
         AlertDialog(
-            onDismissRequest = { confirmClearJobs = false },
+            onDismissRequest = { pendingClearJobs = null },
             title = { Text("Clear finished jobs?") },
             text = { Text("This removes the Add copied folder shortcuts from Activity. The copied files stay on disk and can still be added from Library.") },
             confirmButton = {
-                TextButton(enabled = !busy && jobsError == null, onClick = {
-                    if (!busy && jobsError == null) {
-                        confirmClearJobs = false
-                        runJobAction("Clearing finished jobs…") { connection.call { clearFinishedJobs() } }
+                TextButton(enabled = !busy && !retryingJobs && jobsError == null, onClick = {
+                    if (!busy && !retryingJobs && jobsError == null) {
+                        pendingClearJobs = null
+                        runJobAction("Clearing finished jobs…") {
+                            connection.call { clearSelectedFinishedJobs(JsonArray(ids.map { JsonPrimitive(it) })) }
+                        }
                     }
                 }) { Text("Clear finished jobs") }
             },
-            dismissButton = { TextButton(onClick = { confirmClearJobs = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { pendingClearJobs = null }) { Text("Cancel") } },
         )
     }
     copiedFolderToImport?.let { folder ->
