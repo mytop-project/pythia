@@ -856,9 +856,20 @@ private fun ActivityPage(connection: PythiaConnection) {
         if (snapshot is Answer.Ok) intake = snapshot
     }
     val jobs = answer.rows("jobs")
+    fun statusLabel(job: JsonObject): String {
+        val state = job["state"]?.text()
+        return when {
+            state == "failed" -> "Failed"
+            job["cancelled"]?.text() == "true" -> "Cancelled"
+            state == "done" -> "Completed"
+            state == "running" && job["stopping"]?.text() == "true" -> "Stopping…"
+            state == "running" -> "Running"
+            else -> state.orEmpty()
+        }
+    }
     val query = jobQuery.trim()
     val visibleJobs = if (query.isEmpty()) jobs else jobs.filter { job ->
-        listOf("title", "detail", "summary", "state").any { field ->
+        statusLabel(job).contains(query, ignoreCase = true) || listOf("title", "detail", "summary", "state").any { field ->
             job[field]?.text()?.contains(query, ignoreCase = true) == true
         }
     }
@@ -940,17 +951,9 @@ private fun ActivityPage(connection: PythiaConnection) {
         }) { _, row ->
             val id = row["id"]?.text().orEmpty()
             val state = row["state"]?.text()
-            val label = when {
-                state == "failed" -> "Failed"
-                row["cancelled"]?.text() == "true" -> "Cancelled"
-                state == "done" -> "Completed"
-                state == "running" && row["stopping"]?.text() == "true" -> "Stopping…"
-                state == "running" -> "Running"
-                else -> state.orEmpty()
-            }
             Column {
                 Text(row["title"]?.text() ?: row["label"]?.text() ?: "Job")
-                Text(label, color = if (state == "failed") MaterialTheme.colorScheme.error else LocalContentColor.current)
+                Text(statusLabel(row), color = if (state == "failed") MaterialTheme.colorScheme.error else LocalContentColor.current)
                 row["detail"]?.text()?.takeIf { it.isNotBlank() }?.let { Text(it) }
                 row["summary"]?.text()?.takeIf { it.isNotBlank() }?.let { Text(it) }
                 if (id.isNotBlank() && (state == "running" || (row["log"] as? JsonArray)?.isNotEmpty() == true)) {
