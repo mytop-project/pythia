@@ -135,15 +135,18 @@ internal fun GameCollectionsDialog(connection: PythiaConnection, gameId: String,
     var loadError by remember(connection) { mutableStateOf<Answer?>(null) }
     var result by remember(connection, gameId) { mutableStateOf<Answer?>(null) }
     var saving by remember(connection, gameId) { mutableStateOf(false) }
+    var loading by remember(connection) { mutableStateOf(true) }
     var refresh by remember(connection) { mutableIntStateOf(0) }
     val events by connection.events.collectAsState()
     val scope = rememberCoroutineScope()
     LaunchedEffect(connection, refresh, events.firstOrNull { it.name == "collectionsChanged" }?.number) {
+        loading = true
         val loaded = connection.call { getCollections().asAnswer() }
         if (loaded is Answer.Ok) {
             snapshot = loaded
             loadError = null
         } else loadError = loaded
+        loading = false
     }
     val rows = snapshot.rows("collections").mapNotNull { row ->
         val id = row["id"]?.text()?.takeIf(String::isNotBlank) ?: return@mapNotNull null
@@ -156,8 +159,8 @@ internal fun GameCollectionsDialog(connection: PythiaConnection, gameId: String,
             LazyColumn(Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
                     when {
+                        loading -> LoadingStatus("Loading collections…")
                         loadError != null -> AnswerMessage(loadError)
-                        snapshot == null -> LoadingStatus("Loading collections…")
                         rows.isEmpty() -> Text("No collections yet.")
                     }
                     result?.let { AnswerMessage(it, "Collection membership saved.") }
@@ -165,8 +168,8 @@ internal fun GameCollectionsDialog(connection: PythiaConnection, gameId: String,
                 }
                 items(rows, key = { it.first }) { (id, row) ->
                     val containsGame = (row["game_ids"] as? JsonArray).orEmpty().any { it.text() == gameId }
-                    ToggleRow(row["name"]?.text().orEmpty().ifBlank { id }, containsGame, enabled = !saving && loadError == null) {
-                        if (!saving) {
+                    ToggleRow(row["name"]?.text().orEmpty().ifBlank { id }, containsGame, enabled = !saving && !loading && loadError == null) {
+                        if (!saving && !loading && loadError == null) {
                             saving = true
                             result = null
                             scope.launch {
@@ -177,11 +180,8 @@ internal fun GameCollectionsDialog(connection: PythiaConnection, gameId: String,
                                         else addToCollection(id, ids).asAnswer()
                                     }
                                     if (result is Answer.Ok) {
-                                        val loaded = connection.call { getCollections().asAnswer() }
-                                        if (loaded is Answer.Ok) {
-                                            snapshot = loaded
-                                            loadError = null
-                                        } else loadError = loaded
+                                        loading = true
+                                        refresh++
                                     }
                                 } finally {
                                     saving = false
@@ -194,7 +194,10 @@ internal fun GameCollectionsDialog(connection: PythiaConnection, gameId: String,
         },
         confirmButton = { TextButton(enabled = !saving, onClick = onClose) { Text("Close") } },
         dismissButton = {
-            if (loadError != null) TextButton(enabled = !saving, onClick = { refresh++ }) { Text("Retry") }
+            if (loadError != null) TextButton(enabled = !saving && !loading, onClick = {
+                loading = true
+                refresh++
+            }) { Text("Retry") }
         },
     )
 }
