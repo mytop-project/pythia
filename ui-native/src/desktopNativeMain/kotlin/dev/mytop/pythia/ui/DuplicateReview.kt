@@ -103,7 +103,20 @@ internal fun DuplicateReviewDialog(connection: PythiaConnection, onClose: () -> 
                             RadioButton(selected = survivor == id, enabled = !submitting, onClick = null)
                             Column {
                                 Text(recordName(record))
-                                record["path"]?.text()?.takeIf(String::isNotBlank)?.let { Text(it) }
+                                Text(
+                                    record["path"]?.text().orEmpty().ifBlank { "No local path recorded" },
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                val versions = (record["versions"] as? JsonArray).orEmpty()
+                                    .map { it.text() }.filter(String::isNotBlank)
+                                if (versions.isNotEmpty()) {
+                                    Text("Versions: ${versions.joinToString()}", style = MaterialTheme.typography.bodySmall)
+                                }
+                                val stores = (record["stores"] as? JsonArray).orEmpty()
+                                    .map { it.text() }.filter(String::isNotBlank)
+                                if (stores.isNotEmpty()) {
+                                    Text("Stores: ${stores.joinToString()}", style = MaterialTheme.typography.bodySmall)
+                                }
                             }
                         }
                     }
