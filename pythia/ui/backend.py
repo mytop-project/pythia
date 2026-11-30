@@ -793,11 +793,12 @@ class Backend:
         self.refresh_games()
 
     # ---- download watching -----------------------------------------------------
-    @method("string", "string", "string")
+    @method("string", "string", "string", returns="answer")
+    @_guarded
     def start_watch_for(self, plugin_id: str, command_str: str, watch_dir_str: str):
         """start_watch for one downloader plugin: only that plugin's card and
         row say Watching (mytop-project/tracker#538 retest D4)."""
-        self.start_watch(command_str, watch_dir_str, plugin_id)
+        return self.start_watch(command_str, watch_dir_str, plugin_id)
 
     @method("string", "string", returns="answer")
     @_guarded

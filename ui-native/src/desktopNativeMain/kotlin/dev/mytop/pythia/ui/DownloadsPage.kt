@@ -1,11 +1,14 @@
 package dev.mytop.pythia.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -32,6 +35,10 @@ internal fun DownloadsPage(
     var working by remember { mutableStateOf("") }
     var retry by remember(connection) { mutableStateOf(0) }
     var loadGeneration by remember(connection) { mutableStateOf(0L) }
+    var downloaders by remember(connection) { mutableStateOf<Answer?>(null) }
+    var downloader by remember(connection) { mutableStateOf("") }
+    var downloaderMenu by remember { mutableStateOf(false) }
+    var downloaderRetry by remember(connection) { mutableStateOf(0) }
     val events by connection.events.collectAsState()
     val scope = rememberCoroutineScope()
     suspend fun reload() {
@@ -51,6 +58,12 @@ internal fun DownloadsPage(
         }
     }
     LaunchedEffect(connection, retry, events.firstOrNull { it.name == "intakeChanged" }?.number) { reload() }
+    LaunchedEffect(connection, downloaderRetry) { downloaders = connection.call { getDownloaderPlugins() } }
+    val downloaderNames = downloaders.rows("value").filter { it["enabled"]?.text() == "true" }
+        .mapNotNull { row ->
+            val id = row["id"]?.text()?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+            id to (row["display_name"]?.text() ?: id)
+        }.toMap()
     val watcher = (intake as? Answer.Ok)?.fields?.get("watcher") as? JsonObject
     val detected = intake.rows("detected")
         .mapNotNull { it["path"]?.text()?.takeIf(String::isNotBlank) }
@@ -79,6 +92,9 @@ internal fun DownloadsPage(
                     watcher["folder_unavailable"]?.text() == "true" -> "Waiting for $watchedFolder to become available"
                     else -> "Watching $watchedFolder"
                 })
+                watcher["plugin"]?.text()?.takeIf(String::isNotBlank)?.let { id ->
+                    Text("Downloader: ${downloaderNames[id] ?: id}")
+                }
                 Button(enabled = !busy && !stopping, onClick = {
                     runAction("Stopping the folder watch…") { result = connection.call { stopWatch() }; reload() }
                 }) { Text("Stop watching") }
@@ -87,6 +103,30 @@ internal fun DownloadsPage(
                     Text(it, color = MaterialTheme.colorScheme.error)
                 }
                 Text("Watch a folder for new files you may want to add to the library.")
+                val inventory = downloaders
+                when {
+                    inventory == null -> LoadingStatus("Loading downloader plugins…")
+                    inventory !is Answer.Ok -> {
+                        AnswerMessage(inventory)
+                        TextButton(enabled = !busy, onClick = {
+                            downloaders = null
+                            downloaderRetry++
+                        }) { Text("Retry loading downloaders") }
+                    }
+                    downloaderNames.isNotEmpty() -> Box {
+                        TextButton(enabled = !busy, onClick = { downloaderMenu = true }) {
+                            Text("Downloader: ${downloaderNames[downloader] ?: "None"}")
+                        }
+                        DropdownMenu(expanded = downloaderMenu, onDismissRequest = { downloaderMenu = false }) {
+                            (mapOf("" to "None") + downloaderNames).forEach { (id, name) ->
+                                DropdownMenuItem(text = { Text(name) }, onClick = {
+                                    downloader = id
+                                    downloaderMenu = false
+                                })
+                            }
+                        }
+                    }
+                }
                 OutlinedTextField(
                     folder, onFolderChange, enabled = !busy, singleLine = true,
                     label = { Text("Download folder") }, modifier = Modifier.fillMaxWidth(),
@@ -101,7 +141,10 @@ internal fun DownloadsPage(
                 }) { Text("Browse…") }
                 Button(enabled = !busy && folder.isNotBlank(), onClick = {
                     runAction("Starting the folder watch…") {
-                        result = connection.call { startWatch("", folder) }
+                        result = connection.call {
+                            if (downloader in downloaderNames) startWatchFor(downloader, "", folder)
+                            else startWatch("", folder)
+                        }
                         reload()
                     }
                 }) { Text("Watch folder") }

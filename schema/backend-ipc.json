@@ -2133,7 +2133,7 @@
           "type": "string"
         }
       ],
-      "returns": "none"
+      "returns": "answer"
     },
     {
       "name": "stop_pair_offer",
