@@ -29,6 +29,16 @@ def _frontend_environment() -> dict[str, str]:
     return environment
 
 
+def _log_frontend_errors(child: subprocess.Popen) -> None:
+    if child.stderr is None:
+        return
+    with child.stderr as errors:
+        for line in iter(lambda: errors.readline(4096), b""):
+            message = line.decode("utf-8", errors="replace").strip()
+            if message:
+                logger.warning("Shared UI: %s", message)
+
+
 def _choose_path(title: str, folder: bool) -> str:
     environment = _frontend_environment()
     if sys.platform == "win32":
@@ -80,9 +90,10 @@ def run(executable: Path, *, error_console: bool = False, background: bool = Fal
     lock = threading.Lock()
     show_requested = False
     frontend: subprocess.Popen | None = None
+    frontend_log: threading.Thread | None = None
 
     def show(_args, say):
-        nonlocal frontend, show_requested
+        nonlocal frontend, frontend_log, show_requested
         with lock:
             if stop.is_set():
                 return 1
@@ -92,12 +103,16 @@ def run(executable: Path, *, error_console: bool = False, background: bool = Fal
             if frontend is not None and frontend.poll() is None:
                 return 0
             try:
-                frontend = subprocess.Popen([str(executable)], cwd=executable.parent, env=_frontend_environment())
+                frontend = subprocess.Popen(
+                    [str(executable)], cwd=executable.parent, env=_frontend_environment(), stderr=subprocess.PIPE
+                )
             except OSError as error:
                 logger.exception("Could not start the shared UI at %s", executable)
                 reason = error.strerror or str(error)
                 say(f"Could not start the shared UI at {executable}: {reason}")
                 return 1
+            frontend_log = threading.Thread(target=_log_frontend_errors, args=(frontend,), name="pythia-ui-log", daemon=True)
+            frontend_log.start()
         return 0
 
     def quit_app(_args, _say):
@@ -139,10 +154,14 @@ def run(executable: Path, *, error_console: bool = False, background: bool = Fal
                 result = frontend.poll() if frontend is not None else None
                 if result is None:
                     continue
+                exited_log = frontend_log
                 if background:
                     frontend = None
+                    frontend_log = None
                 else:
                     stop.set()
+            if exited_log is not None:
+                exited_log.join(timeout=0.5)
             if result != 0:
                 report_startup_error(
                     f"The shared Pythia UI exited unexpectedly (status {result}). See the Pythia log for details.",
