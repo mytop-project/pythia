@@ -823,8 +823,23 @@ class Backend:
         from pythia import store_installs
         from pythia.droidtop import AgentError
 
+        last_percent = -1
+
+        def progress(processed, total):
+            nonlocal last_percent
+            percent = processed * 100 // total
+            if percent == last_percent:
+                return
+            last_percent = percent
+            with self._lock:
+                entry = next((j for j in self._jobs if j["id"] == job), None)
+                if entry is not None:
+                    entry["progress_percent"] = percent
+                    entry["detail"] = f"Processed {processed} of {total} installations"
+            self.jobsChanged.emit(self.get_jobs()["jobs"])
+
         try:
-            counts = store_installs.record_new(should_cancel=self._cancel_flag(job))
+            counts = store_installs.record_new(should_cancel=self._cancel_flag(job), on_progress=progress)
         except AgentError as ex:
             self._job_finish(job, f"Could not ask the stores: {ex}", ok=False)
             return

@@ -92,7 +92,7 @@ def _keep_store_id(entry_file: str, key: str) -> None:
         games_db.save_entry_and_sync_cache(entry)
 
 
-def record_new(should_cancel=None) -> dict:
+def record_new(should_cancel=None, on_progress=None) -> dict:
     """Records every store game whose folder is not tracked yet. Returns the
     counts (``found``, ``recorded``, ``already``, ``failed``) and each
     ``failure``'s folder and message. ``should_cancel``, when it answers True between two games, ends it there
@@ -107,11 +107,14 @@ def record_new(should_cancel=None) -> dict:
         "failures": [],
         "cancelled": False,
     }
-    for game in found:
+    for index, game in enumerate(found):
         if should_cancel is not None and should_cancel():
             counts["cancelled"] = True
             break
-        if str(Path(game["folder"]).resolve()) in tracked:
+        if on_progress is not None:
+            on_progress(index, len(found))
+        folder = str(Path(game["folder"]).resolve())
+        if folder in tracked:
             counts["already"] += 1
             continue
         result = onboarding.onboard(game["folder"])
@@ -121,6 +124,7 @@ def record_new(should_cancel=None) -> dict:
             logger.warning("Could not record %s (%s): %s", game["title"], game["folder"], result.get("message"))
             continue
         _keep_store_id(result["path"], game["key"])
+        tracked.add(folder)
         counts["recorded"] += 1
     return counts
 
