@@ -1,31 +1,6 @@
-"""
-Decide which UI mode to start in, and own the lazy PySide6 import boundary: nothing
-in `pythia.cli`'s subcommands (scan/onboard/list/renpy-patch) ever imports this module
-or PySide6, so they keep working on a bare stdlib install. Only `python -m pythia`
-with no subcommand reaches here.
-
-An explicit legacy --ui hint takes precedence. Otherwise honor a saved Big Picture
-choice (local.db, via identity.get_setting) and open the web UI by default.
-Shared UI selection happens in pythia.ui.app.
-
-The web UI (pythia/ui/webview/app.py) holds both the desktop and the
-handheld shell and picks between them itself, by the device and the person's
-"Start in" setting (pythia.start_shell). The QtWidgets "desktop" front end is
-still a placeholder and Big Picture is the older handheld UI; each starts only
-when asked for, by --ui or a saved choice of Big Picture.
-"""
+"""Start the legacy desktop or HTML frontend and own its PySide6 import boundary."""
 
 import sys
-
-from pythia.identity import get_setting
-
-
-def resolve_mode(hint: str | None) -> str:
-    if hint in ("desktop", "bigpicture", "web"):
-        return hint
-    if get_setting("ui_mode") == "bigpicture":
-        return "bigpicture"
-    return "web"
 
 
 def _become_the_running_pythia(app, tray_only: bool) -> bool:
@@ -78,11 +53,9 @@ def launch(hint: str | None = None, error_console: bool = False, tray_only: bool
         )
         sys.exit(1)
 
-    # QApplication (a QGuiApplication subclass) works for both the QML big-picture
-    # front end and the QtWidgets desktop one -- one Application instance is created
-    # here, up front, and handed to whichever front end resolve_mode() picks.
+    # Both remaining legacy frontends share one QApplication.
     app = QApplication.instance() or QApplication(sys.argv)
-    mode = resolve_mode(hint)
+    mode = "desktop" if hint == "desktop" else "web"
     if not _become_the_running_pythia(app, tray_only):
         return
 
@@ -108,9 +81,7 @@ def launch(hint: str | None = None, error_console: bool = False, tray_only: bool
 
     ipc.attach(app, backend)
 
-    if mode == "bigpicture":
-        from pythia.ui.bigpicture.app import run
-    elif mode == "web":
+    if mode == "web":
         from pythia.ui.webview.app import run
     else:
         from pythia.ui.desktop.app import run

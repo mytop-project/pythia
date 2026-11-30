@@ -2,8 +2,7 @@
 
 With no UI override, frozen installs open their bundled shared UI when present.
 Source installs can point PYTHIA_NATIVE_UI at a separately built executable.
-Use --ui native to require the shared UI explicitly. The desktop, bigpicture,
-and web modes use the legacy frontend selector. --tray starts in the background.
+Use --ui native to require the shared UI explicitly. The desktop and web modes use the legacy frontend selector. --tray starts in the background.
 """
 
 import logging
@@ -40,6 +39,8 @@ def run(argv: list[str] | None = None) -> int:
                 background=background,
             )
             return 1
+        if ui_hint == "bigpicture":
+            ui_hint = None  # Old shortcuts open the current default frontend.
         break
     name = "pythia-ui.exe" if sys.platform == "win32" else "pythia-ui"
     bundled_ui = Path(sys.executable).parent / "native-ui" / name
