@@ -67,11 +67,11 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
     var storeFilter by remember { mutableStateOf<String?>(null) }
     var runnerFilter by remember { mutableStateOf<String?>(null) }
     var collectionFilter by remember(connection) { mutableStateOf<String?>(null) }
-    var collections by remember(connection) { mutableStateOf(emptyList<JsonObject>()) }
-    var collectionError by remember(connection) { mutableStateOf<Answer?>(null) }
-    var loadingCollections by remember(connection) { mutableStateOf(true) }
+    var collections by remember(connection, connected) { mutableStateOf(emptyList<JsonObject>()) }
+    var collectionError by remember(connection, connected) { mutableStateOf<Answer?>(null) }
+    var loadingCollections by remember(connection, connected) { mutableStateOf(true) }
     var collectionRefresh by remember(connection) { mutableIntStateOf(0) }
-    var managingCollections by remember(connection) { mutableStateOf(false) }
+    var managingCollections by remember(connection, connected) { mutableStateOf(false) }
     var sort by remember { mutableStateOf(LibrarySort.Title) }
     var sortMenu by remember { mutableStateOf(false) }
     val libraryScroll = rememberLazyListState()
@@ -117,10 +117,7 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
         Unit
     }
     LaunchedEffect(connection, connected, collectionRefresh) {
-        if (!connected) {
-            loadingCollections = true
-            return@LaunchedEffect
-        }
+        if (!connected) return@LaunchedEffect
         connection.viewRevisions
             .map { it["collectionsChanged"] }
             .distinctUntilChanged()
