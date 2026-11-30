@@ -620,6 +620,13 @@ class Backend:
             warning = "Could not refresh the library. See the Pythia log."
             summary = f"{summary}. {warning}" if summary else warning
             result = {**result, "warning": warning}
+        if ok:
+            imported = os.path.normcase(os.path.abspath(path_str))
+            with self._lock:
+                for previous in self._jobs:
+                    copied = previous.get("copied_folder")
+                    if previous["state"] == "failed" and copied and os.path.normcase(os.path.abspath(copied)) == imported:
+                        previous["copied_imported"] = True
         self._job_finish(job, summary, ok)
         if ok:
             self.forget_detected(source_path)

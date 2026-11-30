@@ -1925,7 +1925,7 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
         }
         item { TextButton(enabled = !busy && jobsError == null && finishedJobs.any { it["state"]?.text() in listOf("done", "failed") }, onClick = {
             if (!busy && jobsError == null) {
-                if (finishedJobs.any { it["state"]?.text() == "failed" && !it["copied_folder"]?.text().isNullOrBlank() }) {
+                if (finishedJobs.any { it["state"]?.text() == "failed" && it["copied_imported"]?.text() != "true" && !it["copied_folder"]?.text().isNullOrBlank() }) {
                     confirmClearJobs = true
                 } else {
                     runJobAction("Clearing finished jobs…") { connection.call { clearFinishedJobs() } }
@@ -2004,7 +2004,8 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
                 val copiedFolder = row["copied_folder"]?.text()?.takeIf(String::isNotBlank)
                 if (state == "failed" && copiedFolder != null) {
                     Text("Copied to $copiedFolder")
-                    TextButton(onClick = { copiedFolderToImport = copiedFolder }) { Text("Add copied folder…") }
+                    if (row["copied_imported"]?.text() == "true") Text("Added to the library later.")
+                    else TextButton(onClick = { copiedFolderToImport = copiedFolder }) { Text("Add copied folder…") }
                 }
                 if (id.isNotBlank() && (state == "running" || (row["log"] as? JsonArray)?.isNotEmpty() == true)) {
                     TextButton(onClick = { inspectedJob = id }) { Text("View job log") }
