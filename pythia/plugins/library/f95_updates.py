@@ -249,6 +249,7 @@ def run_update_check(log=None, should_cancel=None) -> dict:
                     "platform": "unknown",
                     "version": result["version"],
                     "source": "f95checker",
+                    "thread_id": thread_id,
                     "detected_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
                 }
                 if scope:

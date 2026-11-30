@@ -509,6 +509,8 @@ private fun GamePage(
     var versionResult by remember(id) { mutableStateOf<Answer?>(null) }
     var storeDraft by remember(id) { mutableStateOf<String?>(null) }
     var storeResult by remember(id) { mutableStateOf<Answer?>(null) }
+    var updateLinkBusy by remember(id) { mutableStateOf(false) }
+    var updateLinkError by remember(id) { mutableStateOf<Answer?>(null) }
     var savingStore by remember(id) { mutableStateOf(false) }
     var removingStore by remember(id) { mutableStateOf<String?>(null) }
     var storeFolder by remember(id) { mutableStateOf("") }
@@ -800,15 +802,34 @@ private fun GamePage(
                     item {
                         Text("Updates found", style = MaterialTheme.typography.titleMedium)
                         Text("Get the update from its source, then add the updated game folder.")
+                        updateLinkError?.let { AnswerMessage(it) }
                     }
                     items(game.availableUpdates.distinct()) { update ->
                         val version = update["version"]?.text().orEmpty()
                         val source = update["source"]?.text()?.takeIf(String::isNotBlank)
                         val folder = update["for"]?.text()?.takeIf(String::isNotBlank)
+                        val f95Update = source == "f95checker"
+                        val linkedThreads = if (folder == null) game.stores else game.localStoreFolders.orEmpty()[folder].orEmpty()
+                        val thread = if (f95Update) {
+                            (update["thread_id"]?.text()?.takeIf(String::isNotBlank)
+                                ?: linkedThreads.filter { it.platform == "f95" }.map { it.id }.distinct().singleOrNull())
+                                ?.toLongOrNull()?.takeIf { it > 0 }
+                        } else null
                         Column {
                             Text(if (version.isBlank()) "A newer version was reported" else "Version $version")
-                            source?.let { Text("Reported by $it", style = MaterialTheme.typography.bodySmall) }
+                            source?.let { Text("Reported by ${if (f95Update) "F95Zone" else it}", style = MaterialTheme.typography.bodySmall) }
                             folder?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                            if (thread != null) TextButton(enabled = !updateLinkBusy, onClick = open@{
+                                if (updateLinkBusy) return@open
+                                updateLinkBusy = true
+                                updateLinkError = null
+                                scope.launch {
+                                    try {
+                                        val outcome = connection.call { openUrl("https://f95zone.to/threads/$thread/") }
+                                        if (outcome !is Answer.Ok) updateLinkError = outcome
+                                    } finally { updateLinkBusy = false }
+                                }
+                            }) { Text("Open F95Zone thread") }
                         }
                     }
                 }
