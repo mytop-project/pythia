@@ -172,11 +172,14 @@ internal fun DownloadsPage(
                 }) { Text("Browse for program…") }
                 Button(enabled = !busy && folder.isNotBlank() && downloaderAvailable, onClick = start@{
                     if (!downloaderAvailable) return@start
+                    val selectedDownloader = downloader
                     runAction("Starting the folder watch…") {
-                        result = connection.call {
-                            if (downloader.isNotEmpty()) startWatchFor(downloader, program.trim(), folder.trim())
+                        val started = connection.call {
+                            if (selectedDownloader.isNotEmpty()) startWatchFor(selectedDownloader, program.trim(), folder.trim())
                             else startWatch(program.trim(), folder.trim())
                         }
+                        result = started
+                        if (started !is Answer.Ok && selectedDownloader.isNotEmpty()) downloaderRetry++
                         reload()
                     }
                 }) { Text(if (program.isBlank()) "Watch folder" else "Run program and watch folder") }
