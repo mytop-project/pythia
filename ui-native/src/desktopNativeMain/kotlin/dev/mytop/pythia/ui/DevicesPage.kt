@@ -38,13 +38,14 @@ internal fun DevicesPage(connection: PythiaConnection, onActivity: () -> Unit) {
     val events by connection.events.collectAsState()
     val pairingJobId = (codePairingRequest as? Answer.Ok)?.fields?.get("job")?.text()
     var pairingJob by remember(connection, pairingJobId) { mutableStateOf<JsonObject?>(null) }
+    var pairingStatusRetry by remember(connection, pairingJobId) { mutableIntStateOf(0) }
+    var pairingStatusUnavailable by remember(connection, pairingJobId) { mutableStateOf(false) }
     val pairingJobState = pairingJob?.get("state")?.text()
-    LaunchedEffect(connection, pairingJobId, events.firstOrNull { it.name == "jobsChanged" }?.number) {
-        if (!pairingJobId.isNullOrBlank() && pairingJobState !in setOf("done", "failed")) {
+    LaunchedEffect(connection, pairingJobId, pairingStatusRetry, events.firstOrNull { it.name == "jobsChanged" }?.number) {
+        if (!pairingJobId.isNullOrBlank() && pairingJobState != "done" && pairingJobState != "failed") {
             val snapshot = connection.call { getJobs() }
-            if (snapshot is Answer.Ok) {
-                pairingJob = snapshot.rows("jobs").firstOrNull { it["id"]?.text() == pairingJobId }
-            }
+            pairingJob = snapshot.rows("jobs").firstOrNull { it["id"]?.text() == pairingJobId }
+            pairingStatusUnavailable = pairingJob == null
         }
     }
     suspend fun startPairing(request: PairingRequest) {
@@ -206,7 +207,12 @@ internal fun DevicesPage(connection: PythiaConnection, onActivity: () -> Unit) {
                         },
                         color = if (pairingJobState == "failed") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                     )
-                    else -> AnswerMessage(request, "Pairing started. See Activity for progress.")
+                    else -> if (pairingStatusUnavailable) {
+                        Text("Pairing status is unavailable.")
+                        TextButton(onClick = { pairingStatusRetry++ }) { Text("Retry pairing status") }
+                    } else {
+                        AnswerMessage(request, "Pairing started. See Activity for progress.")
+                    }
                 }
                 if (request is Answer.Ok) {
                     TextButton(enabled = !busy && mode.isEmpty(), onClick = onActivity) { Text("View pairing in Activity") }
