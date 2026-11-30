@@ -1028,7 +1028,8 @@
           "type": "any"
         }
       ],
-      "returns": "answer"
+      "returns": "answer",
+      "async": true
     },
     {
       "name": "enable_platform",
@@ -1068,7 +1069,8 @@
           "type": "string"
         }
       ],
-      "returns": "answer"
+      "returns": "answer",
+      "async": true
     },
     {
       "name": "find_computers",
@@ -1832,7 +1834,8 @@
     {
       "name": "restore_dismissed_merge_groups",
       "params": [],
-      "returns": "answer"
+      "returns": "answer",
+      "async": true
     },
     {
       "name": "restore_save_copy",
