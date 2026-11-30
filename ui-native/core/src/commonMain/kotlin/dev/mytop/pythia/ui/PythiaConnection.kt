@@ -136,6 +136,8 @@ class PythiaConnection(
             when (val opened = BackendChannel.open(scope, where) { ended.complete(it) }) {
                 is Opened.Down -> _state.value = PythiaState.Unavailable(opened.reason)
                 is Opened.Up -> {
+                    // Events describe one backend session. Keep the sequence monotonic for UI consumers.
+                    _events.value = emptyList()
                     val current = PythiaBackend(opened.channel)
                     backend = current
                     val collecting = scope.launch(start = CoroutineStart.UNDISPATCHED) {
