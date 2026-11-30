@@ -85,8 +85,9 @@ internal fun DevicesPage(
             mode = request.mode
         }
     }
+    val canStartPairing = !busy && !submittingPairingCode && !pairingJobPending && mode.isEmpty()
     fun requestPairing(request: PairingRequest) {
-        if (busy) return
+        if (busy || !canStartPairing) return
         busy = true
         checkingNetwork = true
         scope.launch {
@@ -130,8 +131,8 @@ internal fun DevicesPage(
         item { Text("Devices", style = MaterialTheme.typography.titleLarge) }
         item { Text("Pair a handheld or another computer to share your library and saves.") }
         item {
-            Button(enabled = !busy && mode.isEmpty(), onClick = { requestPairing(PairingRequest("compare")) }) { Text("Pair on this network") }
-            TextButton(enabled = !busy && mode.isEmpty(), onClick = { requestPairing(PairingRequest("code")) }) { Text("Show a pairing code") }
+            Button(enabled = canStartPairing, onClick = { requestPairing(PairingRequest("compare")) }) { Text("Pair on this network") }
+            TextButton(enabled = canStartPairing, onClick = { requestPairing(PairingRequest("code")) }) { Text("Show a pairing code") }
             if (checkingNetwork) LoadingStatus("Checking pairing…")
             if (mode.isNotEmpty()) {
                 val state = (status as? Answer.Ok)?.fields?.get("state")?.text()
@@ -253,7 +254,7 @@ internal fun DevicesPage(
                 singleLine = true, modifier = Modifier.fillMaxWidth(), isError = invalidLength,
                 supportingText = { Text("Enter six digits or paste the QR code text.") },
             )
-            TextButton(enabled = !busy && !submittingPairingCode && mode.isEmpty() && !pairingJobPending && pairingCode.isNotEmpty() && !invalidLength,
+            TextButton(enabled = canStartPairing && pairingCode.isNotEmpty() && !invalidLength,
                 onClick = {
                     result = null
                     requestPairing(PairingRequest("typed", pairingCode))
