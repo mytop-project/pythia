@@ -101,12 +101,14 @@ def main() -> None:
 
         launcher = root / "Pythia.exe" if sys.platform == "win32" else Path(sys.executable)
         with tempfile.TemporaryFile(mode="w+") as log:
-            application = subprocess.Popen([str(launcher)], stdout=log, stderr=log)
+            launcher_env = os.environ.copy()
+            launcher_env.pop("PYTHIA_NATIVE_UI", None)
+            application = subprocess.Popen([str(launcher)], env=launcher_env, stdout=log, stderr=log)
             try:
                 deadline = time.monotonic() + 120
                 while time.monotonic() < deadline:
                     assert application.poll() is None, "installed native launcher exited during startup"
-                    if instance.request("ping") != 0:
+                    if instance.request("check_native_frontend", {"path": str(executable)}) != 0:
                         time.sleep(0.5)
                         continue
                     probe = subprocess.run(
