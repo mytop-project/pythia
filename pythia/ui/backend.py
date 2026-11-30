@@ -2699,7 +2699,13 @@ class Backend:
         if not droidtop.available():
             return self._agent_unavailable("accept_offered_game")
         job = self._job_start("accept", f"Copy {title}", "Reaching the device")
-        threading.Thread(target=self._accept_worker, args=(device_id, key, title, job), daemon=True).start()
+        try:
+            threading.Thread(target=self._accept_worker, args=(device_id, key, title, job), daemon=True).start()
+        except RuntimeError:
+            logger.exception("Could not start copying a shared game")
+            message = "Could not start copying this game. Try again."
+            self._job_finish(job, message, ok=False)
+            return {"status": "error", "message": message}
         return {"status": "ok", "job": job}
 
     def _accept_worker(self, device_id: str, key: str, title: str, job: str):

@@ -42,6 +42,7 @@ internal fun DevicesPage(
     var busy by remember { mutableStateOf(false) }
     var confirming by remember { mutableStateOf(false) }
     var forgetting by remember { mutableStateOf<JsonObject?>(null) }
+    var browsingDevice by remember { mutableStateOf<Pair<String, String>?>(null) }
     var networkRequest by remember { mutableStateOf<PairingRequest?>(null) }
     var networkResult by remember { mutableStateOf<Answer?>(null) }
     var checkingNetwork by remember { mutableStateOf(false) }
@@ -333,9 +334,15 @@ internal fun DevicesPage(
                 }
                 if (savingDevice == id) LoadingStatus("Saving sharing settings…")
                 deviceChangeResult?.takeIf { it.first == id }?.let { AnswerMessage(it.second, "Sharing settings saved.") }
+                TextButton(enabled = !busy, onClick = {
+                    browsingDevice = id to device["name"]?.text().orEmpty().ifBlank { "Paired device" }
+                }) { Text("Browse shared games…") }
                 TextButton(enabled = !busy, onClick = { forgetting = device }) { Text("Forget device") }
             }
         }
+    }
+    browsingDevice?.let { (id, name) ->
+        DeviceLibraryDialog(connection, id, name, onClose = { browsingDevice = null }, onActivity = onActivity)
     }
     networkRequest?.let { request ->
         AlertDialog(
