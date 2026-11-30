@@ -817,7 +817,11 @@ private fun GamePage(
                     val currentVersion = game.currentVersion?.text().orEmpty()
                     val versions = game.versions.map { it.version.orEmpty() }.distinct()
                     val localVersions = game.localFolders?.map { it.version.orEmpty() }?.toSet()
-                    val selectableVersions = versions.filter { it.isNotBlank() && (localVersions == null || it in localVersions) }
+                    val baseVersions = game.localFolders.orEmpty()
+                        .filter { it.kind !in setOf("mod", "patch", "translation") }
+                        .map { it.version.orEmpty() }.toSet()
+                    val launchVersions = baseVersions.takeIf { it.isNotEmpty() } ?: localVersions
+                    val selectableVersions = versions.filter { it.isNotBlank() && (launchVersions == null || it in launchVersions) }
                     item {
                         Text("Versions", style = MaterialTheme.typography.titleMedium)
                         versionResult?.let { AnswerMessage(it, "Version preference saved.") }
@@ -834,7 +838,8 @@ private fun GamePage(
                                 Text("No local folder recorded", style = MaterialTheme.typography.bodySmall)
                             }
                             if (version.isNotBlank() && version == currentVersion) {
-                                Text("Preferred version", style = MaterialTheme.typography.labelMedium)
+                                val label = if (version in selectableVersions) "Preferred version" else "Saved preference unavailable"
+                                Text(label, style = MaterialTheme.typography.labelMedium)
                             } else if (version in selectableVersions) {
                                 TextButton(enabled = !busy, onClick = { chooseVersion(version) }) {
                                     Text("Prefer $version")
