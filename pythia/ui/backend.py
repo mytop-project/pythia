@@ -728,6 +728,15 @@ class Backend:
         self._look.clear()
         self.lookChanged.emit({"status": "none"})
 
+    @method("string", returns="answer")
+    @_guarded
+    def discard_look_review(self, review_job: str):
+        """Dismiss one review without clearing a newer scan."""
+        if not review_job or not self._look.fail(review_job):
+            return {"status": "error", "message": "This review has changed. Refresh the review and try again."}
+        self.lookChanged.emit({"status": "none"})
+        return {"status": "ok"}
+
     @method(returns="answer")
     @_guarded
     def start_store_scan(self):

@@ -105,9 +105,23 @@ private fun ReviewProposals(
     val scope = rememberCoroutineScope()
     Text("Review games", style = MaterialTheme.typography.titleMedium)
     summary?.let { Text(it) }
+    TextButton(enabled = !submitting && !reviewJob.isNullOrBlank(), onClick = discard@{
+        if (submitting || reviewJob.isNullOrBlank()) return@discard
+        submitting = true
+        result = null
+        scope.launch {
+            try {
+                val response = connection.call { discardLookReview(reviewJob) }
+                if (response !is Answer.Ok) result = response
+            } finally {
+                submitting = false
+            }
+        }
+    }) { Text("Discard review") }
     if (proposals.isEmpty()) {
         Text("No games to add. Check Activity for scan details.")
         TextButton(onClick = onActivity) { Text("View Activity") }
+        result?.let { AnswerMessage(it) }
         return
     }
     LazyColumn(Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -152,6 +166,6 @@ private fun ReviewProposals(
             }
         }
     }) { Text("Add selected games") }
-    if (submitting) LoadingStatus("Starting import…")
+    if (submitting) LoadingStatus("Updating review…")
     result?.let { AnswerMessage(it) }
 }

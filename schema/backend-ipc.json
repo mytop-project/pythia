@@ -971,6 +971,16 @@
       "returns": "none"
     },
     {
+      "name": "discard_look_review",
+      "params": [
+        {
+          "name": "review_job",
+          "type": "string"
+        }
+      ],
+      "returns": "answer"
+    },
+    {
       "name": "enable_platform",
       "params": [
         {
