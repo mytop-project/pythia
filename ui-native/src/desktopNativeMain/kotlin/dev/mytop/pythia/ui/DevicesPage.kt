@@ -279,6 +279,7 @@ internal fun SaveBackupsPage(
     gameKeys: Set<String> = emptySet(),
     gameId: String? = null,
     onBack: (() -> Unit)? = null,
+    onShowAll: (() -> Unit)? = null,
 ) {
     var query by remember(initialQuery) { mutableStateOf(initialQuery) }
     var currentGameKeys by remember(connection, gameId, gameKeys) { mutableStateOf(gameKeys) }
@@ -299,6 +300,9 @@ internal fun SaveBackupsPage(
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             onBack?.let { TextButton(onClick = it) { Text("Back to game") } }
+            onShowAll?.let { showAll ->
+                TextButton(enabled = !busy, onClick = { if (working == null) showAll() }) { Text("Show all backups") }
+            }
             Text("Save backups", style = MaterialTheme.typography.titleLarge)
             if (gameId == null) {
                 OutlinedTextField(query, { query = it }, label = { Text("Find backups by game") }, singleLine = true, modifier = Modifier.fillMaxWidth())

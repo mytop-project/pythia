@@ -136,10 +136,18 @@ fun LibraryScreen(connection: PythiaConnection) {
                 "Accounts" -> AccountsPage(connection)
                 "Plugins" -> PluginsPage(connection)
                 "Devices" -> DevicesPage(connection, onActivity = { page = "Activity" })
-                "Save backups" -> SaveBackupsPage(
-                    connection, initialQuery = saveSearch, gameKeys = saveKeys, gameId = selected,
-                    onBack = if (selected != null) ({ page = "Library" }) else null,
-                )
+                "Save backups" -> key(selected) {
+                    SaveBackupsPage(
+                        connection, initialQuery = saveSearch, gameKeys = saveKeys, gameId = selected,
+                        onBack = if (selected != null) ({ page = "Library" }) else null,
+                        onShowAll = if (selected != null) ({
+                            selected = null
+                            returnFocus = null
+                            saveSearch = ""
+                            saveKeys = emptySet()
+                        }) else null,
+                    )
+                }
                 "Settings" -> SettingsPage(connection)
                 "Diagnostics" -> Column(
                     modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
