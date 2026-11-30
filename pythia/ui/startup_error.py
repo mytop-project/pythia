@@ -15,9 +15,8 @@ def bundled_frontend() -> Path:
     flat = host_dir / "native-ui" / name
     if sys.platform == "darwin":
         helper = host_dir.parent / "Helpers" / "PythiaUI.app"
-        executable = helper / "Contents" / "MacOS" / name
-        if executable.is_file() or (helper.exists() and not flat.is_file()):
-            return executable
+        if helper.exists() or helper.is_symlink():
+            return helper / "Contents" / "MacOS" / name
     return flat
 
 
