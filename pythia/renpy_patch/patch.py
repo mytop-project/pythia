@@ -42,13 +42,15 @@ import stat
 import sys
 import tarfile
 import tempfile
-from errno import EEXIST, ENOTEMPTY
 import urllib.error
 import urllib.request
+from errno import EEXIST, ENOTEMPTY
 from pathlib import Path
+from threading import Lock
 
 RENPY_DL_BASE = "https://www.renpy.org/dl"
 MAX_VERSION_FALLBACK = 5
+_LIB_CACHE_LOCK = Lock()
 
 # (arch key, lib platform suffix, renpy.org SDK "kind")
 ARCH_TARGETS = [
@@ -234,6 +236,11 @@ def _make_executable(path: Path):
 
 
 def ensure_version_lib_cache(sdk_version, kind, cache_root: Path, log):
+    with _LIB_CACHE_LOCK:
+        return _populate_version_lib_cache(sdk_version, kind, cache_root, log)
+
+
+def _populate_version_lib_cache(sdk_version, kind, cache_root: Path, log):
     lib_cache_dir = cache_root / sdk_version / kind / "lib"
     marker = lib_cache_dir / ".complete"
     if marker.is_file():
@@ -255,7 +262,8 @@ def ensure_version_lib_cache(sdk_version, kind, cache_root: Path, log):
             return False
 
         log("  Extracting...")
-        with tempfile.TemporaryDirectory() as extract_root_str:
+        lib_cache_dir.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix=".pythia-renpy-", dir=lib_cache_dir.parent) as extract_root_str:
             extract_root = Path(extract_root_str)
             try:
                 with tarfile.open(tmp_archive, mode="r:bz2") as tf:
@@ -273,15 +281,16 @@ def ensure_version_lib_cache(sdk_version, kind, cache_root: Path, log):
                 log(f"  No lib/ folder found in {url}")
                 return False
 
-            lib_cache_dir.parent.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(src_lib), str(lib_cache_dir))
-
-        for entry in lib_cache_dir.iterdir():
-            if entry.is_dir() and "windows" in entry.name:
-                shutil.rmtree(entry, ignore_errors=True)
-
-        _make_executable(lib_cache_dir)
-        marker.touch()
+            for entry in src_lib.iterdir():
+                if entry.is_dir() and "windows" in entry.name:
+                    shutil.rmtree(entry, ignore_errors=True)
+            _make_executable(src_lib)
+            (src_lib / marker.name).touch()
+            try:
+                src_lib.rename(lib_cache_dir)
+            except OSError as exc:
+                if exc.errno not in (EEXIST, ENOTEMPTY) or not marker.is_file():
+                    raise
         return True
     finally:
         try:
