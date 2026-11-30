@@ -15,7 +15,7 @@ default or deleting the current front ends.
 | Library | `LibraryScreen.kt`, `GameCover.kt`, `GameCollections.kt` | Browse by system, sort, filter, view covers, and manage collections. Large-library performance and native image rendering need verification. |
 | Search and filters | `LibraryScreen.kt` | Keyboard and controller focus verification for search and platform, store, and runner filters |
 | Game details and running | `LibraryScreen.kt`, `GameActions.kt` | Choose a version, find backups, inspect recent history, and edit local game-level store links. Per-folder store-link editing and automatic game update installation remain open. |
-| How it runs | `LibraryScreen.kt`, `GameActions.kt` | Current choice marking, runner setup and full launch-path parity |
+| How it runs | `LibraryScreen.kt`, `GameActions.kt` | Launch choices sit beside Play and identify the executable and launch method. Runner setup and full launch-path parity still need review. |
 | Library folders | `LibraryScreen.kt`, `LibraryReview.kt`, `DownloadsPage.kt` | Choose folders, scan and review detected games, and watch for downloads. The backend currently offers no scan cadence settings. |
 | Review queue | `LibraryReview.kt`, `DuplicateReview.kt`, Activity in `LibraryScreen.kt` | Review folder scan proposals, resolve ambiguous matches, and combine duplicate records into a chosen entry. Similar names are shown as pairs only. |
 | Activity | `LibraryScreen.kt` | Job detail/log/progress, per-job busy state and event replay review |

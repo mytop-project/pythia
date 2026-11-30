@@ -554,6 +554,7 @@ private fun GameRow(connection: PythiaConnection, game: Card, restoreFocus: Bool
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GamePage(
     connection: PythiaConnection,
@@ -758,28 +759,34 @@ private fun GamePage(
                 item {
                     val primary = primaryAction(play)
                     val alreadyRunning = runningQuittable != null
-                    Button(enabled = !busy && !refreshingControls && runningStatusError == null && !alreadyRunning && primary.enabled, onClick = launch@{
-                        if (busy || refreshingControls || runningStatusError != null || runningQuittable != null) return@launch
-                        busy = true
-                        gameActionResult = null
-                        scope.launch {
-                            try {
-                                val launched = connection.call { playGame(id) }
-                                gameActionResult = launched to "Launch requested."
-                                if (launched is Answer.Ok) {
-                                    connection.refreshGames()
-                                    reload()
-                                }
-                            } finally { busy = false }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(enabled = !busy && !refreshingControls && runningStatusError == null && !alreadyRunning && primary.enabled, onClick = launch@{
+                            if (busy || refreshingControls || runningStatusError != null || runningQuittable != null) return@launch
+                            busy = true
+                            gameActionResult = null
+                            scope.launch {
+                                try {
+                                    val launched = connection.call { playGame(id) }
+                                    gameActionResult = launched to "Launch requested."
+                                    if (launched is Answer.Ok) {
+                                        connection.refreshGames()
+                                        reload()
+                                    }
+                                } finally { busy = false }
+                            }
+                        }) {
+                            Text(when {
+                                busy -> "Working…"
+                                refreshingControls -> "Checking game status…"
+                                runningStatusError != null -> "Game status unavailable"
+                                alreadyRunning -> "Running"
+                                else -> primary.label
+                            })
                         }
-                    }) {
-                        Text(when {
-                            busy -> "Working…"
-                            refreshingControls -> "Checking game status…"
-                            runningStatusError != null -> "Game status unavailable"
-                            alreadyRunning -> "Running"
-                            else -> primary.label
-                        })
+                        TextButton(enabled = !busy, onClick = {
+                            showChoices = !showChoices
+                            if (showChoices) refreshLaunchChoices()
+                        }) { Text(if (showChoices) "Hide launch options" else "How it runs") }
                     }
                     val playState = play
                     when (playState) {
@@ -808,6 +815,57 @@ private fun GamePage(
                     }
                     if (launch?.get("fix")?.text() == "wine") {
                         TextButton(enabled = !busy, onClick = { confirmWineSetup = true }) { Text("Set up Windows games…") }
+                    }
+                }
+                if (showChoices) {
+                    item {
+                        if (choices == null) LoadingStatus("Reading launch options…")
+                        else AnswerMessage(choices)
+                        if (choices != null && choices !is Answer.Ok) {
+                            TextButton(enabled = !busy, onClick = ::refreshLaunchChoices) { Text("Retry launch options") }
+                        }
+                        launchChoiceResult?.let { AnswerMessage(it, "Launch choice saved.") }
+                    }
+                    val fields = (choices as? Answer.Ok)?.fields
+                    val current = fields?.get("current") as? JsonObject
+                    val currentExe = current?.get("exe")?.text().orEmpty()
+                    val currentVia = current?.get("via")?.text()
+                    val manual = fields?.get("chose")?.text() == "true"
+                    val complete = fields?.get("candidates") is JsonArray && fields["vias"] is JsonArray &&
+                        (fields["windows"] as? JsonPrimitive)?.booleanOrNull != null
+                    val options = if (complete) launchOptions(choices) else emptyList()
+                    if (fields != null) item {
+                        if (currentExe.isNotBlank()) {
+                            val method = if (currentVia == "wine") "with Wine" else "natively"
+                            Text("Play starts $currentExe $method.")
+                            Text(if (manual) "Custom choice" else "Automatic choice")
+                        }
+                        if (!complete) {
+                            Text("Pythia returned incomplete launch options.")
+                            TextButton(enabled = !busy, onClick = ::refreshLaunchChoices) { Text("Retry launch options") }
+                        } else if (options.isEmpty()) {
+                            Text("No compatible launch programs were found in this folder.")
+                        }
+                        if (options.any { it.via == "wine" } && fields["wine"]?.text().isNullOrBlank()) {
+                            Text("Wine is required for the Windows programs listed here. Pythia could not find it.")
+                        }
+                    }
+                    items(options) { option ->
+                        val currentOption = option.exe == currentExe && option.via == currentVia
+                        val method = if (option.via == "wine") "with Wine" else "natively"
+                        val label = when {
+                            currentOption && manual -> "Selected: ${option.exe} $method"
+                            currentOption -> "Keep ${option.exe} $method as my choice"
+                            else -> "Choose ${option.exe} $method"
+                        }
+                        TextButton(enabled = !busy && !(manual && currentOption), onClick = {
+                            saveLaunchChoice(option.exe, option.via)
+                        }) { Text(label) }
+                    }
+                    if (complete && manual) item {
+                        TextButton(enabled = !busy, onClick = { saveLaunchChoice("", "native") }) {
+                            Text("Use automatic choice")
+                        }
                     }
                 }
                 item {
@@ -850,62 +908,6 @@ private fun GamePage(
                         removeError = null
                         removeTitle = game.title
                     }) { Text("Remove from library…") }
-                }
-                item {
-                    TextButton(enabled = !busy, onClick = {
-                        showChoices = !showChoices
-                        if (showChoices) refreshLaunchChoices()
-                    }) { Text(if (showChoices) "Hide launch options" else "How it runs") }
-                }
-                if (showChoices) {
-                    item {
-                        if (choices == null) LoadingStatus("Reading launch options…")
-                        else AnswerMessage(choices)
-                        if (choices != null && choices !is Answer.Ok) {
-                            TextButton(enabled = !busy, onClick = ::refreshLaunchChoices) { Text("Retry launch options") }
-                        }
-                        launchChoiceResult?.let { AnswerMessage(it, "Launch choice saved.") }
-                    }
-                    val fields = (choices as? Answer.Ok)?.fields
-                    val current = fields?.get("current") as? JsonObject
-                    val currentExe = current?.get("exe")?.text().orEmpty()
-                    val currentVia = current?.get("via")?.text()
-                    val manual = fields?.get("chose")?.text() == "true"
-                    val complete = fields?.get("candidates") is JsonArray && fields["vias"] is JsonArray &&
-                        (fields["windows"] as? JsonPrimitive)?.booleanOrNull != null
-                    val options = if (complete) launchOptions(choices) else emptyList()
-                    if (fields != null) item {
-                        if (currentExe.isNotBlank()) {
-                            val method = if (currentVia == "wine") "with Wine" else "natively"
-                            Text("Play starts $currentExe $method.")
-                            Text(if (manual) "Custom choice" else "Automatic choice")
-                        }
-                        if (!complete) {
-                            Text("Pythia returned incomplete launch options.")
-                            TextButton(enabled = !busy, onClick = ::refreshLaunchChoices) { Text("Retry launch options") }
-                        } else if (options.isEmpty()) {
-                            Text("No compatible launch programs were found in this folder.")
-                        }
-                        if (options.any { it.via == "wine" } && fields["wine"]?.text().isNullOrBlank()) {
-                            Text("Wine is required for the Windows programs listed here. Pythia could not find it.")
-                        }
-                    }
-                    items(options) { option ->
-                        val selected = option.exe == currentExe && option.via == currentVia
-                        Column {
-                            Text(option.exe)
-                            TextButton(enabled = !busy && !(manual && selected), onClick = {
-                                saveLaunchChoice(option.exe, option.via)
-                            }) {
-                                Text(if (manual && selected) "Selected" else if (option.via == "wine") "Choose Wine" else "Choose native")
-                            }
-                        }
-                    }
-                    if (complete && manual) item {
-                        TextButton(enabled = !busy, onClick = { saveLaunchChoice("", "native") }) {
-                            Text("Use automatic choice")
-                        }
-                    }
                 }
                 val metadata = listOf(
                     "Year" to game.year?.toString().orEmpty(),
