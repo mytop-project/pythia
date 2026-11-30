@@ -23,93 +23,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.*
 
-@Composable
-private fun AppUpdatesSettings(connection: PythiaConnection, onActivity: () -> Unit) {
-    var status by remember(connection) { mutableStateOf<Answer?>(null) }
-    var failure by remember(connection) { mutableStateOf<Answer?>(null) }
-    var busy by remember(connection) { mutableStateOf(false) }
-    var confirmation by remember(connection) { mutableStateOf<Pair<String, String>?>(null) }
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(connection) { status = connection.call { getAppUpdate(false) } }
-    fun refresh(check: Boolean, channel: String? = null) {
-        if (busy) return
-        busy = true
-        failure = null
-        scope.launch {
-            try {
-                if (channel != null) {
-                    val changed = connection.call { setAppUpdateChannel(channel) }
-                    if (changed !is Answer.Ok) {
-                        failure = changed
-                        return@launch
-                    }
-                }
-                status = connection.call { getAppUpdate(check) }
-            } finally {
-                busy = false
-            }
-        }
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Pythia updates", style = MaterialTheme.typography.titleMedium)
-        when (val current = status) {
-            null -> LoadingStatus("Reading update settings…")
-            is Answer.Ok -> {
-                current.fields["line"]?.text()?.takeIf(String::isNotBlank)?.let { Text(it) }
-                if (current.fields["available"]?.text() == "true") {
-                    val channel = current.fields["channel"]?.text().orEmpty()
-                    if (channel.isEmpty()) Text("Pythia will detect the installed channel when it checks for updates.")
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for ((key, label) in listOf("stable" to "Stable", "testing" to "Testing", "unstable" to "Unstable")) {
-                            FilterChip(
-                                selected = channel == key,
-                                enabled = !busy,
-                                onClick = { if (channel != key) refresh(false, key) },
-                                label = { Text(label) },
-                            )
-                        }
-                    }
-                    TextButton(enabled = !busy, onClick = { refresh(true) }) { Text("Check for updates") }
-                    val version = current.fields["version"]?.text()?.takeIf(String::isNotBlank)
-                    if (current.fields["state"]?.text() == "newer" && version != null && channel.isNotBlank()) {
-                        Button(enabled = !busy, onClick = { confirmation = version to channel }) { Text("Install update…") }
-                    }
-                }
-            }
-            else -> {
-                AnswerMessage(current)
-                TextButton(enabled = !busy, onClick = { refresh(false) }) { Text("Retry update settings") }
-            }
-        }
-        if (busy) LoadingStatus("Reading update status…")
-        failure?.let { AnswerMessage(it) }
-    }
-    confirmation?.let { (version, channel) ->
-        AlertDialog(
-            onDismissRequest = { if (!busy) confirmation = null },
-            title = { Text("Install Pythia $version?") },
-            text = { Text("Pythia will verify the installer from the $channel channel, then close to apply the update.") },
-            confirmButton = {
-                TextButton(enabled = !busy, onClick = install@{
-                    if (busy) return@install
-                    busy = true
-                    failure = null
-                    scope.launch {
-                        try {
-                            val started = connection.call { installAppUpdate(version, channel) }
-                            confirmation = null
-                            if (started is Answer.Ok) onActivity() else failure = started
-                        } finally {
-                            busy = false
-                        }
-                    }
-                }) { Text("Install update") }
-            },
-            dismissButton = { TextButton(enabled = !busy, onClick = { confirmation = null }) { Text("Cancel") } },
-        )
-    }
-}
-
 /** Settings use backend state; a rejected write never leaves an optimistic switch enabled. */
 @Composable
 internal fun SettingsPage(connection: PythiaConnection, onActivity: () -> Unit) {
@@ -130,6 +43,30 @@ internal fun SettingsPage(connection: PythiaConnection, onActivity: () -> Unit) 
     var quitting by remember { mutableStateOf(false) }
     var quitResult by remember { mutableStateOf<Answer?>(null) }
     val scope = rememberCoroutineScope()
+    var updateStatus by remember(connection) { mutableStateOf<Answer?>(null) }
+    var updateFailure by remember(connection) { mutableStateOf<Answer?>(null) }
+    var updateBusy by remember(connection) { mutableStateOf(false) }
+    var updateConfirmation by remember(connection) { mutableStateOf<Pair<String, String>?>(null) }
+    LaunchedEffect(connection) { updateStatus = connection.call { getAppUpdate(false) } }
+    fun refreshUpdate(check: Boolean, channel: String? = null) {
+        if (updateBusy) return
+        updateBusy = true
+        updateFailure = null
+        scope.launch {
+            try {
+                if (channel != null) {
+                    val changed = connection.call { setAppUpdateChannel(channel) }
+                    if (changed !is Answer.Ok) {
+                        updateFailure = changed
+                        return@launch
+                    }
+                }
+                updateStatus = connection.call { getAppUpdate(check) }
+            } finally {
+                updateBusy = false
+            }
+        }
+    }
     val reloadLock = remember(connection) { Mutex() }
     suspend fun reload() = reloadLock.withLock {
         val refreshedModes = connection.call { getModes() }
@@ -177,6 +114,30 @@ internal fun SettingsPage(connection: PythiaConnection, onActivity: () -> Unit) 
     val serviceAvailable = (service?.get("available") as? JsonPrimitive)?.booleanOrNull
     val serviceInstalled = (service?.get("installed") as? JsonPrimitive)?.booleanOrNull
     val consent = (service?.get("consent") as? JsonPrimitive)?.contentOrNull.orEmpty()
+    updateConfirmation?.let { (version, channel) ->
+        AlertDialog(
+            onDismissRequest = { if (!updateBusy) updateConfirmation = null },
+            title = { Text("Install Pythia $version?") },
+            text = { Text("Pythia will verify the installer from the $channel channel, then close to apply the update.") },
+            confirmButton = {
+                TextButton(enabled = !updateBusy, onClick = install@{
+                    if (updateBusy) return@install
+                    updateBusy = true
+                    updateFailure = null
+                    scope.launch {
+                        try {
+                            val started = connection.call { installAppUpdate(version, channel) }
+                            updateConfirmation = null
+                            if (started is Answer.Ok) onActivity() else updateFailure = started
+                        } finally {
+                            updateBusy = false
+                        }
+                    }
+                }) { Text("Install update") }
+            },
+            dismissButton = { TextButton(enabled = !updateBusy, onClick = { updateConfirmation = null }) { Text("Cancel") } },
+        )
+    }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Text("Settings", style = MaterialTheme.typography.titleLarge)
@@ -186,7 +147,42 @@ internal fun SettingsPage(connection: PythiaConnection, onActivity: () -> Unit) 
             result?.let { AnswerMessage(it, "Setting saved.") }
             if (busy) LoadingStatus("Updating settings…")
         }
-        item { AppUpdatesSettings(connection, onActivity) }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Pythia updates", style = MaterialTheme.typography.titleMedium)
+                when (val current = updateStatus) {
+                    null -> LoadingStatus("Reading update settings…")
+                    is Answer.Ok -> {
+                        current.fields["line"]?.text()?.takeIf(String::isNotBlank)?.let { Text(it) }
+                        if (current.fields["available"]?.text() == "true") {
+                            val channel = current.fields["channel"]?.text().orEmpty()
+                            if (channel.isEmpty()) Text("Pythia will detect the installed channel when it checks for updates.")
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                for ((key, label) in listOf("stable" to "Stable", "testing" to "Testing", "unstable" to "Unstable")) {
+                                    FilterChip(
+                                        selected = channel == key,
+                                        enabled = !updateBusy,
+                                        onClick = { if (channel != key) refreshUpdate(false, key) },
+                                        label = { Text(label) },
+                                    )
+                                }
+                            }
+                            TextButton(enabled = !updateBusy, onClick = { refreshUpdate(true) }) { Text("Check for updates") }
+                            val version = current.fields["version"]?.text()?.takeIf(String::isNotBlank)
+                            if (current.fields["state"]?.text() == "newer" && version != null && channel.isNotBlank()) {
+                                Button(enabled = !updateBusy, onClick = { updateConfirmation = version to channel }) { Text("Install update…") }
+                            }
+                        }
+                    }
+                    else -> {
+                        AnswerMessage(current)
+                        TextButton(enabled = !updateBusy, onClick = { refreshUpdate(false) }) { Text("Retry update settings") }
+                    }
+                }
+                if (updateBusy) LoadingStatus("Reading update status…")
+                updateFailure?.let { AnswerMessage(it) }
+            }
+        }
         item {
             Text("Library management", style = MaterialTheme.typography.titleMedium)
             AnswerMessage(modes)
