@@ -12,7 +12,7 @@ import sys
 from importlib.util import find_spec
 from pathlib import Path
 
-from pythia import settings
+from pythia import instance, settings
 from pythia.database.games import rebuild_cache
 from pythia.migrations import migrate
 from pythia.startup import init_pythia, run_all_checks
@@ -36,6 +36,11 @@ def run(argv: list[str] | None = None) -> int:
                 background=background,
             )
             return 1
+    # Validate the request before forwarding it to an already running Pythia.
+    existing = instance.request("ping") if background else request_existing_window()
+    if existing is not None:
+        return existing
+
     error_console = "--error-console" in argv
     name = "pythia-ui.exe" if sys.platform == "win32" else "pythia-ui"
     bundled_ui = Path(sys.executable).parent / "native-ui" / name
@@ -73,16 +78,6 @@ def run(argv: list[str] | None = None) -> int:
             message = "Set PYTHIA_NATIVE_UI to the absolute path of the shared UI executable."
         report_startup_error(message, background=background)
         return 1
-
-    if executable is not None:
-        from pythia import instance
-
-        if background:
-            existing = instance.request("ping")
-        else:
-            existing = request_existing_window()
-        if existing is not None:
-            return existing
 
     # Settings > Advanced > Log level (Backend.set_log_level writes the same key).
     saved_level = {"debug": logging.DEBUG, "info": logging.INFO}.get(settings.read_setting("log_level").lower())

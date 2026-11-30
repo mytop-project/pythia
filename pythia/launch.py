@@ -62,13 +62,6 @@ def main() -> None:
     _set_up_locale()
 
     if len(sys.argv) == 1 or "--ui" in sys.argv or "--tray" in sys.argv:
-        # One Pythia per person (pythia.instance): when one runs, it shows its window and this copy ends.
-        from pythia import instance  # noqa: PLC0415
-
-        background = "--tray" in sys.argv
-        result = instance.request("ping" if background else "show", on_line=lambda line: print(line, file=sys.stderr))
-        if result is not None:
-            sys.exit(result)
         try:
             from pythia.ui.app import main as ui_main  # noqa: PLC0415
         except ImportError as ex:
