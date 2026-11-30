@@ -58,7 +58,7 @@ internal fun DuplicateReviewDialog(connection: PythiaConnection, onClose: () -> 
                         }
                     }
                 } else {
-                    item { Text("Versions and store links move into the record you keep. The other library record is removed.") }
+                    item { Text("Versions, store links, and notes move into the record you keep. The newest favourite setting is kept. The other library records are removed.") }
                     items(group) { record ->
                         val id = record["game_id"]?.text()
                         Column {

@@ -25,7 +25,7 @@ import difflib
 import threading
 from pathlib import Path
 
-from pythia import datadir
+from pythia import datadir, favourites
 from pythia.database import games as games_db
 from pythia.identity import get_system_uuid
 from pythia.onboarding import _is_generic_part_leaf
@@ -207,6 +207,21 @@ def _merge(surviving_game_id: str, retired_game_id: str) -> dict:
         if o.get("platform") not in known_owned:
             survivor_ownership.append(o)
             known_owned.add(o.get("platform"))
+
+    retired_notes = retired.get("notes") or ""
+    survivor_notes = survivor.get("notes") or ""
+    if retired_notes.strip() and retired_notes != survivor_notes:
+        if not survivor_notes.strip():
+            survivor["notes"] = retired_notes
+        else:
+            title = retired.get("canonical_name") or retired_game_id
+            imported = f"Notes from {title}:\n{retired_notes}"
+            if imported not in survivor_notes:
+                survivor["notes"] = f"{survivor_notes}\n\n{imported}"
+
+    newest_mark = favourites.mark_of([survivor, retired])
+    if newest_mark is not None:
+        survivor["favourite"] = newest_mark
 
     datadir.add_timeline_event(
         survivor, "merged", f"folded in game_id {retired_game_id} ({retired.get('canonical_name', '?')})"
