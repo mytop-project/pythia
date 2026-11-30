@@ -158,7 +158,7 @@ def run(executable: Path, *, error_console: bool = False, background: bool = Fal
         startup_errors: list[str] = []
         failed_to_show = open_window and show([], startup_errors.append) != 0
         for message in startup_errors:
-            report_startup_error(message, background=background)
+            report_startup_error(message, background=False)
         if failed_to_show and not background:
             return 0 if stop.is_set() else 1
         while not stop.wait(0.2):
@@ -177,7 +177,7 @@ def run(executable: Path, *, error_console: bool = False, background: bool = Fal
             if result != 0:
                 report_startup_error(
                     f"The shared Pythia UI exited unexpectedly (status {result}). Log file: {LOG_FILENAME}",
-                    background=background,
+                    background=False,
                 )
             if not background:
                 return result
