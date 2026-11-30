@@ -141,7 +141,12 @@ fun LibraryScreen(connection: PythiaConnection) {
                 "Diagnostics" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Diagnostics", style = MaterialTheme.typography.titleLarge)
                     DiagnosticActions(connection)
-                    when (val info = s.systemInfo) {
+                    var refresh by remember(connection) { mutableIntStateOf(0) }
+                    var refreshedInfo by remember(connection) { mutableStateOf<Answer?>(null) }
+                    LaunchedEffect(connection, refresh) {
+                        if (refresh > 0) refreshedInfo = connection.call { getSystemInfo() }
+                    }
+                    when (val info = if (refresh == 0) s.systemInfo else refreshedInfo) {
                         null -> LoadingStatus("Loading system information…")
                         is Answer.Ok -> {
                             val folders = listOf("app_data_folder" to "App data folder", "sync_folder" to "Sync folder")
@@ -151,7 +156,13 @@ fun LibraryScreen(connection: PythiaConnection) {
                                 SelectionContainer { Text(path) }
                             }
                         }
-                        else -> AnswerMessage(info)
+                        else -> {
+                            AnswerMessage(info)
+                            TextButton(onClick = {
+                                refreshedInfo = null
+                                refresh++
+                            }) { Text("Retry loading system information") }
+                        }
                     }
                 }
                 else -> Unit
