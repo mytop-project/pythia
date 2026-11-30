@@ -67,7 +67,7 @@ internal fun GameCover(
 private suspend fun readThumbnail(connection: PythiaConnection, gameId: String): ByteArray? {
     val answer = connection.call { getGameThumbnail(gameId) } as? Answer.Ok ?: return null
     val data = answer.fields["data"]?.text()?.takeIf { it.length in 1..128 * 1024 } ?: return null
-    return runCatching { Base64.decode(data) }.getOrNull()
+    return withContext(Dispatchers.Default) { runCatching { Base64.decode(data) }.getOrNull() }
 }
 
 @OptIn(ExperimentalEncodingApi::class)
@@ -85,11 +85,14 @@ private suspend fun readGameImage(connection: PythiaConnection, gameId: String, 
         if (offset == 0) revision = chunkRevision else if (revision != chunkRevision) return null
         val data = fields["data"]?.text() ?: return null
         if (data.length > IMAGE_CHUNK_BYTES * 2) return null
-        val chunk = runCatching { Base64.decode(data) }.getOrNull() ?: return null
-        val target = bytes ?: ByteArray(size).also { bytes = it }
-        if (target.size != size || chunk.isEmpty() || chunk.size > size - offset) return null
-        chunk.copyInto(target, destinationOffset = offset)
-        offset += chunk.size
+        val length = fields["length"]?.text()?.toIntOrNull()?.takeIf { it > 0 && it <= size - offset } ?: return null
+        val target = withContext(Dispatchers.Default) {
+            val chunk = runCatching { Base64.decode(data) }.getOrNull()
+            if (chunk == null || chunk.size != length || bytes?.let { it.size != size } == true) return@withContext null
+            (bytes ?: ByteArray(size)).also { chunk.copyInto(it, destinationOffset = offset) }
+        } ?: return null
+        bytes = target
+        offset += length
         if (fields["eof"]?.text() == "true") return target.takeIf { offset == size }
         if (offset == size) return null
     }
