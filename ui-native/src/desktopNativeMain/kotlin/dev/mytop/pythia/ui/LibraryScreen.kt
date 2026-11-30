@@ -1215,12 +1215,15 @@ private fun GamePage(
                             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         )
                     }
+                    if (savingStore) LoadingStatus("Saving the store link…")
                     storeResult?.let { AnswerMessage(it) }
                 }
             },
             confirmButton = {
-                TextButton(enabled = !savingStore && draft.isNotBlank(), onClick = {
+                TextButton(enabled = !savingStore && draft.isNotBlank(), onClick = save@{
+                    if (savingStore || draft.isBlank()) return@save
                     savingStore = true
+                    storeResult = null
                     scope.launch {
                         try {
                             val linked = connection.call { setStoreLink(id, storeFolder, draft.trim()) }
