@@ -651,6 +651,7 @@ private fun GamePage(
     var showFolders by remember(id) { mutableStateOf(false) }
     var folderActionError by remember(id) { mutableStateOf<Pair<String, Answer>?>(null) }
     var runningQuittable by remember(id) { mutableStateOf<Boolean?>(null) }
+    var quitRequest by remember(id) { mutableStateOf<Answer.Ok?>(null) }
     var runningStatusError by remember(id) { mutableStateOf<Answer?>(null) }
     var refreshingControls by remember(id) { mutableStateOf(true) }
     var gameActionResult by remember(id) { mutableStateOf<Pair<Answer, String>?>(null) }
@@ -676,6 +677,12 @@ private fun GamePage(
                     runningStatusError = null
                     val runningEntries = active.value.games.filter { it.gameId == id }
                     runningQuittable = runningEntries.takeIf { it.isNotEmpty() }?.any { it.quittable }
+                    if (runningEntries.isEmpty()) {
+                        quitRequest?.let { answer ->
+                            if (gameActionResult?.first === answer) gameActionResult = answer to "Game closed."
+                            quitRequest = null
+                        }
+                    }
                 }
                 is TypedAnswer.Other -> {
                     runningQuittable = null
@@ -933,17 +940,19 @@ private fun GamePage(
                                 } finally { busy = false }
                             }
                         }) { Text(if (game.favourite) "Remove favourite" else "Favourite") }
-                        if (runningQuittable == true) Button(enabled = !busy && !refreshingControls && runningStatusError == null, onClick = {
+                        if (runningQuittable == true) Button(enabled = !busy && !refreshingControls && runningStatusError == null, onClick = quit@{
+                            if (busy || refreshingControls || runningStatusError != null || runningQuittable != true) return@quit
                             busy = true
                             gameActionResult = null
                             scope.launch {
                                 try {
                                     val stopped = connection.call { quitGame(id).asAnswer() }
+                                    if (stopped is Answer.Ok) quitRequest = stopped
                                     gameActionResult = stopped to "Quit requested."
                                     reload()
                                 } finally { busy = false }
                             }
-                        }) { Text("Quit game") }
+                        }) { Text(if (quitRequest != null) "Request quit again" else "Quit game") }
                     }
                     if (runningQuittable == false && runningStatusError == null) {
                         Text("This game is running. Quit it from the game or its launcher.")
