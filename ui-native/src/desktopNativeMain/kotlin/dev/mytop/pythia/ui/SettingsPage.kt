@@ -229,8 +229,10 @@ internal fun DiagnosticLog(connection: PythiaConnection) {
                     ) {
                         items(entries) { entry ->
                             val label = listOfNotNull(
+                                entry["ts"]?.text()?.takeIf(String::isNotBlank),
                                 entry["level"]?.text()?.takeIf(String::isNotBlank),
                                 entry["source"]?.text()?.takeIf(String::isNotBlank),
+                                entry["slot"]?.text()?.takeIf(String::isNotBlank),
                             ).joinToString(" · ")
                             Column {
                                 if (label.isNotBlank()) Text(label, style = MaterialTheme.typography.labelMedium)
