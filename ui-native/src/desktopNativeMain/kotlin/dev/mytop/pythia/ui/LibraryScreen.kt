@@ -495,7 +495,8 @@ private fun GamePage(
     var savingStore by remember(id) { mutableStateOf(false) }
     var removingStore by remember(id) { mutableStateOf<String?>(null) }
     var storeFolder by remember(id) { mutableStateOf("") }
-    var showFolderLinks by remember(id) { mutableStateOf(false) }
+    var showFolders by remember(id) { mutableStateOf(false) }
+    var folderActionError by remember(id) { mutableStateOf<Pair<String, Answer>?>(null) }
     var running by remember(id) { mutableStateOf(false) }
     var runningStatusError by remember(id) { mutableStateOf<Answer?>(null) }
     var gameActionResult by remember(id) { mutableStateOf<Pair<Answer, String>?>(null) }
@@ -800,13 +801,37 @@ private fun GamePage(
                 }
                 val folderLinks = game.localStoreFolders.orEmpty()
                 if (folderLinks.isNotEmpty()) item {
-                    TextButton(onClick = { showFolderLinks = !showFolderLinks }) {
-                        Text(if (showFolderLinks) "Hide folder links" else "Edit links by folder")
+                    TextButton(onClick = { showFolders = !showFolders }) {
+                        Text(if (showFolders) "Hide game folders" else "Show game folders")
                     }
                 }
-                if (showFolderLinks) items(folderLinks.entries.toList(), key = { "store-folder:${it.key}" }) { (folder, links) ->
+                if (showFolders) items(folderLinks.entries.toList(), key = { "store-folder:${it.key}" }) { (folder, links) ->
                     Column {
                         Text(folder)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(enabled = !busy, onClick = {
+                                busy = true
+                                folderActionError = null
+                                scope.launch {
+                                    try {
+                                        val opened = connection.call { openPath(folder) }
+                                        if (opened !is Answer.Ok) folderActionError = folder to opened
+                                    } finally { busy = false }
+                                }
+                            }) { Text("Open folder") }
+                            TextButton(enabled = !busy, onClick = {
+                                busy = true
+                                folderActionError = null
+                                scope.launch {
+                                    try {
+                                        val started = connection.call { startOnboard(folder) }
+                                        if (started is Answer.Ok) onActivity()
+                                        else folderActionError = folder to started
+                                    } finally { busy = false }
+                                }
+                            }) { Text("Rescan folder") }
+                        }
+                        folderActionError?.takeIf { it.first == folder }?.let { AnswerMessage(it.second) }
                         TextButton(enabled = !busy && !savingStore, onClick = {
                             storeResult = null
                             storeFolder = folder
