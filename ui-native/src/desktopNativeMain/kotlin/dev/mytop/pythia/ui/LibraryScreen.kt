@@ -586,6 +586,14 @@ private fun GamePage(
         }
         if (showChoices) choices = connection.call { getLaunchChoices(id) }
     }
+    fun refreshLaunchChoices() {
+        choices = null
+        scope.launch {
+            reloadLock.withLock {
+                if (showChoices) choices = connection.call { getLaunchChoices(id) }
+            }
+        }
+    }
     fun editFolder(path: String, kind: String, language: String) {
         if (busy) return
         busy = true
@@ -769,20 +777,16 @@ private fun GamePage(
                 item {
                     TextButton(enabled = !busy, onClick = {
                         showChoices = !showChoices
-                        if (showChoices) {
-                            choices = null
-                            scope.launch {
-                                reloadLock.withLock {
-                                    if (showChoices) choices = connection.call { getLaunchChoices(id) }
-                                }
-                            }
-                        }
+                        if (showChoices) refreshLaunchChoices()
                     }) { Text(if (showChoices) "Hide launch options" else "How it runs") }
                 }
                 if (showChoices) {
                     item {
                         if (choices == null) LoadingStatus("Reading launch options…")
                         else AnswerMessage(choices)
+                        if (choices != null && choices !is Answer.Ok) {
+                            TextButton(enabled = !busy, onClick = ::refreshLaunchChoices) { Text("Retry launch options") }
+                        }
                         launchChoiceResult?.let { AnswerMessage(it, "Launch choice saved.") }
                     }
                     val fields = (choices as? Answer.Ok)?.fields
@@ -800,7 +804,8 @@ private fun GamePage(
                             Text(if (manual) "Custom choice" else "Automatic choice")
                         }
                         if (!complete) {
-                            Text("Pythia returned incomplete launch options. Reopen How it runs to try again.")
+                            Text("Pythia returned incomplete launch options.")
+                            TextButton(enabled = !busy, onClick = ::refreshLaunchChoices) { Text("Retry launch options") }
                         } else if (options.isEmpty()) {
                             Text("No compatible launch programs were found in this folder.")
                         }
