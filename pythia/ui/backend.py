@@ -2329,7 +2329,10 @@ class Backend:
         ok = result["status"] == "ok"
         summary = f"{platform} ready" if ok else result.get("message") or "The engine plugin could not prepare this install."
         self._job_finish(job, summary, ok)
-        self.platformEnableComplete.emit(_jsonable({"game_id": game_id, "platform": platform, **result}))
+        completion = {**result, "game_id": game_id, "platform": platform}
+        if not ok:
+            completion["message"] = summary
+        self.platformEnableComplete.emit(_jsonable(completion))
 
     # ---- the web UI's own needs (2026-10-14, pythia/ui/desktop/web) -------------
     # Small, real operations the browser page cannot do itself: native pickers,
