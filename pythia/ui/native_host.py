@@ -68,9 +68,9 @@ def _choose_path(title: str, folder: bool) -> str:
         command = ["/usr/bin/osascript", "-e", script, "--", title]
     else:
         commands = []
-        if zenity := shutil.which("zenity"):
+        if zenity := shutil.which("zenity", path=environment.get("PATH")):
             commands.append([zenity, "--file-selection", f"--title={title}", *(["--directory"] if folder else [])])
-        if kdialog := shutil.which("kdialog"):
+        if kdialog := shutil.which("kdialog", path=environment.get("PATH")):
             commands.append([
                 kdialog, f"--title={title}", "--getexistingdirectory" if folder else "--getopenfilename", str(Path.home())
             ])
@@ -84,9 +84,12 @@ def _choose_path(title: str, folder: bool) -> str:
 def _run_picker(commands: list[list[str]], environment: dict[str, str]) -> str:
     deadline = time.monotonic() + 115
     for command in commands:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise RuntimeError("The file picker timed out. Choose Browse again or enter the path directly.")
         try:
             completed = subprocess.run(
-                command, env=environment, capture_output=True, encoding="utf-8", errors="replace", timeout=max(0, deadline - time.monotonic()),
+                command, env=environment, capture_output=True, encoding="utf-8", errors="replace", timeout=remaining,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
         except subprocess.TimeoutExpired:
@@ -98,6 +101,7 @@ def _run_picker(commands: list[list[str]], environment: dict[str, str]) -> str:
             return completed.stdout.rstrip("\r\n").removeprefix("\ufeff")
         if sys.platform.startswith("linux") and completed.returncode == 1 and not completed.stderr.strip():
             return ""
+        logger.warning("Desktop file picker %s exited with status %s", Path(command[0]).name, completed.returncode)
     raise RuntimeError("The desktop file picker could not open. Enter the path directly.")
 
 
