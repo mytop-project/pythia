@@ -3622,6 +3622,21 @@ class Backend:
 
         from pythia import updater
 
+        last_percent = -1
+
+        def report_progress(fraction: float) -> None:
+            nonlocal last_percent
+            percent = int(fraction * 20) * 5
+            if percent == last_percent:
+                return
+            last_percent = percent
+            with self._lock:
+                entry = next((item for item in self._jobs if item["id"] == job), None)
+                if entry is None:
+                    return
+                entry["progress_percent"] = percent
+            self.jobsChanged.emit(self.get_jobs()["jobs"])
+
         installer = None
         try:
             result = updater.check()
@@ -3631,7 +3646,7 @@ class Backend:
             if result.get("state") != "newer" or info.get("versionName") != version:
                 raise ValueError("The available update changed. Check for updates again.")
             self._job_log(job, f"Downloading Pythia {version}")
-            installer = updater.download(info)
+            installer = updater.download(info, progress=report_progress)
             updater.apply(installer)
         except Exception as exc:  # noqa: BLE001 -- keep the app open and show the failure in Activity
             if installer is not None:
