@@ -2230,12 +2230,16 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
                         Text(if (state == "failed" && !hasLog) "View job details" else "View job log")
                     }
                 }
-                if (state == "running" && id.isNotBlank() && row["stopping"]?.text() != "true" && row["cancellable"]?.text() == "true") TextButton(enabled = !busy && jobsError == null, onClick = {
-                    if (jobsError == null) runJobAction("Requesting cancellation…", jobId = id) { connection.call { cancelJob(id).asAnswer() } }
+                if (state == "running" && id.isNotBlank() && row["stopping"]?.text() != "true" && row["cancellable"]?.text() == "true") TextButton(enabled = !busy && jobsError == null && !retryingJobs, onClick = {
+                    if (jobsError == null && !retryingJobs) {
+                        runJobAction("Requesting cancellation…", jobId = id) { connection.call { cancelJob(id).asAnswer() } }
+                    }
                 }) { Text("Cancel") }
                 jobFeedback?.takeIf { it.first == id }?.let { (_, answer) ->
                     val stopping = (answer as? Answer.Ok)?.fields?.get("stopping")?.text() == "true"
-                    AnswerMessage(answer, if (stopping) "Cancellation requested." else null)
+                    if (!stopping || state == "running") {
+                        AnswerMessage(answer, if (stopping) "Cancellation requested." else null)
+                    }
                 }
             }
         }
