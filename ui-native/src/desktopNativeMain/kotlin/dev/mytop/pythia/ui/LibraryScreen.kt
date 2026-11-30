@@ -508,6 +508,7 @@ private fun GamePage(
     var removeError by remember(id) { mutableStateOf<Answer?>(null) }
     var versionResult by remember(id) { mutableStateOf<Answer?>(null) }
     var folderLinkResult by remember(connection, id) { mutableStateOf<Answer?>(null) }
+    var folderVocabulary by remember(connection) { mutableStateOf<Answer?>(null) }
     var storeDraft by remember(id) { mutableStateOf<String?>(null) }
     var storeResult by remember(id) { mutableStateOf<Answer?>(null) }
     var updateLinkBusy by remember(id) { mutableStateOf(false) }
@@ -536,6 +537,18 @@ private fun GamePage(
             game["game_id"]?.text() == id && game["quittable"]?.text() == "true"
         } == true
         if (showChoices) choices = connection.call { getLaunchChoices(id) }
+    }
+    fun editFolder(path: String, kind: String, language: String) {
+        if (busy) return
+        busy = true
+        folderLinkResult = null
+        scope.launch {
+            try {
+                val changed = connection.call { setVariantDetails(id, path, kind, language) }
+                folderLinkResult = changed
+                if (changed is Answer.Ok) reload()
+            } finally { busy = false }
+        }
     }
     fun chooseVersion(version: String) {
         busy = true
@@ -823,19 +836,49 @@ private fun GamePage(
                                             enabled = !busy && kind != folder.kind,
                                             onClick = {
                                                 kindMenu = false
-                                                busy = true
-                                                folderLinkResult = null
-                                                scope.launch {
-                                                    try {
-                                                        val changed = connection.call {
-                                                            setVariantDetails(id, folder.path, kind, folder.language.orEmpty())
-                                                        }
-                                                        folderLinkResult = changed
-                                                        if (changed is Answer.Ok) reload()
-                                                    } finally { busy = false }
-                                                }
+                                                editFolder(folder.path, kind, folder.language.orEmpty())
                                             },
                                         )
+                                    }
+                                }
+                            }
+                            Box {
+                                var languageMenu by remember(folder.path) { mutableStateOf(false) }
+                                val language = folder.language.orEmpty()
+                                val languages = (folderVocabulary as? Answer.Ok)?.fields?.get("languages") as? JsonObject
+                                val languageLabel = languages?.get(language)?.text() ?: when (language) {
+                                    "" -> "Unspecified"
+                                    "mtl" -> "Machine translated"
+                                    else -> language
+                                }
+                                LaunchedEffect(connection, languageMenu) {
+                                    if (languageMenu && folderVocabulary !is Answer.Ok) {
+                                        folderVocabulary = null
+                                        folderVocabulary = connection.call { getFolderVocabulary() }
+                                    }
+                                }
+                                TextButton(enabled = !busy, onClick = { languageMenu = true }) {
+                                    Text("Language: $languageLabel")
+                                }
+                                DropdownMenu(expanded = languageMenu, onDismissRequest = { languageMenu = false }) {
+                                    val vocabulary = folderVocabulary
+                                    when {
+                                        vocabulary == null -> LoadingStatus("Loading languages…")
+                                        vocabulary !is Answer.Ok -> AnswerMessage(vocabulary)
+                                        else -> {
+                                            val options = listOf("" to "Unspecified", "mtl" to "Machine translated") +
+                                                languages.orEmpty().map { (code, label) -> code to label.text() }.sortedBy { it.second }
+                                            options.forEach { (code, label) ->
+                                                DropdownMenuItem(
+                                                    text = { Text(label) },
+                                                    enabled = !busy && code != language,
+                                                    onClick = {
+                                                        languageMenu = false
+                                                        editFolder(folder.path, folder.kind, code)
+                                                    },
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
