@@ -205,7 +205,8 @@ private fun ExportDiagnosticsDialog(connection: PythiaConnection, onClose: () ->
                         enabled = working == null,
                         singleLine = true, label = { Text("Destination folder") },
                     )
-                    TextButton(enabled = working == null, onClick = {
+                    TextButton(enabled = working == null, onClick = browse@{
+                        if (working != null) return@browse
                         working = "Choose a destination in the system dialog…"
                         result = null
                         scope.launch {
@@ -232,12 +233,14 @@ private fun ExportDiagnosticsDialog(connection: PythiaConnection, onClose: () ->
         },
         confirmButton = {
             if (!report.isNullOrBlank()) TextButton(onClick = onClose) { Text("Done") }
-            else TextButton(enabled = working == null && path.isNotBlank(), onClick = {
+            else TextButton(enabled = working == null && path.isNotBlank(), onClick = export@{
+                if (working != null || !report.isNullOrBlank() || path.isBlank()) return@export
+                val destination = path
                 working = "Exporting diagnostics…"
                 result = null
                 scope.launch {
                     try {
-                        val exported = connection.call { exportDiagnostics(path) }
+                        val exported = connection.call { exportDiagnostics(destination) }
                         result = if (exported is Answer.Ok && exported.fields["report"]?.text().isNullOrBlank()) {
                             Answer.Error("Pythia did not report where diagnostics were saved.")
                         } else exported
