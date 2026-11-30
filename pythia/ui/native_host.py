@@ -107,8 +107,12 @@ def run(executable: Path, *, error_console: bool = False, background: bool = Fal
             if not ready.is_set():
                 show_requested = True
                 return 0
-            if frontend is not None and frontend.poll() is None:
-                return 0
+            if frontend is not None:
+                previous_status = frontend.poll()
+                if previous_status is None:
+                    return 0
+                if previous_status:
+                    logger.error("Shared UI at %s exited with status %s before reopening", executable, previous_status)
             frontend = None
             frontend_log = None
             try:
@@ -188,12 +192,14 @@ def run(executable: Path, *, error_console: bool = False, background: bool = Fal
             if exited_log is not None:
                 exited_log.join(timeout=0.5)
             if result != 0:
+                logger.error("Shared UI at %s exited with status %s", executable, result)
+                reason = f"signal {-result}" if result < 0 and os.name == "posix" else f"status {result}"
                 report_startup_error(
-                    f"The shared Pythia UI exited unexpectedly (status {result}). Log file: {LOG_FILENAME}",
+                    f"The shared Pythia UI exited unexpectedly ({reason}). Log file: {LOG_FILENAME}",
                     background=False,
                 )
             if not background:
-                return result
+                return 128 - result if result < 0 and os.name == "posix" else result
         return 0
     finally:
         stop.set()
