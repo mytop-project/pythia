@@ -28,6 +28,7 @@ import dev.droidtop.lib.ui.format.ValueFormat
 import dev.droidtop.shell.gamepad.rowFocus
 import dev.mytop.pythia.ui.backend.Card
 import dev.mytop.pythia.ui.backend.GetGameDetailResult
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -81,6 +82,21 @@ fun LibraryScreen(connection: PythiaConnection) {
     var downloadFolder by remember(connection) { mutableStateOf("") }
     val search = query.trim()
     val connected = state is PythiaState.Ready
+    var automaticUpdate by remember(connection) { mutableStateOf<Answer.Ok?>(null) }
+    var dismissedUpdate by remember(connection) { mutableStateOf<String?>(null) }
+    LaunchedEffect(connection, connected) {
+        if (!connected) {
+            automaticUpdate = null
+            return@LaunchedEffect
+        }
+        delay(120_000)
+        while (true) {
+            val checked = connection.call { getAppUpdate(true, timeoutMs = 180_000) } as? Answer.Ok
+            automaticUpdate = checked?.takeIf { it.fields["state"]?.text() == "newer" }
+            if (checked?.fields?.get("available")?.text() == "false") break
+            delay(6 * 60 * 60 * 1_000L)
+        }
+    }
     val clearLibraryFilters = {
         query = ""
         installed = false
@@ -144,6 +160,21 @@ fun LibraryScreen(connection: PythiaConnection) {
             selected = null
             saveSearch = ""
             saveKeys = emptySet()
+        }
+        val updateVersion = automaticUpdate?.fields?.get("version")?.text()
+        if (connected && page != "Settings" && updateVersion != null && updateVersion != dismissedUpdate) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Pythia $updateVersion is available.",
+                    modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                TextButton(onClick = {
+                    dismissedUpdate = updateVersion
+                    selected = null
+                    page = "Settings"
+                }) { Text("Review update") }
+                TextButton(onClick = { dismissedUpdate = updateVersion }) { Text("Dismiss") }
+            }
         }
         when (val s = state) {
             PythiaState.Connecting -> LoadingStatus("Connecting to Pythia…")
@@ -356,7 +387,7 @@ fun LibraryScreen(connection: PythiaConnection) {
                         }) else null,
                     )
                 }
-                "Settings" -> SettingsPage(connection, onActivity = { page = "Activity" })
+                "Settings" -> SettingsPage(connection, offeredUpdate = automaticUpdate, onActivity = { page = "Activity" })
                 "Diagnostics" -> Column(
                     modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp),

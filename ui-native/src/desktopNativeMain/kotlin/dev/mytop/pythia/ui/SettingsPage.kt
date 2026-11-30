@@ -25,7 +25,7 @@ import kotlinx.serialization.json.*
 
 /** Settings use backend state; a rejected write never leaves an optimistic switch enabled. */
 @Composable
-internal fun SettingsPage(connection: PythiaConnection, onActivity: () -> Unit) {
+internal fun SettingsPage(connection: PythiaConnection, offeredUpdate: Answer.Ok?, onActivity: () -> Unit) {
     var modes by remember { mutableStateOf<Answer?>(null) }
     var config by remember { mutableStateOf<Answer?>(null) }
     var result by remember { mutableStateOf<Answer?>(null) }
@@ -47,7 +47,13 @@ internal fun SettingsPage(connection: PythiaConnection, onActivity: () -> Unit) 
     var updateFailure by remember(connection) { mutableStateOf<Answer?>(null) }
     var updateBusy by remember(connection) { mutableStateOf(false) }
     var updateConfirmation by remember(connection) { mutableStateOf<Pair<String, String>?>(null) }
-    LaunchedEffect(connection) { updateStatus = connection.call { getAppUpdate(false) } }
+    LaunchedEffect(connection) {
+        val current = connection.call { getAppUpdate(false) }
+        updateStatus = offeredUpdate?.takeIf {
+            current is Answer.Ok && current.fields["available"]?.text() == "true" &&
+                current.fields["running"]?.text() != "true" && current.fields["channel"] == it.fields["channel"]
+        } ?: current
+    }
     fun refreshUpdate(check: Boolean, channel: String? = null) {
         if (updateBusy) return
         updateBusy = true

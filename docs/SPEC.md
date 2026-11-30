@@ -203,7 +203,9 @@ the droidtop coordinator for this lane. Later sections follow them.
       auto-updater?"). Shared Settings offers the update channel, **Check for
       updates**, and version and channel confirmation before installation.
       The download runs as an Activity job and can be cancelled before
-      installer handoff. The legacy tray checks its lane two minutes after it
+      installer handoff. The shared window checks its lane two minutes after
+      connecting and every six hours while open. It offers to review a newer
+      version in Settings. The legacy tray checks its lane two minutes after it
       starts and every six hours, and says so in a tray message when a newer
       build is out; the tray has Check for updates (Update to <version> once
       one is found) and Update lane. It downloads this system's installer,
