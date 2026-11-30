@@ -16,7 +16,9 @@ import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
 private const val MAX_COVER_BYTES = 4 * 1024 * 1024
-private const val COVER_CHUNK_BYTES = 256L * 1024
+private const val MAX_SCREENSHOT_BYTES = 16 * 1024 * 1024
+private const val IMAGE_CHUNK_BYTES = 256L * 1024
+private const val MAX_IMAGE_PIXELS = 4096L * 4096
 
 @Composable
 internal fun GameCover(
@@ -34,7 +36,11 @@ internal fun GameCover(
             runCatching {
                 val image = SkiaImage.makeFromEncoded(encoded)
                 try {
-                    if (image.width in 1..4096 && image.height in 1..4096) image.toComposeImageBitmap() else null
+                    val maxSide = if (role.startsWith("screenshot:")) 8192 else 4096
+                    if (
+                        image.width in 1..maxSide && image.height in 1..maxSide &&
+                        image.width.toLong() * image.height <= MAX_IMAGE_PIXELS
+                    ) image.toComposeImageBitmap() else null
                 } finally {
                     image.close()
                 }
@@ -59,15 +65,16 @@ private suspend fun readThumbnail(connection: PythiaConnection, gameId: String):
 
 @OptIn(ExperimentalEncodingApi::class)
 private suspend fun readGameImage(connection: PythiaConnection, gameId: String, role: String): ByteArray? {
+    val maxBytes = if (role.startsWith("screenshot:")) MAX_SCREENSHOT_BYTES else MAX_COVER_BYTES
     var bytes: ByteArray? = null
     var offset = 0
     while (true) {
-        val answer = connection.call { getGameArtData(gameId, role, offset.toLong(), COVER_CHUNK_BYTES).asAnswer() }
+        val answer = connection.call { getGameArtData(gameId, role, offset.toLong(), IMAGE_CHUNK_BYTES).asAnswer() }
         val fields = (answer as? Answer.Ok)?.fields ?: return null
-        val size = fields["size"]?.text()?.toIntOrNull()?.takeIf { it in 1..MAX_COVER_BYTES } ?: return null
+        val size = fields["size"]?.text()?.toIntOrNull()?.takeIf { it in 1..maxBytes } ?: return null
         if (fields["offset"]?.text()?.toIntOrNull() != offset) return null
         val data = fields["data"]?.text() ?: return null
-        if (data.length > COVER_CHUNK_BYTES * 2) return null
+        if (data.length > IMAGE_CHUNK_BYTES * 2) return null
         val chunk = runCatching { Base64.decode(data) }.getOrNull() ?: return null
         val target = bytes ?: ByteArray(size).also { bytes = it }
         if (target.size != size || chunk.isEmpty() || chunk.size > size - offset) return null
