@@ -374,7 +374,11 @@ internal fun SaveBackupsPage(
             })
             if (gameId == null && backups.isNotEmpty()) TextButton(onClick = { query = "" }) { Text("Clear search") }
         }
-        items(visibleBackups) { copy ->
+        val pathCounts = visibleBackups.groupingBy { it["path"]?.text().orEmpty() }.eachCount()
+        itemsIndexed(visibleBackups, key = { index, copy ->
+            val path = copy["path"]?.text().orEmpty()
+            if (path.isNotBlank() && pathCounts[path] == 1) "backup:$path" else "backup-row:$index"
+        }) { _, copy ->
             Column {
                 Text(copy["game"]?.text() ?: "Game saves", style = MaterialTheme.typography.titleMedium)
                 Text(listOf("system", "last_snapshot", "state", "size").mapNotNull { copy[it]?.text()?.takeIf(String::isNotBlank) }.joinToString(" · "))
