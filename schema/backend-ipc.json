@@ -338,6 +338,14 @@
             ]
           }
         },
+        "local_folders": {
+          "type": {
+            "array": {
+              "object": "LocalGameFolder"
+            }
+          },
+          "optional": true
+        },
         "local_store_folders": {
           "type": {
             "map": {
@@ -618,6 +626,32 @@
         },
         "scope": {
           "type": "string"
+        }
+      }
+    },
+    "LocalGameFolder": {
+      "fields": {
+        "base_version": {
+          "type": {
+            "oneOf": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "kind": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "version": {
+          "type": {
+            "oneOf": [
+              "string",
+              "null"
+            ]
+          }
         }
       }
     },

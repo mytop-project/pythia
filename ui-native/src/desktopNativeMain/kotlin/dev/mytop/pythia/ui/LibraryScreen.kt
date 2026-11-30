@@ -507,6 +507,7 @@ private fun GamePage(
     var removing by remember(id) { mutableStateOf(false) }
     var removeError by remember(id) { mutableStateOf<Answer?>(null) }
     var versionResult by remember(id) { mutableStateOf<Answer?>(null) }
+    var folderLinkResult by remember(connection, id) { mutableStateOf<Answer?>(null) }
     var storeDraft by remember(id) { mutableStateOf<String?>(null) }
     var storeResult by remember(id) { mutableStateOf<Answer?>(null) }
     var updateLinkBusy by remember(id) { mutableStateOf(false) }
@@ -793,6 +794,48 @@ private fun GamePage(
                             } else if (canChoose && version.isNotBlank()) {
                                 TextButton(enabled = !busy, onClick = { chooseVersion(version) }) {
                                     Text("Prefer $version")
+                                }
+                            }
+                        }
+                    }
+                }
+                val localFolders = game.localFolders.orEmpty().distinctBy { it.path }
+                val baseVersions = localFolders.filter { it.kind == "game" }.mapNotNull { it.version }
+                    .filter(String::isNotBlank).distinct()
+                val addOns = localFolders.filter { it.kind in setOf("translation", "patch", "mod") }
+                if (addOns.isNotEmpty()) {
+                    item {
+                        Text("Add-on folders", style = MaterialTheme.typography.titleMedium)
+                        folderLinkResult?.let { AnswerMessage(it, "Base version saved.") }
+                    }
+                    items(addOns, key = { "add-on:${it.path}" }) { folder ->
+                        var expanded by remember(folder.path) { mutableStateOf(false) }
+                        Column {
+                            Text(folder.path)
+                            Text(folder.baseVersion?.let { "Base version: $it" } ?: "No base version linked")
+                            Box {
+                                TextButton(enabled = !busy && (baseVersions.isNotEmpty() || folder.baseVersion != null),
+                                    onClick = { expanded = true }) { Text("Change base version…") }
+                                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                    (listOf("") + baseVersions).forEach { version ->
+                                        DropdownMenuItem(
+                                            text = { Text(version.ifBlank { "Unlink base version" }) },
+                                            onClick = {
+                                                expanded = false
+                                                if (!busy) {
+                                                    busy = true
+                                                    folderLinkResult = null
+                                                    scope.launch {
+                                                        try {
+                                                            val changed = connection.call { linkVariantToVersion(id, folder.path, version) }
+                                                            folderLinkResult = changed
+                                                            if (changed is Answer.Ok) reload()
+                                                        } finally { busy = false }
+                                                    }
+                                                }
+                                            },
+                                        )
+                                    }
                                 }
                             }
                         }

@@ -269,7 +269,15 @@ class _GameFields(TypedDict):
     added: str | None
 
 
+class LocalGameFolder(TypedDict):
+    path: str
+    kind: str
+    version: str | None
+    base_version: str | None
+
+
 class GameFields(_GameFields, total=False):
+    local_folders: list[LocalGameFolder]
     save_keys: list[str]
     local_store_links: list[StoreId]
     local_store_folders: dict[str, list[StoreId]]

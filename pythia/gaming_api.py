@@ -284,6 +284,18 @@ def detail(game: dict, system_uuid: str) -> dict:
         "stores": store_ids,
         "local_store_links": local_store_links,
         "local_store_folders": local_store_folders,
+        "local_folders": [
+            {
+                "path": str(variant["path"]),
+                "kind": str(variant.get("kind") or "game"),
+                "version": group.get("version"),
+                "base_version": variant.get("base_version"),
+            }
+            for entry in entries if entry.get("system_uuid") == system_uuid
+            for group in entry.get("versions") or []
+            for variant in group.get("variants") or []
+            if variant.get("path")
+        ],
         "ownership": ownership,
         "versions": versions,
         "current_version": current,
