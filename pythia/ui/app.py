@@ -22,13 +22,15 @@ from pythia.util.log import logger
 
 def run(argv: list[str] | None = None) -> int:
     argv = sys.argv if argv is None else argv
+    background = "--tray" in argv
     ui_hint = None
     if "--ui" in argv:
         i = argv.index("--ui")
-        if i + 1 < len(argv):
-            ui_hint = argv[i + 1]
+        if i + 1 >= len(argv) or not argv[i + 1] or argv[i + 1].startswith("-"):
+            report_startup_error("Specify a frontend after --ui, or start Pythia without --ui.", background=background)
+            return 1
+        ui_hint = argv[i + 1]
     error_console = "--error-console" in argv
-    background = "--tray" in argv
     name = "pythia-ui.exe" if sys.platform == "win32" else "pythia-ui"
     bundled_ui = Path(sys.executable).parent / "native-ui" / name
     frozen = getattr(sys, "frozen", False)
