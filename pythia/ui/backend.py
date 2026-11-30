@@ -3079,6 +3079,7 @@ class Backend:
             if one is not None:
                 one.pop("progress_percent", None)
                 one["detail"] = "Adding the copied game to the library"
+                one["copied_folder"] = folder
         self.jobsChanged.emit(self.get_jobs()["jobs"])
         self._job_log(job, f"Copied {title} into {folder}")
         self._onboard_worker(folder, job)

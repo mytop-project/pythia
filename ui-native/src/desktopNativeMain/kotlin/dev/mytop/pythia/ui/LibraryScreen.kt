@@ -1557,7 +1557,7 @@ internal fun AddGameDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     if (detectedPath == null) "Choose an installed game folder or a downloaded archive. Pythia unpacks archives beside the original file."
-                    else "Pythia unpacks this download beside the original file if it is an archive.",
+                    else "Pythia unpacks archives beside the original file.",
                 )
                 OutlinedTextField(
                     value = path, onValueChange = { path = it; result = null }, singleLine = true, enabled = !busy,
@@ -1611,6 +1611,7 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
     var review by remember { mutableStateOf<JsonObject?>(null) }
     var submittedReview by remember(connection) { mutableStateOf<String?>(null) }
     var inspectedJob by remember(connection) { mutableStateOf<String?>(null) }
+    var copiedFolderToImport by remember(connection) { mutableStateOf<String?>(null) }
     var jobQuery by remember(connection) { mutableStateOf("") }
     var answer by remember { mutableStateOf<Answer?>(null) }
     var result by remember { mutableStateOf<Answer?>(null) }
@@ -1764,6 +1765,11 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
                 }
                 if (workingJob == id) working?.let { LoadingStatus(it) }
                 row["summary"]?.text()?.takeIf { it.isNotBlank() }?.let { Text(it) }
+                val copiedFolder = row["copied_folder"]?.text()?.takeIf(String::isNotBlank)
+                if (state == "failed" && copiedFolder != null) {
+                    Text("Copied to $copiedFolder")
+                    TextButton(onClick = { copiedFolderToImport = copiedFolder }) { Text("Add copied folder…") }
+                }
                 if (id.isNotBlank() && (state == "running" || (row["log"] as? JsonArray)?.isNotEmpty() == true)) {
                     TextButton(onClick = { inspectedJob = id }) { Text("View job log") }
                 }
@@ -1776,6 +1782,9 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
                 }
             }
         }
+    }
+    copiedFolderToImport?.let { folder ->
+        AddGameDialog(connection, onClose = { copiedFolderToImport = null }, onActivity = { jobsRefresh++ }, detectedPath = folder)
     }
     val inspected = jobs.firstOrNull { inspectedJob != null && it["id"]?.text() == inspectedJob }
     if (inspectedJob != null) {
