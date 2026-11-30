@@ -186,7 +186,12 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
             }
             is PythiaState.Ready -> when (page) {
                 "Library" -> if (selected != null) key(selected) {
-                    GamePage(connection, selected!!, onBack = { selected = null }, onRemoved = {
+                    val gameId = selected!!
+                    val knownCover = remember(s.games, gameId) {
+                        (s.games as? TypedAnswer.Ok)?.value?.games
+                            ?.firstOrNull { it.id == gameId }?.art?.contains("cover") == true
+                    }
+                    GamePage(connection, gameId, knownCover, onBack = { selected = null }, onRemoved = {
                         returnFocus = null
                         focusSearchOnReturn = true
                         selected = null
@@ -593,6 +598,7 @@ private fun GameRow(
 private fun GamePage(
     connection: PythiaConnection,
     id: String,
+    knownCover: Boolean,
     onBack: () -> Unit,
     onRemoved: () -> Unit,
     onActivity: () -> Unit,
@@ -793,7 +799,7 @@ private fun GamePage(
                 val game = d.value.fields
                 item {
                     Text(game.title, style = MaterialTheme.typography.headlineMedium)
-                    GameCover(connection, id)
+                    GameCover(connection, id, imageLabel = if (knownCover) "Cover for ${game.title}" else null)
                     TextButton(onClick = { showingScreenshots = true }) { Text("Screenshots…") }
                     TextButton(enabled = !busy, onClick = {
                         renameResult = null
