@@ -827,33 +827,29 @@ class Backend:
             return {"status": "error", "message": "Choose an existing download folder."}
         stop_event = threading.Event()
         job = self._job_start("watch", f"Watching {watch_dir_str}", f"Running {command_str}" if command_str else "")
-        with self._lock:
-            if self._watch_stop_event is not None:
-                self._watch_stop_event.set()
-            self._watch_stop_event = stop_event
-            self._watch_error = None
-            self._watcher = {
-                "program": command_str,
-                "folder": watch_dir_str,
-                "plugin": plugin_id or None,
-                "started_at": _now(),
-                "job": job,
-            }
-        self._emit_intake()
         try:
-            threading.Thread(
+            worker = threading.Thread(
                 target=self._watch_worker, args=(command_str, watch_dir_str, stop_event, job), daemon=True
-            ).start()
+            )
+            with self._lock:
+                worker.start()
+                if self._watch_stop_event is not None:
+                    self._watch_stop_event.set()
+                self._watch_stop_event = stop_event
+                self._watch_error = None
+                self._watcher = {
+                    "program": command_str,
+                    "folder": watch_dir_str,
+                    "plugin": plugin_id or None,
+                    "started_at": _now(),
+                    "job": job,
+                }
         except RuntimeError:
             logger.exception("Could not start the download folder watch")
-            with self._lock:
-                if self._watch_stop_event is stop_event:
-                    self._watcher = None
-                    self._watch_stop_event = None
             message = "Could not start the folder watch. Try again."
             self._job_finish(job, message, ok=False)
-            self._emit_intake()
             return {"status": "error", "message": message}
+        self._emit_intake()
         return {"status": "ok"}
 
     def _on_new_file(self, path: Path, stop_event: threading.Event):
