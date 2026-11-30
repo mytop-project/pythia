@@ -57,6 +57,9 @@ def _poll(
     launched process exits)."""
     read_failed = False
     while stop_event is None or not stop_event.is_set():
+        # Take the final snapshot after observing exit so it includes files
+        # the downloader finished writing just before it exited.
+        process_exited = proc is not None and stop_when_process_exits and proc.poll() is not None
         try:
             current = _snapshot(watch_dir)
         except OSError:
@@ -75,7 +78,7 @@ def _poll(
             on_new_file(watch_dir / name)
         seen = current
 
-        if proc is not None and stop_when_process_exits and proc.poll() is not None:
+        if process_exited:
             break
         if stop_event is None:
             time.sleep(poll_interval)
