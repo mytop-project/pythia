@@ -37,7 +37,7 @@ internal fun PluginsPage(connection: PythiaConnection) {
     var result by remember(connection) { mutableStateOf<Pair<String, Answer>?>(null) }
     var query by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf<String?>(null) }
-    var details by remember(connection) { mutableStateOf<Pair<String, JsonObject>?>(null) }
+    var details by remember(connection) { mutableStateOf<String?>(null) }
     var retry by remember(connection) { mutableIntStateOf(0) }
     var retrying by remember(connection) { mutableStateOf(false) }
     var loadGeneration by remember(connection) { mutableIntStateOf(0) }
@@ -51,6 +51,7 @@ internal fun PluginsPage(connection: PythiaConnection) {
         retrying = false
     }
     LaunchedEffect(connection, retry) { reloadPlugins() }
+    val all = inventory(answer)
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("Plugins", style = MaterialTheme.typography.titleLarge) }
         item { OutlinedTextField(query, { query = it }, label = { Text("Find a plugin") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
@@ -68,7 +69,6 @@ internal fun PluginsPage(connection: PythiaConnection) {
                 }) { Text("Retry loading plugins") }
             }
         }
-        val all = inventory(answer)
         val search = query.trim()
         val rows = all.filter { (id, row) ->
             (listOf(id, row["display_name"]?.text().orEmpty()) + categoryLabels(row))
@@ -82,7 +82,7 @@ internal fun PluginsPage(connection: PythiaConnection) {
                 Text(name, style = MaterialTheme.typography.titleMedium)
                 val kinds = categoryLabels(row)
                 Text((kinds + listOfNotNull(row["version"]?.text(), row["origin"]?.text())).filter { it.isNotBlank() }.joinToString(" · "))
-                TextButton(enabled = busy == null, onClick = { details = id to row }) { Text("Plugin details…") }
+                TextButton(enabled = busy == null, onClick = { details = id }) { Text("Plugin details…") }
                 ToggleRow(label = "Use $name", on = enabled, enabled = busy == null && loadError == null, change = toggle@{
                     if (busy != null || loadError != null) return@toggle
                     busy = id
@@ -100,7 +100,21 @@ internal fun PluginsPage(connection: PythiaConnection) {
             }
         }
     }
-    details?.let { (id, plugin) -> PluginDetailsDialog(connection, id, plugin) { details = null } }
+    details?.let { id ->
+        val plugin = all.firstOrNull { it.first == id }?.second
+        if (plugin != null) {
+            key(id, plugin["version"], plugin["origin"]) {
+                PluginDetailsDialog(connection, id, plugin) { details = null }
+            }
+        } else {
+            AlertDialog(
+                onDismissRequest = { details = null },
+                title = { Text("Plugin unavailable") },
+                text = { Text("This plugin is no longer in the installed list.") },
+                confirmButton = { TextButton(onClick = { details = null }) { Text("Close") } },
+            )
+        }
+    }
 }
 
 @Composable
