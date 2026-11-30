@@ -3063,14 +3063,18 @@ class Backend:
                 if not isinstance(total, int) or total <= 0 or not isinstance(copied, int):
                     continue
                 percent = min(100, max(0, copied * 100 // total))
+                detail = f"{percent}% of {total // (1024 * 1024)} MiB"
                 with self._lock:
                     if done.is_set():
                         return
                     one = next((j for j in self._jobs if j["id"] == job), None)
-                    if one is not None:
-                        one["progress_percent"] = percent
-                        one["detail"] = f"{percent}% of {total // (1024 * 1024)} MiB"
-                self.jobsChanged.emit(_jsonable(self._jobs))
+                    if one is None or one.get("state") != "running":
+                        return
+                    if one.get("progress_percent") == percent and one.get("detail") == detail:
+                        continue
+                    one["progress_percent"] = percent
+                    one["detail"] = detail
+                self.jobsChanged.emit(self.get_jobs()["jobs"])
 
         try:
             threading.Thread(target=watch, daemon=True).start()
