@@ -564,6 +564,7 @@ private fun GamePage(
     val reloadLock = remember(connection, id) { Mutex() }
     suspend fun reload(): Unit = reloadLock.withLock {
         refreshingControls = true
+        choices = null
         try {
             val loadedDetail = connection.gameDetail(id)
             detail = loadedDetail
