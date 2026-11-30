@@ -14,8 +14,11 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.*
 
 /** Legacy inventory slots return a list, carried under value by the shared contract. */
-private fun inventory(answer: Answer?): List<JsonObject> =
-    ((answer as? Answer.Ok)?.fields?.get("value") as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+private fun inventory(answer: Answer?): List<Pair<String, JsonObject>> =
+    answer.rows("value").mapNotNull { row ->
+        val id = row["id"]?.text()?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+        id to row
+    }.distinctBy { it.first }
 
 private val categories = mapOf("library" to "Game source", "engine" to "Engine", "downloader" to "Downloader",
     "manager" to "Launcher", "metadata" to "Game information", "mod" to "Mods", "patcher" to "Patcher", "source" to "Remote source")
@@ -47,16 +50,19 @@ internal fun PluginsPage(connection: PythiaConnection) {
             result?.let { AnswerMessage(it) }
         }
         val all = inventory(answer)
-        val rows = all.filter { it["display_name"]?.text().orEmpty().contains(query.trim(), ignoreCase = true) }
+        val rows = all.filter { (id, row) ->
+            row["display_name"]?.text()?.takeIf(String::isNotBlank).orEmpty().ifBlank { id }
+                .contains(query.trim(), ignoreCase = true)
+        }
         if (answer is Answer.Ok && rows.isEmpty()) item { Text(if (all.isEmpty()) "No plugins are installed." else "No plugins match your search.") }
-        items(rows, key = { it["id"]!!.text() }) { row ->
-            val id = row["id"]!!.text()
+        items(rows, key = { it.first }) { (id, row) ->
+            val name = row["display_name"]?.text().orEmpty().ifBlank { id }
             val enabled = row["enabled"]?.text() == "true"
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(row["display_name"]?.text().orEmpty(), style = MaterialTheme.typography.titleMedium)
+                Text(name, style = MaterialTheme.typography.titleMedium)
                 val kinds = (row["categories"] as? JsonArray).orEmpty().map { categories[it.text()] ?: "Other" }
                 Text((kinds + listOfNotNull(row["version"]?.text(), row["origin"]?.text())).filter { it.isNotBlank() }.joinToString(" · "))
-                ToggleRow(label = "Use ${row["display_name"]?.text().orEmpty()}", on = enabled, enabled = busy == null, change = toggle@{
+                ToggleRow(label = "Use $name", on = enabled, enabled = busy == null, change = toggle@{
                     if (busy != null) return@toggle
                     busy = id
                     result = null
@@ -135,15 +141,14 @@ internal fun AccountsPage(connection: PythiaConnection) {
         }
         val rows = inventory(answer)
         if (answer is Answer.Ok && rows.isEmpty()) item { Text("No installed source provides an account.") }
-        items(rows, key = { it["id"]!!.text() }) { row ->
-            AccountRow(connection, row, syncing = row["id"]?.text().orEmpty() in activeSyncs) { refresh++ }
+        items(rows, key = { it.first }) { (id, row) ->
+            AccountRow(connection, id, row, syncing = id in activeSyncs) { refresh++ }
         }
     }
 }
 
 @Composable
-private fun AccountRow(connection: PythiaConnection, row: JsonObject, syncing: Boolean, reload: () -> Unit) {
-    val id = row["id"]!!.text()
+private fun AccountRow(connection: PythiaConnection, id: String, row: JsonObject, syncing: Boolean, reload: () -> Unit) {
     var result by remember(id) { mutableStateOf<Answer?>(null) }
     var busy by remember(id) { mutableStateOf(false) }
     var pasted by remember(id) { mutableStateOf("") }
@@ -159,7 +164,7 @@ private fun AccountRow(connection: PythiaConnection, row: JsonObject, syncing: B
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(row["display_name"]?.text().orEmpty(), style = MaterialTheme.typography.titleMedium)
+        Text(row["display_name"]?.text().orEmpty().ifBlank { id }, style = MaterialTheme.typography.titleMedium)
         Text(if (connected) "Connected" else "Not connected")
         if (browser != null && browser.isNotEmpty()) {
             TextButton(enabled = !busy, onClick = { runAction {
@@ -173,8 +178,8 @@ private fun AccountRow(connection: PythiaConnection, row: JsonObject, syncing: B
             } }) { Text("Finish sign-in") }
         }
         for (field in (row["fields"] as? JsonArray).orEmpty()) {
-            val spec = field.jsonObject
-            val key = spec["key"]!!.text()
+            val spec = field as? JsonObject ?: continue
+            val key = spec["key"]?.text()?.takeIf(String::isNotBlank) ?: continue
             var value by remember(id, key) { mutableStateOf("") }
             OutlinedTextField(value, { value = it }, label = { Text(spec["label"]?.text() ?: "Account value") },
                 modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !busy,
