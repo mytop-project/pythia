@@ -816,7 +816,7 @@ private fun GamePage(
                 if (game.versions.isNotEmpty()) {
                     val currentVersion = game.currentVersion?.text().orEmpty()
                     val versions = game.versions.map { it.version.orEmpty() }.distinct()
-                    val localVersions = game.localFolders?.mapNotNull { it.version }?.toSet()
+                    val localVersions = game.localFolders?.map { it.version.orEmpty() }?.toSet()
                     val selectableVersions = versions.filter { it.isNotBlank() && (localVersions == null || it in localVersions) }
                     item {
                         Text("Versions", style = MaterialTheme.typography.titleMedium)
@@ -830,6 +830,9 @@ private fun GamePage(
                     items(versions) { version ->
                         Column {
                             Text(version.ifBlank { "Version not recorded" })
+                            if (localVersions != null && version !in localVersions) {
+                                Text("No local folder recorded", style = MaterialTheme.typography.bodySmall)
+                            }
                             if (version.isNotBlank() && version == currentVersion) {
                                 Text("Preferred version", style = MaterialTheme.typography.labelMedium)
                             } else if (version in selectableVersions) {
