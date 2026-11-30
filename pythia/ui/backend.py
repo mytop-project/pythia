@@ -2170,7 +2170,7 @@ class Backend:
         kind = (variant.get("source") or {}).get("kind")
         plugin, _detection = engine_plugins.identify(Path(variant["path"]), current_kind=kind)
         if plugin is None:
-            return {"status": "ok", "installed": True, "engine": None, "kind": kind, "platforms": {}}
+            return {"status": "ok", "installed": True, "engine": None, "kind": kind, "path": variant["path"], "platforms": {}}
         try:
             report = plugin.platform_status(Path(variant["path"]), PluginContext(log=self._log))
         except NotImplementedError:

@@ -464,6 +464,7 @@ private fun GameRow(connection: PythiaConnection, game: Card, restoreFocus: Bool
             Text(game.title, style = MaterialTheme.typography.titleMedium)
             Text(listOfNotNull(if (game.installed) "Installed" else "Not installed", game.runner,
                 if (game.favourite) "Favourite" else null,
+                if (game.unidentified == true) "Not identified" else null,
                 if (game.hasUpdate) "Update found" else null).joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -1169,7 +1170,7 @@ private fun EngineCompatibilityDialog(
         return
     }
     AlertDialog(
-        onDismissRequest = onClose,
+        onDismissRequest = { if (!starting) onClose() },
         title = { Text("Engine compatibility") },
         text = {
             LazyColumn(Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1185,6 +1186,25 @@ private fun EngineCompatibilityDialog(
                                 platforms.isNullOrEmpty() -> "$engine does not provide a platform report."
                                 else -> engine
                             })
+                            val path = loaded.fields["path"]?.text().orEmpty()
+                            if (engine.isNullOrBlank() && path.isNotBlank()) {
+                                TextButton(enabled = !starting, onClick = rescan@{
+                                    if (starting) return@rescan
+                                    starting = true
+                                    failure = null
+                                    scope.launch {
+                                        try {
+                                            val response = connection.call { startOnboard(path) }
+                                            if (response is Answer.Ok) {
+                                                onClose()
+                                                onActivity()
+                                            } else failure = response
+                                        } finally { starting = false }
+                                    }
+                                }) { Text("Rescan game folder") }
+                                if (starting) LoadingStatus("Starting rescan…")
+                                failure?.let { AnswerMessage(it) }
+                            }
                         }
                         items(platforms?.entries.orEmpty().toList(), key = { it.key }) { (platform, entry) ->
                             val status = entry as? JsonObject ?: return@items
@@ -1216,7 +1236,7 @@ private fun EngineCompatibilityDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
+        confirmButton = { TextButton(enabled = !starting, onClick = onClose) { Text("Close") } },
     )
 }
 
