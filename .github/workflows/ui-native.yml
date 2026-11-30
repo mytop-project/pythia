@@ -292,9 +292,7 @@ jobs:
 
   macos:
     if: github.ref_name != 'develop'
-    name: macOS ${{ matrix.target }} (core build, test, integration)
-    # The compose-native fork (CN_VERSION) publishes no macOS artifacts, so the window is not built here; the window-less
-    # client (core's pythia-probe) is, and runs the same probe and reconnect checks against the real Backend.
+    name: macOS ${{ matrix.target }} (build, test, integration)
     strategy:
       fail-fast: false
       matrix:
@@ -302,9 +300,13 @@ jobs:
           - runner: macos-15
             target: macosArm64
             link-task: linkReleaseExecutableMacosArm64
+            bundle-task: prepareMacosArm64ReleaseAppBundle
+            arch: arm64
           - runner: macos-15-intel
             target: macosX64
             link-task: linkReleaseExecutableMacosX64
+            bundle-task: prepareMacosX64ReleaseAppBundle
+            arch: x86_64
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -329,6 +331,40 @@ jobs:
       - name: Unit tests and the window-less client
         working-directory: ui-native
         run: ./gradlew --no-daemon --stacktrace :core:${{ matrix.target }}Test :core:${{ matrix.link-task }}
+      - name: Check for the macOS window artifacts
+        id: window
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          target="$(printf '%s' "$TARGET" | tr '[:upper:]' '[:lower:]')"
+          if [ -d "$CN_REPO/dev/brahmkshatriya/compose/desktop/desktop-native-$target/$CN_VERSION" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "The pinned Compose Native repository has no $TARGET window. Running the IPC probe only."
+          fi
+      - name: Package the macOS frontend app
+        if: steps.window.outputs.available == 'true'
+        working-directory: ui-native
+        env:
+          ARCH: ${{ matrix.arch }}
+          BUNDLE_TASK: ${{ matrix.bundle-task }}
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --stacktrace "$BUNDLE_TASK"
+          app="$(find build -type d -name "Pythia-*-macos-$ARCH.app" -print -quit)"
+          test -n "$app"
+          lipo -verify_arch "$ARCH" "$app/Contents/MacOS/pythia-ui"
+          codesign --verify --deep --strict "$app"
+          mkdir -p out
+          cp -R "$app" out/PythiaUI.app
+          tar -czf out/pythia-native-macos.tar.gz -C out PythiaUI.app
+      - uses: actions/upload-artifact@v4
+        if: steps.window.outputs.available == 'true'
+        with:
+          name: pythia-native-distribution-${{ matrix.target }}
+          path: ui-native/out/pythia-native-macos.tar.gz
+          if-no-files-found: error
       - name: Size
         working-directory: ui-native
         run: |
@@ -355,7 +391,9 @@ jobs:
           OUT: ${{ github.workspace }}/integration-out
         run: |
           . .venv/bin/activate
-          ui-native/ci/integration.sh ui-native/out/pythia-probe
+          client=ui-native/out/PythiaUI.app/Contents/MacOS/pythia-ui
+          if [ ! -x "$client" ]; then client=ui-native/out/pythia-probe; fi
+          ui-native/ci/integration.sh "$client"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
