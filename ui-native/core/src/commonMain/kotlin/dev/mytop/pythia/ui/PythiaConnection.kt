@@ -53,8 +53,13 @@ private fun eventPreview(value: JsonElement, depth: Int = 0): String = when (val
 
 /** An action bound to the connection which owns it; reconnecting never redirects cleanup to another backend. */
 class PythiaSession internal constructor(private val backend: PythiaBackend, private val isCurrent: () -> Boolean) {
-    suspend fun call(action: suspend PythiaBackend.() -> Answer): Answer =
-        if (isCurrent()) backend.action() else Answer.Unavailable("The connection which owned this pairing offer has ended.")
+    suspend fun call(action: suspend PythiaBackend.() -> Answer): Answer {
+        if (isCurrent()) {
+            val answer = backend.action()
+            if (isCurrent()) return answer
+        }
+        return Answer.Unavailable("The connection which owned this pairing offer has ended.")
+    }
 }
 
 /**
