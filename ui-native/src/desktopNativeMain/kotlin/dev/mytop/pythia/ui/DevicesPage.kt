@@ -181,7 +181,9 @@ internal fun DevicesPage(
                                     scope.launch {
                                         try {
                                             result = connection.call { confirmPairing(same, timeoutMs = 150_000) }
-                                            if (result is Answer.Ok) { mode = ""; deviceRefresh++ }
+                                            // The comparison code is single-use, including when the codes differ.
+                                            mode = ""
+                                            if (result is Answer.Ok) deviceRefresh++
                                         } finally {
                                             confirming = false
                                             busy = false
