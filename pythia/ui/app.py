@@ -91,10 +91,10 @@ def run(argv: list[str] | None = None) -> int:
     if executable is None and (ui_hint == "native" or not legacy_available):
         if frozen:
             message = f"The shared Pythia UI is missing from {bundled_ui}."
-            if mac_preview and ui_hint == "native":
-                message += " For a developer preview, set PYTHIA_NATIVE_UI to the absolute path of the macOS frontend."
             if not legacy_available:
-                message += " Reinstall Pythia to restore it."
+                message += " Reinstall the Pythia package for your Mac." if mac_preview else " Reinstall Pythia to restore it."
+            if mac_preview:
+                message += " To use a separately built frontend, set PYTHIA_NATIVE_UI to its absolute executable path."
         else:
             message = "Set PYTHIA_NATIVE_UI to the absolute path of the shared UI executable."
         report_startup_error(message, background=background)
