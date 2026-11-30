@@ -167,9 +167,16 @@ internal fun SettingsPage(connection: PythiaConnection, onActivity: () -> Unit) 
                                     )
                                 }
                             }
-                            TextButton(enabled = !updateBusy, onClick = { refreshUpdate(true) }) { Text("Check for updates") }
+                            val running = current.fields["running"]?.text() == "true"
+                            if (running) {
+                                Text("A Pythia update is in progress.")
+                                TextButton(onClick = onActivity) { Text("View Activity") }
+                            }
+                            TextButton(enabled = !updateBusy, onClick = { refreshUpdate(true) }) {
+                                Text(if (running) "Refresh update status" else "Check for updates")
+                            }
                             val version = current.fields["version"]?.text()?.takeIf(String::isNotBlank)
-                            if (current.fields["state"]?.text() == "newer" && version != null && channel.isNotBlank()) {
+                            if (!running && current.fields["state"]?.text() == "newer" && version != null && channel.isNotBlank()) {
                                 Button(enabled = !updateBusy, onClick = { updateConfirmation = version to channel }) { Text("Install update…") }
                             }
                         }

@@ -3567,11 +3567,14 @@ class Backend:
         reason = updater.updatable()
         if reason:
             return {"status": "ok", "available": False, "line": reason}
-        result = updater.check() if check else {}
+        with self._lock:
+            running = self._app_update_running
+        result = updater.check() if check and not running else {}
         current = result.get("channel") or settings.read_setting(updater.SETTING)
         return {
             "status": "ok",
             "available": True,
+            "running": running,
             "channel": current if current in updater.LANES else "",
             "state": result.get("state", ""),
             "line": result.get("line", ""),
