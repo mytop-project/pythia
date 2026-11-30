@@ -60,6 +60,19 @@ def _choose_path(title: str, folder: bool) -> str:
             "$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.Encoding]::UTF8; "
             "Add-Type -AssemblyName System.Windows.Forms; " + dialog,
         ]
+    elif sys.platform == "darwin":
+        picker = "choose folder" if folder else "choose file"
+        script = (
+            "on run argv\n"
+            "  try\n"
+            f"    set picked to {picker} with prompt (item 1 of argv)\n"
+            "    return POSIX path of picked\n"
+            "  on error number -128\n"
+            '    return ""\n'
+            "  end try\n"
+            "end run"
+        )
+        command = ["/usr/bin/osascript", "-e", script, "--", title]
     elif zenity := shutil.which("zenity"):
         command = [zenity, "--file-selection", f"--title={title}", *(["--directory"] if folder else [])]
     elif kdialog := shutil.which("kdialog"):
@@ -81,7 +94,7 @@ def _choose_path(title: str, folder: bool) -> str:
         raise RuntimeError("The desktop file picker could not open. Enter the path directly.") from None
     if completed.returncode == 0:
         return completed.stdout.rstrip("\r\n").removeprefix("\ufeff")
-    if sys.platform != "win32" and completed.returncode == 1 and not completed.stderr.strip():
+    if sys.platform.startswith("linux") and completed.returncode == 1 and not completed.stderr.strip():
         return ""
     raise RuntimeError("The desktop file picker could not open. Enter the path directly.")
 
