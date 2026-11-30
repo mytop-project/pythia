@@ -297,5 +297,12 @@ def apply(path: str) -> None:
 
 def _after_quit(script: str) -> None:
     """Runs [script] once this process has ended, detached from it."""
+    from pythia.ui.startup_error import desktop_process_environment
+
     wrapper = f"while kill -0 {os.getpid()} 2>/dev/null; do sleep 0.5; done\n{script}"
-    subprocess.Popen(["/bin/sh", "-c", wrapper], start_new_session=True, close_fds=True)  # noqa: S603
+    subprocess.Popen(  # noqa: S603
+        ["/bin/sh", "-c", wrapper],
+        env=desktop_process_environment(),
+        start_new_session=True,
+        close_fds=True,
+    )
