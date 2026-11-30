@@ -73,6 +73,8 @@ class PythiaConnection(
 
     /** The newest events first, the last [MAX_EVENTS] of them. */
     val events: StateFlow<List<LoggedEvent>> get() = _events
+    private val _libraryRevision = MutableStateFlow(0L)
+    val libraryRevision: StateFlow<Long> get() = _libraryRevision
 
     private val retry = Channel<Unit>(Channel.CONFLATED)
     private var counter = 0L
@@ -147,7 +149,10 @@ class PythiaConnection(
                         current.events.collect { e ->
                             val event = LoggedEvent(++counter, e.name, eventPreview(e.args))
                             _events.update { listOf(event) + it.take(MAX_EVENTS - 1) }
-                            if (e.name in setOf("gamesChanged", "gameStarted", "gameStopped")) refresh.trySend(Unit)
+                            if (e.name in setOf("gamesChanged", "gameStarted", "gameStopped")) {
+                                _libraryRevision.value = event.number
+                                refresh.trySend(Unit)
+                            }
                         }
                     }
                     var refreshing: Job? = null

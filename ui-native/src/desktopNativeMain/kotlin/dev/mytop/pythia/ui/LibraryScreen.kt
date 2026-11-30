@@ -572,7 +572,7 @@ private fun GamePage(
     var gameActionResult by remember(id) { mutableStateOf<Pair<Answer, String>?>(null) }
     var busy by remember(id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val events by connection.events.collectAsState()
+    val detailChange by connection.libraryRevision.collectAsState()
     val reloadLock = remember(connection, id) { Mutex() }
     suspend fun reload(): Unit = reloadLock.withLock {
         refreshingControls = true
@@ -675,9 +675,6 @@ private fun GamePage(
         pendingFolderAction?.takeIf { it.first == path }?.let { LoadingStatus(it.second) }
         folderActionError?.takeIf { it.first == path }?.let { AnswerMessage(it.second) }
     }
-    val detailChange = events.firstOrNull {
-        it.name == "gamesChanged" || it.name == "gameStarted" || it.name == "gameStopped"
-    }?.number
     LaunchedEffect(connection, id, detailChange, detailRetry) { reload() }
     val backFocus = remember(id) { FocusRequester() }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
