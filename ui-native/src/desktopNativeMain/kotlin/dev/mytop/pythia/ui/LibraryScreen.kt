@@ -801,6 +801,7 @@ internal fun AddGameDialog(
     val scope = rememberCoroutineScope()
 
     fun browse(folder: Boolean) {
+        if (busy) return
         working = if (folder) "Choose a folder in the system dialog…" else "Choose an archive in the system dialog…"
         busy = true
         result = null
@@ -827,7 +828,7 @@ internal fun AddGameDialog(
                     value = path, onValueChange = { path = it }, singleLine = true, enabled = !busy,
                     label = { Text("Folder or archive path") },
                 )
-                Row {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(enabled = !busy, onClick = { browse(true) }) { Text("Choose folder") }
                     TextButton(enabled = !busy, onClick = { browse(false) }) { Text("Choose archive") }
                 }
@@ -836,13 +837,14 @@ internal fun AddGameDialog(
             }
         },
         confirmButton = {
-            TextButton(enabled = !busy && path.isNotBlank(), onClick = {
+            TextButton(enabled = !busy && path.isNotBlank(), onClick = add@{
+                if (busy || path.isBlank()) return@add
+                val requestedPath = path.trim()
                 working = "Checking the game path…"
                 busy = true
                 result = null
                 scope.launch {
                     try {
-                        val requestedPath = path.trim()
                         val checked = connection.call { checkPath(requestedPath, "game") }
                         if (checked !is Answer.Ok) {
                             result = checked
