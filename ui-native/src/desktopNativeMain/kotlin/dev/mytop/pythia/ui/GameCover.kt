@@ -19,6 +19,7 @@ private const val MAX_COVER_BYTES = 4 * 1024 * 1024
 private const val MAX_SCREENSHOT_BYTES = 16 * 1024 * 1024
 private const val IMAGE_CHUNK_BYTES = 256L * 1024
 private const val MAX_IMAGE_PIXELS = 4096L * 4096
+private class ArtworkMoved : Exception()
 
 @Composable
 internal fun GameCover(
@@ -28,12 +29,20 @@ internal fun GameCover(
     role: String = "cover",
     imageLabel: String? = null,
     expectedUri: String? = null,
+    onGalleryChanged: (() -> Unit)? = null,
 ) {
     var cover by remember(connection, gameId, thumbnail, role, expectedUri) { mutableStateOf<ImageBitmap?>(null) }
     var loading by remember(connection, gameId, thumbnail, role, expectedUri) { mutableStateOf(true) }
     var retry by remember(connection, gameId, thumbnail, role, expectedUri) { mutableStateOf(0) }
+    var moved by remember(connection, gameId, role, expectedUri) { mutableStateOf(false) }
     LaunchedEffect(connection, gameId, thumbnail, role, expectedUri, retry) {
-        val encoded = if (thumbnail) readThumbnail(connection, gameId) else readGameImage(connection, gameId, role, expectedUri)
+        moved = false
+        val encoded = try {
+            if (thumbnail) readThumbnail(connection, gameId) else readGameImage(connection, gameId, role, expectedUri)
+        } catch (_: ArtworkMoved) {
+            moved = true
+            null
+        }
         cover = if (encoded == null) null else withContext(Dispatchers.Default) {
             runCatching {
                 val image = SkiaImage.makeFromEncoded(encoded)
@@ -54,6 +63,10 @@ internal fun GameCover(
     when {
         bitmap != null -> Image(bitmap, contentDescription = imageLabel, modifier = Modifier.heightIn(max = if (thumbnail) 56.dp else 200.dp))
         imageLabel != null && loading -> LoadingStatus("Loading image…")
+        moved && onGalleryChanged != null -> androidx.compose.foundation.layout.Column {
+            Text("The screenshot list changed.")
+            androidx.compose.material3.TextButton(onClick = onGalleryChanged) { Text("Refresh screenshots") }
+        }
         imageLabel != null -> androidx.compose.foundation.layout.Column {
             Text("Could not display this image.")
             androidx.compose.material3.TextButton(onClick = {
@@ -81,7 +94,7 @@ private suspend fun readGameImage(connection: PythiaConnection, gameId: String, 
         val answer = connection.call { getGameArtData(gameId, role, offset.toLong(), IMAGE_CHUNK_BYTES).asAnswer() }
         val fields = (answer as? Answer.Ok)?.fields ?: return null
         val actualUri = fields["uri"]?.text()?.takeIf(String::isNotBlank)
-        if (expectedUri != null && actualUri != null && expectedUri != actualUri) return null
+        if (expectedUri != null && actualUri != null && expectedUri != actualUri) throw ArtworkMoved()
         val size = fields["size"]?.text()?.toIntOrNull()?.takeIf { it in 1..maxBytes } ?: return null
         if (fields["offset"]?.text()?.toIntOrNull() != offset) return null
         val chunkRevision = fields["revision"]?.text()?.takeIf(String::isNotBlank)

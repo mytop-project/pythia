@@ -1499,6 +1499,11 @@ private fun GameScreenshotsDialog(connection: PythiaConnection, gameId: String, 
     val screenshots = screenshotRows(gallery)
     val current = screenshots.getOrNull(position)
     val index = current?.get("index")?.text()?.toLongOrNull()
+    fun refreshGallery() {
+        if (gallery is Answer.Ok) requestedUri = current?.get("uri")?.text()?.takeIf(String::isNotBlank)
+        gallery = null
+        retry++
+    }
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text("Screenshots") },
@@ -1521,6 +1526,7 @@ private fun GameScreenshotsDialog(connection: PythiaConnection, gameId: String, 
                         GameCover(
                             connection, gameId, role = "screenshot:$index", imageLabel = label,
                             expectedUri = current?.get("uri")?.text()?.takeIf(String::isNotBlank),
+                            onGalleryChanged = ::refreshGallery,
                         )
                     }
                     else -> {
@@ -1531,11 +1537,7 @@ private fun GameScreenshotsDialog(connection: PythiaConnection, gameId: String, 
         },
         confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
         dismissButton = {
-            TextButton(enabled = gallery != null, onClick = {
-                if (gallery is Answer.Ok) requestedUri = current?.get("uri")?.text()?.takeIf(String::isNotBlank)
-                gallery = null
-                retry++
-            }) { Text(if (gallery == null || gallery is Answer.Ok) "Refresh" else "Try again") }
+            TextButton(enabled = gallery != null, onClick = ::refreshGallery) { Text(if (gallery == null || gallery is Answer.Ok) "Refresh" else "Try again") }
         },
     )
 }
