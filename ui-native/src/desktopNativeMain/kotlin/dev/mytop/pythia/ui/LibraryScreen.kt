@@ -32,6 +32,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.*
+import kotlin.math.roundToLong
 
 private enum class LibrarySort(val label: String) {
     Title("Title"),
@@ -575,7 +576,7 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
                         } }) { Text("Use automatic choice") }
                     }
                 }
-                item { Text("Played ${game.playcount} times · ${game.playtimeHours} hours") }
+                item { Text(playHistorySummary(game.playcount.toLong(), game.playtimeHours)) }
                 if (game.notes.isNotBlank()) item { Text(game.notes) }
                 item {
                     TextButton(enabled = !busy, onClick = { notesResult = null; notesDraft = game.notes }) {
@@ -1265,3 +1266,20 @@ internal fun AnswerMessage(answer: Answer?, success: String? = null) {
 }
 
 internal fun JsonElement.text(): String = (this as? JsonPrimitive)?.contentOrNull.orEmpty()
+
+private fun playHistorySummary(count: Long, hours: Double): String {
+    val plays = when (count) {
+        0L -> "No recorded launches"
+        1L -> "Played once"
+        else -> "Played ${ValueFormat.count(count)} times"
+    }
+    if (!hours.isFinite() || hours <= 0) return plays
+    val minutes = (hours * 60).roundToLong()
+    val time = when {
+        minutes == 0L -> "under 1 min"
+        minutes < 60 -> "$minutes min"
+        minutes % 60 == 0L -> "${minutes / 60} hr"
+        else -> "${minutes / 60} hr ${minutes % 60} min"
+    }
+    return "$plays · $time"
+}
