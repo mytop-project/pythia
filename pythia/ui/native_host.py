@@ -111,10 +111,18 @@ def run(
     frontend: subprocess.Popen | None = None
     frontend_log: threading.Thread | None = None
 
-    def show(_args, say):
-        nonlocal frontend, frontend_log
+    def wait_for_backend(say) -> bool:
         if not startup_finished.wait(instance.START_TIMEOUT):
             say(f"The shared Pythia UI backend is still starting. Try again. Log file: {LOG_FILENAME}")
+            return False
+        if stop.is_set():
+            say(f"The shared Pythia UI backend is stopping or could not start. Log file: {LOG_FILENAME}")
+            return False
+        return True
+
+    def show(_args, say):
+        nonlocal frontend, frontend_log
+        if not wait_for_backend(say):
             return 1
         with lock:
             if stop.is_set():
@@ -163,7 +171,7 @@ def run(
 
     def check_frontend(args, say):
         if "path" not in args:
-            return 0
+            return 0 if wait_for_backend(say) else 1
         requested = args["path"]
         if isinstance(requested, str):
             candidate = Path(requested)
@@ -171,7 +179,7 @@ def run(
                 # A developer preview may be reached through a symlink.
                 with suppress(OSError, ValueError):
                     if candidate.samefile(executable):
-                        return 0
+                        return 0 if wait_for_backend(say) else 1
         say("Pythia is running with a different frontend. Quit it before starting the requested preview.")
         return 1
 
