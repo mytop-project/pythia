@@ -54,15 +54,12 @@ def _terminate_pid(pid: int) -> None:
                 capture_output=True,
             )
             if done.returncode == 0:
-                break
-        return
-    try:
-        if os.getpgid(pid) == pid:
-            os.killpg(pid, signal.SIGTERM)
-        else:
-            os.kill(pid, signal.SIGTERM)
-    except (ProcessLookupError, PermissionError):
-        pass
+                return
+        raise OSError("Windows did not accept the quit request")
+    if os.getpgid(pid) == pid:
+        os.killpg(pid, signal.SIGTERM)
+    else:
+        os.kill(pid, signal.SIGTERM)
 
 
 def _terminate(proc: Any) -> None:
@@ -77,8 +74,8 @@ def _terminate(proc: Any) -> None:
                 capture_output=True,
             )
             if done.returncode == 0:
-                break
-        return
+                return
+        raise OSError("Windows did not accept the quit request")
     try:
         os.killpg(proc.pid, signal.SIGTERM)
     except (ProcessLookupError, PermissionError):
@@ -222,6 +219,9 @@ class Tracker:
         """Why ``quit`` cannot end this game: Steam's to end, or one Pythia has no hold of."""
         with self._lock:
             external = self._external.get(game_id)
+            tracked = bool(self._runs.get(game_id))
+        if tracked or (external and external["quittable"]):
+            return "Could not ask this game to quit. Try closing it from the game or its launcher."
         return STEAM_OWNS if external and external["via"] == "steam" else NOT_STARTED_HERE
 
     def quit(self, game_id: str) -> bool:
@@ -235,19 +235,26 @@ class Tracker:
         if external is not None:
             if not external["quittable"]:
                 return False
+            asked = False
             for pid in external["pids"]:
-                _terminate_pid(pid)
+                try:
+                    _terminate_pid(pid)
+                    asked = True
+                except OSError as ex:
+                    logger.warning("Could not end %s (pid %s): %s", game_id, pid, ex)
             self._wake.set()
-            return True
+            return asked
         if not runs:
             return False
+        asked = False
         for run in runs:
             try:
                 _terminate(run.proc)
+                asked = True
             except OSError as ex:
                 logger.warning("Could not end %s (pid %s): %s", game_id, getattr(run.proc, "pid", "?"), ex)
         self._wake.set()
-        return True
+        return asked
 
 
 TRACKER = Tracker()

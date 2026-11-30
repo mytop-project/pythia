@@ -940,7 +940,7 @@ private fun GamePage(
                                 try {
                                     val stopped = connection.call { quitGame(id).asAnswer() }
                                     gameActionResult = stopped to "Quit requested."
-                                    if (stopped is Answer.Ok) reload()
+                                    reload()
                                 } finally { busy = false }
                             }
                         }) { Text("Quit game") }
