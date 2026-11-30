@@ -802,9 +802,10 @@ private fun ActivityPage(connection: PythiaConnection) {
                 }) { Text("Retry loading activity") }
             }
             result?.let {
-                val cleared = (it as? Answer.Ok)?.fields?.get("cleared")?.text()?.toIntOrNull()
+                val fields = (it as? Answer.Ok)?.fields
+                val cleared = fields?.get("cleared")?.text()?.toIntOrNull()
                 val message = when (cleared) {
-                    null -> null
+                    null -> if (fields?.get("stopping")?.text() == "true") "Cancellation requested." else null
                     0 -> "There were no finished jobs to clear."
                     1 -> "Cleared 1 finished job."
                     else -> "Cleared $cleared finished jobs."
