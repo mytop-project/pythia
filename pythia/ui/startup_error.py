@@ -1,9 +1,22 @@
 """Report an error before the Pythia window exists."""
 
+import os
 import subprocess
 import sys
 
 from pythia.util.log import logger
+
+
+def desktop_process_environment() -> dict[str, str]:
+    """Restore the system library search path for executables outside the bundle."""
+    environment = os.environ.copy()
+    if getattr(sys, "frozen", False) and sys.platform.startswith("linux"):
+        original = environment.pop("LD_LIBRARY_PATH_ORIG", None)
+        if original is None:
+            environment.pop("LD_LIBRARY_PATH", None)
+        else:
+            environment["LD_LIBRARY_PATH"] = original
+    return environment
 
 
 def request_existing_window(*, native_only: bool = False) -> int | None:
@@ -43,7 +56,8 @@ def report_startup_error(message: str, *, background: bool) -> None:
         return
     try:
         subprocess.run(
-            command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3, check=False,
+            command, env=desktop_process_environment(),
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3, check=False,
         )
     except (OSError, subprocess.TimeoutExpired):
         # Startup errors are already logged when desktop notifications are unavailable.

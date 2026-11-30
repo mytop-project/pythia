@@ -12,22 +12,14 @@ from pythia import instance
 from pythia.droidtop import commands
 from pythia.ipc import host
 from pythia.ui.backend import Backend
-from pythia.ui.startup_error import report_startup_error, request_existing_window
+from pythia.ui.startup_error import desktop_process_environment, report_startup_error, request_existing_window
 from pythia.util.log import LOG_FILENAME, logger
 
 
 def _frontend_environment() -> dict[str, str]:
-    environment = os.environ.copy()
+    environment = desktop_process_environment()
     if sys.platform.startswith("linux"):
         environment.setdefault("SDL_APP_ID", "net.pythia.Pythia")
-    if getattr(sys, "frozen", False) and sys.platform.startswith("linux"):
-        # PyInstaller prepends its Python libraries for in-process extension
-        # loading. The separate Compose executable resolves its own libraries.
-        original = environment.pop("LD_LIBRARY_PATH_ORIG", None)
-        if original is None:
-            environment.pop("LD_LIBRARY_PATH", None)
-        else:
-            environment["LD_LIBRARY_PATH"] = original
     return environment
 
 
