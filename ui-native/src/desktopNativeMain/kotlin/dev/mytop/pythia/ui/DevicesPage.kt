@@ -105,6 +105,7 @@ internal fun DevicesPage(
     }
     val completedPairing = pairingJobId.takeIf { pairingJobState == "done" }
     LaunchedEffect(connection, deviceRefresh, completedPairing, events.firstOrNull { it.name == "handheldsChanged" }?.number) {
+        retryingDevices = true
         val requestedRefresh = deviceRefresh
         val snapshot = connection.call { getHandhelds() }
         devicesError = snapshot.takeUnless { it is Answer.Ok }
@@ -117,6 +118,7 @@ internal fun DevicesPage(
         retryingDevices = true
         deviceRefresh++
     }
+    val deviceListCurrent = devices != null && devicesError == null && !retryingDevices
     var pairingPollFailed by remember(connection, mode) { mutableStateOf(false) }
     // Serialize withdrawal while this connection survives. A lost IPC client still needs a backend-owned offer lease.
     LaunchedEffect(mode) {
@@ -334,18 +336,22 @@ internal fun DevicesPage(
                 feedback["paired"]?.text()?.let { Text("Paired with $it") }
             }
             if (devices == null && devicesError == null) LoadingStatus("Loading paired devices…")
-            if (retryingDevices) LoadingStatus("Refreshing paired devices…")
+            if (retryingDevices && (devices != null || devicesError != null)) LoadingStatus("Refreshing paired devices…")
             devicesError?.takeUnless { retryingDevices }?.let {
                 if (devices != null) Text("Showing the last loaded paired devices.")
                 AnswerMessage(it)
-                TextButton(enabled = !busy, onClick = ::retryDevices) { Text("Retry loading devices") }
+            }
+            if (devices != null || devicesError != null) {
+                TextButton(enabled = !busy && !retryingDevices, onClick = ::retryDevices) {
+                    Text(if (devicesError == null) "Refresh paired devices" else "Retry loading devices")
+                }
             }
         }
         val rows = devices.rows("devices").mapNotNull { device ->
             val id = device["id"]?.text()?.takeIf(String::isNotBlank) ?: return@mapNotNull null
             id to device
         }.distinctBy { it.first }
-        if (devices != null && devicesError == null && rows.isEmpty()) item { Text("No devices are paired yet.") }
+        if (deviceListCurrent && rows.isEmpty()) item { Text("No devices are paired yet.") }
         items(rows, key = { "device:${it.first}" }) { (id, device) ->
             Column {
                 Text(device["name"]?.text().orEmpty().ifBlank { "Paired device" }, style = MaterialTheme.typography.titleMedium)
@@ -368,8 +374,8 @@ internal fun DevicesPage(
                 val sharesSaves = offers?.get("saves")?.text() == "true"
                 for ((key, label) in listOf("library" to "Share library", "saves" to "Share saves", "launch" to "Allow starting games here")) {
                     val on = (if (key == "launch") device[key] else offers?.get(key))?.text() == "true"
-                    ToggleRow(label, on, enabled = !busy && sharingRefresh == null && devicesError == null, change = change@{
-                        if (busy || sharingRefresh != null || devicesError != null) return@change
+                    ToggleRow(label, on, enabled = !busy && sharingRefresh == null && deviceListCurrent, change = change@{
+                        if (busy || sharingRefresh != null || !deviceListCurrent) return@change
                         busy = true
                         savingDevice = id
                         deviceChangeResult = null
@@ -402,7 +408,7 @@ internal fun DevicesPage(
                 TextButton(enabled = !busy, onClick = {
                     inspectingSync = id to device["name"]?.text().orEmpty().ifBlank { "Paired device" }
                 }) { Text("What syncs…") }
-                TextButton(enabled = !busy && devicesError == null, onClick = { forgetting = device }) { Text("Forget device") }
+                TextButton(enabled = !busy && deviceListCurrent, onClick = { forgetting = device }) { Text("Forget device") }
             }
         }
     }
@@ -457,8 +463,8 @@ internal fun DevicesPage(
             },
             dismissButton = { TextButton(enabled = !busy, onClick = { forgetting = null }) { Text("Cancel") } },
             confirmButton = {
-                TextButton(enabled = !busy && devicesError == null && isPaired, onClick = confirm@{
-                    if (busy || devicesError != null || !isPaired) return@confirm
+                TextButton(enabled = !busy && deviceListCurrent && isPaired, onClick = confirm@{
+                    if (busy || !deviceListCurrent || !isPaired) return@confirm
                     busy = true
                     forgetError = null
                     scope.launch {
