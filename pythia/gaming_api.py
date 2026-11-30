@@ -263,7 +263,7 @@ def detail(game: dict, system_uuid: str) -> dict:
         if variant.get("path")
     }
     notes = next((str(e["notes"]) for e in entries if e.get("notes")), "")
-    current = next((e["current_version"] for e in entries if e.get("current_version")), None)
+    current = next((e.get("current_version") for e in entries if e.get("system_uuid") == system_uuid), None)
     history = [
         {key: str(event.get(key) or "") for key in ("timestamp", "type", "detail")}
         for entry in entries

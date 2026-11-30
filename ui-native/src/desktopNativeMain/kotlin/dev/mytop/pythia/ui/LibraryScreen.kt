@@ -815,7 +815,9 @@ private fun GamePage(
                 }
                 if (game.versions.isNotEmpty()) {
                     val currentVersion = game.currentVersion?.text().orEmpty()
-                    val canChoose = game.versions.count { !it.version.isNullOrBlank() } > 1 || currentVersion.isNotBlank()
+                    val versions = game.versions.map { it.version.orEmpty() }.distinct()
+                    val localVersions = game.localFolders?.mapNotNull { it.version }?.toSet()
+                    val selectableVersions = versions.filter { it.isNotBlank() && (localVersions == null || it in localVersions) }
                     item {
                         Text("Versions", style = MaterialTheme.typography.titleMedium)
                         versionResult?.let { AnswerMessage(it, "Version preference saved.") }
@@ -825,13 +827,12 @@ private fun GamePage(
                             }
                         }
                     }
-                    items(game.versions) { row ->
-                        val version = row.version.orEmpty()
+                    items(versions) { version ->
                         Column {
                             Text(version.ifBlank { "Version not recorded" })
                             if (version.isNotBlank() && version == currentVersion) {
                                 Text("Preferred version", style = MaterialTheme.typography.labelMedium)
-                            } else if (canChoose && version.isNotBlank()) {
+                            } else if (version in selectableVersions) {
                                 TextButton(enabled = !busy, onClick = { chooseVersion(version) }) {
                                     Text("Prefer $version")
                                 }
