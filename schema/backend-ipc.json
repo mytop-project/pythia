@@ -1273,6 +1273,12 @@
       "returns": "answer"
     },
     {
+      "name": "get_merge_candidates",
+      "params": [],
+      "returns": "answer",
+      "async": true
+    },
+    {
       "name": "get_modes",
       "params": [],
       "returns": "answer"
@@ -1430,7 +1436,7 @@
           "type": "string"
         }
       ],
-      "returns": "none"
+      "returns": "answer"
     },
     {
       "name": "move_app_data",

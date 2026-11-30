@@ -1064,6 +1064,12 @@ class Backend:
     def refresh_merge_candidates(self):
         threading.Thread(target=self._merge_candidates_worker, daemon=True).start()
 
+    @method(returns="answer")
+    @_guarded
+    @_off_the_main_thread
+    def get_merge_candidates(self):
+        return {"status": "ok", "candidates": _jsonable(reconciliation.find_merge_candidates())}
+
     def _merge_candidates_worker(self):
         try:
             candidates = reconciliation.find_merge_candidates()
@@ -1073,14 +1079,29 @@ class Backend:
             return
         self.mergeCandidatesReady.emit(_jsonable(candidates))
 
-    @method("string", "string")
+    @method("string", "string", returns="answer")
+    @_guarded
     def merge_games(self, surviving_id: str, retired_id: str):
+        if not surviving_id or not retired_id or surviving_id == retired_id:
+            return {"status": "error", "message": "Choose two different game records to combine."}
         job = self._job_start("merge", "Fold two records into one", f"{retired_id} into {surviving_id}")
-        threading.Thread(target=self._merge_worker, args=(surviving_id, retired_id, job), daemon=True).start()
+        try:
+            threading.Thread(target=self._merge_worker, args=(surviving_id, retired_id, job), daemon=True).start()
+        except RuntimeError:
+            logger.exception("Could not start merging game records")
+            message = "Could not start merging game records. Try again."
+            self._job_finish(job, message, ok=False)
+            self.mergeComplete.emit({"status": "error", "message": message})
+            return {"status": "error", "message": message}
+        return {"status": "ok", "job": job}
 
     def _merge_worker(self, surviving_id, retired_id, job):
-        result = reconciliation.merge(surviving_id, retired_id)
-        self.refresh_games()
+        try:
+            result = reconciliation.merge(surviving_id, retired_id)
+            self.refresh_games()
+        except Exception:  # noqa: BLE001 -- a worker failure must end the visible job
+            logger.exception("Could not complete the game record merge")
+            result = {"status": "error", "message": "Could not complete the merge. See the Pythia log for details."}
         ok = result.get("status") == "ok"
         self._job_finish(job, "Folded" if ok else result.get("message", ""), ok)
         self.mergeComplete.emit(_jsonable(result))

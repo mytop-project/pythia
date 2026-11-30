@@ -647,6 +647,7 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
     var success by remember { mutableStateOf("") }
     var working by remember { mutableStateOf("") }
     var importing by remember { mutableStateOf(false) }
+    var reviewingDuplicates by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var retry by remember(connection) { mutableStateOf(0) }
     val events by connection.events.collectAsState()
@@ -663,6 +664,7 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
             Text("Library folders", style = MaterialTheme.typography.titleLarge)
             TextButton(onClick = { importing = true }) { Text("Add a single game…") }
             TextButton(onClick = onActivity) { Text("Review game matches in Activity") }
+            TextButton(onClick = { reviewingDuplicates = true }) { Text("Find possible duplicates…") }
             LibraryReview(connection, onActivity)
         }
         item {
@@ -809,6 +811,7 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
         item { Text("Stopping tracking leaves the folder, its files and games already added untouched.") }
     }
     if (importing) AddGameDialog(connection, onClose = { importing = false }, onActivity = onActivity)
+    if (reviewingDuplicates) DuplicateReviewDialog(connection, onClose = { reviewingDuplicates = false }, onActivity = onActivity)
 }
 
 @Composable
