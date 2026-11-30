@@ -328,9 +328,6 @@ jobs:
           echo "$CN_SHA256  $temp/cn-maven.tar.gz" | shasum -a 256 --check
           tar -xzf "$temp/cn-maven.tar.gz" -C "$temp/cn-maven"
           echo "CN_REPO=$temp/cn-maven" >> "$GITHUB_ENV"
-      - name: Unit tests and the window-less client
-        working-directory: ui-native
-        run: ./gradlew --no-daemon --stacktrace :core:${{ matrix.target }}Test :core:${{ matrix.link-task }}
       - name: Check for the macOS window artifacts
         id: window
         env:
@@ -352,6 +349,9 @@ jobs:
           else
             echo "The pinned Compose Native repository has no $TARGET window. Running the IPC probe only."
           fi
+      - name: Unit tests and the window-less client
+        working-directory: ui-native
+        run: ./gradlew --no-daemon --stacktrace :core:${{ matrix.target }}Test :core:${{ matrix.link-task }}
       - name: Package the macOS frontend app
         if: steps.window.outputs.available == 'true'
         working-directory: ui-native
