@@ -232,7 +232,8 @@ internal fun DevicesPage(
             if (mode == "compare" && comparisonState == "offering") {
                 val computers = found.rows("computers")
                 item {
-                    TextButton(enabled = !busy, onClick = {
+                    TextButton(enabled = !busy, onClick = discover@{
+                        if (busy || mode != "compare") return@discover
                         busy = true
                         findingComputers = true
                         found = null
@@ -255,10 +256,19 @@ internal fun DevicesPage(
                 items(computers) { computer ->
                     val address = computer["address"]?.text().orEmpty()
                     val name = computer["name"]?.text().orEmpty().ifBlank { "Computer" }
-                    TextButton(enabled = !busy && address.isNotBlank(), onClick = { scope.launch {
+                    TextButton(enabled = !busy && address.isNotBlank(), onClick = pick@{
+                        if (busy || mode != "compare" || address.isBlank()) return@pick
                         busy = true
-                        try { result = connection.call { pickComputer(computer) } } finally { busy = false }
-                    } }) {
+                        result = null
+                        scope.launch {
+                            try {
+                                val picked = connection.call { pickComputer(computer) }
+                                if (mode == "compare") result = picked
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    }) {
                         Column {
                             Text(name)
                             if (address.isNotBlank()) Text(address, style = MaterialTheme.typography.bodySmall)
