@@ -105,7 +105,7 @@ def release_info(lane: str) -> dict | None:
     return json.loads(_get(asset["browser_download_url"])) if asset else None
 
 
-def lane() -> str:
+def lane() -> str | None:
     """The lane this Pythia follows: the person's choice, else the one its build was installed from."""
     from pythia import settings  # noqa: PLC0415
 
@@ -113,9 +113,8 @@ def lane() -> str:
     if chosen in LANES:
         return chosen
     found = installed_lane()
-    if found is None:
-        return "unstable"
-    settings.write_setting(SETTING, found)
+    if found is not None:
+        settings.write_setting(SETTING, found)
     return found
 
 
@@ -157,6 +156,8 @@ def check() -> dict:
     if reason:
         return {"state": "unavailable", "line": reason}
     current = lane()
+    if current is None:
+        return {"state": "error", "line": "Could not detect your update channel. Try again or choose a channel in Settings."}
     try:
         info = release_info(current)
         build = _release_build(info) if info is not None else None
