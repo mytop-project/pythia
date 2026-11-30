@@ -516,6 +516,15 @@ private fun GamePage(
     val storeNames = storeFields?.get("stores") as? JsonObject
     val updateStores = (storeFields?.get("update_checks") as? JsonArray)?.map { it.text() }?.toSet()
     fun storeLabel(platform: String) = storeNames?.get(platform)?.text()?.takeIf(String::isNotBlank) ?: platform
+    fun storeLinkLabel(platform: String, identifier: String): String {
+        val updateSupport = when {
+            updateStores == null -> null
+            platform in updateStores -> "Update checks supported"
+            storeNames?.containsKey(platform) == true -> "No update checks for this store"
+            else -> null
+        }
+        return listOfNotNull(storeLabel(platform), identifier.takeIf(String::isNotBlank), updateSupport).joinToString(" · ")
+    }
     var storeDraft by remember(id) { mutableStateOf<String?>(null) }
     var storeResult by remember(id) { mutableStateOf<Answer?>(null) }
     var storeSuccess by remember(id) { mutableStateOf<String?>(null) }
@@ -1004,15 +1013,12 @@ private fun GamePage(
                 }
                 item {
                     Text("Store links", style = MaterialTheme.typography.titleMedium)
-                    if (updateStores != null && updateStores.isNotEmpty()) {
-                        Text("Update checks: ${updateStores.joinToString { storeLabel(it) }}", style = MaterialTheme.typography.bodySmall)
-                    }
                     val localLinks = game.localStoreLinks.orEmpty()
                     game.stores.distinctBy { it.platform to it.id }.filterNot { it in localLinks }.forEach { link ->
-                        Text(listOf(storeLabel(link.platform), link.id).filter(String::isNotBlank).joinToString(" · "))
+                        Text(storeLinkLabel(link.platform, link.id))
                     }
                     localLinks.distinctBy { it.platform }.forEach { link ->
-                        Text(listOf(storeLabel(link.platform), link.id).filter(String::isNotBlank).joinToString(" · "))
+                        Text(storeLinkLabel(link.platform, link.id))
                         TextButton(enabled = !busy && !savingStore, onClick = {
                             storeResult = null
                             storeFolder = ""
@@ -1053,7 +1059,7 @@ private fun GamePage(
                             storeDraft = ""
                         }) { Text("Link a store page to this folder…") }
                         links.distinctBy { it.platform }.forEach { link ->
-                            Text(listOf(storeLabel(link.platform), link.id).filter(String::isNotBlank).joinToString(" · "))
+                            Text(storeLinkLabel(link.platform, link.id))
                             TextButton(enabled = !busy && !savingStore, onClick = {
                                 storeResult = null
                                 storeFolder = folder
