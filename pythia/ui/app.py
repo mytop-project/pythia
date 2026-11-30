@@ -16,7 +16,7 @@ from pythia.database.games import rebuild_cache
 from pythia.migrations import migrate
 from pythia.startup import init_pythia, run_all_checks
 from pythia.ui.startup_error import bundled_frontend, report_startup_error, request_existing_window
-from pythia.util.log import logger
+from pythia.util.log import LOG_FILENAME, logger
 
 
 def run(argv: list[str] | None = None) -> int:
@@ -106,10 +106,18 @@ def run(argv: list[str] | None = None) -> int:
         logger.setLevel(saved_level)
 
     logger.info("Starting Pythia %s", settings.VERSION)
-    init_pythia()
-    migrate()
-    rebuild_cache()
-    run_all_checks(async_ops=True)
+    try:
+        init_pythia()
+        migrate()
+        rebuild_cache()
+        run_all_checks(async_ops=True)
+    except Exception:
+        logger.exception("Could not initialize Pythia")
+        report_startup_error(
+            f"Pythia could not initialize its local backend. Log file: {LOG_FILENAME}",
+            background=background,
+        )
+        return 1
     # While Pythia runs it is this computer's droidtop agent (pythia.droidtop):
     # it serves paired handhelds unless droidtop-agent already does.
     from pythia.droidtop import service
