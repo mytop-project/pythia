@@ -712,7 +712,7 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
             val folderPath = row["path"]?.text().orEmpty()
             val folderKind = row["kind"]?.text().orEmpty()
             val present = row["present"]?.text() == "true"
-            var openResult by remember(folderPath) { mutableStateOf<Answer?>(null) }
+            var folderResult by remember(folderPath) { mutableStateOf<Answer?>(null) }
             var opening by remember(folderPath) { mutableStateOf(false) }
             var stopError by remember(folderPath, folderKind) { mutableStateOf<Answer?>(null) }
             var stopping by remember(folderPath, folderKind) { mutableStateOf(false) }
@@ -725,38 +725,38 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
                 })
                 TextButton(enabled = present && folderPath.isNotBlank() && !busy && !opening, onClick = {
                     opening = true
-                    openResult = null
+                    folderResult = null
                     scope.launch {
-                        try { openResult = connection.call { openPath(folderPath) } }
+                        try { folderResult = connection.call { openPath(folderPath) } }
                         finally { opening = false }
                     }
                 }) { Text("Open folder") }
-                openResult?.let { AnswerMessage(it) }
                 if (folderKind == "games") {
-                    TextButton(enabled = present && folderPath.isNotBlank() && !busy, onClick = {
+                    TextButton(enabled = present && folderPath.isNotBlank() && !busy && !opening, onClick = scan@{
+                        if (busy || opening) return@scan
                         busy = true
-                        result = null
-                        success = "Library scan started."
+                        folderResult = null
                         working = "Checking the library folder…"
                         scope.launch {
                             try {
                                 val checked = connection.call { checkPath(folderPath, "folder") }
                                 if (checked !is Answer.Ok) {
-                                    result = checked
+                                    folderResult = checked
                                     return@launch
                                 }
                                 val reason = checked.fields["reason"]?.text().orEmpty()
                                 if (reason.isNotBlank()) {
-                                    result = Answer.Error(reason)
+                                    folderResult = Answer.Error(reason)
                                     return@launch
                                 }
                                 working = "Starting the library scan…"
-                                result = connection.call { startScan(folderPath) }
-                                if (result is Answer.Ok) onActivity()
+                                val started = connection.call { startScan(folderPath) }
+                                if (started is Answer.Ok) onActivity() else folderResult = started
                             } finally { busy = false }
                         }
                     }) { Text("Scan and add games") }
                 }
+                folderResult?.let { AnswerMessage(it) }
                 TextButton(enabled = !busy && answer is Answer.Ok && folderPath.isNotBlank() && folderKind in setOf("games", "roms"), onClick = stop@{
                     if (busy || answer !is Answer.Ok) return@stop
                     busy = true
