@@ -16,6 +16,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /** What the front end knows of Pythia right now. */
 sealed interface PythiaState {
@@ -36,6 +40,16 @@ sealed interface PythiaState {
 
 /** One line of the live event stream. */
 data class LoggedEvent(val number: Long, val name: String, val args: String)
+
+private fun eventPreview(value: JsonElement, depth: Int = 0): String = when (value) {
+    is JsonPrimitive -> value.content.take(96).let { if (value.content.length > it.length) "$it…" else it }
+    is JsonArray -> if (depth >= 2 || value.size > 4) "[${value.size} items]"
+        else value.joinToString(prefix = "[", postfix = "]") { eventPreview(it, depth + 1) }
+    is JsonObject -> if (depth >= 2) "{${value.size} fields}"
+        else value.entries.take(4).joinToString(prefix = "{", postfix = if (value.size > 4) ", …}" else "}") {
+            "${it.key.take(48)}=${eventPreview(it.value, depth + 1)}"
+        }
+}
 
 /** An action bound to the connection which owns it; reconnecting never redirects cleanup to another backend. */
 class PythiaSession internal constructor(private val backend: PythiaBackend, private val isCurrent: () -> Boolean) {
@@ -126,7 +140,8 @@ class PythiaConnection(
                     backend = current
                     val collecting = scope.launch(start = CoroutineStart.UNDISPATCHED) {
                         current.events.collect { e ->
-                            _events.update { listOf(LoggedEvent(++counter, e.name, e.args.toString())) + it.take(MAX_EVENTS - 1) }
+                            val event = LoggedEvent(++counter, e.name, eventPreview(e.args))
+                            _events.update { listOf(event) + it.take(MAX_EVENTS - 1) }
                             if (e.name in setOf("gamesChanged", "gameStarted", "gameStopped")) refresh.trySend(Unit)
                         }
                     }
