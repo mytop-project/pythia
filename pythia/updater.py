@@ -125,7 +125,7 @@ def installed_lane() -> str | None:
     try:
         for candidate in ("stable", "testing"):
             info = release_info(candidate)
-            if info and info.get("versionCode") == build:
+            if info is not None and _release_build(info) == build:
                 return candidate
     except (OSError, ValueError) as error:
         logger.info("Could not tell which lane this build came from: %s", error)
@@ -141,6 +141,15 @@ def set_lane(value: str) -> None:
     settings.write_setting(SETTING, value)
 
 
+def _release_build(info: object) -> int:
+    if isinstance(info, dict):
+        code = info.get("versionCode")
+        tag = BUILD_TAG.fullmatch(f"v{info.get('versionName', '')}")
+        if type(code) is int and code > 0 and tag and int(tag.group(1)) == code:
+            return code
+    raise ValueError("The release has invalid version information.")
+
+
 def check() -> dict:
     """What the lane offers: ``state`` is ``newer`` (with ``info``), ``current``, ``none`` (the lane has no
     release yet), ``unavailable`` (this Pythia does not update itself) or ``error``, with ``line`` in words."""
@@ -150,11 +159,12 @@ def check() -> dict:
     current = lane()
     try:
         info = release_info(current)
+        build = _release_build(info) if info is not None else None
     except (OSError, ValueError) as error:
         return {"state": "error", "line": f"Couldn't check for updates: {error}", "channel": current}
-    if info is None:
+    if info is None or build is None:
         return {"state": "none", "line": f"Nothing is published on {LANE_NAMES[current]} yet", "channel": current}
-    if int(info.get("versionCode", 0)) <= installed_build():
+    if build <= installed_build():
         return {"state": "current", "line": f"Pythia is up to date ({LANE_NAMES[current]})", "info": info, "channel": current}
     return {"state": "newer", "line": f"Pythia {info.get('versionName')} is available", "info": info, "channel": current}
 
