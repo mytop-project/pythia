@@ -46,6 +46,7 @@ internal fun DownloadsPage(
     var downloader by remember(connection) { mutableStateOf("") }
     var downloaderMenu by remember(connection) { mutableStateOf(false) }
     var downloaderRetry by remember(connection) { mutableStateOf(0) }
+    var loadingDownloaders by remember(connection) { mutableStateOf(true) }
     var program by remember(connection) { mutableStateOf("") }
     val events by connection.events.collectAsState()
     val scope = key(connection) { rememberCoroutineScope() }
@@ -72,13 +73,17 @@ internal fun DownloadsPage(
         }
     }
     LaunchedEffect(connection, retry, events.firstOrNull { it.name == "intakeChanged" }?.number) { reload() }
-    LaunchedEffect(connection, downloaderRetry) { downloaders = connection.call { getDownloaderPlugins() } }
+    LaunchedEffect(connection, downloaderRetry) {
+        loadingDownloaders = true
+        downloaders = connection.call { getDownloaderPlugins() }
+        loadingDownloaders = false
+    }
     val downloaderNames = downloaders.rows("value").filter { it["enabled"]?.text() == "true" }
         .mapNotNull { row ->
             val id = row["id"]?.text()?.takeIf(String::isNotBlank) ?: return@mapNotNull null
             id to (row["display_name"]?.text() ?: id)
         }.toMap()
-    val downloaderAvailable = downloader.isEmpty() || downloader in downloaderNames
+    val canUseDownloader = downloader.isEmpty() || (!loadingDownloaders && downloader in downloaderNames)
     val watcher = (intake as? Answer.Ok)?.fields?.get("watcher") as? JsonObject
     val detected = intake.rows("detected")
         .mapNotNull { it["path"]?.text()?.takeIf(String::isNotBlank) }
@@ -97,9 +102,11 @@ internal fun DownloadsPage(
                 AnswerMessage(it)
             }
             if (snapshot != null || loadError != null) {
-                TextButton(enabled = !busy && !loadingIntake, onClick = {
+                TextButton(enabled = !busy && !loadingIntake && !loadingDownloaders, onClick = {
                     loadingIntake = true
+                    loadingDownloaders = true
                     retry++
+                    downloaderRetry++
                 }) { Text(if (loadError == null) "Refresh downloads" else "Retry loading downloads") }
             }
             val stopping = watcher?.get("stopping")?.text() == "true"
@@ -143,11 +150,11 @@ internal fun DownloadsPage(
                 Text("Watch a folder for new files you may want to add to the library.")
                 val inventory = downloaders
                 when {
-                    inventory == null -> LoadingStatus("Loading downloader plugins…")
+                    loadingDownloaders || inventory == null -> LoadingStatus("Loading downloader plugins…")
                     inventory !is Answer.Ok -> {
                         AnswerMessage(inventory)
                         TextButton(enabled = !busy, onClick = {
-                            downloaders = null
+                            loadingDownloaders = true
                             downloaderRetry++
                         }) { Text("Retry loading downloaders") }
                     }
@@ -165,7 +172,7 @@ internal fun DownloadsPage(
                         }
                     }
                 }
-                if (!downloaderAvailable) {
+                if (!loadingDownloaders && !canUseDownloader) {
                     Text("The selected downloader is unavailable. Choose another downloader or continue without one.")
                     TextButton(enabled = !busy, onClick = { downloader = "" }) { Text("Continue without a downloader") }
                 }
@@ -193,8 +200,8 @@ internal fun DownloadsPage(
                         } else result = picked
                     }
                 }) { Text("Browse for program…") }
-                Button(enabled = !busy && intakeCurrent && folder.isNotBlank() && downloaderAvailable, onClick = start@{
-                    if (!intakeCurrent || !downloaderAvailable) return@start
+                Button(enabled = !busy && intakeCurrent && folder.isNotBlank() && canUseDownloader, onClick = start@{
+                    if (!intakeCurrent || !canUseDownloader) return@start
                     val selectedDownloader = downloader
                     val selectedProgram = program.trim()
                     val selectedFolder = folder.trim()
@@ -211,7 +218,10 @@ internal fun DownloadsPage(
                             }
                         }
                         result = started
-                        if (started !is Answer.Ok && selectedDownloader.isNotEmpty()) downloaderRetry++
+                        if (started !is Answer.Ok && selectedDownloader.isNotEmpty()) {
+                            loadingDownloaders = true
+                            downloaderRetry++
+                        }
                         reload()
                     }
                 }) { Text(if (program.isBlank()) "Watch folder" else "Run program and watch folder") }
