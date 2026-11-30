@@ -45,8 +45,8 @@ internal fun LibraryReview(connection: PythiaConnection, onActivity: () -> Unit)
                             if (answer !is Answer.Ok) {
                                 stopError = answer
                                 stopping = false
-                                refresh++
                             }
+                            refresh++
                         }
                     }
                 }) { Text("Stop scan") }
@@ -61,7 +61,11 @@ internal fun LibraryReview(connection: PythiaConnection, onActivity: () -> Unit)
             key(job) {
                 fields?.get("root")?.text()?.takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 ScanNotes(snapshot.rows("errors"), snapshot.rows("skipped"))
-                ReviewProposals(connection, job, snapshot.rows("proposals"), fields?.get("summary")?.text(), onActivity)
+                ReviewProposals(
+                    connection, job, snapshot.rows("proposals"), fields?.get("summary")?.text(),
+                    onActivity = onActivity,
+                    onRefresh = { refresh++ },
+                )
             }
         }
     }
@@ -97,6 +101,7 @@ private fun ReviewProposals(
     proposals: List<JsonObject>,
     summary: String?,
     onActivity: () -> Unit,
+    onRefresh: () -> Unit,
 ) {
     var excluded by remember { mutableStateOf(emptySet<Int>()) }
     var linked by remember { mutableStateOf(emptySet<Int>()) }
@@ -110,18 +115,24 @@ private fun ReviewProposals(
         submitting = true
         result = null
         scope.launch {
+            var discarded = false
             try {
                 val response = connection.call { discardLookReview(reviewJob) }
-                if (response !is Answer.Ok) result = response
+                discarded = response is Answer.Ok
+                if (discarded) onRefresh() else result = response
             } finally {
-                submitting = false
+                if (!discarded) submitting = false
             }
         }
     }) { Text("Discard review") }
     if (proposals.isEmpty()) {
         Text("No games to add. Check Activity for scan details.")
         TextButton(onClick = onActivity) { Text("View Activity") }
-        result?.let { AnswerMessage(it) }
+        if (submitting) LoadingStatus("Updating review…")
+        result?.let {
+            AnswerMessage(it)
+            TextButton(onClick = onRefresh) { Text("Refresh review") }
+        }
         return
     }
     val selectedCount = proposals.indices.count { it !in excluded }
@@ -176,5 +187,8 @@ private fun ReviewProposals(
         }
     }) { Text(if (selectedCount == 1) "Add 1 game" else "Add $selectedCount games") }
     if (submitting) LoadingStatus("Updating review…")
-    result?.let { AnswerMessage(it) }
+    result?.let {
+        AnswerMessage(it)
+        TextButton(onClick = onRefresh) { Text("Refresh review") }
+    }
 }
