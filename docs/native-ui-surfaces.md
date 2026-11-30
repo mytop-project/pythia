@@ -16,11 +16,11 @@ default or deleting the current front ends.
 | Search and filters | `LibraryScreen.kt` | Keyboard and controller focus verification for search and platform, store, and runner filters |
 | Game details and running | `LibraryScreen.kt`, `GameActions.kt` | Choose a version, find backups, inspect recent history, and edit local game-level store links. Per-folder store-link editing and automatic game update installation remain open. |
 | How it runs | `LibraryScreen.kt`, `GameActions.kt` | Current choice marking, runner setup and full launch-path parity |
-| Library folders | `LibraryScreen.kt`, `LibraryReview.kt`, `DownloadsPage.kt` | Choose folders, scan and review detected games, and watch for downloads. Scan cadence controls still need review. |
+| Library folders | `LibraryScreen.kt`, `LibraryReview.kt`, `DownloadsPage.kt` | Choose folders, scan and review detected games, and watch for downloads. The backend currently offers no scan cadence settings. |
 | Review queue | `LibraryReview.kt`, `DuplicateReview.kt`, Activity in `LibraryScreen.kt` | Review folder scan proposals, resolve ambiguous matches, and combine duplicate records into a chosen entry. Similar names are shown as pairs only. |
 | Activity | `LibraryScreen.kt` | Job detail/log/progress, per-job busy state and event replay review |
 | Accounts | `IntegrationsPages.kt` | Disconnect/clear credential route where the backend supports it; sign-in feedback and capability review |
-| Plugins | `IntegrationsPages.kt` | Capability pages, repositories, installed tooling, input/mode integrations |
+| Plugins | `IntegrationsPages.kt` | Inspect reported account, launcher, engine tooling, and downloader status. Repositories and input/mode integrations remain open. |
 | Devices and pairing | `DevicesPage.kt`, `DeviceLibrary.kt` | Pair, browse and copy shared games, request remote launches, and see what syncs. Transfer, streaming, expiry, and reconnect need verification. |
 | Saves and backups | `DevicesPage.kt` | Per-game save locations, backup outcomes and complete history review |
 | Settings and modes | `SettingsPage.kt` | Sync consent, agent handover, and actual serving status are wired. Verify handover and startup, and review library/data location controls. |

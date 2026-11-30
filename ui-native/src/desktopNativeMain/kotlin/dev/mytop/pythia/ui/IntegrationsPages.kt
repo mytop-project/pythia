@@ -33,6 +33,7 @@ internal fun PluginsPage(connection: PythiaConnection) {
     var result by remember(connection) { mutableStateOf<Pair<String, Answer>?>(null) }
     var query by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf<String?>(null) }
+    var details by remember(connection) { mutableStateOf<Pair<String, JsonObject>?>(null) }
     var retry by remember(connection) { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     suspend fun reloadPlugins() {
@@ -66,6 +67,7 @@ internal fun PluginsPage(connection: PythiaConnection) {
                 Text(name, style = MaterialTheme.typography.titleMedium)
                 val kinds = categoryLabels(row)
                 Text((kinds + listOfNotNull(row["version"]?.text(), row["origin"]?.text())).filter { it.isNotBlank() }.joinToString(" · "))
+                TextButton(enabled = busy == null, onClick = { details = id to row }) { Text("Plugin details…") }
                 ToggleRow(label = "Use $name", on = enabled, enabled = busy == null && loadError == null, change = toggle@{
                     if (busy != null || loadError != null) return@toggle
                     busy = id
@@ -83,7 +85,69 @@ internal fun PluginsPage(connection: PythiaConnection) {
             }
         }
     }
+    details?.let { (id, plugin) -> PluginDetailsDialog(connection, id, plugin) { details = null } }
 }
+
+@Composable
+private fun PluginDetailsDialog(connection: PythiaConnection, id: String, plugin: JsonObject, onClose: () -> Unit) {
+    val supported = (plugin["categories"] as? JsonArray).orEmpty().map { it.text() }
+        .filter { it in setOf("library", "manager", "engine", "downloader") }.distinct()
+    var states by remember(connection, id) { mutableStateOf(emptyMap<String, Answer>()) }
+    var refresh by remember(connection, id) { mutableIntStateOf(0) }
+    LaunchedEffect(connection, id, refresh) {
+        states = emptyMap()
+        for (category in supported) {
+            states = states + (category to connection.call { getCapabilities(category) })
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(plugin["display_name"]?.text().orEmpty().ifBlank { id }) },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item {
+                    Text((categoryLabels(plugin) + listOfNotNull(plugin["version"]?.text(), plugin["origin"]?.text()))
+                        .filter(String::isNotBlank).joinToString(" · "))
+                    plugin["author"]?.text()?.takeIf(String::isNotBlank)?.let { Text("By $it") }
+                }
+                items(supported, key = { it }) { category ->
+                    Column {
+                        Text(categories.getValue(category), style = MaterialTheme.typography.titleSmall)
+                        when (val answer = states[category]) {
+                            null -> LoadingStatus("Checking plugin…")
+                            is Answer.Ok -> {
+                                val state = answer.rows("plugins").firstOrNull { it["id"]?.text() == id }?.get("state") as? JsonObject
+                                val message = state?.get("error")?.text()?.takeIf(String::isNotBlank)
+                                    ?: state?.get("unknown")?.text()?.takeIf(String::isNotBlank)
+                                val status = when (category) {
+                                    "library" -> if (state?.get("has_account")?.text() == "false") "No account required"
+                                        else capabilityStatus(state, "connected", "Account connected", "Account disconnected")
+                                    "manager" -> capabilityStatus(state, "available", "Launcher available", "Launcher unavailable")
+                                    "engine" -> capabilityStatus(state, "installed", "Tool installed", "Tool unavailable")
+                                    else -> capabilityStatus(state, "watching", "Watching downloads", "Idle")
+                                }
+                                Text(message ?: status)
+                                state?.get("tool_version")?.text()?.takeIf(String::isNotBlank)?.let { Text("Tool version $it") }
+                            }
+                            else -> AnswerMessage(answer)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
+        dismissButton = {
+            if (supported.isNotEmpty()) TextButton(enabled = states.size == supported.size, onClick = { refresh++ }) { Text("Refresh") }
+        },
+    )
+}
+
+private fun capabilityStatus(state: JsonObject?, key: String, yes: String, no: String): String =
+    when (state?.get(key)?.text()) {
+        "true" -> yes
+        "false" -> no
+        else -> "Status unavailable"
+    }
 
 @Composable
 internal fun AccountsPage(connection: PythiaConnection) {
