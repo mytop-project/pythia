@@ -70,7 +70,6 @@ fun LibraryScreen(connection: PythiaConnection) {
     var loadingCollections by remember(connection) { mutableStateOf(true) }
     var collectionRefresh by remember(connection) { mutableIntStateOf(0) }
     var managingCollections by remember(connection) { mutableStateOf(false) }
-    val viewRevisions by connection.viewRevisions.collectAsState()
     var sort by remember { mutableStateOf(LibrarySort.Title) }
     var sortMenu by remember { mutableStateOf(false) }
     val libraryScroll = rememberLazyListState()
@@ -99,17 +98,25 @@ fun LibraryScreen(connection: PythiaConnection) {
         collectionRefresh++
         Unit
     }
-    LaunchedEffect(connection, connected, collectionRefresh, viewRevisions["collectionsChanged"]) {
-        if (connected) {
+    LaunchedEffect(connection, connected, collectionRefresh) {
+        if (!connected) {
             loadingCollections = true
-            val loaded = connection.call { getCollections().asAnswer() }
-            if (loaded is Answer.Ok) {
-                collections = loaded.rows("collections")
-                collectionError = null
-                if (collections.none { it["id"]?.text() == collectionFilter }) collectionFilter = null
-            } else collectionError = loaded
-            loadingCollections = false
-        } else loadingCollections = true
+            return@LaunchedEffect
+        }
+        connection.viewRevisions
+            .map { it["collectionsChanged"] }
+            .distinctUntilChanged()
+            .conflate()
+            .collect {
+                loadingCollections = true
+                val loaded = connection.call { getCollections().asAnswer() }
+                if (loaded is Answer.Ok) {
+                    collections = loaded.rows("collections")
+                    collectionError = null
+                    if (collections.none { it["id"]?.text() == collectionFilter }) collectionFilter = null
+                } else collectionError = loaded
+                loadingCollections = false
+            }
     }
     LaunchedEffect(connection, connected) {
         if (connected && !startupConfigRead) {
