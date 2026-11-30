@@ -124,6 +124,15 @@ private fun ReviewProposals(
         result?.let { AnswerMessage(it) }
         return
     }
+    val selectedCount = proposals.indices.count { it !in excluded }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton(enabled = !submitting && selectedCount < proposals.size, onClick = {
+            excluded = emptySet()
+        }) { Text("Select all") }
+        TextButton(enabled = !submitting && selectedCount > 0, onClick = {
+            excluded = proposals.indices.toSet()
+        }) { Text("Clear selection") }
+    }
     LazyColumn(Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(proposals.indices.toList(), key = { it }) { index ->
             val proposal = proposals[index]
@@ -144,8 +153,8 @@ private fun ReviewProposals(
             }
         }
     }
-    Button(enabled = !submitting && !reviewJob.isNullOrBlank() && excluded.size < proposals.size, onClick = add@{
-        if (submitting || reviewJob.isNullOrBlank()) return@add
+    Button(enabled = !submitting && !reviewJob.isNullOrBlank() && selectedCount > 0, onClick = add@{
+        if (submitting || reviewJob.isNullOrBlank() || selectedCount == 0) return@add
         val rows = JsonArray(proposals.mapIndexedNotNull { index, proposal ->
             if (index in excluded) return@mapIndexedNotNull null
             val match = proposal["match"] as? JsonObject
@@ -165,7 +174,7 @@ private fun ReviewProposals(
                 submitting = false
             }
         }
-    }) { Text("Add selected games") }
+    }) { Text(if (selectedCount == 1) "Add 1 game" else "Add $selectedCount games") }
     if (submitting) LoadingStatus("Updating review…")
     result?.let { AnswerMessage(it) }
 }
