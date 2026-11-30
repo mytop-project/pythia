@@ -492,7 +492,7 @@ private fun GamePage(
     var storeFolder by remember(id) { mutableStateOf("") }
     var showFolderLinks by remember(id) { mutableStateOf(false) }
     var running by remember(id) { mutableStateOf(false) }
-    var result by remember(id) { mutableStateOf<Answer?>(null) }
+    var gameActionResult by remember(id) { mutableStateOf<Pair<Answer, String>?>(null) }
     var busy by remember(id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val events by connection.events.collectAsState()
@@ -551,10 +551,17 @@ private fun GamePage(
                 item {
                     val primary = primaryAction(play)
                     Button(enabled = !busy && primary.enabled, onClick = {
+                        busy = true
+                        gameActionResult = null
                         scope.launch {
-                            busy = true
-                            try { result = connection.call { playGame(id) }; connection.refreshGames(); reload() }
-                            finally { busy = false }
+                            try {
+                                val launched = connection.call { playGame(id) }
+                                gameActionResult = launched to "Launch requested."
+                                if (launched is Answer.Ok) {
+                                    connection.refreshGames()
+                                    reload()
+                                }
+                            } finally { busy = false }
                         }
                     }) { Text(if (busy) "Working…" else primary.label) }
                     if (play !is Answer.Ok) AnswerMessage(play)
@@ -563,25 +570,38 @@ private fun GamePage(
                     if (launch?.get("fix")?.text() == "wine") {
                         TextButton(enabled = !busy, onClick = { confirmWineSetup = true }) { Text("Set up Windows games…") }
                     }
-                    result?.let { AnswerMessage(it, "Done") }
                 }
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(enabled = !busy, onClick = {
+                            busy = true
+                            gameActionResult = null
+                            val favourite = !game.favourite
                             scope.launch {
-                                busy = true
-                                try { result = connection.call { setFavourite(id, !game.favourite) }; reload(); connection.refreshGames() }
-                                finally { busy = false }
+                                try {
+                                    val changed = connection.call { setFavourite(id, favourite) }
+                                    val message = if (favourite) "Added to favourites." else "Removed from favourites."
+                                    gameActionResult = changed to message
+                                    if (changed is Answer.Ok) {
+                                        reload()
+                                        connection.refreshGames()
+                                    }
+                                } finally { busy = false }
                             }
                         }) { Text(if (game.favourite) "Remove favourite" else "Favourite") }
                         Button(enabled = !busy && running, onClick = {
+                            busy = true
+                            gameActionResult = null
                             scope.launch {
-                                busy = true
-                                try { result = connection.call { quitGame(id).asAnswer() }; reload() }
-                                finally { busy = false }
+                                try {
+                                    val stopped = connection.call { quitGame(id).asAnswer() }
+                                    gameActionResult = stopped to "Quit requested."
+                                    if (stopped is Answer.Ok) reload()
+                                } finally { busy = false }
                             }
                         }) { Text("Quit game") }
                     }
+                    gameActionResult?.let { (answer, message) -> AnswerMessage(answer, message) }
                 }
                 item {
                     TextButton(enabled = !busy, onClick = {
@@ -785,11 +805,12 @@ private fun GamePage(
                 TextButton(enabled = !busy, onClick = {
                     confirmWineSetup = false
                     busy = true
-                    result = null
+                    gameActionResult = null
                     scope.launch {
                         try {
                             val started = connection.call { setUpWindowsGames() }
-                            if (started is Answer.Ok) onActivity() else result = started
+                            if (started is Answer.Ok) onActivity()
+                            else gameActionResult = started to "Windows game setup requested."
                         } finally {
                             busy = false
                         }
