@@ -784,7 +784,7 @@ class Backend:
             current = self._look.get() or {}
             review = {
                 **current, "status": "ok", "job": reviewed_job, "proposals": pending,
-                "summary": f"{len(pending)} selected games still to add. {text}",
+                "summary": f"{len(pending)} game entries still have folders to add. {text}",
             }
             if self._look.finish(reviewed_job, review):
                 self.lookChanged.emit(_jsonable(review))

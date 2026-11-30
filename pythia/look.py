@@ -176,21 +176,29 @@ def add(rows: list[dict], should_cancel=None) -> dict:
     for index, row in enumerate(rows):
         if should_cancel is not None and should_cancel():
             cancelled = True
-            pending = [item for item in rows[index:] if item.get("keep", True)]
+            pending.extend(item for item in rows[index:] if item.get("keep", True))
             break
         if not row.get("keep", True):
             continue
         game_id = row.get("link_to") or None
         base_versions = {f["version"] for f in row["folders"] if f.get("kind", "game") == "game" and f.get("version")}
         ok_paths = []
+        failed_folders = []
         for f in row["folders"]:
             decision = {"action": "link", "game_id": game_id} if game_id else {"action": "new"}
             result = onboarding.onboard(f["path"], decision=decision)
             if result.get("status") != "ok":
                 failures.append({"name": row["name"], "path": f["path"], "message": result.get("message", "")})
+                failed_folders.append(f)
                 continue
             game_id = game_id or result.get("game_id")
             ok_paths.append(f)
+        if failed_folders:
+            retry = {**row, "folders": failed_folders}
+            if game_id:
+                retry["link_to"] = game_id
+                retry["match"] = {"game_id": game_id, "name": (row.get("match") or {}).get("name") or row["name"]}
+            pending.append(retry)
         if not ok_paths or not game_id:
             continue
         found = _own_entry(game_id)
