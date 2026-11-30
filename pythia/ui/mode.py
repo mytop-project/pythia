@@ -47,21 +47,23 @@ def _become_the_running_pythia(app, tray_only: bool) -> bool:
 
 
 def launch(error_console: bool = False, tray_only: bool = False, web_only: bool = False) -> int:
+    from pythia.ui.startup_error import report_startup_error, request_existing_window
+
     try:
         from PySide6.QtWidgets import QApplication, QFileDialog
+
+        from pythia.ui.webview.app import run
     except ImportError:
-        print(
-            "The legacy Pythia UI needs PySide6, which is not installed.\n"
-            "To use the shared UI from source, set PYTHIA_NATIVE_UI and launch with --ui native.\n"
-            "For the legacy UI, install the legacy-qt extra: pip install .[legacy-qt]",
-            file=sys.stderr,
+        report_startup_error(
+            "The HTML test UI needs PySide6 with Qt WebEngine and Qt WebChannel. "
+            'For a source install, install the optional dependencies with pip install ".[legacy-qt]", '
+            "or set PYTHIA_NATIVE_UI and launch with --ui native.",
+            background=tray_only,
         )
         return 1
 
     app = QApplication.instance() or QApplication(sys.argv)
     if not _become_the_running_pythia(app, tray_only):
-        from pythia.ui.startup_error import report_startup_error, request_existing_window
-
         result = request_existing_window(web_only=web_only, background=tray_only)
         if result is None:
             report_startup_error("Pythia could not reach the other instance. Try opening it again.", background=tray_only)
@@ -90,7 +92,5 @@ def launch(error_console: bool = False, tray_only: bool = False, web_only: bool 
     from pythia.ipc import qt as ipc
 
     ipc.attach(app, backend)
-
-    from pythia.ui.webview.app import run
 
     return run(app, backend)
