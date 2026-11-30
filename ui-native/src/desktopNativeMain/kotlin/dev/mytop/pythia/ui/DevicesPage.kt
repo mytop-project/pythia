@@ -187,32 +187,34 @@ internal fun DevicesPage(
                     "idle" -> Text("This pairing session ended. Select Done to start a new one.")
                     "finishing" -> Text("Waiting for the other device…")
                     "comparing" -> {
-                        Text("Do both screens show this code?")
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            for ((same, label) in listOf(false to "Different codes", true to "Same code")) {
-                                Button(enabled = !busy && offerSession != null, onClick = confirm@{
-                                    if (busy) return@confirm
-                                    val session = offerSession ?: return@confirm
-                                    busy = true
-                                    confirming = true
-                                    scope.launch {
-                                        try {
-                                            val confirmed = session.call { confirmPairing(same, timeoutMs = 150_000) }
-                                            if (mode == "compare") {
-                                                result = confirmed
-                                                // The comparison code is single-use, including when the codes differ.
-                                                mode = ""
+                        if (confirming) LoadingStatus("Waiting for pairing to finish…")
+                        else {
+                            Text("Do both screens show this code?")
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                for ((same, label) in listOf(false to "Different codes", true to "Same code")) {
+                                    Button(enabled = !busy && offerSession != null, onClick = confirm@{
+                                        if (busy) return@confirm
+                                        val session = offerSession ?: return@confirm
+                                        busy = true
+                                        confirming = true
+                                        scope.launch {
+                                            try {
+                                                val confirmed = session.call { confirmPairing(same, timeoutMs = 150_000) }
+                                                if (mode == "compare") {
+                                                    result = confirmed
+                                                    // The comparison code is single-use, including when the codes differ.
+                                                    mode = ""
+                                                }
+                                                if (confirmed is Answer.Ok) deviceRefresh++
+                                            } finally {
+                                                confirming = false
+                                                busy = false
                                             }
-                                            if (confirmed is Answer.Ok) deviceRefresh++
-                                        } finally {
-                                            confirming = false
-                                            busy = false
                                         }
-                                    }
-                                }) { Text(label) }
+                                    }) { Text(label) }
+                                }
                             }
                         }
-                        if (confirming) LoadingStatus("Waiting for pairing to finish…")
                     }
                     else -> when {
                         status == null -> LoadingStatus("Starting pairing…")
