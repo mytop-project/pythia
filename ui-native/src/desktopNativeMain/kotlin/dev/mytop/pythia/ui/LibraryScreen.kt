@@ -1900,7 +1900,6 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
     var intakeError by remember(connection) { mutableStateOf<Answer?>(null) }
     var retryingJobs by remember(connection) { mutableStateOf(false) }
     var retryingIntake by remember(connection) { mutableStateOf(false) }
-    val viewRevisions by connection.viewRevisions.collectAsState()
     val scope = rememberCoroutineScope()
     LaunchedEffect(connection, jobsRefresh) {
         connection.viewRevisions
@@ -1914,11 +1913,17 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
                 retryingJobs = false
             }
     }
-    LaunchedEffect(connection, intakeRefresh, viewRevisions["intakeChanged"]) {
-        val snapshot = connection.call { getIntake() }
-        intakeError = snapshot.takeUnless { it is Answer.Ok }
-        if (snapshot is Answer.Ok) intake = snapshot
-        retryingIntake = false
+    LaunchedEffect(connection, intakeRefresh) {
+        connection.viewRevisions
+            .map { it["intakeChanged"] }
+            .distinctUntilChanged()
+            .conflate()
+            .collect {
+                val snapshot = connection.call { getIntake() }
+                intakeError = snapshot.takeUnless { it is Answer.Ok }
+                if (snapshot is Answer.Ok) intake = snapshot
+                retryingIntake = false
+            }
     }
     val (activeJobs, finishedJobs) = answer.rows("jobs").partition { it["state"]?.text() == "running" }
     val jobs = activeJobs + finishedJobs
