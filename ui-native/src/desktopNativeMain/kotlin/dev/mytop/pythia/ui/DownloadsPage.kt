@@ -32,6 +32,7 @@ internal fun DownloadsPage(
 ) {
     var intake by remember(connection) { mutableStateOf<Answer?>(null) }
     var result by remember(connection) { mutableStateOf<Answer?>(null) }
+    var dismissError by remember(connection) { mutableStateOf<Pair<String, Answer>?>(null) }
     var successMessage by remember(connection) { mutableStateOf<String?>(null) }
     var selected by remember(connection) { mutableStateOf<String?>(null) }
     var busy by remember(connection) { mutableStateOf(false) }
@@ -56,6 +57,7 @@ internal fun DownloadsPage(
         working = label
         busy = true
         result = null
+        dismissError = null
         successMessage = null
         scope.launch {
             try { action() } finally { busy = false }
@@ -187,11 +189,16 @@ internal fun DownloadsPage(
                 TextButton(enabled = !busy, onClick = {
                     runAction("Dismissing download…") {
                         val answer = connection.call { forgetDetected(path) }
-                        reload()
-                        successMessage = "Download dismissed from this list. The file is still on disk."
-                        result = answer
+                        if (answer is Answer.Ok) {
+                            successMessage = "Download dismissed from this list. The file is still on disk."
+                            result = answer
+                            reload()
+                        } else {
+                            dismissError = path to answer
+                        }
                     }
                 }) { Text("Dismiss") }
+                dismissError?.takeIf { it.first == path }?.let { AnswerMessage(it.second) }
             }
         }
     }
