@@ -1879,16 +1879,19 @@ class Backend:
         started = []
         failed = []
         already_syncing = []
-        for p in library_plugins.enabled_plugins():
-            if (p.credential_fields or p.browser_connect) and p.is_connected():
-                try:
-                    if self._start_account_sync(p.id):
-                        started.append(p.id)
-                    else:
-                        already_syncing.append(p.id)
-                except RuntimeError:
-                    logger.exception("Could not start account sync for %s", p.id)
-                    failed.append(p.id)
+        for plugin in library_plugins.enabled_plugins():
+            if not (plugin.credential_fields or plugin.browser_connect):
+                continue
+            try:
+                if not plugin.is_connected():
+                    continue
+                if self._start_account_sync(plugin.id):
+                    started.append(plugin.id)
+                else:
+                    already_syncing.append(plugin.id)
+            except Exception:  # noqa: BLE001 -- one source must not prevent the others from syncing
+                logger.exception("Could not start account sync for %s", plugin.id)
+                failed.append(plugin.id)
         return {"status": "ok", "started": started, "failed": failed, "already_syncing": already_syncing}
 
     @method("string")
