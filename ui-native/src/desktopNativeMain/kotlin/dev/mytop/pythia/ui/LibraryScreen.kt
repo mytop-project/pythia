@@ -182,21 +182,28 @@ private fun LibraryNavigation(page: String, navigate: (String) -> Unit) {
     val secondary = listOf("Folders", "Downloads", "Accounts", "Plugins", "Save backups", "Settings", "Diagnostics")
     var expanded by remember { mutableStateOf(false) }
     val selected = primary.indexOf(page).takeIf { it >= 0 } ?: primary.size
-    Column {
-        TabRow(selectedTabIndex = selected) {
-            primary.forEach { name ->
-                Tab(selected = page == name, onClick = { expanded = false; navigate(name) }, text = { Text(name) })
-            }
-            Tab(selected = selected == primary.size, onClick = { expanded = !expanded }, text = { Text("More") })
-        }
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) {
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                secondary.forEach { name ->
-                    DropdownMenuItem(text = { Text(name) }, onClick = { expanded = false; navigate(name) })
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val compact = maxWidth < 360.dp
+        Column {
+            if (!compact) {
+                TabRow(selectedTabIndex = selected) {
+                    primary.forEach { name ->
+                        Tab(selected = page == name, onClick = { expanded = false; navigate(name) }, text = { Text(name) })
+                    }
+                    Tab(selected = selected == primary.size, onClick = { expanded = !expanded }, text = { Text("More") })
                 }
             }
+            Box(Modifier.fillMaxWidth(), contentAlignment = if (compact) Alignment.TopStart else Alignment.TopEnd) {
+                if (compact) TextButton(onClick = { expanded = !expanded }) { Text("Navigate · $page") }
+                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    val destinations = if (compact) primary + secondary else secondary
+                    destinations.forEach { name ->
+                        DropdownMenuItem(text = { Text(name) }, onClick = { expanded = false; navigate(name) })
+                    }
+                }
+            }
+            if (!compact && selected == primary.size) Text(page, style = MaterialTheme.typography.titleMedium)
         }
-        if (selected == primary.size) Text(page, style = MaterialTheme.typography.titleMedium)
     }
 }
 
