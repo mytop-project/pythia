@@ -42,6 +42,7 @@ internal fun DownloadsPage(
     var downloader by remember(connection) { mutableStateOf("") }
     var downloaderMenu by remember { mutableStateOf(false) }
     var downloaderRetry by remember(connection) { mutableStateOf(0) }
+    var program by remember(connection) { mutableStateOf("") }
     val events by connection.events.collectAsState()
     val scope = rememberCoroutineScope()
     suspend fun reload() {
@@ -107,6 +108,9 @@ internal fun DownloadsPage(
                 watcher["plugin"]?.text()?.takeIf(String::isNotBlank)?.let { id ->
                     Text("Downloader: ${downloaderNames[id] ?: id}")
                 }
+                watcher["program"]?.text()?.takeIf(String::isNotBlank)?.let {
+                    Text("Watching while this program runs: $it")
+                }
                 Button(enabled = !busy && !stopping, onClick = {
                     runAction("Stopping the folder watch…") { result = connection.call { stopWatch() }; reload() }
                 }) { Text("Stop watching") }
@@ -147,16 +151,28 @@ internal fun DownloadsPage(
                             picked.fields["value"]?.text()?.takeIf { it.isNotEmpty() }?.let(onFolderChange)
                         } else result = picked
                     }
-                }) { Text("Browse…") }
+                }) { Text("Browse for folder…") }
+                OutlinedTextField(
+                    program, { program = it }, enabled = !busy, singleLine = true,
+                    label = { Text("Program to run (optional)") }, modifier = Modifier.fillMaxWidth(),
+                )
+                TextButton(enabled = !busy, onClick = {
+                    runAction("Choose a program in the system dialog…") {
+                        val picked = connection.call { pickFile("Choose a program to run", timeoutMs = 120_000) }
+                        if (picked is Answer.Ok) {
+                            picked.fields["value"]?.text()?.takeIf(String::isNotBlank)?.let { program = it }
+                        } else result = picked
+                    }
+                }) { Text("Browse for program…") }
                 Button(enabled = !busy && folder.isNotBlank(), onClick = {
                     runAction("Starting the folder watch…") {
                         result = connection.call {
-                            if (downloader in downloaderNames) startWatchFor(downloader, "", folder)
-                            else startWatch("", folder)
+                            if (downloader in downloaderNames) startWatchFor(downloader, program.trim(), folder.trim())
+                            else startWatch(program.trim(), folder.trim())
                         }
                         reload()
                     }
-                }) { Text("Watch folder") }
+                }) { Text(if (program.isBlank()) "Watch folder" else "Run program and watch folder") }
             }
             if (busy) LoadingStatus(working)
             result?.let { AnswerMessage(it, successMessage) }
