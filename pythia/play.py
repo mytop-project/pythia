@@ -210,6 +210,12 @@ def state(game_id: str, entries: list[dict] | None = None) -> dict:
         primary["choose"] = variant is not None
         if variant is not None:
             primary["folder"] = variant["path"]
+            preferred = (own or {}).get("current_version")
+            if preferred and not any(
+                group.get("version") == preferred and any(item is variant for item in group.get("variants") or [])
+                for group in (own or {}).get("versions") or []
+            ):
+                primary["fallback_from_version"] = preferred
     return {"status": "ok", "primary": primary, "update": update, "store_url": store_page(entries)}
 
 

@@ -656,6 +656,9 @@ private fun GamePage(
                     launch?.get("folder")?.text()?.takeIf(String::isNotBlank)?.let { folder ->
                         Text("Selected game folder: $folder", style = MaterialTheme.typography.bodySmall)
                     }
+                    launch?.get("fallback_from_version")?.text()?.takeIf(String::isNotBlank)?.let { preferred ->
+                        Text("Using a different folder than preferred version $preferred.", style = MaterialTheme.typography.bodySmall)
+                    }
                     if (launch?.get("fix")?.text() == "wine") {
                         TextButton(enabled = !busy, onClick = { confirmWineSetup = true }) { Text("Set up Windows games…") }
                     }
