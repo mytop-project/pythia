@@ -1227,11 +1227,11 @@ class Backend:
     def _merge_cluster_worker(self, surviving_id, retired, job):
         failed = []
         stop = self._cancel_flag(job)
-        folded = 0
+        attempted = 0
         for retired_id in retired:
             if stop():
                 break
-            folded += 1
+            attempted += 1
             try:
                 result = reconciliation.merge(surviving_id, retired_id)
             except Exception:  # noqa: BLE001 -- report this record and continue the selected group
@@ -1240,13 +1240,20 @@ class Backend:
             if result.get("status") != "ok":
                 failed.append(result.get("message", retired_id))
                 self._job_log(job, f"not folded {retired_id}: {result.get('message')}")
-        self.refresh_games()
-        done = folded - len(failed)
-        text = f"Combined {done + 1} records into one" + (f", {len(failed)} not" if failed else "")
-        stopped = folded < len(retired)
-        if stopped:
-            text = "Stopped: " + text
-        self._job_finish(job, text, not failed, cancelled=stopped)
+        done = attempted - len(failed)
+        skipped = len(retired) - attempted
+        parts = [f"Combined {done} of {len(retired)} selected records into the record you kept."]
+        if failed:
+            parts.append(f"{len(failed)} could not be combined. See the job log.")
+        if skipped:
+            parts.append(f"{skipped} were skipped when the merge stopped.")
+        try:
+            self.refresh_games()
+        except Exception:  # noqa: BLE001 -- the job must finish even when the view cannot reload
+            logger.exception("Could not refresh the library after combining records")
+            parts.append("Could not refresh the library. See the Pythia log.")
+            failed.append(parts[-1])
+        self._job_finish(job, " ".join(parts), not failed, cancelled=skipped > 0)
         self.mergeComplete.emit({"status": "ok" if not failed else "error", "message": "; ".join(failed)})
 
     # ---- notes ------------------------------------------------------------------
