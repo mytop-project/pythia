@@ -162,11 +162,18 @@ def run(
         return 0
 
     def check_frontend(args, say):
-        requested = args.get("path")
-        if "path" in args and (not isinstance(requested, str) or Path(requested) != executable):
-            say("Pythia is running with a different frontend. Quit it before starting the requested preview.")
-            return 1
-        return 0
+        if "path" not in args:
+            return 0
+        requested = args["path"]
+        if isinstance(requested, str):
+            candidate = Path(requested)
+            if candidate.is_absolute():
+                # A developer preview may be reached through a symlink.
+                with suppress(OSError, ValueError):
+                    if candidate.samefile(executable):
+                        return 0
+        say("Pythia is running with a different frontend. Quit it before starting the requested preview.")
+        return 1
 
     def show_preview(args, say):
         if "path" not in args:
