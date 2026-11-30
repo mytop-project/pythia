@@ -709,9 +709,20 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
                         busy = true
                         result = null
                         success = "Library scan started."
-                        working = "Starting the library scan…"
+                        working = "Checking the library folder…"
                         scope.launch {
                             try {
+                                val checked = connection.call { checkPath(folderPath, "folder") }
+                                if (checked !is Answer.Ok) {
+                                    result = checked
+                                    return@launch
+                                }
+                                val reason = checked.fields["reason"]?.text().orEmpty()
+                                if (reason.isNotBlank()) {
+                                    result = Answer.Error(reason)
+                                    return@launch
+                                }
+                                working = "Starting the library scan…"
                                 result = connection.call { startScan(folderPath) }
                                 if (result is Answer.Ok) onActivity()
                             } finally { busy = false }
