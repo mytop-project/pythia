@@ -477,6 +477,7 @@ private fun GamePage(
     var showChoices by remember(id) { mutableStateOf(false) }
     var showHistory by remember(id) { mutableStateOf(false) }
     var confirmWineSetup by remember(id) { mutableStateOf(false) }
+    var choosingManager by remember(id) { mutableStateOf(false) }
     var editingCollections by remember(id) { mutableStateOf(false) }
     var notesDraft by remember(id) { mutableStateOf<String?>(null) }
     var notesResult by remember(id) { mutableStateOf<Answer?>(null) }
@@ -620,6 +621,7 @@ private fun GamePage(
                         }) { Text("Quit game") }
                     }
                     gameActionResult?.let { (answer, message) -> AnswerMessage(answer, message) }
+                    TextButton(enabled = !busy, onClick = { choosingManager = true }) { Text("Open in game manager…") }
                 }
                 item {
                     TextButton(enabled = !busy, onClick = {
@@ -814,6 +816,9 @@ private fun GamePage(
         }
     }
     LaunchedEffect(id) { backFocus.requestFocus() }
+    if (choosingManager) {
+        GameManagerDialog(connection, id, onClose = { choosingManager = false })
+    }
     if (confirmWineSetup) {
         AlertDialog(
             onDismissRequest = { confirmWineSetup = false },
@@ -969,6 +974,61 @@ private fun GamePage(
             dismissButton = { TextButton(enabled = !savingNotes, onClick = { notesDraft = null }) { Text("Cancel") } },
         )
     }
+}
+
+@Composable
+private fun GameManagerDialog(connection: PythiaConnection, gameId: String, onClose: () -> Unit) {
+    var lookup by remember(connection, gameId) { mutableStateOf<Answer?>(null) }
+    var retry by remember(connection, gameId) { mutableIntStateOf(0) }
+    var opening by remember(connection, gameId) { mutableStateOf(false) }
+    var outcome by remember(connection, gameId) { mutableStateOf<Answer?>(null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(connection, gameId, retry) {
+        lookup = connection.call { findManagerForGame(gameId) }
+    }
+    val managers = lookup.rows("managers").filter { !it["manager_id"]?.text().isNullOrBlank() }
+        .distinctBy { it["manager_id"]?.text() }
+    AlertDialog(
+        onDismissRequest = { if (!opening) onClose() },
+        title = { Text("Open in game manager") },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    when (val loaded = lookup) {
+                        null -> LoadingStatus("Finding game managers…")
+                        is Answer.Ok -> Text(if (managers.isEmpty()) {
+                            "No game manager was found for this game."
+                        } else {
+                            "Choose a game manager to open it in a separate application."
+                        })
+                        else -> {
+                            AnswerMessage(loaded)
+                            TextButton(onClick = { lookup = null; retry++ }) { Text("Try again") }
+                        }
+                    }
+                }
+                items(managers) { manager ->
+                    val managerId = manager.getValue("manager_id").text() ?: return@items
+                    val name = manager["manager_name"]?.text().orEmpty().ifBlank { managerId }
+                    val available = manager["available"]?.text() == "true"
+                    TextButton(enabled = available && !opening && outcome !is Answer.Ok, onClick = {
+                        opening = true
+                        outcome = null
+                        scope.launch {
+                            try {
+                                outcome = connection.call { openInManager(gameId, managerId) }
+                            } finally { opening = false }
+                        }
+                    }) { Text(if (available) "Open $name" else "$name unavailable") }
+                }
+                item {
+                    if (opening) LoadingStatus("Requesting game manager…")
+                    outcome?.let { AnswerMessage(it, "Game manager launch requested.") }
+                }
+            }
+        },
+        confirmButton = { TextButton(enabled = !opening, onClick = onClose) { Text("Close") } },
+    )
 }
 
 @Composable
