@@ -261,15 +261,17 @@ private fun AccountRow(
 ) {
     var confirmClear by remember(id) { mutableStateOf(false) }
     var result by remember(id) { mutableStateOf<Answer?>(null) }
+    var successMessage by remember(id) { mutableStateOf<String?>(null) }
     var busy by remember(id) { mutableStateOf(false) }
     var pasted by remember(id) { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val browser = row["browser"] as? JsonObject
     val connected = row["connected"]?.text() == "true"
-    fun runAction(action: suspend () -> Unit) {
+    fun runAction(success: String? = null, action: suspend () -> Unit) {
         if (busy || accountStale) return
         busy = true
         result = null
+        successMessage = success
         scope.launch {
             try { action() } finally { busy = false }
         }
@@ -278,12 +280,12 @@ private fun AccountRow(
         Text(row["display_name"]?.text().orEmpty().ifBlank { id }, style = MaterialTheme.typography.titleMedium)
         Text(if (connected) "Connected" else "Not connected")
         if (browser != null && browser.isNotEmpty()) {
-            TextButton(enabled = !busy && !accountStale, onClick = { runAction {
+            TextButton(enabled = !busy && !accountStale, onClick = { runAction("Continue signing in in your browser.") {
                 result = connection.call { openAccountLogin(id) }
             } }) { Text("Sign in with your browser") }
             OutlinedTextField(pasted, { pasted = it }, label = { Text(browser["paste"]?.text() ?: "Paste the sign-in response") },
                 modifier = Modifier.fillMaxWidth(), visualTransformation = PasswordVisualTransformation(), singleLine = true, enabled = !busy && !accountStale)
-            Button(enabled = !busy && !accountStale && pasted.isNotBlank(), onClick = { runAction {
+            Button(enabled = !busy && !accountStale && pasted.isNotBlank(), onClick = { runAction("Sign-in completed.") {
                 result = connection.call { finishAccountConnect(id, pasted.trim()) }
                 if (result is Answer.Ok) { pasted = ""; reload() }
             } }) { Text("Finish sign-in") }
@@ -295,7 +297,7 @@ private fun AccountRow(
             OutlinedTextField(value, { value = it }, label = { Text(spec["label"]?.text() ?: "Account value") },
                 modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !busy && !accountStale,
                 visualTransformation = if (spec["secret"]?.text() == "true") PasswordVisualTransformation() else VisualTransformation.None)
-            TextButton(enabled = !busy && !accountStale && value.isNotBlank(), onClick = { runAction {
+            TextButton(enabled = !busy && !accountStale && value.isNotBlank(), onClick = { runAction("Credential saved on this computer.") {
                 result = connection.call { setAccountCredential(id, key, value) }
                 if (result is Answer.Ok) { value = ""; reload() }
             } }) { Text("Save ${spec["label"]?.text() ?: "account value"}") }
@@ -314,7 +316,7 @@ private fun AccountRow(
             TextButton(enabled = !busy && !accountStale && !syncing, onClick = { confirmClear = true }) { Text("Clear credentials on this computer…") }
         }
         if (busy) LoadingStatus("Updating account…")
-        result?.let { AnswerMessage(it) }
+        result?.let { AnswerMessage(it, successMessage) }
     }
     if (confirmClear) {
         AlertDialog(
@@ -324,7 +326,7 @@ private fun AccountRow(
             confirmButton = {
                 TextButton(enabled = !busy && !accountStale && !syncing, onClick = {
                     confirmClear = false
-                    runAction {
+                    runAction("Local credentials cleared.") {
                         result = connection.call { clearLocalAccountCredentials(id) }
                         if (result is Answer.Ok) reload()
                     }
