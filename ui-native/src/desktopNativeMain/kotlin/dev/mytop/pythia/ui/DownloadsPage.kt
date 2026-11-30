@@ -41,6 +41,7 @@ internal fun DownloadsPage(
     var working by remember(connection) { mutableStateOf("") }
     var retry by remember(connection) { mutableStateOf(0) }
     var loadGeneration by remember(connection) { mutableStateOf(0L) }
+    var retryingLoad by remember(connection) { mutableStateOf(false) }
     var downloaders by remember(connection) { mutableStateOf<Answer?>(null) }
     var downloader by remember(connection) { mutableStateOf("") }
     var downloaderMenu by remember(connection) { mutableStateOf(false) }
@@ -55,6 +56,7 @@ internal fun DownloadsPage(
         if (generation == loadGeneration) {
             if (snapshot is Answer.Ok) intake = snapshot
             loadError = snapshot.takeUnless { it is Answer.Ok }
+            retryingLoad = false
         }
     }
     fun runAction(label: String, action: suspend () -> Unit) {
@@ -86,10 +88,14 @@ internal fun DownloadsPage(
             Text("Downloads", style = MaterialTheme.typography.titleLarge)
             val snapshot = intake
             if (snapshot == null && loadError == null) LoadingStatus("Loading downloads…")
-            loadError?.let {
+            if (retryingLoad) LoadingStatus("Refreshing downloads…")
+            loadError?.takeUnless { retryingLoad }?.let {
                 if (snapshot != null) Text("Refresh failed. Showing the last known download and watch status.")
                 AnswerMessage(it)
-                TextButton(enabled = !busy, onClick = { retry++ }) { Text("Retry loading downloads") }
+                TextButton(enabled = !busy, onClick = {
+                    retryingLoad = true
+                    retry++
+                }) { Text("Retry loading downloads") }
             }
             val stopping = watcher?.get("stopping")?.text() == "true"
             if (snapshot is Answer.Ok) {
@@ -205,7 +211,9 @@ internal fun DownloadsPage(
             result?.let { AnswerMessage(it, successMessage) }
             dismissError?.takeIf { it.first !in detected }?.let { AnswerMessage(it.second) }
         }
-        if (intake is Answer.Ok && detected.isEmpty()) item { Text("No new downloads detected.") }
+        if (intake is Answer.Ok && loadError == null && detected.isEmpty()) {
+            item { Text("No new downloads detected.") }
+        }
         items(detected, key = { it }) { path ->
             Column {
                 val filename = path.substringAfterLast('/').substringAfterLast('\\').ifBlank { path }
