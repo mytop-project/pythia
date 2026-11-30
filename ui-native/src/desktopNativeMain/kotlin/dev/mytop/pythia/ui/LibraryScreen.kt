@@ -455,6 +455,7 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
     var launchChoiceResult by remember(id) { mutableStateOf<Answer?>(null) }
     var showChoices by remember(id) { mutableStateOf(false) }
     var showHistory by remember(id) { mutableStateOf(false) }
+    var editingCollections by remember(id) { mutableStateOf(false) }
     var notesDraft by remember(id) { mutableStateOf<String?>(null) }
     var notesResult by remember(id) { mutableStateOf<Answer?>(null) }
     var savingNotes by remember(id) { mutableStateOf(false) }
@@ -629,6 +630,9 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
                     }
                 }
                 item { Text(playHistorySummary(game.playcount.toLong(), game.playtimeHours)) }
+                item {
+                    TextButton(onClick = { editingCollections = true }) { Text("Edit collections…") }
+                }
                 val history = game.timelineEvents.orEmpty()
                 if (history.isNotEmpty()) {
                     item {
@@ -712,6 +716,7 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
         }
     }
     LaunchedEffect(id) { backFocus.requestFocus() }
+    if (editingCollections) GameCollectionsDialog(connection, id) { editingCollections = false }
     storeDraft?.let { draft ->
         AlertDialog(
             onDismissRequest = { if (!savingStore) { storeResult = null; storeDraft = null } },
