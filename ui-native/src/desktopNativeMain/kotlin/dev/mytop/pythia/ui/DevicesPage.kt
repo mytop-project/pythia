@@ -282,6 +282,14 @@ internal fun DevicesPage(connection: PythiaConnection, onActivity: () -> Unit) {
         items(rows, key = { "device:${it.first}" }) { (id, device) ->
             Column {
                 Text(device["name"]?.text().orEmpty().ifBlank { "Paired device" }, style = MaterialTheme.typography.titleMedium)
+                val kind = when (device["kind"]?.text()) {
+                    "computer" -> "Computer"
+                    "handheld" -> "Handheld"
+                    else -> null
+                }
+                val lastAddress = device["last_address"]?.text()?.takeIf(String::isNotBlank)
+                val detail = listOfNotNull(kind, lastAddress?.let { "Last address: $it" }).joinToString(" · ")
+                if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall)
                 val offers = device["offered"] as? JsonObject
                 val sharesLibrary = offers?.get("library")?.text() == "true"
                 val sharesSaves = offers?.get("saves")?.text() == "true"
