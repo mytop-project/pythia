@@ -33,6 +33,7 @@ internal fun DevicesPage(
     var devicesError by remember(connection) { mutableStateOf<Answer?>(null) }
     var deviceRefresh by remember(connection) { mutableStateOf(0) }
     var retryingDevices by remember(connection) { mutableStateOf(false) }
+    var sharingRefresh by remember(connection) { mutableStateOf<Int?>(null) }
     var savingDevice by remember(connection) { mutableStateOf<String?>(null) }
     var deviceChangeResult by remember(connection) { mutableStateOf<Pair<String, Answer>?>(null) }
     var found by remember { mutableStateOf<Answer?>(null) }
@@ -104,10 +105,12 @@ internal fun DevicesPage(
     }
     val completedPairing = pairingJobId.takeIf { pairingJobState == "done" }
     LaunchedEffect(connection, deviceRefresh, completedPairing, events.firstOrNull { it.name == "handheldsChanged" }?.number) {
+        val requestedRefresh = deviceRefresh
         val snapshot = connection.call { getHandhelds() }
         devicesError = snapshot.takeUnless { it is Answer.Ok }
         if (snapshot is Answer.Ok) devices = snapshot
         retryingDevices = false
+        if (sharingRefresh?.let { requestedRefresh >= it } == true) sharingRefresh = null
     }
     fun retryDevices() {
         if (retryingDevices) return
@@ -365,8 +368,8 @@ internal fun DevicesPage(
                 val sharesSaves = offers?.get("saves")?.text() == "true"
                 for ((key, label) in listOf("library" to "Share library", "saves" to "Share saves", "launch" to "Allow starting games here")) {
                     val on = (if (key == "launch") device[key] else offers?.get(key))?.text() == "true"
-                    ToggleRow(label, on, enabled = !busy && devicesError == null, change = change@{
-                        if (busy || devicesError != null) return@change
+                    ToggleRow(label, on, enabled = !busy && sharingRefresh == null && devicesError == null, change = change@{
+                        if (busy || sharingRefresh != null || devicesError != null) return@change
                         busy = true
                         savingDevice = id
                         deviceChangeResult = null
@@ -374,7 +377,9 @@ internal fun DevicesPage(
                             try {
                                 val answer = connection.call { if (key == "launch") setHandheldLaunch(id, !on) else setDeviceOffer(id, key, !on) }
                                 deviceChangeResult = id to answer
-                                if (answer is Answer.Ok) deviceRefresh++
+                                if (answer is Answer.Ok) {
+                                    sharingRefresh = ++deviceRefresh
+                                }
                             } finally {
                                 savingDevice = null
                                 busy = false
