@@ -201,8 +201,16 @@ def run(
     try:
         if stop.is_set():
             return 0
-        backend = Backend(error_console=error_console, on_quit=stop.set, choose_path=_choose_path)
-        server = host.start(backend)
+        try:
+            backend = Backend(error_console=error_console, on_quit=stop.set, choose_path=_choose_path)
+            server = host.start(backend)
+        except Exception:
+            logger.exception("Could not initialize the shared Pythia UI backend")
+            report_startup_error(
+                f"Could not initialize the shared UI backend. Log file: {LOG_FILENAME}",
+                background=background,
+            )
+            return 1
         if stop.is_set():
             return 0
         if server is None:
