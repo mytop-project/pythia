@@ -23,18 +23,21 @@ internal fun DeviceLibraryDialog(
     var answer by remember(deviceId) { mutableStateOf<Answer?>(null) }
     var retry by remember(deviceId) { mutableIntStateOf(0) }
     var copying by remember(deviceId) { mutableStateOf<String?>(null) }
-    var copyError by remember(deviceId) { mutableStateOf<Pair<String, Answer>?>(null) }
+    var launching by remember(deviceId) { mutableStateOf<String?>(null) }
+    var actionResult by remember(deviceId) { mutableStateOf<Pair<String, Answer>?>(null) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(connection, deviceId, retry) {
         answer = null
         answer = connection.call { deviceOffered(deviceId) }
     }
     val permissions = (answer as? Answer.Ok)?.fields?.get("offered") as? JsonObject
+    val canPlayThere = permissions?.get("launch")?.text() == "true"
+    val busy = copying != null || launching != null
     val games = answer.rows("games").mapNotNull { row ->
         row["key"]?.text()?.takeIf(String::isNotBlank)?.let { it to row }
     }.distinctBy { it.first }
     AlertDialog(
-        onDismissRequest = { if (copying == null) onClose() },
+        onDismissRequest = { if (!busy) onClose() },
         title = { Text("Shared by $deviceName") },
         text = {
             LazyColumn(Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -60,29 +63,47 @@ internal fun DeviceLibraryDialog(
                         Text(title, style = MaterialTheme.typography.titleSmall)
                         listOfNotNull(version, size).joinToString(" · ").takeIf(String::isNotBlank)?.let { Text(it) }
                         if (row["accepted"]?.text() == "true") Text("Copied here before")
-                        TextButton(enabled = copying == null, onClick = copy@{
-                            if (copying != null) return@copy
+                        TextButton(enabled = !busy, onClick = copy@{
+                            if (copying != null || launching != null) return@copy
                             copying = key
-                            copyError = null
+                            actionResult = null
                             scope.launch {
                                 try {
                                     val result = connection.call { acceptOfferedGame(deviceId, key, title) }
                                     if (result is Answer.Ok) {
                                         onClose()
                                         onActivity()
-                                    } else copyError = key to result
+                                    } else actionResult = key to result
                                 } finally {
                                     copying = null
                                 }
                             }
                         }) { Text("Copy here") }
+                        if (canPlayThere) {
+                            TextButton(enabled = !busy, onClick = play@{
+                                if (copying != null || launching != null) return@play
+                                launching = key
+                                actionResult = null
+                                scope.launch {
+                                    try {
+                                        actionResult = key to connection.call { playOnDevice(deviceId, key, title) }
+                                    } finally {
+                                        launching = null
+                                    }
+                                }
+                            }) { Text("Play on $deviceName") }
+                        }
                         if (copying == key) LoadingStatus("Starting copy…")
-                        copyError?.takeIf { it.first == key }?.let { AnswerMessage(it.second) }
+                        if (launching == key) LoadingStatus("Asking $deviceName to start the game…")
+                        actionResult?.takeIf { it.first == key }?.second?.let { result ->
+                            val message = (result as? Answer.Ok)?.fields?.get("message")?.text()?.takeIf(String::isNotBlank)
+                            AnswerMessage(result, message ?: "Started on $deviceName.")
+                        }
                     }
                 }
             }
         },
-        confirmButton = { TextButton(enabled = answer != null && copying == null, onClick = { retry++ }) { Text("Refresh") } },
-        dismissButton = { TextButton(enabled = copying == null, onClick = onClose) { Text("Close") } },
+        confirmButton = { TextButton(enabled = answer != null && !busy, onClick = { retry++ }) { Text("Refresh") } },
+        dismissButton = { TextButton(enabled = !busy, onClick = onClose) { Text("Close") } },
     )
 }
