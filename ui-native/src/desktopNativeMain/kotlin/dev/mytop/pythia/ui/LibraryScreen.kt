@@ -1918,8 +1918,8 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
                 }
             }
         }
-        item { TextButton(enabled = !busy && jobs.any { it["state"]?.text() in listOf("done", "failed") }, onClick = {
-            runJobAction("Clearing finished jobs…") { connection.call { clearFinishedJobs() } }
+        item { TextButton(enabled = !busy && jobsError == null && finishedJobs.any { it["state"]?.text() in listOf("done", "failed") }, onClick = {
+            if (jobsError == null) runJobAction("Clearing finished jobs…") { connection.call { clearFinishedJobs() } }
         }) { Text("Clear all finished jobs") } }
         item {
             if (workingJob == null || visibleJobs.none { it["id"]?.text() == workingJob }) {
@@ -1938,7 +1938,7 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
             intakeError?.let { AnswerMessage(it) }
             if (jobsError != null || intakeError != null) {
                 TextButton(enabled = !busy, onClick = {
-                    if (jobsError != null) { jobsError = null; jobsRefresh++ }
+                    if (jobsError != null) jobsRefresh++
                     if (intakeError != null) intakeRefresh++
                 }) { Text("Retry loading activity") }
             }
@@ -1990,8 +1990,8 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
                 if (id.isNotBlank() && (state == "running" || (row["log"] as? JsonArray)?.isNotEmpty() == true)) {
                     TextButton(onClick = { inspectedJob = id }) { Text("View job log") }
                 }
-                if (state == "running" && id.isNotBlank() && row["stopping"]?.text() != "true" && row["cancellable"]?.text() == "true") TextButton(enabled = !busy, onClick = {
-                    runJobAction("Requesting cancellation…", jobId = id) { connection.call { cancelJob(id).asAnswer() } }
+                if (state == "running" && id.isNotBlank() && row["stopping"]?.text() != "true" && row["cancellable"]?.text() == "true") TextButton(enabled = !busy && jobsError == null, onClick = {
+                    if (jobsError == null) runJobAction("Requesting cancellation…", jobId = id) { connection.call { cancelJob(id).asAnswer() } }
                 }) { Text("Cancel") }
                 jobFeedback?.takeIf { it.first == id }?.let { (_, answer) ->
                     val stopping = (answer as? Answer.Ok)?.fields?.get("stopping")?.text() == "true"
