@@ -1228,6 +1228,7 @@ class Backend:
         failed = []
         stop = self._cancel_flag(job)
         attempted = 0
+        last_percent = 0
         for retired_id in retired:
             if stop():
                 break
@@ -1240,6 +1241,15 @@ class Backend:
             if result.get("status") != "ok":
                 failed.append(result.get("message", retired_id))
                 self._job_log(job, f"not folded {retired_id}: {result.get('message')}")
+            percent = attempted * 100 // len(retired)
+            if percent != last_percent:
+                last_percent = percent
+                with self._lock:
+                    entry = next((j for j in self._jobs if j["id"] == job), None)
+                    if entry is not None:
+                        entry["progress_percent"] = percent
+                        entry["detail"] = f"Processed {attempted} of {len(retired)} records"
+                self.jobsChanged.emit(self.get_jobs()["jobs"])
         done = attempted - len(failed)
         skipped = len(retired) - attempted
         parts = [f"Combined {done} of {len(retired)} selected records into the record you kept."]
