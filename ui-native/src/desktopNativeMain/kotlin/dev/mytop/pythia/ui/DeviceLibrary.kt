@@ -91,7 +91,9 @@ internal fun DeviceLibraryDialog(
     val query = search.trim()
     val shownGames = remember(games, query) {
         games.filter { (_, row) ->
-            query.isEmpty() || row["title"]?.text()?.contains(query, ignoreCase = true) == true
+            query.isEmpty() || listOf("title", "platform", "version").any { field ->
+                row[field]?.text()?.contains(query, ignoreCase = true) == true
+            }
         }
     }
     AlertDialog(
@@ -115,7 +117,7 @@ internal fun DeviceLibraryDialog(
                             Text("Copying adds the game to this computer’s first game folder.")
                             OutlinedTextField(
                                 value = search, onValueChange = { search = it }, enabled = !busy, singleLine = true,
-                                label = { Text("Search shared games") }, modifier = Modifier.fillMaxWidth(),
+                                label = { Text("Search by game, platform, or version") }, modifier = Modifier.fillMaxWidth(),
                             )
                             if (shownGames.isEmpty()) Text("No shared games match your search.")
                         }
@@ -127,11 +129,12 @@ internal fun DeviceLibraryDialog(
                 }
                 items(shownGames, key = { it.first }) { (key, row) ->
                     val title = row["title"]?.text().orEmpty().ifBlank { "Untitled game" }
+                    val platform = row["platform"]?.text()?.takeIf(String::isNotBlank)
                     val version = row["version"]?.text()?.takeIf(String::isNotBlank)
                     val size = row["size"]?.text()?.toLongOrNull()?.takeIf { it > 0 }?.let { ValueFormat.size(it) }
                     Column {
                         Text(title, style = MaterialTheme.typography.titleSmall)
-                        listOfNotNull(version, size).joinToString(" · ").takeIf(String::isNotBlank)?.let { Text(it) }
+                        listOfNotNull(platform, version, size).joinToString(" · ").takeIf(String::isNotBlank)?.let { Text(it) }
                         if (row["accepted"]?.text() == "true") Text("Copied here before")
                         TextButton(enabled = canAct, onClick = copy@{
                             if (!canAct || copying != null || launching != null) return@copy
