@@ -276,9 +276,12 @@ jobs:
           # From outside the checkout, so the installed package is what PyInstaller finds, not the source tree.
           cd "$RUNNER_TEMP" && "$RUNNER_TEMP/freeze/bin/python" -m PyInstaller "$GITHUB_WORKSPACE/packaging/pyinstaller/pythia.spec" --noconfirm --distpath "$GITHUB_WORKSPACE/dist/standalone" --workpath "$RUNNER_TEMP/pyi-build"
       - name: Run the standalone build
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
         run: |
           app=dist/standalone/Pythia.app/Contents/MacOS/pythia
           file "$app"
+          lipo -verify_arch "$EXPECTED_ARCH" "$app"
           "$app" --version
           "$app" --pythia-script packaging/check_standalone.py
           HOME="$RUNNER_TEMP/home" "$app" --list-games
