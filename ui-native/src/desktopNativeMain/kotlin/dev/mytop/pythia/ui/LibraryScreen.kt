@@ -594,6 +594,20 @@ private fun GamePage(
             }
         }
     }
+    fun saveLaunchChoice(executable: String, method: String) {
+        if (busy || choices !is Answer.Ok) return
+        busy = true
+        launchChoiceResult = null
+        scope.launch {
+            try {
+                val changed = connection.call { setLaunch(id, executable, method) }
+                launchChoiceResult = changed
+                if (changed is Answer.Ok) reload()
+            } finally {
+                busy = false
+            }
+        }
+    }
     fun editFolder(path: String, kind: String, language: String) {
         if (busy) return
         busy = true
@@ -818,32 +832,16 @@ private fun GamePage(
                         Column {
                             Text(option.exe)
                             TextButton(enabled = !busy && !(manual && selected), onClick = {
-                                scope.launch {
-                                    busy = true
-                                    try {
-                                        launchChoiceResult = null
-                                        val changed = connection.call { setLaunch(id, option.exe, option.via) }
-                                        launchChoiceResult = changed
-                                        if (changed is Answer.Ok) reload()
-                                    }
-                                    finally { busy = false }
-                                }
+                                saveLaunchChoice(option.exe, option.via)
                             }) {
                                 Text(if (manual && selected) "Selected" else if (option.via == "wine") "Choose Wine" else "Choose native")
                             }
                         }
                     }
                     if (complete && manual) item {
-                        TextButton(enabled = !busy, onClick = { scope.launch {
-                            busy = true
-                            try {
-                                launchChoiceResult = null
-                                val changed = connection.call { setLaunch(id, "", "native") }
-                                launchChoiceResult = changed
-                                if (changed is Answer.Ok) reload()
-                            }
-                            finally { busy = false }
-                        } }) { Text("Use automatic choice") }
+                        TextButton(enabled = !busy, onClick = { saveLaunchChoice("", "native") }) {
+                            Text("Use automatic choice")
+                        }
                     }
                 }
                 val metadata = listOf(
