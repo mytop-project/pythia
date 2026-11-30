@@ -16,7 +16,7 @@ the build environment, which compiles `pythia._native` with Cargo, using
 `freeze_requirements.py` to select dependencies. The freezer omits PyGObject and dbus-python and includes
 the legacy Qt dependency only for packages that still use it. `.github/workflows/build.yml`
 has one job per system (macOS twice, one per chip), each building, installing and starting what it makes,
-on every push to main and by hand on a `ci/` branch. No wheels are built; one can still be built from the
+on every push to `unstable`, `testing`, and `stable`, and by hand on a `ci/` branch. No wheels are built; one can still be built from the
 repository by hand (`python -m build`).
 
 For development, `pip install .` installs the backend without Qt. Set `PYTHIA_NATIVE_UI` to the absolute
@@ -37,7 +37,7 @@ user data, so it replaces the installed Windows build when installed there.
 
 **Release lanes** (docs/SPEC.md, decision 13), as droidtop has them:
 
-- **Unstable**: every green build of main publishes itself as a pre-release tagged `v<version>-dev.<build>`
+- **Unstable**: every green build of `unstable` publishes itself as a pre-release tagged `v<version>-dev.<build>`
   (`release_channel.py publish-build`), where the build number is the count of commits up to it. Those
   releases are the build history and are never rewritten.
 - **Testing** and **Stable**: fixed tags `testing` and `stable`, moved by hand (Actions > Promote a build,
