@@ -2234,7 +2234,13 @@ class Backend:
         if not droidtop.available():
             return self._agent_unavailable("pair_with_code")
         job = self._job_start("pair", "Pair a handheld", "With the code the handheld shows")
-        threading.Thread(target=self._pair_worker, args=(code.strip(), job), daemon=True).start()
+        try:
+            threading.Thread(target=self._pair_worker, args=(code.strip(), job), daemon=True).start()
+        except RuntimeError:
+            logger.exception("Could not start pairing with a handheld")
+            message = "Could not start pairing. Try again."
+            self._job_finish(job, message, ok=False)
+            return {"status": "error", "message": message}
         return {"status": "ok", "job": job}
 
     def _pair_worker(self, code: str, job: str):
