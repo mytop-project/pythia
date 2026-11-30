@@ -31,6 +31,7 @@ internal fun DownloadsPage(
     onActivity: () -> Unit,
 ) {
     var intake by remember(connection) { mutableStateOf<Answer?>(null) }
+    var loadError by remember(connection) { mutableStateOf<Answer?>(null) }
     var result by remember(connection) { mutableStateOf<Answer?>(null) }
     var dismissError by remember(connection) { mutableStateOf<Pair<String, Answer>?>(null) }
     var successMessage by remember(connection) { mutableStateOf<String?>(null) }
@@ -50,7 +51,10 @@ internal fun DownloadsPage(
         val generation = ++loadGeneration
         val snapshot = connection.call { getIntake() }
         // Watch events can start a refresh while an action is already refreshing the list.
-        if (generation == loadGeneration) intake = snapshot
+        if (generation == loadGeneration) {
+            if (snapshot is Answer.Ok) intake = snapshot
+            loadError = snapshot.takeUnless { it is Answer.Ok }
+        }
     }
     fun runAction(label: String, action: suspend () -> Unit) {
         if (busy) return
@@ -79,16 +83,11 @@ internal fun DownloadsPage(
         item {
             Text("Downloads", style = MaterialTheme.typography.titleLarge)
             val snapshot = intake
-            when (snapshot) {
-                null -> LoadingStatus("Loading downloads…")
-                is Answer.Ok -> Unit
-                else -> {
-                    AnswerMessage(snapshot)
-                    TextButton(enabled = !busy, onClick = {
-                        intake = null
-                        retry++
-                    }) { Text("Retry loading downloads") }
-                }
+            if (snapshot == null && loadError == null) LoadingStatus("Loading downloads…")
+            loadError?.let {
+                if (snapshot != null) Text("Refresh failed. Showing the last known download and watch status.")
+                AnswerMessage(it)
+                TextButton(enabled = !busy, onClick = { retry++ }) { Text("Retry loading downloads") }
             }
             val stopping = watcher?.get("stopping")?.text() == "true"
             if (snapshot is Answer.Ok) {
@@ -113,10 +112,10 @@ internal fun DownloadsPage(
                 watcher["program"]?.text()?.takeIf(String::isNotBlank)?.let {
                     Text("Watching while this program runs: $it")
                 }
-                Button(enabled = !busy && !stopping, onClick = {
+                Button(enabled = !busy && !stopping && loadError == null, onClick = {
                     runAction("Stopping the folder watch…") { result = connection.call { stopWatch() }; reload() }
                 }) { Text("Stop watching") }
-            } else if (intake is Answer.Ok) {
+            } else if (intake is Answer.Ok && loadError == null) {
                 Text("Watch a folder for new files you may want to add to the library.")
                 val inventory = downloaders
                 when {
@@ -183,10 +182,10 @@ internal fun DownloadsPage(
         items(detected, key = { it }) { path ->
             Column {
                 Text(path)
-                TextButton(enabled = !busy, onClick = { selected = path }) {
+                TextButton(enabled = !busy && loadError == null, onClick = { selected = path }) {
                     Text("Add to library…")
                 }
-                TextButton(enabled = !busy, onClick = {
+                TextButton(enabled = !busy && loadError == null, onClick = {
                     runAction("Dismissing download…") {
                         val answer = connection.call { forgetDetected(path) }
                         if (answer is Answer.Ok) {
