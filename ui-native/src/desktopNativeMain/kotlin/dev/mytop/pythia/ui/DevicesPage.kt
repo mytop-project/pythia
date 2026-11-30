@@ -156,7 +156,13 @@ internal fun DevicesPage(
             if (mode.isNotEmpty()) {
                 val state = (status as? Answer.Ok)?.fields?.get("state")?.text()
                 val finished = state.isFinishedPairing() || (status != null && status !is Answer.Ok)
-                TextButton(onClick = { mode = ""; status = null; found = null }) {
+                TextButton(onClick = {
+                    mode = ""
+                    status = null
+                    invitation = null
+                    offerSession = null
+                    found = null
+                }) {
                     Text(if (finished) "Done" else "Stop pairing")
                 }
             }
@@ -191,10 +197,13 @@ internal fun DevicesPage(
                                     confirming = true
                                     scope.launch {
                                         try {
-                                            result = session.call { confirmPairing(same, timeoutMs = 150_000) }
-                                            // The comparison code is single-use, including when the codes differ.
-                                            mode = ""
-                                            if (result is Answer.Ok) deviceRefresh++
+                                            val confirmed = session.call { confirmPairing(same, timeoutMs = 150_000) }
+                                            if (mode == "compare") {
+                                                result = confirmed
+                                                // The comparison code is single-use, including when the codes differ.
+                                                mode = ""
+                                            }
+                                            if (confirmed is Answer.Ok) deviceRefresh++
                                         } finally {
                                             confirming = false
                                             busy = false
