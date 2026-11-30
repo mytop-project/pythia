@@ -510,6 +510,12 @@ private fun GamePage(
     var versionResult by remember(id) { mutableStateOf<Answer?>(null) }
     var folderLinkResult by remember(connection, id) { mutableStateOf<Answer?>(null) }
     var folderVocabulary by remember(connection) { mutableStateOf<Answer?>(null) }
+    var storeMetadata by remember(connection) { mutableStateOf<Answer?>(null) }
+    LaunchedEffect(connection) { storeMetadata = connection.call { describeStoreLinks() } }
+    val storeFields = (storeMetadata as? Answer.Ok)?.fields
+    val storeNames = storeFields?.get("stores") as? JsonObject
+    val updateStores = (storeFields?.get("update_checks") as? JsonArray)?.map { it.text() }?.toSet()
+    fun storeLabel(platform: String) = storeNames?.get(platform)?.text()?.takeIf(String::isNotBlank) ?: platform
     var storeDraft by remember(id) { mutableStateOf<String?>(null) }
     var storeResult by remember(id) { mutableStateOf<Answer?>(null) }
     var storeSuccess by remember(id) { mutableStateOf<String?>(null) }
@@ -998,17 +1004,20 @@ private fun GamePage(
                 }
                 item {
                     Text("Store links", style = MaterialTheme.typography.titleMedium)
+                    if (updateStores != null && updateStores.isNotEmpty()) {
+                        Text("Update checks: ${updateStores.joinToString { storeLabel(it) }}", style = MaterialTheme.typography.bodySmall)
+                    }
                     val localLinks = game.localStoreLinks.orEmpty()
                     game.stores.distinctBy { it.platform to it.id }.filterNot { it in localLinks }.forEach { link ->
-                        Text(listOf(link.platform, link.id).filter(String::isNotBlank).joinToString(" · "))
+                        Text(listOf(storeLabel(link.platform), link.id).filter(String::isNotBlank).joinToString(" · "))
                     }
                     localLinks.distinctBy { it.platform }.forEach { link ->
-                        Text(listOf(link.platform, link.id).filter(String::isNotBlank).joinToString(" · "))
+                        Text(listOf(storeLabel(link.platform), link.id).filter(String::isNotBlank).joinToString(" · "))
                         TextButton(enabled = !busy && !savingStore, onClick = {
                             storeResult = null
                             storeFolder = ""
                             removingStore = link.platform
-                        }) { Text("Remove ${link.platform} link…") }
+                        }) { Text("Remove ${storeLabel(link.platform)} link…") }
                     }
                     val url = (play as? Answer.Ok)?.fields?.get("store_url")?.text().orEmpty()
                     if (url.isNotBlank()) {
@@ -1044,12 +1053,12 @@ private fun GamePage(
                             storeDraft = ""
                         }) { Text("Link a store page to this folder…") }
                         links.distinctBy { it.platform }.forEach { link ->
-                            Text(listOf(link.platform, link.id).filter(String::isNotBlank).joinToString(" · "))
+                            Text(listOf(storeLabel(link.platform), link.id).filter(String::isNotBlank).joinToString(" · "))
                             TextButton(enabled = !busy && !savingStore, onClick = {
                                 storeResult = null
                                 storeFolder = folder
                                 removingStore = link.platform
-                            }) { Text("Remove ${link.platform} link…") }
+                            }) { Text("Remove ${storeLabel(link.platform)} link…") }
                         }
                     }
                 }
@@ -1126,7 +1135,7 @@ private fun GamePage(
     removingStore?.let { platform ->
         AlertDialog(
             onDismissRequest = { if (!savingStore) removingStore = null },
-            title = { Text("Remove $platform link?") },
+            title = { Text("Remove ${storeLabel(platform)} link?") },
             text = {
                 Column {
                     Text(if (storeFolder.isBlank()) "This removes the link from this computer’s record of the game." else "Folder: $storeFolder")
