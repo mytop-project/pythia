@@ -28,6 +28,10 @@ import dev.droidtop.lib.ui.format.ValueFormat
 import dev.droidtop.shell.gamepad.rowFocus
 import dev.mytop.pythia.ui.backend.Card
 import dev.mytop.pythia.ui.backend.GetGameDetailResult
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -1832,10 +1836,16 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
     var intakeError by remember(connection) { mutableStateOf<Answer?>(null) }
     val events by connection.events.collectAsState()
     val scope = rememberCoroutineScope()
-    LaunchedEffect(connection, jobsRefresh, events.firstOrNull { it.name == "jobsChanged" }?.number) {
-        val snapshot = connection.call { getJobs() }
-        jobsError = snapshot.takeUnless { it is Answer.Ok }
-        if (snapshot is Answer.Ok) answer = snapshot
+    LaunchedEffect(connection, jobsRefresh) {
+        connection.events
+            .map { events -> events.firstOrNull { it.name == "jobsChanged" }?.number }
+            .distinctUntilChanged()
+            .conflate()
+            .collect {
+                val snapshot = connection.call { getJobs() }
+                jobsError = snapshot.takeUnless { it is Answer.Ok }
+                if (snapshot is Answer.Ok) answer = snapshot
+            }
     }
     LaunchedEffect(connection, intakeRefresh, events.firstOrNull { it.name == "intakeChanged" }?.number) {
         val snapshot = connection.call { getIntake() }
