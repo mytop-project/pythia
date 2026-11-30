@@ -225,6 +225,12 @@ def detail(game: dict, system_uuid: str) -> dict:
         if p.get("platform")
     ]
     updates = [u for e in entries for u in e.get("available_updates") or []]
+    local_store_links = [
+        {"platform": str(link["platform"]), "id": str(link.get("id") or "")}
+        for entry in entries if entry.get("system_uuid") == system_uuid
+        for link in entry.get("platform_ids") or []
+        if link.get("platform")
+    ]
     notes = next((str(e["notes"]) for e in entries if e.get("notes")), "")
     current = next((e["current_version"] for e in entries if e.get("current_version")), None)
     history = [
@@ -245,6 +251,7 @@ def detail(game: dict, system_uuid: str) -> dict:
         "platforms": summary["platforms"],
         "runners": summary["runners"],
         "stores": store_ids,
+        "local_store_links": local_store_links,
         "ownership": ownership,
         "versions": versions,
         "current_version": current,

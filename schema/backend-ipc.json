@@ -334,6 +334,14 @@
             ]
           }
         },
+        "local_store_links": {
+          "type": {
+            "array": {
+              "object": "StoreId"
+            }
+          },
+          "optional": true
+        },
         "notes": {
           "type": "string"
         },

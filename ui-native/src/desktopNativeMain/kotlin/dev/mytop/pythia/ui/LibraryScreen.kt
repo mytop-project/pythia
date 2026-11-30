@@ -473,6 +473,7 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
     var storeDraft by remember(id) { mutableStateOf<String?>(null) }
     var storeResult by remember(id) { mutableStateOf<Answer?>(null) }
     var savingStore by remember(id) { mutableStateOf(false) }
+    var removingStore by remember(id) { mutableStateOf<String?>(null) }
     var running by remember(id) { mutableStateOf(false) }
     var result by remember(id) { mutableStateOf<Answer?>(null) }
     var busy by remember(id) { mutableStateOf(false) }
@@ -707,6 +708,12 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
                 item {
                     Text("Store links", style = MaterialTheme.typography.titleMedium)
                     if (game.stores.isNotEmpty()) Text(game.stores.map { it.platform }.distinct().joinToString(" · "))
+                    game.localStoreLinks.orEmpty().distinctBy { it.platform }.forEach { link ->
+                        TextButton(enabled = !busy && !savingStore, onClick = {
+                            storeResult = null
+                            removingStore = link.platform
+                        }) { Text("Remove ${link.platform} link…") }
+                    }
                     val url = (play as? Answer.Ok)?.fields?.get("store_url")?.text().orEmpty()
                     if (url.isNotBlank()) {
                         TextButton(enabled = !busy, onClick = {
@@ -717,13 +724,46 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
                         storeResult = null
                         storeDraft = ""
                     }) { Text("Link a store page…") }
-                    if (storeDraft == null) storeResult?.let { AnswerMessage(it) }
+                    if (storeDraft == null && removingStore == null) storeResult?.let { AnswerMessage(it) }
                 }
             }
         }
     }
     LaunchedEffect(id) { backFocus.requestFocus() }
     if (editingCollections) GameCollectionsDialog(connection, id) { editingCollections = false }
+    removingStore?.let { platform ->
+        AlertDialog(
+            onDismissRequest = { if (!savingStore) removingStore = null },
+            title = { Text("Remove $platform link?") },
+            text = {
+                Column {
+                    Text("This removes the link from this computer’s record of the game.")
+                    storeResult?.let { AnswerMessage(it) }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !savingStore, onClick = {
+                    if (!savingStore) {
+                        savingStore = true
+                        storeResult = null
+                        scope.launch {
+                            try {
+                                val answer = connection.call { removeStoreLink(id, "", platform) }
+                                storeResult = answer
+                                if (answer is Answer.Ok) {
+                                    reload()
+                                    removingStore = null
+                                }
+                            } finally {
+                                savingStore = false
+                            }
+                        }
+                    }
+                }) { Text(if (savingStore) "Removing…" else "Remove link") }
+            },
+            dismissButton = { TextButton(enabled = !savingStore, onClick = { removingStore = null }) { Text("Cancel") } },
+        )
+    }
     storeDraft?.let { draft ->
         AlertDialog(
             onDismissRequest = { if (!savingStore) { storeResult = null; storeDraft = null } },
