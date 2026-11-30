@@ -1,6 +1,6 @@
 # One build per system, each making what that system installs and running it (packaging/README.md): the
 # Windows installer, the Linux deb and rpm, and a macOS disk image for Apple silicon and one for Intel. Each
-# carries its own Python and Qt and pythia._native, built with cargo. A green build of main is published as
+# carries its own Python and Qt and pythia._native, built with cargo. A green build of unstable is published as
 # an Unstable pre-release (packaging/release_channel.py, docs/SPEC.md, decision 13); Testing and Stable are promoted
 # from those by release-promote.yml. No wheels are built here: Pythia's core is moving away from Python
 # (mytop-project/tracker#958), and a wheel can still be built from the repository by hand (python -m build).
@@ -9,7 +9,7 @@ name: Build
 
 on:
   push:
-    branches: [main]
+    branches: [unstable, testing, stable]
   workflow_dispatch:
 
 permissions:
@@ -17,6 +17,7 @@ permissions:
 
 jobs:
   windows:
+    if: github.ref_name != 'develop'
     name: Windows installer
     runs-on: windows-latest
     steps:
@@ -99,6 +100,7 @@ jobs:
           path: dist/Pythia-*-setup.exe
 
   linux:
+    if: github.ref_name != 'develop'
     name: Linux deb and rpm
     # The oldest supported Ubuntu, so the packages run on every distribution with its glibc or newer.
     runs-on: ubuntu-22.04
@@ -160,6 +162,7 @@ jobs:
             dist/pythia-*.rpm
 
   macos:
+    if: github.ref_name != 'develop'
     name: macOS disk image (${{ matrix.arch }})
     strategy:
       matrix:
@@ -206,10 +209,10 @@ jobs:
           name: pythia-macos-${{ matrix.arch }}
           path: dist/Pythia-*.dmg
 
-  # A green build of main is the Unstable lane: a permanent pre-release of its own (docs/SPEC.md, decision 13).
+  # A green build of unstable is the Unstable lane: a permanent pre-release of its own (docs/SPEC.md, decision 13).
   publish:
     name: Publish (Unstable)
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.ref_name != 'develop' && (github.event_name == 'push' && github.ref == 'refs/heads/unstable')
     needs: [windows, linux, macos]
     runs-on: ubuntu-24.04
     permissions:

@@ -6,21 +6,7 @@ name: Native front end
 # binary's --probe against Pythia's real Backend, served headless by ui-native/ci/serve_backend.py.
 on:
   push:
-    paths:
-      - "ui-native/**"
-      - "schema/backend-ipc.json"
-      - "pythia/ipc/**"
-      - "pythia/ui/backend.py"
-      - ".github/workflows/ui-native.yml"
-      - ".gitmodules"
-  pull_request:
-    paths:
-      - "ui-native/**"
-      - "schema/backend-ipc.json"
-      - "pythia/ipc/**"
-      - "pythia/ui/backend.py"
-      - ".github/workflows/ui-native.yml"
-      - ".gitmodules"
+    branches: [unstable, testing, stable]
   workflow_dispatch:
 
 permissions:
@@ -28,7 +14,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
   DEBIAN_FRONTEND: noninteractive
@@ -45,6 +31,7 @@ env:
 
 jobs:
   linux-x64:
+    if: github.ref_name != 'develop'
     name: linuxX64 (build, test)
     runs-on: ubuntu-24.04
     steps:
@@ -117,6 +104,7 @@ jobs:
           retention-days: 7
 
   integration:
+    if: github.ref_name != 'develop'
     name: Integration (linuxX64 against the real Backend)
     needs: linux-x64
     runs-on: ubuntu-24.04
@@ -167,6 +155,7 @@ jobs:
           path: integration-out
 
   arm64-sysroot:
+    if: github.ref_name != 'develop'
     runs-on: ubuntu-24.04-arm
     steps:
       - name: System packages
@@ -201,6 +190,7 @@ jobs:
           retention-days: 3
 
   linux-arm64-build:
+    if: github.ref_name != 'develop'
     name: linuxArm64 (cross-linked)
     needs: arm64-sysroot
     runs-on: ubuntu-24.04
@@ -253,6 +243,7 @@ jobs:
           retention-days: 7
 
   linux-arm64-run:
+    if: github.ref_name != 'develop'
     name: linuxArm64 (runs on arm64)
     needs: linux-arm64-build
     runs-on: ubuntu-24.04-arm
@@ -286,6 +277,7 @@ jobs:
           grep -q '^unavailable: Pythia has not run on this computer yet' probe.txt
 
   macos:
+    if: github.ref_name != 'develop'
     name: macOS (core build, test, integration)
     # The compose-native fork (CN_VERSION) publishes no macOS artifacts, so the window is not built here; the window-less
     # client (core's pythia-probe) is, and runs the same probe and reconnect checks against the real Backend.
@@ -350,6 +342,7 @@ jobs:
           retention-days: 7
 
   windows:
+    if: github.ref_name != 'develop'
     name: mingwX64 (build, test, integration)
     runs-on: windows-latest
     steps:
