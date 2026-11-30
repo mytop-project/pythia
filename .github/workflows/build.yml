@@ -30,6 +30,7 @@ jobs:
     uses: ./.github/workflows/ui-native.yml
     with:
       qt_free: ${{ contains(fromJSON('["unstable","testing","stable"]'), github.ref_name) || inputs.qt_free || false }}
+      require_macos_window: ${{ inputs.native_macos || false }}
 
   windows:
     name: Windows installer

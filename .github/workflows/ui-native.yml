@@ -11,6 +11,9 @@ on:
       qt_free:
         type: boolean
         default: false
+      require_macos_window:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -332,6 +335,7 @@ jobs:
         id: window
         env:
           TARGET: ${{ matrix.target }}
+          REQUIRE_MACOS_WINDOW: ${{ inputs.require_macos_window && '1' || '0' }}
         run: |
           set -euo pipefail
           target="$(printf '%s' "$TARGET" | tr '[:upper:]' '[:lower:]')"
@@ -346,6 +350,9 @@ jobs:
               fi
             done
             echo "available=true" >> "$GITHUB_OUTPUT"
+          elif [ "$REQUIRE_MACOS_WINDOW" = 1 ]; then
+            echo "::error::The pinned Compose Native repository has no $TARGET desktop publication."
+            exit 1
           else
             echo "The pinned Compose Native repository has no $TARGET window. Running the IPC probe only."
           fi
