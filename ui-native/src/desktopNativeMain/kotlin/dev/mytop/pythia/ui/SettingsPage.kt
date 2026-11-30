@@ -186,7 +186,12 @@ internal fun SettingsPage(connection: PythiaConnection) {
 internal fun DiagnosticLog(connection: PythiaConnection) {
     var answer by remember(connection) { mutableStateOf<Answer?>(null) }
     var refresh by remember(connection) { mutableIntStateOf(0) }
-    LaunchedEffect(connection, refresh) {
+    var live by remember(connection) { mutableStateOf(true) }
+    LaunchedEffect(connection, refresh, live) {
+        if (!live) {
+            if (answer == null) answer = connection.call { getUiLog() }
+            return@LaunchedEffect
+        }
         connection.events
             .map { events -> events.firstOrNull { it.name == "uiLog" }?.number }
             .distinctUntilChanged()
@@ -197,10 +202,13 @@ internal fun DiagnosticLog(connection: PythiaConnection) {
             }
     }
     Text("Recent log entries", style = MaterialTheme.typography.titleMedium)
-    TextButton(enabled = answer != null, onClick = {
-        answer = null
-        refresh++
-    }) { Text("Refresh log") }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(selected = live, onClick = { live = !live }, label = { Text("Live updates") })
+        TextButton(enabled = answer != null, onClick = {
+            answer = null
+            refresh++
+        }) { Text("Refresh log") }
+    }
     when (val snapshot = answer) {
         null -> LoadingStatus("Loading the diagnostics log…")
         is Answer.Ok -> {
