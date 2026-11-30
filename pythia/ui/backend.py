@@ -535,9 +535,12 @@ class Backend:
     @method("string", returns="answer")
     @_guarded
     def start_onboard(self, path_str: str):
+        from pythia import path_check
+
         path_str = desktop_open.local_path(path_str)
-        if not path_str or not Path(path_str).exists():
-            return {"status": "error", "message": "This path is unavailable. Choose an existing game folder or archive."}
+        reason = path_check.check(os.path.abspath(path_str) if path_str else "", "game")
+        if reason:
+            return {"status": "error", "message": reason}
         path_key = os.path.normcase(os.path.abspath(path_str))
         with self._lock:
             if path_key in self._onboarding_paths:
