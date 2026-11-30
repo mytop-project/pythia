@@ -48,9 +48,9 @@ private enum class LibrarySort(val label: String) {
 /** The native library calls the existing core; it never opens game files or guesses an action's result. */
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
-fun LibraryScreen(connection: PythiaConnection) {
+fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = false) {
     val state by connection.state.collectAsState()
-    var page by remember { mutableStateOf("Library") }
+    var page by remember { mutableStateOf(if (startInDiagnostics) "Diagnostics" else "Library") }
     var codePairingRequest by remember(connection) { mutableStateOf<Answer?>(null) }
     var submittingPairingCode by remember(connection) { mutableStateOf(false) }
     val pairingScope = rememberCoroutineScope()

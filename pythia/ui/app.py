@@ -70,13 +70,14 @@ def run(argv: list[str] | None = None) -> int:
         or preview_path is not None
         or (ui_hint is None and frozen and (bundled_expected or not legacy_available))
     )
+    error_console = "--error-console" in argv
     existing = request_existing_window(
-        native_only=native_only, web_only=ui_hint == "web", preview_path=preview_path, background=background,
+        native_only=native_only, web_only=ui_hint == "web", preview_path=preview_path,
+        background=background, error_console=error_console,
     )
     if existing is not None:
         return existing
 
-    error_console = "--error-console" in argv
     executable = None
     if ui_hint in (None, "native"):
         if frozen:

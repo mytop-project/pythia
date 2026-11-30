@@ -120,7 +120,7 @@ def run(
             return False
         return True
 
-    def show(_args, say):
+    def show(args, say):
         nonlocal frontend, frontend_log
         if not wait_for_backend(say):
             return 1
@@ -136,9 +136,12 @@ def run(
                     logger.error("Shared UI at %s exited with status %s before reopening", executable, previous_status)
             frontend = None
             frontend_log = None
+            command = [str(executable)]
+            if error_console or args.get("error_console") is True:
+                command.append("--error-console")
             try:
                 frontend = subprocess.Popen(
-                    [str(executable)], cwd=executable.parent, env=_frontend_environment(), stderr=subprocess.PIPE
+                    command, cwd=executable.parent, env=_frontend_environment(), stderr=subprocess.PIPE
                 )
             except OSError as error:
                 logger.exception("Could not start the shared UI at %s", executable)
@@ -199,7 +202,9 @@ def run(
         "check_native_frontend": check_frontend, "quit": quit_app, **commands.HANDLERS,
     })
     if not running.start():
-        result = request_existing_window(native_only=native_only, preview_path=preview_path, background=background)
+        result = request_existing_window(
+            native_only=native_only, preview_path=preview_path, background=background, error_console=error_console,
+        )
         return result if result is not None else 1
 
     server = None

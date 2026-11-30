@@ -33,7 +33,8 @@ def desktop_process_environment() -> dict[str, str]:
 
 
 def request_existing_window(
-    *, native_only: bool = False, web_only: bool = False, preview_path: str | None = None, background: bool = False,
+    *, native_only: bool = False, web_only: bool = False, preview_path: str | None = None,
+    background: bool = False, error_console: bool = False,
 ) -> int | None:
     """Open the resident window, or check the resident frontend for a background launch."""
     from pythia import instance
@@ -45,6 +46,8 @@ def request_existing_window(
         operation = "check_web_frontend" if background else "show_web"
     elif background:
         operation = "check_native_frontend" if native_only else "ping"
+    if error_console and not background:
+        args = {**(args or {}), "error_console": True}
     result = instance.request(operation, args, on_line=messages.append)
     if native_only and result == 2 and messages == [f"This Pythia does not know '{operation}'."]:
         messages = ["The running Pythia instance cannot confirm it uses the shared UI. Quit it and try again."]

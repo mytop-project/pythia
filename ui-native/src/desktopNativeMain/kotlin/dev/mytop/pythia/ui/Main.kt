@@ -81,7 +81,7 @@ fun main(args: Array<String>) {
             state = rememberWindowState(size = DpSize(760.dp, 640.dp)),
         ) {
             PythiaTheme(ThemePalette.DEFAULT) {
-                if ("--diagnostics" in args) PythiaScreen(connection) else LibraryScreen(connection)
+                if ("--diagnostics" in args) PythiaScreen(connection) else LibraryScreen(connection, startInDiagnostics = "--error-console" in args)
             }
         }
     }
