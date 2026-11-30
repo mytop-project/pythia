@@ -2003,7 +2003,13 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
                 row["summary"]?.text()?.takeIf { it.isNotBlank() }?.let { Text(it) }
                 val copiedFolder = row["copied_folder"]?.text()?.takeIf(String::isNotBlank)
                 if (state == "failed" && copiedFolder != null) {
-                    Text("Copied to $copiedFolder")
+                    Text("Copied to")
+                    SelectionContainer { Text(copiedFolder) }
+                    TextButton(enabled = !busy, onClick = {
+                        runJobAction("Opening copied folder…", jobId = id) {
+                            connection.call { openPath(copiedFolder) }
+                        }
+                    }) { Text("Open copied folder") }
                     if (row["copied_imported"]?.text() == "true") Text("Added to the library later.")
                     else TextButton(onClick = { copiedFolderToImport = copiedFolder }) { Text("Add copied folder…") }
                 }
