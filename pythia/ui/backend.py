@@ -207,6 +207,7 @@ class Backend:
         self._live_decision_path: str | None = None
         self._live_decision_lock = threading.Lock()
         self._watch_stop_event = None
+        self._watch_start_lock = threading.Lock()
         self._watcher: dict[str, Any] | None = None
         self._async_requests = 0
         self._games = []
@@ -847,6 +848,19 @@ class Backend:
         reason = path_check.check(command_str, "program")
         if reason:
             return {"status": "error", "message": reason}
+        with self._watch_start_lock:
+            with self._lock:
+                watcher = self._watcher
+                stop_event = self._watch_stop_event
+                if (
+                    watcher and stop_event is not None and not stop_event.is_set()
+                    and watcher["folder"] == watch_dir_str and watcher["program"] == command_str
+                    and watcher["plugin"] == (plugin_id or None)
+                ):
+                    return {"status": "ok", "already_watching": True}
+            return self._start_download_watcher(command_str, watch_dir_str, plugin_id)
+
+    def _start_download_watcher(self, command_str: str, watch_dir_str: str, plugin_id: str):
         stop_event = threading.Event()
         job = self._job_start("watch", f"Watching {watch_dir_str}", f"Running {command_str}" if command_str else "")
         try:
