@@ -30,15 +30,21 @@ def report_startup_error(message: str, *, background: bool) -> None:
         from ctypes import windll  # noqa: PLC0415
 
         windll.user32.MessageBoxW(None, message, "Pythia", 0x10)
-    elif sys.platform.startswith("linux") and (sys.stderr is None or not sys.stderr.isatty()):
-        try:
-            subprocess.run(
-                ["notify-send", "--urgency=critical", "--app-name=Pythia", "--", "Pythia could not open", message],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=3,
-                check=False,
-            )
-        except (OSError, subprocess.TimeoutExpired):
-            # Startup errors are already logged when desktop notifications are unavailable.
-            pass
+        return
+    if sys.stderr is not None and sys.stderr.isatty():
+        return
+    title = "Pythia could not open"
+    if sys.platform.startswith("linux"):
+        command = ["notify-send", "--urgency=critical", "--app-name=Pythia", "--", title, message]
+    elif sys.platform == "darwin":
+        script = "on run argv\ndisplay notification (item 1 of argv) with title (item 2 of argv)\nend run"
+        command = ["/usr/bin/osascript", "-e", script, "--", message, title]
+    else:
+        return
+    try:
+        subprocess.run(
+            command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        # Startup errors are already logged when desktop notifications are unavailable.
+        pass
