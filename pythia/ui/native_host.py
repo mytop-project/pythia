@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 from contextlib import suppress
 from pathlib import Path
 
@@ -65,29 +66,38 @@ def _choose_path(title: str, folder: bool) -> str:
             "end run"
         )
         command = ["/usr/bin/osascript", "-e", script, "--", title]
-    elif zenity := shutil.which("zenity"):
-        command = [zenity, "--file-selection", f"--title={title}", *(["--directory"] if folder else [])]
-    elif kdialog := shutil.which("kdialog"):
-        command = [
-            kdialog, f"--title={title}", "--getexistingdirectory" if folder else "--getopenfilename", str(Path.home())
-        ]
     else:
-        raise RuntimeError("No desktop file picker is installed. Enter the path directly.")
+        commands = []
+        if zenity := shutil.which("zenity"):
+            commands.append([zenity, "--file-selection", f"--title={title}", *(["--directory"] if folder else [])])
+        if kdialog := shutil.which("kdialog"):
+            commands.append([
+                kdialog, f"--title={title}", "--getexistingdirectory" if folder else "--getopenfilename", str(Path.home())
+            ])
+        if not commands:
+            raise RuntimeError("No desktop file picker is installed. Enter the path directly.")
+        return _run_picker(commands, environment)
 
-    try:
-        completed = subprocess.run(
-            command, env=environment, capture_output=True, encoding="utf-8", errors="replace", timeout=115,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
-    except subprocess.TimeoutExpired:
-        raise RuntimeError("The file picker timed out. Choose Browse again or enter the path directly.") from None
-    except OSError:
-        logger.exception("Could not start the desktop file picker")
-        raise RuntimeError("The desktop file picker could not open. Enter the path directly.") from None
-    if completed.returncode == 0:
-        return completed.stdout.rstrip("\r\n").removeprefix("\ufeff")
-    if sys.platform.startswith("linux") and completed.returncode == 1 and not completed.stderr.strip():
-        return ""
+    return _run_picker([command], environment)
+
+
+def _run_picker(commands: list[list[str]], environment: dict[str, str]) -> str:
+    deadline = time.monotonic() + 115
+    for command in commands:
+        try:
+            completed = subprocess.run(
+                command, env=environment, capture_output=True, encoding="utf-8", errors="replace", timeout=max(0, deadline - time.monotonic()),
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except subprocess.TimeoutExpired:
+            raise RuntimeError("The file picker timed out. Choose Browse again or enter the path directly.") from None
+        except OSError:
+            logger.exception("Could not start the desktop file picker")
+            continue
+        if completed.returncode == 0:
+            return completed.stdout.rstrip("\r\n").removeprefix("\ufeff")
+        if sys.platform.startswith("linux") and completed.returncode == 1 and not completed.stderr.strip():
+            return ""
     raise RuntimeError("The desktop file picker could not open. Enter the path directly.")
 
 
