@@ -2329,12 +2329,27 @@ class Backend:
     @_off_the_main_thread
     def export_library_report(self, dest_dir: str):
         """Bulk > Export report: this computer's records as one JSON file."""
-        dest = Path(desktop_open.local_path(dest_dir))
+        local = desktop_open.local_path(dest_dir)
+        if not local.strip():
+            return {"status": "error", "message": "Choose a folder for the library report."}
+        dest = Path(local).absolute()
         if not dest.is_dir():
             return {"status": "error", "message": f"{dest} is not a folder."}
-        path = dest / f"pythia-library-{datetime.date.today().isoformat()}.json"
-        path.write_text(json.dumps(self._games, indent=2), encoding="utf-8")
-        return {"status": "ok", "path": str(path), "folder": str(dest.absolute()), "games": len(self._games)}
+        stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+        path = dest / f"pythia-library-{stamp}.json"
+        games = self._games
+        payload = json.dumps(games, indent=2)
+        output = path.open("x", encoding="utf-8")
+        try:
+            with output:
+                output.write(payload)
+        except OSError:
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                logger.exception("Could not remove the incomplete library report")
+            raise
+        return {"status": "ok", "path": str(path), "folder": str(dest), "games": len(games)}
 
     @method("string", returns="answer")
     @_guarded
