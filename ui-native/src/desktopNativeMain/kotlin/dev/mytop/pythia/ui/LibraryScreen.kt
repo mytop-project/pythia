@@ -2278,7 +2278,8 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
             title = { Text(inspected?.get("title")?.text().orEmpty().ifBlank { "Job log" }) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    jobsError?.let { AnswerMessage(it) }
+                    if (retryingJobs) LoadingStatus("Refreshing job log…")
+                    else jobsError?.let { AnswerMessage(it) }
                     if (inspected != null) {
                         Text(statusLabel(inspected), style = MaterialTheme.typography.titleSmall)
                         inspected["summary"]?.text()?.takeIf { it.isNotBlank() }?.let { summary ->
@@ -2289,7 +2290,7 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
                         Text("Showing recent log entries. See Diagnostics for the full application log.")
                     }
                     if (inspected == null) {
-                        Text("This job is no longer in Activity.")
+                        if (!retryingJobs && jobsError == null) Text("This job is no longer in Activity.")
                     } else if (lines.isEmpty()) {
                         Text("This job has no log entries yet.")
                     } else {
@@ -2302,8 +2303,13 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
                 }
             },
             dismissButton = {
-                if (running || jobsError != null) {
-                    TextButton(onClick = { jobsRefresh++ }) { Text("Refresh log") }
+                if (running || jobsError != null || retryingJobs) {
+                    TextButton(enabled = !retryingJobs, onClick = {
+                        if (!retryingJobs) {
+                            retryingJobs = true
+                            jobsRefresh++
+                        }
+                    }) { Text("Refresh log") }
                 }
             },
             confirmButton = { TextButton(onClick = { inspectedJob = null }) { Text("Close") } },
