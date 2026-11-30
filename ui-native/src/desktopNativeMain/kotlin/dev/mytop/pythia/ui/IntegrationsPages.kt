@@ -205,6 +205,7 @@ internal fun AccountsPage(connection: PythiaConnection) {
     val events by connection.events.collectAsState()
     val scope = rememberCoroutineScope()
     LaunchedEffect(connection, refresh, events.firstOrNull { it.name == "accountSyncComplete" }?.number) {
+        refreshingAccounts = true
         val snapshot = connection.call { getAccountPlugins() }
         if (snapshot is Answer.Ok) answer = snapshot
         accountError = snapshot.takeUnless { it is Answer.Ok }
@@ -230,7 +231,8 @@ internal fun AccountsPage(connection: PythiaConnection) {
     val syncableAccounts = rows.filter { (_, row) ->
         row["connected"]?.text() == "true" && row["bulk_sync"]?.text() != "false"
     }
-    val canSync = accountError == null && !refreshingAccounts && syncableAccounts.any { it.first !in activeSyncs }
+    val inventoryCurrent = answer != null && accountError == null && !refreshingAccounts
+    val canSync = inventoryCurrent && syncableAccounts.any { it.first !in activeSyncs }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("Accounts", style = MaterialTheme.typography.titleLarge) }
         item {
@@ -245,7 +247,7 @@ internal fun AccountsPage(connection: PythiaConnection) {
                     } finally { busy = false }
                 }
             }) { Text("Sync connected accounts") }
-            if (answer != null && accountError == null && !busy && !canSync && rows.isNotEmpty()) {
+            if (inventoryCurrent && !busy && !canSync && rows.isNotEmpty()) {
                 Text(
                     if (syncableAccounts.isEmpty()) "No connected accounts are eligible for bulk sync."
                     else if (jobsError == null) "All eligible accounts are already syncing. See Activity for progress."
@@ -287,7 +289,7 @@ internal fun AccountsPage(connection: PythiaConnection) {
                 AnswerMessage(it, message)
             }
         }
-        if (answer != null && accountError == null && rows.isEmpty()) item { Text("No installed source provides an account.") }
+        if (inventoryCurrent && rows.isEmpty()) item { Text("No installed source provides an account.") }
         items(rows, key = { it.first }) { (id, row) ->
             AccountRow(
                 connection, id, row, syncing = id in activeSyncs,
