@@ -86,12 +86,13 @@ def main() -> None:
         )
         os.environ["PYTHIA_DATA_DIR"] = str(Path(data) / "launcher")
         os.environ["PYTHIA_DATADIR_OVERRIDE"] = str(Path(data) / "launcher" / "datadir")
-        # Exercise the installed entry point too, not only a host assembled by this check.
+        # Exercise the no-argument entry point used by the installed shortcuts.
         from pythia import instance
         from pythia.ui.native_host import _frontend_environment
 
+        launcher = root / "Pythia.exe" if sys.platform == "win32" else Path(sys.executable)
         with tempfile.TemporaryFile(mode="w+") as log:
-            application = subprocess.Popen([sys.executable, "--ui", "native"], stdout=log, stderr=log)
+            application = subprocess.Popen([str(launcher)], stdout=log, stderr=log)
             try:
                 deadline = time.monotonic() + 120
                 while time.monotonic() < deadline:
