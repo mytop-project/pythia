@@ -151,12 +151,12 @@ def check() -> dict:
     try:
         info = release_info(current)
     except (OSError, ValueError) as error:
-        return {"state": "error", "line": f"Couldn't check for updates: {error}"}
+        return {"state": "error", "line": f"Couldn't check for updates: {error}", "channel": current}
     if info is None:
-        return {"state": "none", "line": f"Nothing is published on {LANE_NAMES[current]} yet"}
+        return {"state": "none", "line": f"Nothing is published on {LANE_NAMES[current]} yet", "channel": current}
     if int(info.get("versionCode", 0)) <= installed_build():
-        return {"state": "current", "line": f"Pythia is up to date ({LANE_NAMES[current]})", "info": info}
-    return {"state": "newer", "line": f"Pythia {info.get('versionName')} is available", "info": info}
+        return {"state": "current", "line": f"Pythia is up to date ({LANE_NAMES[current]})", "info": info, "channel": current}
+    return {"state": "newer", "line": f"Pythia {info.get('versionName')} is available", "info": info, "channel": current}
 
 
 def download(info: dict, progress=None) -> str:

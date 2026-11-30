@@ -1414,6 +1414,10 @@
         {
           "name": "version",
           "type": "string"
+        },
+        {
+          "name": "channel",
+          "type": "string"
         }
       ],
       "returns": "answer"

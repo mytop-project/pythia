@@ -3568,7 +3568,7 @@ class Backend:
         if reason:
             return {"status": "ok", "available": False, "line": reason}
         result = updater.check() if check else {}
-        current = settings.read_setting(updater.SETTING)
+        current = result.get("channel") or settings.read_setting(updater.SETTING)
         return {
             "status": "ok",
             "available": True,
@@ -3590,16 +3590,16 @@ class Backend:
         updater.set_lane(channel)
         return {"status": "ok", "channel": channel}
 
-    @method("string", returns="answer")
+    @method("string", "string", returns="answer")
     @_guarded
     @_off_the_main_thread
-    def install_app_update(self, version: str):
+    def install_app_update(self, version: str, channel: str):
         from pythia import updater
 
         reason = updater.updatable()
         if reason or self._on_quit is None:
             return self._unavailable("install_app_update", reason or "Pythia cannot restart from this session.")
-        if not updater.BUILD_TAG.fullmatch(f"v{version}"):
+        if channel not in updater.LANES or not updater.BUILD_TAG.fullmatch(f"v{version}"):
             raise ValueError("Check for updates before choosing an installer.")
         with self._lock:
             if self._app_update_running:
@@ -3608,7 +3608,7 @@ class Backend:
         job = None
         try:
             job = self._job_start("app-update", "Update Pythia", version)
-            threading.Thread(target=self._install_app_update_worker, args=(job, version), daemon=True).start()
+            threading.Thread(target=self._install_app_update_worker, args=(job, version, channel), daemon=True).start()
         except Exception:
             with self._lock:
                 self._app_update_running = False
@@ -3617,7 +3617,7 @@ class Backend:
             raise
         return {"status": "ok", "job": job}
 
-    def _install_app_update_worker(self, job: str, version: str) -> None:
+    def _install_app_update_worker(self, job: str, version: str, channel: str) -> None:
         import shutil
 
         from pythia import updater
@@ -3643,7 +3643,7 @@ class Backend:
             if result.get("state") == "error":
                 raise ValueError(result["line"])
             info = result.get("info") or {}
-            if result.get("state") != "newer" or info.get("versionName") != version:
+            if result.get("state") != "newer" or result.get("channel") != channel or info.get("versionName") != version:
                 raise ValueError("The available update changed. Check for updates again.")
             self._job_log(job, f"Downloading Pythia {version}")
             installer = updater.download(info, progress=report_progress)

@@ -28,7 +28,7 @@ private fun AppUpdatesSettings(connection: PythiaConnection, onActivity: () -> U
     var status by remember(connection) { mutableStateOf<Answer?>(null) }
     var failure by remember(connection) { mutableStateOf<Answer?>(null) }
     var busy by remember(connection) { mutableStateOf(false) }
-    var confirmVersion by remember(connection) { mutableStateOf<String?>(null) }
+    var confirmation by remember(connection) { mutableStateOf<Pair<String, String>?>(null) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(connection) { status = connection.call { getAppUpdate(false) } }
     fun refresh(check: Boolean, channel: String? = null) {
@@ -71,8 +71,8 @@ private fun AppUpdatesSettings(connection: PythiaConnection, onActivity: () -> U
                     }
                     TextButton(enabled = !busy, onClick = { refresh(true) }) { Text("Check for updates") }
                     val version = current.fields["version"]?.text()?.takeIf(String::isNotBlank)
-                    if (current.fields["state"]?.text() == "newer" && version != null) {
-                        Button(enabled = !busy, onClick = { confirmVersion = version }) { Text("Install update…") }
+                    if (current.fields["state"]?.text() == "newer" && version != null && channel.isNotBlank()) {
+                        Button(enabled = !busy, onClick = { confirmation = version to channel }) { Text("Install update…") }
                     }
                 }
             }
@@ -84,11 +84,11 @@ private fun AppUpdatesSettings(connection: PythiaConnection, onActivity: () -> U
         if (busy) LoadingStatus("Reading update status…")
         failure?.let { AnswerMessage(it) }
     }
-    confirmVersion?.let { version ->
+    confirmation?.let { (version, channel) ->
         AlertDialog(
-            onDismissRequest = { if (!busy) confirmVersion = null },
+            onDismissRequest = { if (!busy) confirmation = null },
             title = { Text("Install Pythia $version?") },
-            text = { Text("Pythia will download and verify the installer, then close to apply the update.") },
+            text = { Text("Pythia will verify the installer from the $channel channel, then close to apply the update.") },
             confirmButton = {
                 TextButton(enabled = !busy, onClick = install@{
                     if (busy) return@install
@@ -96,8 +96,8 @@ private fun AppUpdatesSettings(connection: PythiaConnection, onActivity: () -> U
                     failure = null
                     scope.launch {
                         try {
-                            val started = connection.call { installAppUpdate(version) }
-                            confirmVersion = null
+                            val started = connection.call { installAppUpdate(version, channel) }
+                            confirmation = null
                             if (started is Answer.Ok) onActivity() else failure = started
                         } finally {
                             busy = false
@@ -105,7 +105,7 @@ private fun AppUpdatesSettings(connection: PythiaConnection, onActivity: () -> U
                     }
                 }) { Text("Install update") }
             },
-            dismissButton = { TextButton(enabled = !busy, onClick = { confirmVersion = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(enabled = !busy, onClick = { confirmation = null }) { Text("Cancel") } },
         )
     }
 }
