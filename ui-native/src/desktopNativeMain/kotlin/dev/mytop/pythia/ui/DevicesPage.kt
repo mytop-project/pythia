@@ -120,12 +120,14 @@ internal fun DevicesPage(
     }
     val deviceListCurrent = devices != null && devicesError == null && !retryingDevices
     var pairingPollFailed by remember(connection, mode) { mutableStateOf(false) }
+    var offerSession by remember(connection, mode) { mutableStateOf<PythiaSession?>(null) }
     // Serialize withdrawal while this connection survives. A lost IPC client still needs a backend-owned offer lease.
     LaunchedEffect(mode) {
         val activeMode = mode
         if (activeMode.isNotEmpty()) {
             invitation = null
             val owned = connection.withPairingSession(activeMode == "compare") { initial ->
+                offerSession = this
                 status = initial
                 invitation = status
                 if (status is Answer.Ok) while (true) {
@@ -139,6 +141,7 @@ internal fun DevicesPage(
                         break
                     }
                 }
+                offerSession = null
             }
             if (!owned) status = Answer.Unavailable("Pythia is not connected. Try pairing again after it reconnects.")
         }
@@ -181,13 +184,14 @@ internal fun DevicesPage(
                         Text("Do both screens show this code?")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             for ((same, label) in listOf(false to "Different codes", true to "Same code")) {
-                                Button(enabled = !busy, onClick = confirm@{
+                                Button(enabled = !busy && offerSession != null, onClick = confirm@{
                                     if (busy) return@confirm
+                                    val session = offerSession ?: return@confirm
                                     busy = true
                                     confirming = true
                                     scope.launch {
                                         try {
-                                            result = connection.call { confirmPairing(same, timeoutMs = 150_000) }
+                                            result = session.call { confirmPairing(same, timeoutMs = 150_000) }
                                             // The comparison code is single-use, including when the codes differ.
                                             mode = ""
                                             if (result is Answer.Ok) deviceRefresh++
@@ -239,14 +243,15 @@ internal fun DevicesPage(
             if (mode == "compare" && comparisonState == "offering") {
                 val computers = found.rows("computers")
                 item {
-                    TextButton(enabled = !busy, onClick = discover@{
+                    TextButton(enabled = !busy && offerSession != null, onClick = discover@{
                         if (busy || mode != "compare") return@discover
+                        val session = offerSession ?: return@discover
                         busy = true
                         findingComputers = true
                         found = null
                         scope.launch {
                             try {
-                                val discovered = connection.call { findComputers() }
+                                val discovered = session.call { findComputers() }
                                 if (mode == "compare") found = discovered
                             } finally {
                                 findingComputers = false
@@ -263,14 +268,15 @@ internal fun DevicesPage(
                 items(computers) { computer ->
                     val address = computer["address"]?.text().orEmpty()
                     val name = computer["name"]?.text().orEmpty().ifBlank { "Computer" }
-                    TextButton(enabled = !busy && address.isNotBlank(), onClick = pick@{
+                    TextButton(enabled = !busy && offerSession != null && address.isNotBlank(), onClick = pick@{
                         if (busy || mode != "compare" || address.isBlank()) return@pick
+                        val session = offerSession ?: return@pick
                         busy = true
                         result = null
                         pickingComputer = name
                         scope.launch {
                             try {
-                                val picked = connection.call { pickComputer(computer) }
+                                val picked = session.call { pickComputer(computer) }
                                 if (mode == "compare") result = picked
                             } finally {
                                 pickingComputer = null
