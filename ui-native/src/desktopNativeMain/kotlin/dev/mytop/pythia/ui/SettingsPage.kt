@@ -29,6 +29,8 @@ internal fun SettingsPage(connection: PythiaConnection) {
     var result by remember { mutableStateOf<Answer?>(null) }
     var startupResult by remember { mutableStateOf<Answer?>(null) }
     var serviceResult by remember { mutableStateOf<Answer?>(null) }
+    var syncResult by remember { mutableStateOf<Answer?>(null) }
+    var confirmSync by remember { mutableStateOf<Boolean?>(null) }
     var busy by remember { mutableStateOf(false) }
     var confirmation by remember { mutableStateOf<String?>(null) }
     var confirmQuit by remember { mutableStateOf(false) }
@@ -60,6 +62,9 @@ internal fun SettingsPage(connection: PythiaConnection) {
     val fields = (modes as? Answer.Ok)?.fields
     val manager = fields?.get("manager") as? JsonObject
     val service = fields?.get("service") as? JsonObject
+    val sync = fields?.get("sync") as? JsonObject
+    val syncOn = (sync?.get("on") as? JsonPrimitive)?.booleanOrNull
+    val syncAvailable = (sync?.get("available") as? JsonPrimitive)?.booleanOrNull == true
     val managerOn = (manager?.get("on") as? JsonPrimitive)?.booleanOrNull
     val managerLocked = (manager?.get("locked") as? JsonPrimitive)?.booleanOrNull
     val serviceOn = (service?.get("on") as? JsonPrimitive)?.booleanOrNull
@@ -86,6 +91,16 @@ internal fun SettingsPage(connection: PythiaConnection) {
                     change { connection.call { setManagerMode(!managerOn) } }
                 }
                 if (managerLocked) Text(manager?.get("reason")?.text().orEmpty())
+            }
+        }
+        if (syncOn != null) item {
+            ToggleRow("Sync with Droidtop", syncOn, enabled = !busy && syncAvailable) {
+                syncResult = null
+                confirmSync = !syncOn
+            }
+            sync?.get("reason")?.text()?.takeIf(String::isNotBlank)?.let { Text(it) }
+            syncResult?.let {
+                AnswerMessage(it, if (syncOn) "Sync is enabled. Pythia is starting the service." else "Pythia stops serving paired devices when it quits.")
             }
         }
         item {
@@ -161,6 +176,34 @@ internal fun SettingsPage(connection: PythiaConnection) {
                 }) { Text("Quit Pythia") }
             },
             dismissButton = { TextButton(onClick = { confirmQuit = false }) { Text("Cancel") } },
+        )
+    }
+    confirmSync?.let { enable ->
+        AlertDialog(
+            onDismissRequest = { confirmSync = null },
+            title = { Text(if (enable) "Turn on Sync with Droidtop?" else "Turn off Sync with Droidtop?") },
+            text = {
+                Text(
+                    if (enable) {
+                        "Pythia listens on your network (TCP and UDP 47610, TCP 47612 for pairing, UDP 47611 for access away from home). " +
+                            "It registers this computer’s address with a public discovery server so paired devices can find it away from home. " +
+                            "If droidtop-agent is running here, Pythia turns it off while it serves. " +
+                            "If your system asks for network access, allow it on private networks."
+                    } else {
+                        "Pythia stops serving paired devices when it quits. If Pythia turned droidtop-agent off, it restores the agent’s sign-in setting."
+                    },
+                    Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                )
+            },
+            confirmButton = {
+                TextButton(enabled = !busy, onClick = {
+                    confirmSync = null
+                    change(onResult = { syncResult = it }) {
+                        connection.call { if (enable) serveFromPythiaAgain() else turnAgentBackOn() }
+                    }
+                }) { Text(if (enable) "Turn on" else "Turn off") }
+            },
+            dismissButton = { TextButton(onClick = { confirmSync = null }) { Text("Cancel") } },
         )
     }
     confirmation?.let { action ->
