@@ -1014,16 +1014,18 @@ private fun ActivityPage(connection: PythiaConnection) {
         }
     }
     val inspected = jobs.firstOrNull { inspectedJob != null && it["id"]?.text() == inspectedJob }
-    if (inspected != null) {
-        val lines = (inspected["log"] as? JsonArray).orEmpty()
-        val running = inspected["state"]?.text() == "running"
+    if (inspectedJob != null) {
+        val lines = (inspected?.get("log") as? JsonArray).orEmpty()
+        val running = inspected?.get("state")?.text() == "running"
         AlertDialog(
             onDismissRequest = { inspectedJob = null },
-            title = { Text(inspected["title"]?.text().orEmpty().ifBlank { "Job log" }) },
+            title = { Text(inspected?.get("title")?.text().orEmpty().ifBlank { "Job log" }) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     jobsError?.let { AnswerMessage(it) }
-                    if (lines.isEmpty()) {
+                    if (inspected == null) {
+                        Text("This job is no longer in Activity.")
+                    } else if (lines.isEmpty()) {
                         Text("This job has no log entries yet.")
                     } else {
                         SelectionContainer {
