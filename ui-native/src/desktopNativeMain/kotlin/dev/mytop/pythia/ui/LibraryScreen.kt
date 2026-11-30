@@ -338,7 +338,8 @@ fun LibraryScreen(connection: PythiaConnection) {
                     LaunchedEffect(connection, refresh) {
                         if (refresh > 0) refreshedInfo = connection.call { getSystemInfo() }
                     }
-                    when (val info = if (refresh == 0) s.systemInfo else refreshedInfo) {
+                    val info = if (refresh == 0) s.systemInfo else refreshedInfo
+                    when (info) {
                         null -> LoadingStatus("Loading system information…")
                         is Answer.Ok -> {
                             val folders = listOf("app_data_folder" to "App data folder", "sync_folder" to "Sync folder")
@@ -360,13 +361,14 @@ fun LibraryScreen(connection: PythiaConnection) {
                                 }) { Text(if (key == "app_data_folder") "Open app data folder" else "Open sync folder") }
                             }
                         }
-                        else -> {
-                            AnswerMessage(info)
-                            TextButton(onClick = {
-                                refreshedInfo = null
-                                refresh++
-                            }) { Text("Retry loading system information") }
-                        }
+                        else -> AnswerMessage(info)
+                    }
+                    TextButton(enabled = info != null && !openingFolder, onClick = {
+                        refreshedInfo = null
+                        folderResult = null
+                        refresh++
+                    }) {
+                        Text(if (info is Answer.Ok) "Refresh system information" else "Retry loading system information")
                     }
                     folderResult?.let { AnswerMessage(it) }
                 }
