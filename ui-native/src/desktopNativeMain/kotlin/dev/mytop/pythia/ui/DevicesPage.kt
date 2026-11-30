@@ -91,7 +91,8 @@ internal fun DevicesPage(
             } finally { checkingNetwork = false; busy = false }
         }
     }
-    LaunchedEffect(connection, deviceRefresh, events.firstOrNull { it.name == "handheldsChanged" }?.number) {
+    val completedPairing = pairingJobId.takeIf { pairingJobState == "done" }
+    LaunchedEffect(connection, deviceRefresh, completedPairing, events.firstOrNull { it.name == "handheldsChanged" }?.number) {
         devices = connection.call { getHandhelds() }
     }
     // Serialize withdrawal while this connection survives. A lost IPC client still needs a backend-owned offer lease.
