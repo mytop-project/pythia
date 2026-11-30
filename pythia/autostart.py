@@ -4,7 +4,6 @@ agent. Each starts `pythia --tray` (pythia.util.selfcmd.app_command)."""
 
 import os
 import plistlib
-import shlex
 import subprocess
 import sys
 import tempfile
@@ -27,6 +26,13 @@ def _command() -> list[str]:
 
 def _windows_line() -> str:
     return subprocess.list2cmdline(_command())
+
+
+def _desktop_exec_argument(arg: str) -> str:
+    # Desktop entries decode the string value before parsing the quoted Exec arguments.
+    quoted = "".join("\\" + char if char in '"`$\\' else char for char in arg.replace("%", "%%"))
+    escaped = quoted.replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
+    return f'"{escaped}"'
 
 
 def enabled() -> bool:
@@ -81,9 +87,10 @@ def set_enabled(on: bool) -> None:
             "RunAtLoad": True,
         })
     else:
+        command = " ".join(_desktop_exec_argument(arg) for arg in _command())
         content = (
             "[Desktop Entry]\nType=Application\nName=Pythia\nIcon=net.pythia.Pythia\n"
-            f"Exec={shlex.join(_command())}\nX-GNOME-Autostart-enabled=true\n"
+            f"Exec={command}\nX-GNOME-Autostart-enabled=true\n"
         ).encode("utf-8")
     with tempfile.TemporaryDirectory(prefix=".pythia-autostart-", dir=path.parent) as staging:
         staged = Path(staging) / path.name
