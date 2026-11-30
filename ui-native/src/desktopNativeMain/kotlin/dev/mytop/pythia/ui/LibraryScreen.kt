@@ -77,6 +77,7 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
     val libraryScroll = rememberLazyListState()
     val searchFocus = remember { FocusRequester() }
     var returnFocus by remember { mutableStateOf<String?>(null) }
+    var focusedLibraryGame by remember { mutableStateOf<String?>(null) }
     var focusSearchOnReturn by remember { mutableStateOf(false) }
     var saveSearch by remember { mutableStateOf("") }
     var saveKeys by remember { mutableStateOf(emptySet<String>()) }
@@ -313,6 +314,14 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
                                     LibrarySort.MostPlayed -> compareByDescending<Card> { it.playtimeHours }.then(byTitle)
                                 })
                             }
+                            val visibleGameIds = remember(games) { games.mapTo(hashSetOf()) { it.id } }
+                            val removedFocus = focusedLibraryGame?.takeIf { returnFocus == null && it !in visibleGameIds }
+                            LaunchedEffect(removedFocus) {
+                                if (removedFocus != null && (focusedLibraryGame == null || focusedLibraryGame == removedFocus)) {
+                                    focusedLibraryGame = null
+                                    searchFocus.requestFocus()
+                                }
+                            }
                             LaunchedEffect(games, returnFocus) {
                                 val target = returnFocus ?: return@LaunchedEffect
                                 val index = games.indexOfFirst { it.id == target }
@@ -337,7 +346,14 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
                             }
                             LazyColumn(state = libraryScroll, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 items(games, key = { it.id }) { game ->
-                                    GameRow(connection, game, restoreFocus = returnFocus == game.id, restored = { returnFocus = null }) {
+                                    GameRow(
+                                        connection, game, restoreFocus = returnFocus == game.id,
+                                        restored = { returnFocus = null },
+                                        onFocus = { focused ->
+                                            if (focused) focusedLibraryGame = game.id
+                                            else if (focusedLibraryGame == game.id) focusedLibraryGame = null
+                                        },
+                                    ) {
                                         returnFocus = game.id
                                         selected = game.id
                                     }
@@ -530,14 +546,24 @@ private fun LibraryNavigation(page: String, navigate: (String) -> Unit) {
 }
 
 @Composable
-private fun GameRow(connection: PythiaConnection, game: Card, restoreFocus: Boolean, restored: () -> Unit, open: () -> Unit) {
+private fun GameRow(
+    connection: PythiaConnection,
+    game: Card,
+    restoreFocus: Boolean,
+    restored: () -> Unit,
+    onFocus: (Boolean) -> Unit,
+    open: () -> Unit,
+) {
     var focused by remember { mutableStateOf(false) }
     val requester = remember(game.id) { FocusRequester() }
     LaunchedEffect(restoreFocus) {
         if (restoreFocus) { requester.requestFocus(); restored() }
     }
     Row(
-        Modifier.fillMaxWidth().focusRequester(requester).onFocusChanged { focused = it.isFocused }.rowFocus(focused)
+        Modifier.fillMaxWidth().focusRequester(requester).onFocusChanged {
+            focused = it.isFocused
+            onFocus(focused)
+        }.rowFocus(focused)
             .clickable(onClick = open).padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
