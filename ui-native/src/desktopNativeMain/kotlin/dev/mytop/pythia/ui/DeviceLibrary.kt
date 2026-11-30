@@ -10,7 +10,10 @@ import androidx.compose.ui.unit.dp
 import dev.droidtop.lib.ui.contract.Answer
 import dev.droidtop.lib.ui.format.ValueFormat
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 
 @Composable
 internal fun DeviceSyncDialog(connection: PythiaConnection, deviceId: String, deviceName: String, onClose: () -> Unit) {
@@ -83,8 +86,19 @@ internal fun DeviceLibraryDialog(
     val scope = rememberCoroutineScope()
     LaunchedEffect(connection, deviceId, retry) {
         val response = connection.call { deviceOffered(deviceId) }
-        loadError = response.takeUnless { it is Answer.Ok }
-        if (response is Answer.Ok) answer = response
+        if (response is Answer.Ok) {
+            val offered = response.fields["offered"] as? JsonObject
+            val library = (offered?.get("library") as? JsonPrimitive)?.booleanOrNull
+            val launch = (offered?.get("launch") as? JsonPrimitive)?.booleanOrNull
+            if (library == null || launch == null || response.fields["games"] !is JsonArray) {
+                loadError = Answer.Unavailable("The device returned incomplete sharing information. Try again.")
+            } else {
+                answer = response
+                loadError = null
+            }
+        } else {
+            loadError = response
+        }
         refreshing = false
     }
     val permissions = answer?.fields?.get("offered") as? JsonObject
