@@ -338,7 +338,16 @@ jobs:
         run: |
           set -euo pipefail
           target="$(printf '%s' "$TARGET" | tr '[:upper:]' '[:lower:]')"
-          if [ -d "$CN_REPO/dev/brahmkshatriya/compose/desktop/desktop-native-$target/$CN_VERSION" ]; then
+          module="desktop-native-$target"
+          publication="$CN_REPO/dev/brahmkshatriya/compose/desktop/$module/$CN_VERSION"
+          if [ -d "$publication" ]; then
+            for extension in module pom klib; do
+              file="$publication/$module-$CN_VERSION.$extension"
+              if [ ! -s "$file" ]; then
+                echo "::error::Incomplete $TARGET Compose Native publication. Missing $module-$CN_VERSION.$extension."
+                exit 1
+              fi
+            done
             echo "available=true" >> "$GITHUB_OUTPUT"
           else
             echo "The pinned Compose Native repository has no $TARGET window. Running the IPC probe only."
