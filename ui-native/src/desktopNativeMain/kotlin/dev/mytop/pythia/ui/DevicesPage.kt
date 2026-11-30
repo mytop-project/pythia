@@ -55,6 +55,8 @@ internal fun DevicesPage(
     var pairingJob by remember(connection, pairingJobId) { mutableStateOf<JsonObject?>(null) }
     var pairingStatusRetry by remember(connection, pairingJobId) { mutableIntStateOf(0) }
     var pairingStatusUnavailable by remember(connection, pairingJobId) { mutableStateOf(false) }
+    var pairingStatusError by remember(connection, pairingJobId) { mutableStateOf<Answer?>(null) }
+    var retryingPairingStatus by remember(connection, pairingJobId) { mutableStateOf(false) }
     val pairingJobState = pairingJob?.get("state")?.text()
     val pairingJobPending = !pairingJobId.isNullOrBlank() &&
         (pairingJobState == "running" || (pairingJobState == null && !pairingStatusUnavailable))
@@ -65,6 +67,8 @@ internal fun DevicesPage(
             // A successful snapshot can drop a completed job or come from a restarted backend.
             if (snapshot is Answer.Ok) pairingJob = matchingJob
             pairingStatusUnavailable = matchingJob == null
+            pairingStatusError = snapshot.takeUnless { it is Answer.Ok }
+            retryingPairingStatus = false
         }
     }
     LaunchedEffect(codePairingRequest) {
@@ -257,9 +261,17 @@ internal fun DevicesPage(
             if (submittingPairingCode) LoadingStatus("Starting pairing…")
             codePairingRequest?.let { request ->
                 when {
+                    retryingPairingStatus -> LoadingStatus("Checking pairing status…")
                     pairingStatusUnavailable -> {
-                        Text("Pairing status is unavailable.")
-                        TextButton(onClick = { pairingStatusRetry++ }) { Text("Retry pairing status") }
+                        val error = pairingStatusError
+                        if (error == null) Text("This pairing request is no longer in Activity.")
+                        else AnswerMessage(error)
+                        TextButton(onClick = {
+                            if (!retryingPairingStatus) {
+                                retryingPairingStatus = true
+                                pairingStatusRetry++
+                            }
+                        }) { Text("Retry pairing status") }
                     }
                     pairingJobState == "running" -> LoadingStatus("Pairing with the handheld…")
                     pairingJobState == "done" || pairingJobState == "failed" -> Text(
