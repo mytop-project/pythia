@@ -104,6 +104,8 @@ def run(executable: Path, *, error_console: bool = False, background: bool = Fal
                 return 0
             if frontend is not None and frontend.poll() is None:
                 return 0
+            frontend = None
+            frontend_log = None
             try:
                 frontend = subprocess.Popen(
                     [str(executable)], cwd=executable.parent, env=_frontend_environment(), stderr=subprocess.PIPE
@@ -122,6 +124,12 @@ def run(executable: Path, *, error_console: bool = False, background: bool = Fal
                     frontend.kill()
                 if frontend.stderr is not None:
                     frontend.stderr.close()
+                try:
+                    frontend.wait(timeout=1)
+                except subprocess.TimeoutExpired:
+                    logger.error("The shared Pythia UI did not exit after its log reader failed")
+                else:
+                    frontend = None
                 say(f"Could not start the shared UI log reader. Log file: {LOG_FILENAME}")
                 return 1
             frontend_log = reader
