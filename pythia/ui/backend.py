@@ -594,7 +594,7 @@ class Backend:
 
         decision = None
         if pv["candidates"]["certain"] is None and pv["candidates"]["suggested"]:
-            decision = self._ask_live(pv)
+            decision = self._ask_live(pv, job)
 
         self._job_log(job, f"Onboarding '{pv['path']}' ...")
         result = onboarding.onboard(path_str, decision=decision)
@@ -871,18 +871,27 @@ class Backend:
         intake_store.save(_jsonable(list(self._decisions)))
 
     # ---- decision resolution ---------------------------------------------------
-    def _ask_live(self, preview: dict):
+    def _ask_live(self, preview: dict, job_id: str):
         """Block the calling (background) thread until the UI resolves this decision."""
         with self._live_decision_lock:
             self._decision_event.clear()
             self._decision_result = None
             try:
                 self._queue_decision(_jsonable(preview), live=True)
+                with self._lock:
+                    job = next((j for j in self._jobs if j["id"] == job_id), None)
+                    if job is not None:
+                        job["waiting_for_review"] = True
+                self.jobsChanged.emit(self.get_jobs()["jobs"])
                 self._decision_event.wait()
                 return self._decision_result
             finally:
                 with self._lock:
                     self._live_decision_path = None
+                    job = next((j for j in self._jobs if j["id"] == job_id), None)
+                    if job is not None:
+                        job.pop("waiting_for_review", None)
+                self.jobsChanged.emit(self.get_jobs()["jobs"])
 
     @method("string", "any", returns="answer")
     @_guarded

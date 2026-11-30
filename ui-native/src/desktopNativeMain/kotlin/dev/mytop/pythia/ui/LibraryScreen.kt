@@ -1569,6 +1569,7 @@ private fun ActivityPage(connection: PythiaConnection) {
             job["cancelled"]?.text() == "true" -> "Cancelled"
             state == "done" -> "Completed"
             state == "running" && job["stopping"]?.text() == "true" -> "Stopping…"
+            state == "running" && job["waiting_for_review"]?.text() == "true" -> "Waiting for review"
             state == "running" -> "Running"
             else -> state.orEmpty()
         }
