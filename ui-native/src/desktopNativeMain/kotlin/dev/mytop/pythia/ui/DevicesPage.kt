@@ -423,6 +423,7 @@ internal fun SaveBackupsPage(
     var refreshError by remember(connection) { mutableStateOf<Answer?>(null) }
     var result by remember { mutableStateOf<Answer?>(null) }
     var restoring by remember { mutableStateOf<JsonObject?>(null) }
+    var inspectingLocations by remember(gameId) { mutableStateOf(false) }
     var working by remember { mutableStateOf<String?>(null) }
     val busy = working != null
     val scope = rememberCoroutineScope()
@@ -447,6 +448,7 @@ internal fun SaveBackupsPage(
                 OutlinedTextField(query, { query = it }, label = { Text("Find backups by game") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             } else {
                 Text(initialQuery, style = MaterialTheme.typography.titleMedium)
+                TextButton(onClick = { inspectingLocations = true }) { Text("Find local save files…") }
             }
         }
         item {
@@ -529,6 +531,9 @@ internal fun SaveBackupsPage(
                 if (!canRestore) Text("This copy has no game or file location recorded.")
             }
         }
+    }
+    if (gameId != null && inspectingLocations) {
+        SaveLocationsDialog(connection, gameId) { inspectingLocations = false }
     }
     restoring?.let { copy ->
         var restoreResult by remember(copy) { mutableStateOf<Answer?>(null) }
