@@ -405,6 +405,7 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
     var choices by remember(id) { mutableStateOf<Answer?>(null) }
     var launchChoiceResult by remember(id) { mutableStateOf<Answer?>(null) }
     var showChoices by remember(id) { mutableStateOf(false) }
+    var showHistory by remember(id) { mutableStateOf(false) }
     var notesDraft by remember(id) { mutableStateOf<String?>(null) }
     var notesResult by remember(id) { mutableStateOf<Answer?>(null) }
     var savingNotes by remember(id) { mutableStateOf(false) }
@@ -579,8 +580,12 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
                 item { Text(playHistorySummary(game.playcount.toLong(), game.playtimeHours)) }
                 val history = game.timelineEvents.orEmpty()
                 if (history.isNotEmpty()) {
-                    item { Text("Recent history", style = MaterialTheme.typography.titleMedium) }
-                    items(history) { event ->
+                    item {
+                        TextButton(onClick = { showHistory = !showHistory }) {
+                            Text(if (showHistory) "Hide recent history" else "Show recent history (${history.size})")
+                        }
+                    }
+                    if (showHistory) items(history) { event ->
                         val label = event["type"].orEmpty().replace('_', ' ').replaceFirstChar { it.uppercaseChar() }
                         Column {
                             Text(label)
