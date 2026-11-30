@@ -53,6 +53,7 @@ overrides:
   deb:
     recommends:
       - zenity | kdialog
+      - libgl1-mesa-dri
     depends:
       - libc6 (>= 2.35)
       - libegl1
@@ -71,6 +72,7 @@ overrides:
   rpm:
     recommends:
       - zenity
+      - mesa-dri-drivers
     depends:
       - glibc >= 2.35
       - mesa-libEGL
