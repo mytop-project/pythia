@@ -85,8 +85,10 @@ internal fun AccountsPage(connection: PythiaConnection) {
     LaunchedEffect(connection, refresh, events.firstOrNull { it.name == "accountSyncComplete" }?.number) {
         answer = connection.call { getAccountPlugins() }
     }
-    LaunchedEffect(connection, events.firstOrNull { it.name == "jobsChanged" }?.number) {
-        activeSyncs = connection.call { getJobs() }.rows("jobs")
+    LaunchedEffect(connection, refresh, events.firstOrNull { it.name == "jobsChanged" }?.number) {
+        val snapshot = connection.call { getJobs() }
+        if (snapshot !is Answer.Ok) return@LaunchedEffect
+        activeSyncs = snapshot.rows("jobs")
             .filter { it["state"]?.text() == "running" }
             .mapNotNull { it["kind"]?.text()?.takeIf { kind -> kind.startsWith("sync:") }?.removePrefix("sync:") }
             .toSet()
