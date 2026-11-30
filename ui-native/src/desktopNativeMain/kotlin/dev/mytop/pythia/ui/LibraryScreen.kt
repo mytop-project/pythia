@@ -185,7 +185,7 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
                 Button(onClick = connection::retryNow) { Text("Try again") }
             }
             is PythiaState.Ready -> when (page) {
-                "Library" -> if (selected != null) {
+                "Library" -> if (selected != null) key(selected) {
                     GamePage(connection, selected!!, onBack = { selected = null }, onRemoved = {
                         returnFocus = null
                         focusSearchOnReturn = true
@@ -599,6 +599,7 @@ private fun GamePage(
     onFindBackups: (String, Set<String>) -> Unit,
 ) {
     var detail by remember(id) { mutableStateOf<TypedAnswer<GetGameDetailResult>?>(null) }
+    var lastLoadedTitle by remember(id) { mutableStateOf<String?>(null) }
     var detailRetry by remember(id) { mutableIntStateOf(0) }
     var play by remember(id) { mutableStateOf<Answer?>(null) }
     var choices by remember(id) { mutableStateOf<Answer?>(null) }
@@ -668,6 +669,7 @@ private fun GamePage(
                 runningStatusError = null
                 return@withLock
             }
+            lastLoadedTitle = loadedDetail.value.fields.title
             play = connection.call { getPlayState(id) }
             when (val active = connection.runningGames()) {
                 is TypedAnswer.Ok -> {
@@ -764,8 +766,12 @@ private fun GamePage(
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { TextButton(onClick = onBack, modifier = Modifier.focusRequester(backFocus)) { Text("Back to library") } }
         when (val d = detail) {
-            null -> item { LoadingStatus("Loading game details…") }
+            null -> item {
+                lastLoadedTitle?.let { Text(it, style = MaterialTheme.typography.headlineMedium) }
+                LoadingStatus("Loading game details…")
+            }
             is TypedAnswer.Other -> item {
+                lastLoadedTitle?.let { Text(it, style = MaterialTheme.typography.headlineMedium) }
                 if ((d.answer as? Answer.Error)?.code == "no-such-game") {
                     Text("This game is no longer in your library.")
                 } else {
