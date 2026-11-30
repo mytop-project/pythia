@@ -153,7 +153,7 @@ class PythiaConnection(
                             val event = LoggedEvent(++counter, e.name, eventPreview(e.args))
                             _events.update { listOf(event) + it.take(MAX_EVENTS - 1) }
                             when (e.name) {
-                                "collectionsChanged", "libraryFoldersChanged", "jobsChanged", "intakeChanged" ->
+                                "collectionsChanged", "libraryFoldersChanged", "jobsChanged", "intakeChanged", "platformEnableComplete" ->
                                     _viewRevisions.update { it + (e.name to event.number) }
                             }
                             if (e.name in setOf("gamesChanged", "gameStarted", "gameStopped")) {

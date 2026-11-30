@@ -1438,7 +1438,11 @@ private fun EngineCompatibilityDialog(
     var failure by remember(connection, gameId) { mutableStateOf<Answer?>(null) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(connection, gameId, retry) {
-        report = connection.call { getPlatformStatus(gameId) }
+        connection.viewRevisions
+            .map { it["platformEnableComplete"] }
+            .distinctUntilChanged()
+            .conflate()
+            .collect { report = connection.call { getPlatformStatus(gameId) } }
     }
     val preparation = target
     if (preparation != null) {
