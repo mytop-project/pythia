@@ -32,7 +32,7 @@ import urllib.error
 import urllib.request
 
 from pythia import _build
-from pythia.util.log import logger
+from pythia.util.log import LOG_FILENAME, logger
 
 REPO = "mytop-project/pythia"
 LANES = ("stable", "testing", "unstable")
@@ -290,7 +290,10 @@ def apply(path: str) -> None:
             raise ValueError(f"Pythia needs pkexec and {manager} to install this update.")
         options = ["install", "-y", "--allow-downgrades"] if kind == "linux-deb" else ["-U", "--oldpackage"]
         install = shlex.join([pkexec, manager, *options, path])
-        _after_quit(f"{install}\npythia &\n")
+        _after_quit(
+            f'{install} || printf "Pythia update installer exited with status %s\\n" "$?" >&2\n'
+            "pythia >/dev/null 2>&1 &\n"
+        )
         return
     raise ValueError("No Pythia release is made for this system")
 
@@ -300,9 +303,12 @@ def _after_quit(script: str) -> None:
     from pythia.ui.startup_error import desktop_process_environment
 
     wrapper = f"while kill -0 {os.getpid()} 2>/dev/null; do sleep 0.5; done\n{script}"
-    subprocess.Popen(  # noqa: S603
-        ["/bin/sh", "-c", wrapper],
-        env=desktop_process_environment(),
-        start_new_session=True,
-        close_fds=True,
-    )
+    with open(LOG_FILENAME, "ab") as log:
+        subprocess.Popen(  # noqa: S603
+            ["/bin/sh", "-c", wrapper],
+            env=desktop_process_environment(),
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+            close_fds=True,
+        )
