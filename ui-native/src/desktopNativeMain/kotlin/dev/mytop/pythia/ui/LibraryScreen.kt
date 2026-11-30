@@ -561,31 +561,31 @@ private fun GamePage(
             } finally { busy = false }
         }
     }
+    var pendingFolderAction by remember(connection, id) { mutableStateOf<Pair<String, String>?>(null) }
+    fun runFolderAction(path: String, rescan: Boolean) {
+        if (busy) return
+        busy = true
+        folderActionError = null
+        pendingFolderAction = path to if (rescan) "Starting folder rescan…" else "Opening folder…"
+        scope.launch {
+            try {
+                val answer = connection.call { if (rescan) startOnboard(path) else openPath(path) }
+                if (answer !is Answer.Ok) folderActionError = path to answer
+                else if (rescan) onActivity()
+            } finally {
+                pendingFolderAction = null
+                busy = false
+            }
+        }
+    }
+
     @Composable
     fun LocalFolderActions(path: String) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(enabled = !busy, onClick = {
-                busy = true
-                folderActionError = null
-                scope.launch {
-                    try {
-                        val opened = connection.call { openPath(path) }
-                        if (opened !is Answer.Ok) folderActionError = path to opened
-                    } finally { busy = false }
-                }
-            }) { Text("Open folder") }
-            TextButton(enabled = !busy, onClick = {
-                busy = true
-                folderActionError = null
-                scope.launch {
-                    try {
-                        val started = connection.call { startOnboard(path) }
-                        if (started is Answer.Ok) onActivity()
-                        else folderActionError = path to started
-                    } finally { busy = false }
-                }
-            }) { Text("Rescan folder") }
+            TextButton(enabled = !busy, onClick = { runFolderAction(path, rescan = false) }) { Text("Open folder") }
+            TextButton(enabled = !busy, onClick = { runFolderAction(path, rescan = true) }) { Text("Rescan folder") }
         }
+        pendingFolderAction?.takeIf { it.first == path }?.let { LoadingStatus(it.second) }
         folderActionError?.takeIf { it.first == path }?.let { AnswerMessage(it.second) }
     }
     val detailChange = events.firstOrNull {
