@@ -552,7 +552,12 @@ private fun GamePage(
     suspend fun reload() = reloadLock.withLock {
         val loadedDetail = connection.gameDetail(id)
         detail = loadedDetail
-        if (loadedDetail !is TypedAnswer.Ok) return@withLock
+        if (loadedDetail !is TypedAnswer.Ok) {
+            play = null
+            running = false
+            runningStatusError = null
+            return@withLock
+        }
         play = connection.call { getPlayState(id) }
         val active = connection.call { getRunningGames().asAnswer() }
         runningStatusError = active.takeUnless { it is Answer.Ok }
@@ -622,11 +627,15 @@ private fun GamePage(
         when (val d = detail) {
             null -> item { LoadingStatus("Loading game details…") }
             is TypedAnswer.Other -> item {
-                AnswerMessage(d.answer)
-                TextButton(onClick = {
-                    detail = null
-                    detailRetry++
-                }) { Text("Try again") }
+                if ((d.answer as? Answer.Error)?.code == "no-such-game") {
+                    Text("This game is no longer in your library.")
+                } else {
+                    AnswerMessage(d.answer)
+                    TextButton(onClick = {
+                        detail = null
+                        detailRetry++
+                    }) { Text("Try again") }
+                }
             }
             is TypedAnswer.Ok -> {
                 val game = d.value.fields
