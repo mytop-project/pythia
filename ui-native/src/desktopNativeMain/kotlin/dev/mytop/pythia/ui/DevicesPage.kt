@@ -59,7 +59,8 @@ internal fun DevicesPage(
         if (!pairingJobId.isNullOrBlank() && pairingJobState != "done" && pairingJobState != "failed") {
             val snapshot = connection.call { getJobs() }
             val matchingJob = snapshot.rows("jobs").firstOrNull { it["id"]?.text() == pairingJobId }
-            if (matchingJob != null) pairingJob = matchingJob
+            // A successful snapshot can drop a completed job or come from a restarted backend.
+            if (snapshot is Answer.Ok) pairingJob = matchingJob
             pairingStatusUnavailable = matchingJob == null
         }
     }
