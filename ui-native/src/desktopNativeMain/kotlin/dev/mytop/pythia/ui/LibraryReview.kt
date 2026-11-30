@@ -58,11 +58,12 @@ internal fun LibraryReview(connection: PythiaConnection, onActivity: () -> Unit)
         }
         else -> {
             val job = fields?.get("job")?.text()
-            key(job) {
+            val proposals = snapshot.rows("proposals")
+            key(job, proposals) {
                 fields?.get("root")?.text()?.takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 ScanNotes(snapshot.rows("errors"), snapshot.rows("skipped"))
                 ReviewProposals(
-                    connection, job, snapshot.rows("proposals"), fields?.get("summary")?.text(),
+                    connection, job, proposals, fields?.get("summary")?.text(),
                     onActivity = onActivity,
                     onRefresh = { refresh++ },
                 )
@@ -104,7 +105,9 @@ private fun ReviewProposals(
     onRefresh: () -> Unit,
 ) {
     var excluded by remember { mutableStateOf(emptySet<Int>()) }
-    var linked by remember { mutableStateOf(emptySet<Int>()) }
+    var linked by remember {
+        mutableStateOf(proposals.indices.filter { !proposals[it]["link_to"]?.text().isNullOrBlank() }.toSet())
+    }
     var search by remember { mutableStateOf("") }
     var submitting by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<Answer?>(null) }
@@ -187,7 +190,7 @@ private fun ReviewProposals(
         val rows = JsonArray(proposals.mapIndexedNotNull { index, proposal ->
             if (index in excluded) return@mapIndexedNotNull null
             val match = proposal["match"] as? JsonObject
-            JsonObject(if (index in linked && match != null) proposal + ("link_to" to match.getValue("game_id")) else proposal)
+            JsonObject(if (index in linked && match != null) proposal + ("link_to" to match.getValue("game_id")) else proposal - "link_to")
         })
         result = null
         submitting = true

@@ -171,10 +171,12 @@ def add(rows: list[dict], should_cancel=None) -> dict:
     from pythia.database import games as games_db  # noqa: PLC0415
 
     added, folders_added, failures = 0, 0, []
+    pending = []
     cancelled = False
-    for row in rows:
+    for index, row in enumerate(rows):
         if should_cancel is not None and should_cancel():
             cancelled = True
+            pending = [item for item in rows[index:] if item.get("keep", True)]
             break
         if not row.get("keep", True):
             continue
@@ -215,7 +217,10 @@ def add(rows: list[dict], should_cancel=None) -> dict:
         added += 1
         folders_added += len(ok_paths)
         logger.info("Added %s (%d folders) from a reviewed scan", row["name"], len(ok_paths))
-    return {"status": "ok", "games": added, "folders": folders_added, "failures": failures, "cancelled": cancelled}
+    return {
+        "status": "ok", "games": added, "folders": folders_added, "failures": failures,
+        "cancelled": cancelled, "pending": pending,
+    }
 
 
 class LookSlot:

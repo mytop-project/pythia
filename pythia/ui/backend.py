@@ -779,6 +779,16 @@ class Backend:
         self._job_finish(
             job, text, ok=ok, cancelled=bool(result.get("cancelled"))
         )
+        pending = result.pop("pending", [])
+        if reviewed_job is not None and pending:
+            current = self._look.get() or {}
+            review = {
+                **current, "status": "ok", "job": reviewed_job, "proposals": pending,
+                "summary": f"{len(pending)} selected games still to add. {text}",
+            }
+            if self._look.finish(reviewed_job, review):
+                self.lookChanged.emit(_jsonable(review))
+            return
         if reviewed_job is not None and self._look.fail(reviewed_job):
             self.lookChanged.emit(_jsonable({**result, "status": "added", "summary": text}))
 
