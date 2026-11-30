@@ -77,6 +77,18 @@ fun LibraryScreen(connection: PythiaConnection) {
     var downloadFolder by remember(connection) { mutableStateOf("") }
     val search = query.trim()
     val connected = state is PythiaState.Ready
+    val clearLibraryFilters = {
+        query = ""
+        installed = false
+        favourites = false
+        updatesOnly = false
+        unidentifiedOnly = false
+        platformFilter = null
+        systemFilter = null
+        storeFilter = null
+        runnerFilter = null
+        collectionFilter = null
+    }
     val refreshCollections = {
         loadingCollections = true
         collectionRefresh++
@@ -252,18 +264,7 @@ fun LibraryScreen(connection: PythiaConnection) {
                                 Button(onClick = { page = "Folders" }) { Text("Add a folder") }
                             } else if (games.isEmpty()) {
                                 Text("No games match. Clear the search or filters to see more games.")
-                                TextButton(onClick = {
-                                    query = ""
-                                    installed = false
-                                    favourites = false
-                                    updatesOnly = false
-                                    unidentifiedOnly = false
-                                    platformFilter = null
-                                    systemFilter = null
-                                    storeFilter = null
-                                    runnerFilter = null
-                                    collectionFilter = null
-                                }) { Text("Clear search and filters") }
+                                TextButton(onClick = clearLibraryFilters) { Text("Clear search and filters") }
                             }
                             LazyColumn(state = libraryScroll, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 items(games, key = { it.id }) { game ->
@@ -281,7 +282,13 @@ fun LibraryScreen(connection: PythiaConnection) {
                     connection, folder = downloadFolder, onFolderChange = { downloadFolder = it },
                     onActivity = { page = "Activity" },
                 )
-                "Activity" -> ActivityPage(connection)
+                "Activity" -> ActivityPage(connection, onViewUpdates = {
+                    clearLibraryFilters()
+                    updatesOnly = true
+                    selected = null
+                    returnFocus = null
+                    page = "Library"
+                })
                 "Accounts" -> AccountsPage(connection)
                 "Plugins" -> PluginsPage(connection)
                 "Devices" -> DevicesPage(
@@ -1578,7 +1585,7 @@ internal fun AddGameDialog(
 }
 
 @Composable
-private fun ActivityPage(connection: PythiaConnection) {
+private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit) {
     var intake by remember { mutableStateOf<Answer?>(null) }
     var review by remember { mutableStateOf<JsonObject?>(null) }
     var submittedReview by remember(connection) { mutableStateOf<String?>(null) }
@@ -1654,6 +1661,7 @@ private fun ActivityPage(connection: PythiaConnection) {
             TextButton(enabled = !busy && !checkingUpdates && answer is Answer.Ok, onClick = {
                 runJobAction("Requesting an update check…") { connection.call { checkUpdates() } }
             }) { Text(if (checkingUpdates) "Checking F95zone for updates…" else "Check F95zone for updates") }
+            TextButton(onClick = onViewUpdates) { Text("View games with updates") }
         }
         submittedReview?.let { name ->
             item {
