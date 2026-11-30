@@ -851,11 +851,16 @@ class Backend:
             if r["status"] == "ok" and r["candidates"]["suggested"]:
                 self._queue_decision(_jsonable(scanning.decision_for(r)))
 
-    def _queue_decision(self, preview: dict):
+    def _queue_decision(self, preview: dict, *, live: bool = False):
+        path = preview["path"]
         with self._lock:
-            self._decisions = [d for d in self._decisions if d.get("path") != preview.get("path")]
+            if not live and self._live_decision_path == path:
+                return
+            self._decisions = [d for d in self._decisions if d.get("path") != path]
             self._decisions.append(preview)
             self._keep_decisions()
+            if live:
+                self._live_decision_path = path
         self._emit_intake()
         self.decisionNeeded.emit(preview)
 
@@ -871,13 +876,13 @@ class Backend:
         with self._live_decision_lock:
             self._decision_event.clear()
             self._decision_result = None
-            self._live_decision_path = preview["path"]
             try:
-                self._queue_decision(_jsonable(preview))
+                self._queue_decision(_jsonable(preview), live=True)
                 self._decision_event.wait()
                 return self._decision_result
             finally:
-                self._live_decision_path = None
+                with self._lock:
+                    self._live_decision_path = None
 
     @method("string", "any", returns="answer")
     @_guarded
@@ -893,9 +898,9 @@ class Backend:
             self._decisions = [d for d in self._decisions if d.get("path") != path_str]
             self._keep_decisions()
         if live:
-            self._emit_intake()
             self._decision_result = decision
             self._decision_event.set()
+            self._emit_intake()
             return ui_contract.ok("resolveDecision")
         # No live onboard is waiting -- this is a post-scan review item, which the
         # scan already recorded as a new game (`recorded`, the game id it made).
