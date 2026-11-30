@@ -14,11 +14,15 @@ import kotlinx.serialization.json.JsonObject
 
 @Composable
 internal fun DeviceSyncDialog(connection: PythiaConnection, deviceId: String, deviceName: String, onClose: () -> Unit) {
-    var answer by remember(connection, deviceId) { mutableStateOf<Answer?>(null) }
+    var answer by remember(connection, deviceId) { mutableStateOf<Answer.Ok?>(null) }
+    var loadError by remember(connection, deviceId) { mutableStateOf<Answer?>(null) }
+    var refreshing by remember(connection, deviceId) { mutableStateOf(true) }
     var refresh by remember(connection, deviceId) { mutableIntStateOf(0) }
     LaunchedEffect(connection, deviceId, refresh) {
-        answer = null
-        answer = connection.call { deviceSyncs(deviceId) }
+        val response = connection.call { deviceSyncs(deviceId) }
+        if (response is Answer.Ok) answer = response
+        loadError = response.takeUnless { it is Answer.Ok }
+        refreshing = false
     }
     val rows = answer.rows("rows")
     AlertDialog(
@@ -27,13 +31,12 @@ internal fun DeviceSyncDialog(connection: PythiaConnection, deviceId: String, de
         text = {
             LazyColumn(Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {
-                    val loaded = answer
-                    when {
-                        loaded == null -> LoadingStatus("Loading sync settings…")
-                        loaded !is Answer.Ok -> AnswerMessage(loaded)
-                        rows.isEmpty() -> Text("No sync details are available.")
-                        else -> Unit
+                    if (refreshing) LoadingStatus("Loading sync settings…")
+                    else loadError?.let {
+                        if (answer != null) Text("Showing the last loaded sync settings.")
+                        AnswerMessage(it)
                     }
+                    if (!refreshing && loadError == null && rows.isEmpty()) Text("No sync details are available.")
                 }
                 items(rows) { row ->
                     Column {
@@ -51,7 +54,12 @@ internal fun DeviceSyncDialog(connection: PythiaConnection, deviceId: String, de
         },
         confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
         dismissButton = {
-            if (answer != null) TextButton(onClick = { refresh++ }) { Text("Refresh") }
+            TextButton(enabled = !refreshing, onClick = {
+                if (!refreshing) {
+                    refreshing = true
+                    refresh++
+                }
+            }) { Text(if (loadError == null) "Refresh" else "Retry") }
         },
     )
 }
