@@ -105,6 +105,7 @@ private fun ReviewProposals(
 ) {
     var excluded by remember { mutableStateOf(emptySet<Int>()) }
     var linked by remember { mutableStateOf(emptySet<Int>()) }
+    var search by remember { mutableStateOf("") }
     var submitting by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<Answer?>(null) }
     val scope = rememberCoroutineScope()
@@ -136,6 +137,23 @@ private fun ReviewProposals(
         return
     }
     val selectedCount = proposals.indices.count { it !in excluded }
+    val query = search.trim()
+    val visible = remember(proposals, query) {
+        proposals.indices.filter { index ->
+            val proposal = proposals[index]
+            query.isEmpty() || proposal["name"]?.text()?.contains(query, ignoreCase = true) == true ||
+                (proposal["folders"] as? JsonArray).orEmpty().any { folder ->
+                    (folder as? JsonObject)?.get("path")?.text()?.contains(query, ignoreCase = true) == true
+                }
+        }
+    }
+    OutlinedTextField(
+        value = search, onValueChange = { search = it }, enabled = !submitting, singleLine = true,
+        label = { Text("Search games or folders") }, modifier = Modifier.fillMaxWidth(),
+    )
+    val hiddenSelected = selectedCount - visible.count { it !in excluded }
+    if (hiddenSelected > 0) Text("Selected outside this search: $hiddenSelected")
+    if (visible.isEmpty()) Text("No games match your search.")
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TextButton(enabled = !submitting && selectedCount < proposals.size, onClick = {
             excluded = emptySet()
@@ -145,7 +163,7 @@ private fun ReviewProposals(
         }) { Text("Clear selection") }
     }
     LazyColumn(Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(proposals.indices.toList(), key = { it }) { index ->
+        items(visible, key = { it }) { index ->
             val proposal = proposals[index]
             val match = proposal["match"] as? JsonObject
             Column {
