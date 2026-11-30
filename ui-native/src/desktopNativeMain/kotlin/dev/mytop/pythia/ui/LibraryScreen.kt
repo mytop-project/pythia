@@ -2148,6 +2148,10 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     jobsError?.let { AnswerMessage(it) }
+                    if (inspected != null) {
+                        Text(statusLabel(inspected), style = MaterialTheme.typography.titleSmall)
+                        inspected["summary"]?.text()?.takeIf { it.isNotBlank() }?.let { Text(it) }
+                    }
                     if (inspected?.get("log_truncated")?.text() == "true") {
                         Text("Showing recent log entries. See Diagnostics for the full application log.")
                     }
