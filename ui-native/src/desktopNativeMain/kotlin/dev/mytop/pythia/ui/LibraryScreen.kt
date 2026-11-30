@@ -1046,8 +1046,9 @@ private fun ActivityPage(connection: PythiaConnection) {
     }
     review?.let { decision ->
         val path = decision["path"]?.text()
-        val withdrawn = intake is Answer.Ok && intake.rows("decisions").none { it["path"]?.text() == path }
-        IntakeDecisionDialog(connection, decision, withdrawn, onClose = { review = null }, onResolved = {
+        val current = intake.rows("decisions").firstOrNull { it["path"]?.text() == path }
+        val withdrawn = intake is Answer.Ok && current == null
+        IntakeDecisionDialog(connection, current ?: decision, withdrawn, onClose = { review = null }, onResolved = {
             review = null
             intakeRefresh++
         })
@@ -1095,11 +1096,14 @@ private fun IntakeDecisionDialog(
                     Text(if (withdrawn) "This game no longer needs review." else "Keep this as a new game or link it as a version of an existing game.")
                     result?.let { AnswerMessage(it) }
                 }
-                items(candidates.orEmpty().mapNotNull { it as? JsonObject }) { candidate ->
-                    val id = candidate["game_id"]?.text().orEmpty()
-                    val name = candidate["canonical_name"]?.text()?.takeIf { it.isNotBlank() } ?: id
-                    TextButton(enabled = !busy && !withdrawn && id.isNotBlank(), onClick = { resolve(id) }) {
-                        Text("Link to $name")
+                if (!withdrawn) {
+                    val choices = candidates.orEmpty().mapNotNull { candidate ->
+                        val row = candidate as? JsonObject ?: return@mapNotNull null
+                        val id = row["game_id"]?.text()?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+                        id to row["canonical_name"]?.text().orEmpty().ifBlank { id }
+                    }.distinctBy { it.first }
+                    items(choices, key = { it.first }) { (id, name) ->
+                        TextButton(enabled = !busy, onClick = { resolve(id) }) { Text("Link to $name") }
                     }
                 }
             }
