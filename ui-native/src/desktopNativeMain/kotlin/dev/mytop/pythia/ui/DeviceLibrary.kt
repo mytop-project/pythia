@@ -58,7 +58,7 @@ internal fun DeviceSyncDialog(connection: PythiaConnection, deviceId: String, de
                 items(rows) { row ->
                     Column {
                         Text(row["what"]?.text().orEmpty(), style = MaterialTheme.typography.titleSmall)
-                        val syncStatus = when (row["syncs"]?.text()) {
+                        val syncStatus = row["status"]?.text()?.takeIf(String::isNotBlank) ?: when (row["syncs"]?.text()) {
                             "true" -> "Syncs"
                             "false" -> "Does not sync"
                             else -> "Sync status unavailable"
