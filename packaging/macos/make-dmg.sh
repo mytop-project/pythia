@@ -3,14 +3,22 @@
 # (dist/standalone/Pythia.app): the app beside a link to Applications, to drag across.
 # Built by .github/workflows/build.yml from the repository root:
 #
-#     packaging/macos/make-dmg.sh <version> <arch>
+#     packaging/macos/make-dmg.sh <version> <arch> [native-ui-directory]
 set -eu
 version=${1:?version}
 arch=${2:?arch}
+native_ui=${3:-}
 app=dist/standalone/Pythia.app
 [ -d "$app" ] || { echo "no $app: build the standalone app first" >&2; exit 1; }
 stage=$(mktemp -d)
 cp -R "$app" "$stage/"
+if [ -n "$native_ui" ]; then
+    [ -x "$native_ui/pythia-ui" ] || { echo "no executable $native_ui/pythia-ui" >&2; exit 1; }
+    lipo -verify_arch "$arch" "$native_ui/pythia-ui"
+    destination="$stage/Pythia.app/Contents/MacOS/native-ui"
+    [ ! -e "$destination" ] || { echo "the app already contains a native UI" >&2; exit 1; }
+    cp -R "$native_ui" "$destination"
+fi
 ln -s /Applications "$stage/Applications"
 mkdir -p dist
 image="dist/Pythia-$version-macos-$arch.dmg"
