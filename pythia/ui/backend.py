@@ -656,8 +656,9 @@ class Backend:
         kept = [r for r in rows if r.get("keep", True)]
         title = f"Add {len(kept)} game{'s' if len(kept) != 1 else ''}"
         job = self._job_start("onboard", title, "From the reviewed Look", cancellable=True)
+        reviewed_job = (self._look.get() or {}).get("job")
         try:
-            threading.Thread(target=self._add_worker, args=(rows, job), daemon=True).start()
+            threading.Thread(target=self._add_worker, args=(rows, job, reviewed_job), daemon=True).start()
         except RuntimeError:
             logger.exception("Could not start adding reviewed games")
             message = "Could not start adding the reviewed games. Try again."
@@ -665,14 +666,18 @@ class Backend:
             return {"status": "error", "message": message}
         return {"status": "ok", "job": job}
 
-    def _add_worker(self, rows, job):
+    def _add_worker(self, rows, job, reviewed_job):
         from pythia import look
 
-        result = look.add(rows, should_cancel=self._cancel_flag(job))
+        try:
+            result = look.add(rows, should_cancel=self._cancel_flag(job))
+        except Exception:  # noqa: BLE001 -- a worker failure must end the visible job
+            logger.exception("Could not add reviewed games")
+            self._job_finish(job, "Could not add the reviewed games. See the Pythia log for details.", ok=False)
+            return
         for f in result["failures"]:
             self._job_log(job, f"not added: {f['name']} {f['path']}: {f['message']}")
         self.refresh_games()
-        self._look.clear()
         text = f"Added {result['games']} game{'s' if result['games'] != 1 else ''} ({result['folders']} folders)"
         if result["failures"]:
             text += f", {len(result['failures'])} not added"
@@ -681,7 +686,8 @@ class Backend:
         self._job_finish(
             job, text, ok=not result["failures"] or bool(result["games"]), cancelled=bool(result.get("cancelled"))
         )
-        self.lookChanged.emit(_jsonable({**result, "status": "added", "summary": text}))
+        if reviewed_job is not None and self._look.fail(reviewed_job):
+            self.lookChanged.emit(_jsonable({**result, "status": "added", "summary": text}))
 
     @method()
     def discard_look(self):
