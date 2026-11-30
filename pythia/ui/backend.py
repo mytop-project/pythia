@@ -234,6 +234,7 @@ class Backend:
 
         self._look = LookSlot()
         self._adding_reviews: set[str | None] = set()
+        self._copying_shared_games: set[tuple[str, str]] = set()
         self._log_handler = _UiLogHandler(self)
         logger.addHandler(self._log_handler)
         self.refresh_games()
@@ -2698,15 +2699,33 @@ class Backend:
 
         if not droidtop.available():
             return self._agent_unavailable("accept_offered_game")
-        job = self._job_start("accept", f"Copy {title}", "Reaching the device")
+        if not device_id or not key:
+            return {"status": "error", "message": "Choose a game shared by a paired device."}
+        identity = (device_id, key)
+        with self._lock:
+            if identity in self._copying_shared_games:
+                return {"status": "error", "message": "This game is already being copied or imported. See Activity."}
+            self._copying_shared_games.add(identity)
+        job = None
         try:
-            threading.Thread(target=self._accept_worker, args=(device_id, key, title, job), daemon=True).start()
-        except RuntimeError:
+            job = self._job_start("accept", f"Copy {title}", "Reaching the device")
+            threading.Thread(target=self._accept_reserved_game, args=(device_id, key, title, job), daemon=True).start()
+        except Exception:  # noqa: BLE001 -- release the reservation if setup fails
+            with self._lock:
+                self._copying_shared_games.discard(identity)
             logger.exception("Could not start copying a shared game")
             message = "Could not start copying this game. Try again."
-            self._job_finish(job, message, ok=False)
+            if job is not None:
+                self._job_finish(job, message, ok=False)
             return {"status": "error", "message": message}
         return {"status": "ok", "job": job}
+
+    def _accept_reserved_game(self, device_id: str, key: str, title: str, job: str):
+        try:
+            self._accept_worker(device_id, key, title, job)
+        finally:
+            with self._lock:
+                self._copying_shared_games.discard((device_id, key))
 
     def _accept_worker(self, device_id: str, key: str, title: str, job: str):
         import json
