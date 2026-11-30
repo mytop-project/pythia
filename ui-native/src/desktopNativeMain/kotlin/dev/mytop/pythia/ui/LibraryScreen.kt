@@ -1732,12 +1732,17 @@ private fun ActivityPage(connection: PythiaConnection) {
         val path = decision["path"]?.text()
         val current = intake.rows("decisions").firstOrNull { it["path"]?.text() == path }
         val withdrawn = intake is Answer.Ok && current == null
-        IntakeDecisionDialog(connection, current ?: decision, withdrawn, onClose = { review = null }, onResolved = {
-            submittedReview = (current ?: decision)["name"]?.text().orEmpty().ifBlank { "this game" }
-            review = null
-            intakeRefresh++
-            jobsRefresh++
-        })
+        IntakeDecisionDialog(
+            connection, current ?: decision, withdrawn,
+            onClose = { review = null },
+            onUnavailable = { intakeRefresh++ },
+            onResolved = {
+                submittedReview = (current ?: decision)["name"]?.text().orEmpty().ifBlank { "this game" }
+                review = null
+                intakeRefresh++
+                jobsRefresh++
+            },
+        )
     }
 }
 
@@ -1747,6 +1752,7 @@ private fun IntakeDecisionDialog(
     decision: JsonObject,
     withdrawn: Boolean,
     onClose: () -> Unit,
+    onUnavailable: () -> Unit,
     onResolved: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -1765,7 +1771,12 @@ private fun IntakeDecisionDialog(
         scope.launch {
             try {
                 val answer = connection.call { resolveDecision(path, choice) }
-                if (answer is Answer.Ok) onResolved() else result = answer
+                if (answer is Answer.Ok) {
+                    onResolved()
+                } else {
+                    result = answer
+                    if (answer is Answer.Unavailable) onUnavailable()
+                }
             } finally { busy = false }
         }
     }
