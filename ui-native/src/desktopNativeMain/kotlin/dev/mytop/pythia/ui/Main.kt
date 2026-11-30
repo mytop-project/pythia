@@ -76,7 +76,7 @@ fun main(args: Array<String>) {
         Window(
             onCloseRequest = ::exitApplication,
             title = "Pythia",
-            state = rememberWindowState(size = DpSize(760.dp, 820.dp)),
+            state = rememberWindowState(size = DpSize(760.dp, 640.dp)),
         ) {
             PythiaTheme(ThemePalette.DEFAULT) {
                 if ("--diagnostics" in args) PythiaScreen(connection) else LibraryScreen(connection)
