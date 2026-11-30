@@ -1915,9 +1915,11 @@ class Backend:
             self.updateCheckComplete.emit({"status": "error", "message": str(exc)})
             return
         errors = result.get("errors") or []
+        for error in errors:
+            self._job_log(job, f"Update check failed: {error}")
         summary = f"{result.get('checked', 0)} checked, {result.get('updated', 0)} with an update"
         if errors:
-            summary += f", {len(errors)} failed"
+            summary += f", {len(errors)} failed. See the job log."
         if result.get("cancelled"):
             summary = "Stopped: " + summary
         ok = not errors

@@ -183,7 +183,6 @@ def run_update_check(log=None, should_cancel=None) -> dict:
         if raw is not None and thread is None:
             message = f"{entry.get('canonical_name') or 'A library game'} has an invalid F95Zone thread link."
             errors.append(message)
-            log(message)
         return thread
 
     for entry in datadir.list_all_entries():
