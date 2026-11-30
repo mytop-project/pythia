@@ -111,8 +111,9 @@ def run(executable: Path, *, error_console: bool = False, background: bool = Fal
                 reason = error.strerror or str(error)
                 say(f"Could not start the shared UI at {executable}: {reason}")
                 return 1
-            frontend_log = threading.Thread(target=_log_frontend_errors, args=(frontend,), name="pythia-ui-log", daemon=True)
-            frontend_log.start()
+            reader = threading.Thread(target=_log_frontend_errors, args=(frontend,), name="pythia-ui-log", daemon=True)
+            reader.start()
+            frontend_log = reader
         return 0
 
     def quit_app(_args, _say):
@@ -174,6 +175,7 @@ def run(executable: Path, *, error_console: bool = False, background: bool = Fal
         stop.set()
         with lock:
             child = frontend
+            child_log = frontend_log
         try:
             if child is not None and child.poll() is None:
                 with suppress(ProcessLookupError):
@@ -183,8 +185,13 @@ def run(executable: Path, *, error_console: bool = False, background: bool = Fal
                 except subprocess.TimeoutExpired:
                     with suppress(ProcessLookupError):
                         child.kill()
-                    child.wait()
+                    try:
+                        child.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        logger.error("The shared Pythia UI did not exit after being killed")
         finally:
+            if child_log is not None:
+                child_log.join(timeout=0.5)
             try:
                 if server is not None:
                     server.stop()
