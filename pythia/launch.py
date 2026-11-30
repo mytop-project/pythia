@@ -4,7 +4,7 @@ meson and Debian layouts).
 
 A bare `pythia` opens the desktop UI or shows the one already running
 (pythia.instance). `--ui` selects a frontend and `--tray` starts in the
-background, as at sign-in.
+background, as at sign-in. `--quit` stops the running instance.
 The droidtop commands are requests to that running Pythia, which they start when
 none runs; the other flags (list, install, export, exec...) are the command line.
 """
@@ -55,6 +55,14 @@ def main() -> None:
 
     if selfcmd.run_requested(sys.argv):
         return
+    if sys.argv[1:] == ["--quit"]:
+        from pythia import instance  # noqa: PLC0415
+
+        result = instance.request("quit", on_line=lambda line: print(line, file=sys.stderr))
+        if result is None:
+            sys.stderr.write("Pythia is not running.\n")
+            return
+        sys.exit(result)
     # Python 3.14 makes 'forkserver' the default; Pythia's subprocess handling
     # expects fork. Windows has no fork at all.
     if hasattr(os, "fork"):

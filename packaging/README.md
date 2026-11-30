@@ -23,12 +23,15 @@ For development, `pip install .` installs the backend without Qt. Set `PYTHIA_NA
 path of an existing shared UI executable and run `pythia --ui native`. The legacy frontend needs the
 optional dependency from `pip install ".[legacy-qt]"` in the checkout.
 
-The `ci/native-preview` Windows installer bundles the shared Compose front end
-in the `native-ui` directory. Launch Pythia from Start as usual. The Python
-process starts the local backend and tray, then opens the bundled front end.
-Closing that window returns to the tray when one is available. Use **Open
-Pythia** in the tray to reopen it. To compare with the HTML UI, quit Pythia
-from the tray first, then launch `Pythia.exe --ui web`.
+The `ci/native-preview` Windows installer bundles the shared Compose frontend
+in the `native-ui` directory. Launch Pythia from Start to open the frontend and
+its local Python backend. Closing the window ends that foreground session.
+For a background backend, start Pythia with `--tray`, then open the window
+through the Start menu. The shared host runs in the background without a tray
+icon. Use `pythia-cli.exe --quit` to stop the background instance.
+
+The legacy-enabled preview also supports `Pythia.exe --ui web`. Quit the
+running Pythia instance before switching frontends.
 
 Download `pythia-windows-installer` from the preview branch's **Build** workflow
 artifacts. Its Windows installer job packages the native front end built from
