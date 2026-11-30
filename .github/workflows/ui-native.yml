@@ -151,12 +151,11 @@ jobs:
           . .venv/bin/activate
           make req-python
           make dev
-          pip install PySide6
       - uses: actions/download-artifact@v4
         with:
           name: pythia-ui-linuxX64
           path: bin
-      - name: Probe, reconnect and the window against the real Backend
+      - name: Probe, reconnect and the window against the Qt-free Backend
         env:
           OUT: ${{ github.workspace }}/integration-out
         run: |
@@ -402,8 +401,8 @@ jobs:
       - name: Python dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install . PySide6
-      - name: Probe, reconnect and the window against the real Backend (named pipe)
+          python -m pip install .
+      - name: Probe, reconnect and the window against the Qt-free Backend (named pipe)
         shell: pwsh
         run: |
           $exe = Join-Path $env:PYTHIA_DIST "pythia-ui.exe"
