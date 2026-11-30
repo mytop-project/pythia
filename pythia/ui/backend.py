@@ -433,7 +433,6 @@ class Backend:
         }
         with self._lock:
             self._jobs.insert(0, job)
-            del self._jobs[_JOB_LIMIT:]
             if cancellable:
                 self._cancels[str(job["id"])] = threading.Event()
         self.jobsChanged.emit(_jsonable(self._jobs))
@@ -461,6 +460,15 @@ class Backend:
                 job["ended_at"] = _now()
                 job["cancelled"] = cancelled
                 job.pop("stopping", None)
+                # Keep every running job addressable until its worker reports an outcome.
+                finished = sorted(
+                    (entry for entry in self._jobs if entry["state"] != "running"),
+                    key=lambda entry: entry["ended_at"] or "",
+                    reverse=True,
+                )
+                expired = {entry["id"] for entry in finished[_JOB_LIMIT:]}
+                if expired:
+                    self._jobs[:] = [entry for entry in self._jobs if entry["id"] not in expired]
             self._cancels.pop(job_id, None)
         self.jobsChanged.emit(_jsonable(self._jobs))
         self._record("info" if ok else "warn", "pythia", summary)
