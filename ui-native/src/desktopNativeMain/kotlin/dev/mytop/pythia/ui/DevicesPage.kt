@@ -131,7 +131,7 @@ internal fun DevicesPage(
         item { Text("Pair a handheld or another computer to share your library and saves.") }
         item {
             Button(enabled = !busy && mode.isEmpty(), onClick = { requestPairing(PairingRequest("compare")) }) { Text("Pair on this network") }
-            TextButton(enabled = !busy && mode.isEmpty(), onClick = { requestPairing(PairingRequest("code")) }) { Text("Show a code for a handheld") }
+            TextButton(enabled = !busy && mode.isEmpty(), onClick = { requestPairing(PairingRequest("code")) }) { Text("Show a pairing code") }
             if (checkingNetwork) LoadingStatus("Checking pairing…")
             if (mode.isNotEmpty()) {
                 val state = (status as? Answer.Ok)?.fields?.get("state")?.text()
@@ -248,7 +248,7 @@ internal fun DevicesPage(
             val pairingCode = if (numericCode) enteredCode.filterNot(Char::isWhitespace) else enteredCode
             val invalidLength = numericCode && pairingCode.isNotEmpty() && pairingCode.length != 6
             OutlinedTextField(
-                code, { code = it }, label = { Text("Code shown on a handheld") },
+                code, { code = it }, label = { Text("Code from another device") },
                 enabled = !submittingPairingCode,
                 singleLine = true, modifier = Modifier.fillMaxWidth(), isError = invalidLength,
                 supportingText = { Text("Enter six digits or paste the QR code text.") },
@@ -273,7 +273,7 @@ internal fun DevicesPage(
                             }
                         }) { Text("Retry pairing status") }
                     }
-                    pairingJobState == "running" -> LoadingStatus("Pairing with the handheld…")
+                    pairingJobState == "running" -> LoadingStatus("Pairing with the device…")
                     pairingJobState == "done" || pairingJobState == "failed" -> Text(
                         pairingJob?.get("summary")?.text().orEmpty().ifBlank {
                             if (pairingJobState == "done") "Pairing completed." else "Pairing failed. Try again with a new code."
