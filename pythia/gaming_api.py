@@ -505,12 +505,16 @@ def art_bytes(entries: list[dict], role: str, offset: int = 0, length: int = DEF
         )
     length = min(length, MAX_CHUNK)
     try:
-        size = os.path.getsize(path)
         with open(path, "rb") as handle:
+            before = os.fstat(handle.fileno())
+            size = before.st_size
             handle.seek(offset)
             chunk = handle.read(length)
+            after = os.fstat(handle.fileno())
     except OSError as ex:
         return ui_contract.error(f"The art file could not be read: {ex}", slot="get_game_art_data", code="unreadable")
+    if (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (after.st_size, after.st_mtime_ns, after.st_ctime_ns):
+        return ui_contract.error("The art file changed while reading it.", slot="get_game_art_data", code="art-changed")
     if offset > size:
         return ui_contract.error(
             f"The offset {offset} is past the end of the {size} byte file.", slot="get_game_art_data", code="bad-range"
@@ -520,6 +524,7 @@ def art_bytes(entries: list[dict], role: str, offset: int = 0, length: int = DEF
         role=role,
         mime=_MIME.get(path.suffix.lower(), "application/octet-stream"),
         size=size,
+        revision=f"{before.st_dev}:{before.st_ino}:{before.st_mtime_ns}:{before.st_ctime_ns}",
         offset=offset,
         length=len(chunk),
         eof=offset + len(chunk) >= size,

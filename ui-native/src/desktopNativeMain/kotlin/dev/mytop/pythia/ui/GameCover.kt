@@ -75,11 +75,14 @@ private suspend fun readGameImage(connection: PythiaConnection, gameId: String, 
     val maxBytes = if (role.startsWith("screenshot:")) MAX_SCREENSHOT_BYTES else MAX_COVER_BYTES
     var bytes: ByteArray? = null
     var offset = 0
+    var revision: String? = null
     while (true) {
         val answer = connection.call { getGameArtData(gameId, role, offset.toLong(), IMAGE_CHUNK_BYTES).asAnswer() }
         val fields = (answer as? Answer.Ok)?.fields ?: return null
         val size = fields["size"]?.text()?.toIntOrNull()?.takeIf { it in 1..maxBytes } ?: return null
         if (fields["offset"]?.text()?.toIntOrNull() != offset) return null
+        val chunkRevision = fields["revision"]?.text()?.takeIf(String::isNotBlank)
+        if (offset == 0) revision = chunkRevision else if (revision != chunkRevision) return null
         val data = fields["data"]?.text() ?: return null
         if (data.length > IMAGE_CHUNK_BYTES * 2) return null
         val chunk = runCatching { Base64.decode(data) }.getOrNull() ?: return null

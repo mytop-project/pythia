@@ -513,6 +513,10 @@
         "offset": {
           "type": "integer"
         },
+        "revision": {
+          "type": "string",
+          "optional": true
+        },
         "role": {
           "type": "string"
         },

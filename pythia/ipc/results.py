@@ -304,7 +304,7 @@ class GetGameArtResult(TypedDict):
     size: int
 
 
-class GetGameArtDataResult(TypedDict):
+class _GetGameArtDataResult(TypedDict):
     role: str
     mime: str
     size: int
@@ -312,6 +312,10 @@ class GetGameArtDataResult(TypedDict):
     length: int
     eof: bool
     data: str
+
+
+class GetGameArtDataResult(_GetGameArtDataResult, total=False):
+    revision: str
 
 
 class ArtFile(TypedDict):
