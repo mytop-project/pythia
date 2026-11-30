@@ -223,9 +223,13 @@ def _merge(surviving_game_id: str, retired_game_id: str) -> dict:
     if newest_mark is not None:
         survivor["favourite"] = newest_mark
 
-    datadir.add_timeline_event(
-        survivor, "merged", f"folded in game_id {retired_game_id} ({retired.get('canonical_name', '?')})"
-    )
+    history = survivor.setdefault("timeline_events", [])
+    for event in retired.get("timeline_events") or []:
+        if isinstance(event, dict) and event not in history:
+            history.append(event)
+    detail = f"folded in game_id {retired_game_id} ({retired.get('canonical_name', '?')})"
+    if not any(isinstance(event, dict) and event.get("type") == "merged" and event.get("detail") == detail for event in history):
+        datadir.add_timeline_event(survivor, "merged", detail)
     games_db.replace_game_record(survivor, retired_game_id)
 
     return {"status": "ok", "game_id": surviving_game_id, "retired_game_id": retired_game_id}
