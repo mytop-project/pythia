@@ -84,8 +84,8 @@ These checks run in disposable data directories.
 
 ## macOS shared UI dependency
 
-The macOS job in `.github/workflows/ui-native.yml` builds the Apple silicon IPC
-probe. The pinned patched Compose Native distribution lacks macOS desktop
+The macOS jobs in `.github/workflows/ui-native.yml` build and run the IPC probe
+on Apple silicon and Intel. The pinned patched Compose Native distribution lacks macOS desktop
 artifacts, so that probe does not provide a window executable for the disk
 image. The release job in `.github/workflows/build.yml` still freezes the Qt
 frontend for both Apple silicon and Intel.

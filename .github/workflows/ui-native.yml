@@ -292,10 +292,20 @@ jobs:
 
   macos:
     if: github.ref_name != 'develop'
-    name: macOS (core build, test, integration)
+    name: macOS ${{ matrix.target }} (core build, test, integration)
     # The compose-native fork (CN_VERSION) publishes no macOS artifacts, so the window is not built here; the window-less
     # client (core's pythia-probe) is, and runs the same probe and reconnect checks against the real Backend.
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            target: macosArm64
+            link-task: linkReleaseExecutableMacosArm64
+          - runner: macos-15-intel
+            target: macosX64
+            link-task: linkReleaseExecutableMacosX64
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -318,16 +328,16 @@ jobs:
           echo "CN_REPO=$temp/cn-maven" >> "$GITHUB_ENV"
       - name: Unit tests and the window-less client
         working-directory: ui-native
-        run: ./gradlew --no-daemon --stacktrace :core:macosArm64Test :core:linkReleaseExecutableMacosArm64
+        run: ./gradlew --no-daemon --stacktrace :core:${{ matrix.target }}Test :core:${{ matrix.link-task }}
       - name: Size
         working-directory: ui-native
         run: |
-          bin=$(find core/build/bin/macosArm64/releaseExecutable -maxdepth 1 -type f -name '*.kexe' | head -n1)
+          bin=$(find core/build/bin/${{ matrix.target }}/releaseExecutable -maxdepth 1 -type f -name '*.kexe' | head -n1)
           echo "binary: $bin"
           mkdir -p out
           cp "$bin" out/pythia-probe
           {
-            echo "### macosArm64 pythia-probe"
+            echo "### ${{ matrix.target }} pythia-probe"
             echo "$(stat -f %z out/pythia-probe) bytes"
             otool -L out/pythia-probe
           } | tee -a "$GITHUB_STEP_SUMMARY"
@@ -349,7 +359,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pythia-probe-macosArm64
+          name: pythia-probe-${{ matrix.target }}
           path: |
             ui-native/out/pythia-probe
             integration-out
