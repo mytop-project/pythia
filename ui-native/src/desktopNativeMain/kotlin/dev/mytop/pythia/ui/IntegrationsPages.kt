@@ -75,7 +75,9 @@ internal fun PluginsPage(connection: PythiaConnection) {
             (listOf(id, row["display_name"]?.text().orEmpty()) + categoryLabels(row))
                 .any { it.contains(search, ignoreCase = true) }
         }
-        if (answer != null && loadError == null && rows.isEmpty()) item { Text(if (all.isEmpty()) "No plugins are installed." else "No plugins match your search.") }
+        if (answer != null && loadError == null && !refreshingInventory && busy == null && rows.isEmpty()) {
+            item { Text(if (all.isEmpty()) "No plugins are installed." else "No plugins match your search.") }
+        }
         items(rows, key = { it.first }) { (id, row) ->
             val name = row["display_name"]?.text().orEmpty().ifBlank { id }
             val enabled = row["enabled"]?.text() == "true"
@@ -338,7 +340,7 @@ private fun AccountRow(
             connected -> "Connected"
             else -> "Not connected"
         })
-        if (statusUnavailable) {
+        if (statusUnavailable && !accountStale) {
             TextButton(enabled = !busy, onClick = reload) { Text("Retry account status") }
         }
         if (browser != null && browser.isNotEmpty()) {
