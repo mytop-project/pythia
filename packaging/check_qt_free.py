@@ -49,8 +49,10 @@ def check_window(executable: Path) -> None:
 
 
 def main() -> None:
+    from pythia.ui.startup_error import bundled_frontend
+
     root = Path(sys.executable).parent
-    executable = root / "native-ui" / ("pythia-ui.exe" if sys.platform == "win32" else "pythia-ui")
+    executable = bundled_frontend()
     assert executable.is_file() and os.access(executable, os.X_OK), f"Missing or non-executable shared UI: {executable}"
     if sys.argv[1:] == ["--window-only"]:
         check_window(executable)

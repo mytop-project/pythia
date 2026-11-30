@@ -3,8 +3,19 @@
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 from pythia.util.log import logger
+
+
+def bundled_frontend() -> Path:
+    name = "pythia-ui.exe" if sys.platform == "win32" else "pythia-ui"
+    host_dir = Path(sys.executable).parent
+    if sys.platform == "darwin":
+        helper = host_dir.parent / "Helpers" / "PythiaUI.app" / "Contents" / "MacOS" / name
+        if helper.is_file():
+            return helper
+    return host_dir / "native-ui" / name
 
 
 def desktop_process_environment() -> dict[str, str]:

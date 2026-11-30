@@ -15,7 +15,7 @@ from pythia import settings
 from pythia.database.games import rebuild_cache
 from pythia.migrations import migrate
 from pythia.startup import init_pythia, run_all_checks
-from pythia.ui.startup_error import report_startup_error, request_existing_window
+from pythia.ui.startup_error import bundled_frontend, report_startup_error, request_existing_window
 from pythia.util.log import logger
 
 
@@ -42,14 +42,8 @@ def run(argv: list[str] | None = None) -> int:
         if ui_hint in ("desktop", "bigpicture"):
             ui_hint = None  # Old shortcuts open the current default frontend.
         break
-    name = "pythia-ui.exe" if sys.platform == "win32" else "pythia-ui"
-    host_dir = Path(sys.executable).parent
-    bundled_ui = host_dir / "native-ui" / name
+    bundled_ui = bundled_frontend()
     frozen = getattr(sys, "frozen", False)
-    if frozen and sys.platform == "darwin":
-        helper = host_dir.parent / "Helpers" / "PythiaUI.app" / "Contents" / "MacOS" / name
-        if helper.is_file():
-            bundled_ui = helper
     legacy_available = not frozen or find_spec("pythia.ui.mode") is not None
     if ui_hint == "web" and not legacy_available:
         report_startup_error(

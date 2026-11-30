@@ -99,10 +99,11 @@ publishes an Apple silicon desktop target under a different dependency and
 window API. Its published target list has no Intel macOS target.
 
 Switching the disk images requires a shared desktop frontend and its native
-libraries for both architectures. The frozen launcher currently looks for
-`native-ui/pythia-ui` beside the host executable, which PyInstaller places in
-`Pythia.app/Contents/MacOS`. The window and authenticated IPC checks need to
-exercise the installed app bundle before the macOS release job drops Qt.
+libraries for both architectures. When the pinned repository supplies them,
+the native workflow archives an app for each architecture. The disk-image jobs
+use those apps to build without Qt, then mount the images and exercise the
+bundled window and authenticated IPC. A run that produces only one of the two
+frontend artifacts fails packaging.
 
 To include an existing matching frontend in a developer disk image, pass the
 Compose Native app bundle to the disk-image script. The script verifies its
