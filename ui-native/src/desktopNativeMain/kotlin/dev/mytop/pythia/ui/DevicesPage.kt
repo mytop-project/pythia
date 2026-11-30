@@ -113,6 +113,7 @@ internal fun DevicesPage(
         retryingDevices = true
         deviceRefresh++
     }
+    var pairingPollFailed by remember(connection, mode) { mutableStateOf(false) }
     // Serialize withdrawal while this connection survives. A lost IPC client still needs a backend-owned offer lease.
     LaunchedEffect(mode) {
         val activeMode = mode
@@ -126,6 +127,8 @@ internal fun DevicesPage(
                     status = call { if (activeMode == "compare") pairCompareStatus() else pairingStatus() }
                     val state = (status as? Answer.Ok)?.fields?.get("state")?.text()
                     if (state.isFinishedPairing() || status !is Answer.Ok) {
+                        pairingPollFailed = status !is Answer.Ok
+                        invitation = null
                         deviceRefresh++
                         break
                     }
@@ -152,6 +155,7 @@ internal fun DevicesPage(
         if (mode.isNotEmpty()) {
             item {
                 status?.let { AnswerMessage(it) }
+                if (pairingPollFailed) Text("This pairing session ended. Select Done and start a new one.")
                 val fields = (status as? Answer.Ok)?.fields
                 val state = fields?.get("state")?.text()
                 if (status is Answer.Ok && !state.isFinishedPairing()) {
