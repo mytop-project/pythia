@@ -791,8 +791,8 @@ class Backend:
             live = self._live_decision_path == path_str
             self._decisions = [d for d in self._decisions if d.get("path") != path_str]
             self._keep_decisions()
-        self._emit_intake()
         if live:
+            self._emit_intake()
             self._decision_result = decision
             self._decision_event.set()
             return ui_contract.ok("resolveDecision")
@@ -800,10 +800,23 @@ class Backend:
         # scan already recorded as a new game (`recorded`, the game id it made).
         recorded = (decision or {}).pop("recorded_game_id", None) or pending.get("recorded_game_id")
         if scanning.keeps_scan_record(decision, recorded):
+            self._emit_intake()
             self._record("info", "pythia", f"Kept {Path(path_str).name} as a new game", "resolveDecision")
             return ui_contract.ok("resolveDecision")
         job = self._job_start("onboard", f"Record {Path(path_str).name}", path_str)
-        threading.Thread(target=self._reonboard_worker, args=(path_str, decision, job, recorded), daemon=True).start()
+        try:
+            threading.Thread(target=self._reonboard_worker, args=(path_str, decision, job, recorded), daemon=True).start()
+        except RuntimeError:
+            logger.exception("Could not start a game review")
+            message = "Could not start applying this review. Try again."
+            with self._lock:
+                if not any(entry.get("path") == path_str for entry in self._decisions):
+                    self._decisions.append(pending)
+                    self._keep_decisions()
+            self._job_finish(job, message, ok=False)
+            self._emit_intake()
+            return ui_contract.error(message, slot="resolveDecision", code="review-start-failed")
+        self._emit_intake()
         return ui_contract.ok("resolveDecision")
 
     def _reonboard_worker(self, path_str, decision, job, recorded=None):
