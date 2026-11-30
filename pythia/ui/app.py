@@ -52,7 +52,7 @@ def run(argv: list[str] | None = None) -> int:
             background=background,
         )
         return 1
-    mac_preview = sys.platform == "darwin" and legacy_available and not bundled_ui.is_file()
+    mac_preview = frozen and sys.platform == "darwin" and not bundled_ui.is_file()
     preview_path = None
     if (not frozen and ui_hint in (None, "native")) or (mac_preview and ui_hint == "native"):
         configured = os.environ.get("PYTHIA_NATIVE_UI")
@@ -88,7 +88,7 @@ def run(argv: list[str] | None = None) -> int:
     if executable is None and (ui_hint == "native" or not legacy_available):
         if frozen:
             message = f"The shared Pythia UI is missing from {bundled_ui}."
-            if sys.platform == "darwin" and ui_hint == "native" and legacy_available:
+            if mac_preview and ui_hint == "native":
                 message += " For a developer preview, set PYTHIA_NATIVE_UI to the absolute path of the macOS frontend."
             if not legacy_available:
                 message += " Reinstall Pythia to restore it."

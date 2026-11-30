@@ -115,8 +115,9 @@ running both the dependency freezer and PyInstaller before creating the disk ima
 sh packaging/macos/make-dmg.sh <version> arm64 /absolute/path/to/native-ui
 ```
 
-For a developer preview with an existing macOS frontend for your architecture,
-quit Pythia, then run the installed host from a terminal:
+If the macOS app has no bundled native frontend, you can run a matching
+frontend from outside the bundle. This works with a Qt-free host built for
+development. Quit Pythia, then run the host from a terminal:
 
 ```sh
 PYTHIA_NATIVE_UI=/absolute/path/to/pythia-ui /Applications/Pythia.app/Contents/MacOS/pythia --ui native
