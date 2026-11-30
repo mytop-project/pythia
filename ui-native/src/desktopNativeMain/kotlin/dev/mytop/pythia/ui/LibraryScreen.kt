@@ -686,7 +686,7 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
                 }
             }) { Text("Add folder") }
         }
-        if (busy) item { LoadingStatus(working) }
+        if (busy && working.isNotBlank()) item { LoadingStatus(working) }
         item {
             result?.let { AnswerMessage(it, success) }
             val foldersStatus = answer
@@ -714,6 +714,8 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
             val present = row["present"]?.text() == "true"
             var openResult by remember(folderPath) { mutableStateOf<Answer?>(null) }
             var opening by remember(folderPath) { mutableStateOf(false) }
+            var stopError by remember(folderPath, folderKind) { mutableStateOf<Answer?>(null) }
+            var stopping by remember(folderPath, folderKind) { mutableStateOf(false) }
             Column {
                 Text(folderPath.ifBlank { "Folder path unavailable" })
                 Text(when {
@@ -755,19 +757,29 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
                         }
                     }) { Text("Scan and add games") }
                 }
-                TextButton(enabled = !busy && answer is Answer.Ok && folderPath.isNotBlank() && folderKind in setOf("games", "roms"), onClick = {
+                TextButton(enabled = !busy && answer is Answer.Ok && folderPath.isNotBlank() && folderKind in setOf("games", "roms"), onClick = stop@{
+                    if (busy || answer !is Answer.Ok) return@stop
+                    busy = true
+                    stopping = true
+                    working = ""
+                    stopError = null
+                    result = null
                     scope.launch {
-                        busy = true
-                        result = null
-                        working = "Stopping tracking…"
-                        success = "Folder is no longer tracked. Its files remain in place."
                         try {
-                            result = connection.call { removeLibraryFolder(folderPath, folderKind) }
-                            if (result is Answer.Ok) retry++
+                            val removed = connection.call { removeLibraryFolder(folderPath, folderKind) }
+                            if (removed is Answer.Ok) {
+                                success = "Folder is no longer tracked. Its files remain in place."
+                                result = removed
+                                retry++
+                            } else stopError = removed
+                        } finally {
+                            stopping = false
+                            busy = false
                         }
-                        finally { busy = false }
                     }
                 }) { Text("Stop tracking folder") }
+                if (stopping) LoadingStatus("Stopping tracking…")
+                stopError?.let { AnswerMessage(it) }
             }
         }
         item { Text("Stopping tracking leaves the folder, its files and games already added untouched.") }
