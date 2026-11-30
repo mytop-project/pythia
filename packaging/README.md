@@ -64,13 +64,15 @@ Uninstalling never removes the person's library or settings.
 
 ## Shared native UI on Windows and Linux
 
-The Build workflow uses the same commit's native frontend on `main` and bundles
-it with the frozen host under `native-ui/`. The Windows and Linux packages exclude
+On pushes to `unstable`, `testing`, and `stable`, the Build workflow bundles
+the same commit's native frontend with the frozen host under `native-ui/`.
+The Windows and Linux packages exclude
 Qt dependencies, legacy UI modules and assets. The Linux
 frontend is built on Ubuntu 22.04 and carries SDL3 with a relative library path;
 Windows carries the complete native distribution, including its runtime DLLs.
-The installers use the existing update asset names. A manual run with
-Manual builds default to `qt_free=true`, which builds the shared UI packages for Windows and Linux.
+The installers use the existing update asset names. Manual builds default to
+`qt_free=true`, which builds the shared UI packages for Windows and Linux and
+skips the macOS disk images. The package workflow skips `develop`.
 
 CI checks the frozen and installed programs with `packaging/check_qt_free.py`:
 no importable PySide/Qt binaries, a real native smoke window against the frozen
