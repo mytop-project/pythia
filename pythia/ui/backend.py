@@ -881,7 +881,7 @@ class Backend:
                 with self._lock:
                     job = next((j for j in self._jobs if j["id"] == job_id), None)
                     if job is not None:
-                        job["waiting_for_review"] = True
+                        job["review_path"] = preview["path"]
                 self.jobsChanged.emit(self.get_jobs()["jobs"])
                 self._decision_event.wait()
                 return self._decision_result
@@ -890,7 +890,7 @@ class Backend:
                     self._live_decision_path = None
                     job = next((j for j in self._jobs if j["id"] == job_id), None)
                     if job is not None:
-                        job.pop("waiting_for_review", None)
+                        job.pop("review_path", None)
                 self.jobsChanged.emit(self.get_jobs()["jobs"])
 
     @method("string", "any", returns="answer")

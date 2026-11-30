@@ -1562,6 +1562,10 @@ private fun ActivityPage(connection: PythiaConnection) {
     }
     val (activeJobs, finishedJobs) = answer.rows("jobs").partition { it["state"]?.text() == "running" }
     val jobs = activeJobs + finishedJobs
+    val decisions = intake.rows("decisions").mapNotNull { decision ->
+        decision["path"]?.text()?.takeIf { it.isNotBlank() }?.let { it to decision }
+    }.distinctBy { it.first }
+    val decisionsByPath = decisions.toMap()
     fun statusLabel(job: JsonObject): String {
         val state = job["state"]?.text()
         return when {
@@ -1569,7 +1573,7 @@ private fun ActivityPage(connection: PythiaConnection) {
             job["cancelled"]?.text() == "true" -> "Cancelled"
             state == "done" -> "Completed"
             state == "running" && job["stopping"]?.text() == "true" -> "Stopping…"
-            state == "running" && job["waiting_for_review"]?.text() == "true" -> "Waiting for review"
+            state == "running" && job["review_path"]?.text()?.isNotBlank() == true -> "Waiting for review"
             state == "running" -> "Running"
             else -> state.orEmpty()
         }
@@ -1605,11 +1609,6 @@ private fun ActivityPage(connection: PythiaConnection) {
                 runJobAction("Requesting an update check…") { connection.call { checkUpdates() } }
             }) { Text(if (checkingUpdates) "Checking F95zone for updates…" else "Check F95zone for updates") }
         }
-        val decisions = intake.rows("decisions")
-            .mapNotNull { decision ->
-                decision["path"]?.text()?.takeIf { it.isNotBlank() }?.let { it to decision }
-            }
-            .distinctBy { it.first }
         submittedReview?.let { name ->
             item {
                 Text(
@@ -1679,6 +1678,10 @@ private fun ActivityPage(connection: PythiaConnection) {
             Column {
                 Text(row["title"]?.text() ?: row["label"]?.text() ?: "Job")
                 Text(statusLabel(row), color = if (state == "failed") MaterialTheme.colorScheme.error else LocalContentColor.current)
+                val pendingReview = row["review_path"]?.text()?.let { decisionsByPath[it] }
+                if (state == "running" && intakeError == null && pendingReview != null) {
+                    TextButton(onClick = { submittedReview = null; review = pendingReview }) { Text("Review game match") }
+                }
                 row["detail"]?.text()?.takeIf { it.isNotBlank() }?.let { Text(it) }
                 val percent = row["progress_percent"]?.text()?.toIntOrNull()?.takeIf { it in 0..100 }
                 if (state == "running" && percent != null) {
@@ -1735,7 +1738,7 @@ private fun ActivityPage(connection: PythiaConnection) {
     }
     review?.let { decision ->
         val path = decision["path"]?.text()
-        val current = intake.rows("decisions").firstOrNull { it["path"]?.text() == path }
+        val current = path?.let { decisionsByPath[it] }
         val withdrawn = intake is Answer.Ok && current == null
         IntakeDecisionDialog(
             connection, current ?: decision, withdrawn,
