@@ -13,4 +13,6 @@ stage=$(mktemp -d)
 cp -R "$app" "$stage/"
 ln -s /Applications "$stage/Applications"
 mkdir -p dist
-hdiutil create -volname "Pythia $version" -srcfolder "$stage" -ov -format UDZO "dist/Pythia-$version-macos-$arch.dmg"
+image="dist/Pythia-$version-macos-$arch.dmg"
+hdiutil create -volname "Pythia $version" -srcfolder "$stage" -ov -format UDZO "$image"
+hdiutil verify "$image"
