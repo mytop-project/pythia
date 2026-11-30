@@ -303,6 +303,10 @@ internal fun DiagnosticLog(connection: PythiaConnection) {
     var refresh by remember(connection) { mutableIntStateOf(0) }
     var live by remember(connection) { mutableStateOf(true) }
     var onlyProblems by remember(connection) { mutableStateOf(false) }
+    var confirmClear by remember(connection) { mutableStateOf(false) }
+    var clearing by remember(connection) { mutableStateOf(false) }
+    var clearResult by remember(connection) { mutableStateOf<Answer?>(null) }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(connection, refresh, live) {
         if (!live) {
             if (answer == null) answer = connection.call { getUiLog() }
@@ -321,11 +325,15 @@ internal fun DiagnosticLog(connection: PythiaConnection) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(selected = live, onClick = { live = !live }, label = { Text("Live updates") })
         FilterChip(selected = onlyProblems, onClick = { onlyProblems = !onlyProblems }, label = { Text("Warnings and errors") })
-        TextButton(enabled = answer != null, onClick = {
+        TextButton(enabled = answer != null && !clearing, onClick = {
             answer = null
             refresh++
         }) { Text("Refresh log") }
+        TextButton(enabled = !clearing && answer.rows("entries").isNotEmpty(), onClick = { confirmClear = true }) {
+            Text("Clear recent entries…")
+        }
     }
+    clearResult?.let { AnswerMessage(it, "Recent entries cleared.") }
     when (val snapshot = answer) {
         null -> LoadingStatus("Loading the diagnostics log…")
         is Answer.Ok -> {
@@ -358,6 +366,36 @@ internal fun DiagnosticLog(connection: PythiaConnection) {
             }
         }
         else -> AnswerMessage(snapshot)
+    }
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { if (!clearing) confirmClear = false },
+            title = { Text("Clear recent log entries?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("This clears the recent entries shown here. Pythia keeps its log file.")
+                    if (clearing) LoadingStatus("Clearing recent entries…")
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !clearing, onClick = {
+                    if (clearing) return@TextButton
+                    clearing = true
+                    clearResult = null
+                    scope.launch {
+                        try {
+                            clearResult = connection.call { clearUiLog() }
+                            confirmClear = false
+                            if (clearResult is Answer.Ok) {
+                                answer = null
+                                refresh++
+                            }
+                        } finally { clearing = false }
+                    }
+                }) { Text("Clear entries") }
+            },
+            dismissButton = { TextButton(enabled = !clearing, onClick = { confirmClear = false }) { Text("Cancel") } },
+        )
     }
 }
 
