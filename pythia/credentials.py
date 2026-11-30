@@ -36,9 +36,14 @@ misparsed as a game entry.
 """
 
 import json
+import os
+import tempfile
+import threading
+from pathlib import Path
 
 from pythia.identity import datadir_path, get_system_uuid
 
+_write_lock = threading.Lock()
 
 def _credentials_dir():
     d = datadir_path() / "credentials"
@@ -80,7 +85,32 @@ def get_credential(plugin_id: str, key: str) -> str | None:
 
 
 def set_credential(plugin_id: str, key: str, value: str):
-    path = _own_path()
-    data = _read(path)
-    data.setdefault(plugin_id, {})[key] = value
-    path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    with _write_lock:
+        path = _own_path()
+        data = _read(path)
+        data.setdefault(plugin_id, {})[key] = value
+        _write(path, data)
+
+
+def has_local_credentials(plugin_id: str) -> bool:
+    return bool(_read(_own_path()).get(plugin_id))
+
+
+def clear_local_credentials(plugin_id: str) -> None:
+    with _write_lock:
+        path = _own_path()
+        data = _read(path)
+        if plugin_id in data:
+            del data[plugin_id]
+            _write(path, data)
+
+
+def _write(path: Path, data: dict) -> None:
+    handle, temp = tempfile.mkstemp(prefix=".credentials-", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as out:
+            json.dump(data, out, indent=2)
+        os.replace(temp, path)
+    except BaseException:
+        Path(temp).unlink(missing_ok=True)
+        raise

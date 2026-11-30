@@ -1511,6 +1511,7 @@ class Backend:
         """Every LibraryPlugin declaring credential_fields (PluginMeta's generic
         secret-storage schema) -- same generic, zero-hardcoding pattern desktop's
         Settings Accounts section uses."""
+        from pythia import credentials
         from pythia.plugins import library as library_plugins
 
         bulk_sync_ids = {p.id for p in library_plugins.enabled_plugins() if p.credential_fields}
@@ -1520,6 +1521,7 @@ class Backend:
                     "id": p.id,
                     "display_name": p.display_name,
                     "connected": p.is_connected(),
+                    "has_local_credentials": credentials.has_local_credentials(p.id),
                     "bulk_sync": p.id in bulk_sync_ids,
                     "fields": [
                         {"key": f["key"], "label": f["label"], "secret": bool(f.get("secret"))}
@@ -1575,6 +1577,21 @@ class Backend:
                 p.set_credential(key, value)
                 return {"status": "ok"}
         return {"status": "error", "message": f"No game source named '{plugin_id}'."}
+
+    @method("string", returns="answer")
+    @_guarded
+    def clear_local_account_credentials(self, plugin_id: str):
+        """Remove this system's stored values for the account."""
+        from pythia import credentials
+        from pythia.plugins import library as library_plugins
+
+        if not any(p.id == plugin_id and (p.credential_fields or p.browser_connect) for p in library_plugins.all_plugins()):
+            return {"status": "error", "message": "This game source has no account settings."}
+        with self._lock:
+            if plugin_id in self._syncing_accounts:
+                return {"status": "error", "message": "Wait for the account sync to finish before clearing credentials."}
+            credentials.clear_local_credentials(plugin_id)
+        return {"status": "ok"}
 
     @method("string")
     def sync_account(self, plugin_id: str):

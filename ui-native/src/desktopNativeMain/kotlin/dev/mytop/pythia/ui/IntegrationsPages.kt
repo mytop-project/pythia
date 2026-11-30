@@ -230,6 +230,7 @@ internal fun AccountsPage(connection: PythiaConnection) {
 
 @Composable
 private fun AccountRow(connection: PythiaConnection, id: String, row: JsonObject, syncing: Boolean, reload: () -> Unit) {
+    var confirmClear by remember(id) { mutableStateOf(false) }
     var result by remember(id) { mutableStateOf<Answer?>(null) }
     var busy by remember(id) { mutableStateOf(false) }
     var pasted by remember(id) { mutableStateOf("") }
@@ -273,7 +274,27 @@ private fun AccountRow(connection: PythiaConnection, id: String, row: JsonObject
         if (connected) TextButton(enabled = !busy && !syncing, onClick = { runAction {
             result = connection.call { syncAccount(id) }
         } }) { Text(if (syncing) "Syncing library…" else "Sync library") }
+        if (row["has_local_credentials"]?.text() == "true") {
+            TextButton(enabled = !busy && !syncing, onClick = { confirmClear = true }) { Text("Clear credentials on this computer…") }
+        }
         if (busy) LoadingStatus("Updating account…")
         result?.let { AnswerMessage(it) }
+    }
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("Clear local account credentials?") },
+            text = { Text("This removes the credentials saved by this computer. Pythia may still connect using credentials synced from another computer.") },
+            confirmButton = {
+                TextButton(enabled = !busy && !syncing, onClick = {
+                    confirmClear = false
+                    runAction {
+                        result = connection.call { clearLocalAccountCredentials(id) }
+                        if (result is Answer.Ok) reload()
+                    }
+                }) { Text("Clear credentials") }
+            },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } },
+        )
     }
 }

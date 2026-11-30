@@ -928,6 +928,16 @@
       "returns": "answer"
     },
     {
+      "name": "clear_local_account_credentials",
+      "params": [
+        {
+          "name": "plugin_id",
+          "type": "string"
+        }
+      ],
+      "returns": "answer"
+    },
+    {
       "name": "clear_ui_log",
       "params": [],
       "returns": "answer"
