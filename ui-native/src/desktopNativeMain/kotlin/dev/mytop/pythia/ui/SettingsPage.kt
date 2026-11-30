@@ -28,8 +28,6 @@ internal fun SettingsPage(connection: PythiaConnection) {
     var confirmQuit by remember { mutableStateOf(false) }
     var quitting by remember { mutableStateOf(false) }
     var quitResult by remember { mutableStateOf<Answer?>(null) }
-    var showLog by remember { mutableStateOf(false) }
-    var showExport by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val events by connection.events.collectAsState()
     val reloadLock = remember(connection) { Mutex() }
@@ -129,8 +127,7 @@ internal fun SettingsPage(connection: PythiaConnection) {
                     TextButton(enabled = !busy && level != "debug", onClick = { change { connection.call { setLogLevel("debug") } } }) { Text("Debug") }
                 }
             } else if (config is Answer.Ok) Text("Log settings are unavailable. Refresh to try again.")
-            TextButton(onClick = { showLog = true }) { Text("View diagnostic log") }
-            TextButton(onClick = { showExport = true }) { Text("Export diagnostics…") }
+            DiagnosticActions(connection)
         }
         item {
             OutlinedButton(enabled = !busy && !quitting, onClick = { confirmQuit = true }) {
@@ -139,8 +136,6 @@ internal fun SettingsPage(connection: PythiaConnection) {
             quitResult?.let { AnswerMessage(it) }
         }
     }
-    if (showLog) DiagnosticLogDialog(connection, onClose = { showLog = false })
-    if (showExport) ExportDiagnosticsDialog(connection, onClose = { showExport = false })
     if (confirmQuit) {
         AlertDialog(
             onDismissRequest = { confirmQuit = false },
@@ -179,6 +174,16 @@ internal fun SettingsPage(connection: PythiaConnection) {
             }) { Text(when (action) { "enable" -> "Turn on"; "disable" -> "Turn off"; else -> "Remove" }) } },
             dismissButton = { TextButton(onClick = { confirmation = null }) { Text("Cancel") } })
     }
+}
+
+@Composable
+internal fun DiagnosticActions(connection: PythiaConnection) {
+    var showLog by remember { mutableStateOf(false) }
+    var showExport by remember { mutableStateOf(false) }
+    TextButton(onClick = { showLog = true }) { Text("View diagnostic log") }
+    TextButton(onClick = { showExport = true }) { Text("Export diagnostics…") }
+    if (showLog) DiagnosticLogDialog(connection, onClose = { showLog = false })
+    if (showExport) ExportDiagnosticsDialog(connection, onClose = { showExport = false })
 }
 
 @Composable

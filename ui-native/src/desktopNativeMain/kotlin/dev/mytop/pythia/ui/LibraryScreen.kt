@@ -137,11 +137,11 @@ fun LibraryScreen(connection: PythiaConnection) {
                     onBack = if (selected != null) ({ page = "Library" }) else null,
                 )
                 "Settings" -> SettingsPage(connection)
-                else -> {
-                    AnswerMessage(s.systemInfo)
-                    val events by connection.events.collectAsState()
-                    LazyColumn { items(events, key = { it.number }) { Text("${it.name}: ${it.args}") } }
+                "Diagnostics" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Diagnostics", style = MaterialTheme.typography.titleLarge)
+                    DiagnosticActions(connection)
                 }
+                else -> Unit
             }
         }
     }
