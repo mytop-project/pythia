@@ -18,6 +18,7 @@ internal fun ManageCollectionsDialog(
     connection: PythiaConnection,
     collections: List<JsonObject>,
     loadError: Answer?,
+    loading: Boolean,
     onRefresh: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -74,7 +75,8 @@ internal fun ManageCollectionsDialog(
                     }
                     else -> {
                         item {
-                            if (loadError != null) AnswerMessage(loadError)
+                            if (loading) LoadingStatus("Loading collections…")
+                            else if (loadError != null) AnswerMessage(loadError)
                             else if (collections.isEmpty()) Text("No collections yet.")
                         }
                         items(collections) { row ->
@@ -83,12 +85,12 @@ internal fun ManageCollectionsDialog(
                             Column {
                                 Text(label, style = MaterialTheme.typography.titleSmall)
                                 Row {
-                                    TextButton(enabled = loadError == null, onClick = {
+                                    TextButton(enabled = !loading && loadError == null, onClick = {
                                         selected = id to label
                                         draft = label
                                         result = null
                                     }) { Text("Rename") }
-                                    TextButton(enabled = loadError == null, onClick = {
+                                    TextButton(enabled = !loading && loadError == null, onClick = {
                                         selected = id to label
                                         deleting = true
                                         result = null
@@ -117,8 +119,8 @@ internal fun ManageCollectionsDialog(
                         }
                     }
                 }) { Text("Save") }
-                loadError != null -> TextButton(onClick = onRefresh) { Text("Retry") }
-                else -> TextButton(onClick = { draft = ""; result = null }) { Text("New collection") }
+                loadError != null -> TextButton(enabled = !loading, onClick = onRefresh) { Text("Retry") }
+                else -> TextButton(enabled = !loading, onClick = { draft = ""; result = null }) { Text("New collection") }
             }
         },
         dismissButton = {

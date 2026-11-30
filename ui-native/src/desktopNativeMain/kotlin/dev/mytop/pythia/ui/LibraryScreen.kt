@@ -61,6 +61,7 @@ fun LibraryScreen(connection: PythiaConnection) {
     var collectionFilter by remember(connection) { mutableStateOf<String?>(null) }
     var collections by remember(connection) { mutableStateOf(emptyList<JsonObject>()) }
     var collectionError by remember(connection) { mutableStateOf<Answer?>(null) }
+    var loadingCollections by remember(connection) { mutableStateOf(true) }
     var collectionRefresh by remember(connection) { mutableIntStateOf(0) }
     var managingCollections by remember(connection) { mutableStateOf(false) }
     val libraryEvents by connection.events.collectAsState()
@@ -74,15 +75,22 @@ fun LibraryScreen(connection: PythiaConnection) {
     var downloadFolder by remember(connection) { mutableStateOf("") }
     val search = query.trim()
     val connected = state is PythiaState.Ready
+    val refreshCollections = {
+        loadingCollections = true
+        collectionRefresh++
+        Unit
+    }
     LaunchedEffect(connection, connected, collectionRefresh, libraryEvents.firstOrNull { it.name == "collectionsChanged" }?.number) {
         if (connected) {
+            loadingCollections = true
             val loaded = connection.call { getCollections().asAnswer() }
             if (loaded is Answer.Ok) {
                 collections = loaded.rows("collections")
                 collectionError = null
                 if (collections.none { it["id"]?.text() == collectionFilter }) collectionFilter = null
             } else collectionError = loaded
-        }
+            loadingCollections = false
+        } else loadingCollections = true
     }
     LaunchedEffect(connection, connected) {
         if (connected && !startupConfigRead) {
@@ -200,9 +208,9 @@ fun LibraryScreen(connection: PythiaConnection) {
                                 ) { collectionFilter = it }
                                 TextButton(onClick = { managingCollections = true }) { Text("Manage collections…") }
                             }
-                            collectionError?.let {
+                            collectionError?.takeUnless { loadingCollections }?.let {
                                 AnswerMessage(it)
-                                TextButton(onClick = { collectionRefresh++ }) { Text("Retry loading collections") }
+                                TextButton(onClick = refreshCollections) { Text("Retry loading collections") }
                             }
                             val games = remember(answer.value, search, installed, favourites, sort, systemFilter, platformFilter, storeFilter, runnerFilter, collectionMembers) {
                                 val byTitle = compareBy<Card> { it.sortName.lowercase() }.thenBy { it.id }
@@ -352,7 +360,7 @@ fun LibraryScreen(connection: PythiaConnection) {
         }
     }
     if (connected && managingCollections) {
-        ManageCollectionsDialog(connection, collections, collectionError, onRefresh = { collectionRefresh++ }) {
+        ManageCollectionsDialog(connection, collections, collectionError, loadingCollections, onRefresh = refreshCollections) {
             managingCollections = false
         }
     }
