@@ -23,6 +23,9 @@ private fun inventory(answer: Answer?): List<Pair<String, JsonObject>> =
 private val categories = mapOf("library" to "Game source", "engine" to "Engine", "downloader" to "Downloader",
     "manager" to "Launcher", "metadata" to "Game information", "mod" to "Mods", "patcher" to "Patcher", "source" to "Remote source")
 
+private fun categoryLabels(row: JsonObject): List<String> =
+    (row["categories"] as? JsonArray).orEmpty().map { categories[it.text()] ?: "Other" }
+
 @Composable
 internal fun PluginsPage(connection: PythiaConnection) {
     var answer by remember(connection) { mutableStateOf<Answer.Ok?>(null) }
@@ -50,9 +53,10 @@ internal fun PluginsPage(connection: PythiaConnection) {
             }
         }
         val all = inventory(answer)
+        val search = query.trim()
         val rows = all.filter { (id, row) ->
-            row["display_name"]?.text()?.takeIf(String::isNotBlank).orEmpty().ifBlank { id }
-                .contains(query.trim(), ignoreCase = true)
+            (listOf(id, row["display_name"]?.text().orEmpty()) + categoryLabels(row))
+                .any { it.contains(search, ignoreCase = true) }
         }
         if (answer != null && rows.isEmpty()) item { Text(if (all.isEmpty()) "No plugins are installed." else "No plugins match your search.") }
         items(rows, key = { it.first }) { (id, row) ->
@@ -60,7 +64,7 @@ internal fun PluginsPage(connection: PythiaConnection) {
             val enabled = row["enabled"]?.text() == "true"
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(name, style = MaterialTheme.typography.titleMedium)
-                val kinds = (row["categories"] as? JsonArray).orEmpty().map { categories[it.text()] ?: "Other" }
+                val kinds = categoryLabels(row)
                 Text((kinds + listOfNotNull(row["version"]?.text(), row["origin"]?.text())).filter { it.isNotBlank() }.joinToString(" · "))
                 ToggleRow(label = "Use $name", on = enabled, enabled = busy == null && loadError == null, change = toggle@{
                     if (busy != null || loadError != null) return@toggle
