@@ -240,6 +240,7 @@ class Backend:
         self._adding_reviews: set[str | None] = set()
         self._onboarding_paths: set[str] = set()
         self._merge_lock = threading.Lock()
+        self._store_scan_lock = threading.Lock()
         self._copying_shared_games: set[tuple[str, str]] = set()
         self._wine_setup_lock = threading.Lock()
         self._log_handler = _UiLogHandler(self)
@@ -791,16 +792,31 @@ class Backend:
 
         if not droidtop.available():
             return self._agent_unavailable("start_store_scan")
-        job = self._job_start(
-            "scan", "Store games", "Finds the games each store on this computer has installed", cancellable=True
-        )
+        if not self._store_scan_lock.acquire(blocking=False):
+            return {"status": "error", "message": "A store scan is already running. See Activity for progress."}
+
+        def run():
+            try:
+                self._store_scan_worker(job)
+            finally:
+                self._store_scan_lock.release()
+
+        started = False
         try:
-            threading.Thread(target=self._store_scan_worker, args=(job,), daemon=True).start()
-        except RuntimeError:
-            logger.exception("Could not start scanning for store games")
-            message = "Could not start looking for installed store games. Try again."
-            self._job_finish(job, message, ok=False)
-            return {"status": "error", "message": message}
+            job = self._job_start(
+                "scan", "Store games", "Finds the games each store on this computer has installed", cancellable=True
+            )
+            try:
+                threading.Thread(target=run, daemon=True).start()
+                started = True
+            except RuntimeError:
+                logger.exception("Could not start scanning for store games")
+                message = "Could not start looking for installed store games. Try again."
+                self._job_finish(job, message, ok=False)
+                return {"status": "error", "message": message}
+        finally:
+            if not started:
+                self._store_scan_lock.release()
         return {"status": "ok", "job": job}
 
     def _store_scan_worker(self, job: str):
