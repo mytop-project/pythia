@@ -998,8 +998,12 @@ private fun GamePage(
                 }
                 item {
                     Text("Store links", style = MaterialTheme.typography.titleMedium)
-                    if (game.stores.isNotEmpty()) Text(game.stores.map { it.platform }.distinct().joinToString(" · "))
-                    game.localStoreLinks.orEmpty().distinctBy { it.platform }.forEach { link ->
+                    val localLinks = game.localStoreLinks.orEmpty()
+                    game.stores.distinctBy { it.platform to it.id }.filterNot { it in localLinks }.forEach { link ->
+                        Text(listOf(link.platform, link.id).filter(String::isNotBlank).joinToString(" · "))
+                    }
+                    localLinks.distinctBy { it.platform }.forEach { link ->
+                        Text(listOf(link.platform, link.id).filter(String::isNotBlank).joinToString(" · "))
                         TextButton(enabled = !busy && !savingStore, onClick = {
                             storeResult = null
                             storeFolder = ""
@@ -1040,6 +1044,7 @@ private fun GamePage(
                             storeDraft = ""
                         }) { Text("Link a store page to this folder…") }
                         links.distinctBy { it.platform }.forEach { link ->
+                            Text(listOf(link.platform, link.id).filter(String::isNotBlank).joinToString(" · "))
                             TextButton(enabled = !busy && !savingStore, onClick = {
                                 storeResult = null
                                 storeFolder = folder
