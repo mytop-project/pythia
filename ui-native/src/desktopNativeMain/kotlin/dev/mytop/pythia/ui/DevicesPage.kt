@@ -302,6 +302,12 @@ internal fun DevicesPage(
                 val lastAddress = device["last_address"]?.text()?.takeIf(String::isNotBlank)
                 val detail = listOfNotNull(kind, lastAddress?.let { "Last address: $it" }).joinToString(" · ")
                 if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall)
+                val lastSeen = device["last_seen_local"]?.text()?.takeIf(String::isNotBlank)
+                if (lastSeen != null) {
+                    Text("Last seen: $lastSeen", style = MaterialTheme.typography.bodySmall)
+                } else if (device["last_seen_ms"]?.text() == "0") {
+                    Text("Not seen yet", style = MaterialTheme.typography.bodySmall)
+                }
                 val offers = device["offered"] as? JsonObject
                 val sharesLibrary = offers?.get("library")?.text() == "true"
                 val sharesSaves = offers?.get("saves")?.text() == "true"

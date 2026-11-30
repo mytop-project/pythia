@@ -2649,7 +2649,18 @@ class Backend:
             return self._agent_unavailable("get_handhelds")
         from pythia.droidtop import store
 
-        return _jsonable({"status": "ok", "devices": store.devices()})
+        devices = []
+        for device in store.devices():
+            seen = device.get("last_seen_ms")
+            if isinstance(seen, (int, float)) and seen > 0:
+                try:
+                    local_seen = datetime.datetime.fromtimestamp(seen / 1000)
+                except (OverflowError, OSError, ValueError):
+                    pass
+                else:
+                    device = {**device, "last_seen_local": local_seen.strftime("%Y-%m-%d %H:%M")}
+            devices.append(device)
+        return _jsonable({"status": "ok", "devices": devices})
 
     @method(returns="answer")
     @_guarded
