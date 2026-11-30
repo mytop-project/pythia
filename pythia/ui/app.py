@@ -53,7 +53,8 @@ def run(argv: list[str] | None = None) -> int:
             background=background,
         )
         return 1
-    mac_preview = frozen and sys.platform == "darwin" and not bundled_ui.is_file()
+    macos_missing_bundle = frozen and sys.platform == "darwin" and not bundled_ui.is_file()
+    mac_preview = macos_missing_bundle and (not bundled_expected or ui_hint == "native")
     preview_path = None
     if (not frozen or mac_preview) and ui_hint in (None, "native"):
         configured = os.environ.get("PYTHIA_NATIVE_UI")
@@ -95,9 +96,12 @@ def run(argv: list[str] | None = None) -> int:
         if frozen:
             message = f"The shared Pythia UI is missing from {bundled_ui}."
             if bundled_expected or not legacy_available:
-                message += " Reinstall the Pythia package for your Mac." if mac_preview else " Reinstall Pythia to restore it."
-            if mac_preview:
-                message += " To use a separately built frontend, set PYTHIA_NATIVE_UI to its absolute executable path."
+                message += (
+                    " Reinstall the Pythia package for your Mac."
+                    if macos_missing_bundle else " Reinstall Pythia to restore it."
+                )
+            if macos_missing_bundle:
+                message += " For a developer preview, set PYTHIA_NATIVE_UI and launch with --ui native."
         else:
             message = "Set PYTHIA_NATIVE_UI to the absolute path of the shared UI executable."
         report_startup_error(message, background=background)
