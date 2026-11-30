@@ -814,6 +814,14 @@ class Backend:
         if not manager["on"] and "downloads" in manager["pages"]:
             self._record("warn", "pythia", "Not watching: manager mode is off", "start_watch")
             return self._unavailable("start_watch", "Turn on Manager mode in Settings to watch a download folder.")
+        if plugin_id:
+            from pythia.plugins.downloader import enabled_plugins
+
+            if not any(plugin.id == plugin_id for plugin in enabled_plugins()):
+                return {
+                    "status": "error",
+                    "message": "This downloader is unavailable. Enable it in Plugins or choose another downloader.",
+                }
         watch_dir_str = desktop_open.local_path(watch_dir_str)
         if not watch_dir_str or not Path(watch_dir_str).is_dir():
             return {"status": "error", "message": "Choose an existing download folder."}
