@@ -44,6 +44,7 @@ def run(argv: list[str] | None = None) -> int:
         break
     bundled_ui = bundled_frontend()
     frozen = getattr(sys, "frozen", False)
+    bundled_expected = bundled_ui.is_file() or (sys.platform == "darwin" and bundled_ui.parent.name == "MacOS")
     legacy_available = not frozen or find_spec("pythia.ui.mode") is not None
     if ui_hint == "web" and not legacy_available:
         report_startup_error(
@@ -66,7 +67,7 @@ def run(argv: list[str] | None = None) -> int:
     native_only = (
         ui_hint == "native"
         or preview_path is not None
-        or (ui_hint is None and frozen and (bundled_ui.is_file() or not legacy_available))
+        or (ui_hint is None and frozen and (bundled_expected or not legacy_available))
     )
     existing = request_existing_window(
         native_only=native_only, web_only=ui_hint == "web", preview_path=preview_path, background=background,
@@ -88,10 +89,10 @@ def run(argv: list[str] | None = None) -> int:
         if executable is None and preview_path:
             executable = Path(preview_path)
 
-    if executable is None and (ui_hint == "native" or not legacy_available):
+    if executable is None and native_only:
         if frozen:
             message = f"The shared Pythia UI is missing from {bundled_ui}."
-            if not legacy_available:
+            if bundled_expected or not legacy_available:
                 message += " Reinstall the Pythia package for your Mac." if mac_preview else " Reinstall Pythia to restore it."
             if mac_preview:
                 message += " To use a separately built frontend, set PYTHIA_NATIVE_UI to its absolute executable path."

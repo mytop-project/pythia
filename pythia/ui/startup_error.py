@@ -11,11 +11,13 @@ from pythia.util.log import logger
 def bundled_frontend() -> Path:
     name = "pythia-ui.exe" if sys.platform == "win32" else "pythia-ui"
     host_dir = Path(sys.executable).parent
+    flat = host_dir / "native-ui" / name
     if sys.platform == "darwin":
-        helper = host_dir.parent / "Helpers" / "PythiaUI.app" / "Contents" / "MacOS" / name
-        if helper.is_file():
-            return helper
-    return host_dir / "native-ui" / name
+        helper = host_dir.parent / "Helpers" / "PythiaUI.app"
+        executable = helper / "Contents" / "MacOS" / name
+        if executable.is_file() or (helper.exists() and not flat.is_file()):
+            return executable
+    return flat
 
 
 def desktop_process_environment() -> dict[str, str]:
