@@ -733,13 +733,19 @@ private fun ActivityPage(connection: PythiaConnection) {
     var busy by remember { mutableStateOf(false) }
     var jobsRefresh by remember(connection) { mutableIntStateOf(0) }
     var intakeRefresh by remember(connection) { mutableIntStateOf(0) }
+    var jobsError by remember(connection) { mutableStateOf<Answer?>(null) }
+    var intakeError by remember(connection) { mutableStateOf<Answer?>(null) }
     val events by connection.events.collectAsState()
     val scope = rememberCoroutineScope()
     LaunchedEffect(connection, jobsRefresh, events.firstOrNull { it.name == "jobsChanged" }?.number) {
-        answer = connection.call { getJobs() }
+        val snapshot = connection.call { getJobs() }
+        jobsError = snapshot.takeUnless { it is Answer.Ok }
+        if (snapshot is Answer.Ok) answer = snapshot
     }
     LaunchedEffect(connection, intakeRefresh, events.firstOrNull { it.name == "intakeChanged" }?.number) {
-        intake = connection.call { getIntake() }
+        val snapshot = connection.call { getIntake() }
+        intakeError = snapshot.takeUnless { it is Answer.Ok }
+        if (snapshot is Answer.Ok) intake = snapshot
     }
     val jobs = answer.rows("jobs")
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -775,13 +781,17 @@ private fun ActivityPage(connection: PythiaConnection) {
             finally { busy = false }
         } }) { Text("Clear finished jobs") } }
         item {
-            if (answer == null || intake == null) LoadingStatus("Loading activity…")
-            answer?.let { AnswerMessage(it) }
-            intake?.let { AnswerMessage(it) }
-            if (listOfNotNull(answer, intake).any { it !is Answer.Ok }) {
+            if ((answer == null && jobsError == null) || (intake == null && intakeError == null)) {
+                LoadingStatus("Loading activity…")
+            }
+            if (jobsError != null && answer != null) Text("Showing the last loaded jobs.")
+            if (intakeError != null && intake != null) Text("Showing the last loaded games to review.")
+            jobsError?.let { AnswerMessage(it) }
+            intakeError?.let { AnswerMessage(it) }
+            if (jobsError != null || intakeError != null) {
                 TextButton(enabled = !busy, onClick = {
-                    if (answer !is Answer.Ok) { answer = null; jobsRefresh++ }
-                    if (intake !is Answer.Ok) { intake = null; intakeRefresh++ }
+                    if (jobsError != null) { jobsError = null; jobsRefresh++ }
+                    if (intakeError != null) { intakeError = null; intakeRefresh++ }
                 }) { Text("Retry loading activity") }
             }
             result?.let { AnswerMessage(it) }
