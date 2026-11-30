@@ -873,6 +873,7 @@ internal fun AddGameDialog(
 private fun ActivityPage(connection: PythiaConnection) {
     var intake by remember { mutableStateOf<Answer?>(null) }
     var review by remember { mutableStateOf<JsonObject?>(null) }
+    var submittedReview by remember(connection) { mutableStateOf<String?>(null) }
     var inspectedJob by remember(connection) { mutableStateOf<String?>(null) }
     var jobQuery by remember(connection) { mutableStateOf("") }
     var answer by remember { mutableStateOf<Answer?>(null) }
@@ -943,10 +944,18 @@ private fun ActivityPage(connection: PythiaConnection) {
                 decision["path"]?.text()?.takeIf { it.isNotBlank() }?.let { it to decision }
             }
             .distinctBy { it.first }
+        submittedReview?.let { name ->
+            item {
+                Text(
+                    "Review submitted for $name.",
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
+        }
         if (decisions.isNotEmpty()) {
             item { Text("Games to review", style = MaterialTheme.typography.titleMedium) }
             items(decisions, key = { "review:${it.first}" }) { (path, decision) ->
-                TextButton(onClick = { review = decision }) {
+                TextButton(onClick = { submittedReview = null; review = decision }) {
                     Text(decision["name"]?.text()?.takeIf { it.isNotBlank() } ?: path)
                 }
             }
@@ -1049,8 +1058,10 @@ private fun ActivityPage(connection: PythiaConnection) {
         val current = intake.rows("decisions").firstOrNull { it["path"]?.text() == path }
         val withdrawn = intake is Answer.Ok && current == null
         IntakeDecisionDialog(connection, current ?: decision, withdrawn, onClose = { review = null }, onResolved = {
+            submittedReview = (current ?: decision)["name"]?.text().orEmpty().ifBlank { "this game" }
             review = null
             intakeRefresh++
+            jobsRefresh++
         })
     }
 }
