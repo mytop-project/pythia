@@ -136,9 +136,16 @@ def info(artifacts, out, code_and_commit=None):
 def read_info(out):
     with open(os.path.join(out, INFO), encoding="utf-8") as f:
         document = json.load(f)
-    for asset in document["assets"].values():
-        if sha256(os.path.join(out, asset["name"])) != asset["sha256"]:
-            sys.exit(f"{asset['name']} does not match {INFO}; refusing to publish")
+    assets = document.get("assets")
+    if not isinstance(assets, dict) or set(assets) != {kind for _, kind, _ in ASSETS}:
+        sys.exit(f"{INFO} must list every supported installer; refusing to publish")
+    for name, kind, _ in ASSETS:
+        asset = assets[kind]
+        path = os.path.join(out, name)
+        if not isinstance(asset, dict) or asset.get("name") != name:
+            sys.exit(f"{INFO} must name {name} for {kind}; refusing to publish")
+        if not os.path.isfile(path) or os.path.getsize(path) != asset.get("size") or sha256(path) != asset.get("sha256"):
+            sys.exit(f"{name} does not match {INFO}; refusing to publish")
     return document
 
 
