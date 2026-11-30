@@ -1447,7 +1447,10 @@ private fun EngineCompatibilityDialog(
             onDismissRequest = { if (!starting) target = null },
             title = { Text("Add $platformToPrepare support?") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     Text("The engine plugin adds runtime files to the game folder.")
                     if (path.isNotBlank()) Text(path)
                     if (starting) LoadingStatus("Starting preparation…")
@@ -1455,7 +1458,8 @@ private fun EngineCompatibilityDialog(
                 }
             },
             confirmButton = {
-                TextButton(enabled = !starting, onClick = {
+                TextButton(enabled = !starting, onClick = prepare@{
+                    if (starting) return@prepare
                     starting = true
                     failure = null
                     scope.launch {
