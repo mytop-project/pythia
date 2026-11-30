@@ -90,6 +90,12 @@ artifacts, so that probe does not provide a window executable for the disk
 image. The release job in `.github/workflows/build.yml` still freezes the Qt
 frontend for both Apple silicon and Intel.
 
+The [pinned mytop Compose Native release](https://github.com/mytop-project/compose-native/releases/tag/v1.13.0-beta01-mytop.1)
+publishes its desktop dependencies for Linux x64, Linux ARM64 and Windows x64.
+[Compose Desktop Native](https://github.com/bitsycore/compose-desktop-native)
+publishes an Apple silicon desktop target under a different dependency and
+window API. Its published target list has no Intel macOS target.
+
 Switching the disk images requires a shared desktop frontend and its native
 libraries for both architectures. The frozen launcher currently looks for
 `native-ui/pythia-ui` beside the host executable, which PyInstaller places in
