@@ -704,6 +704,20 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
                     }
                 }) { Text("Open folder") }
                 openResult?.let { AnswerMessage(it) }
+                if (folderKind == "games") {
+                    TextButton(enabled = present && folderPath.isNotBlank() && !busy, onClick = {
+                        busy = true
+                        result = null
+                        success = "Library scan started."
+                        working = "Starting the library scan…"
+                        scope.launch {
+                            try {
+                                result = connection.call { startScan(folderPath) }
+                                if (result is Answer.Ok) onActivity()
+                            } finally { busy = false }
+                        }
+                    }) { Text("Scan and add games") }
+                }
                 TextButton(enabled = !busy && answer is Answer.Ok && folderPath.isNotBlank() && folderKind in setOf("games", "roms"), onClick = {
                     scope.launch {
                         busy = true

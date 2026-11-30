@@ -560,14 +560,22 @@ class Backend:
         self.onboardComplete.emit(_jsonable(result))
 
     # ---- scan a library (automatic; ambiguous results reviewed afterward) -----
-    @method("string")
+    @method("string", returns="answer")
+    @_guarded
     def start_scan(self, path_str: str):
         """Scans a folder and records what it finds: the big-picture UI's
         scan (bigpicture/qml/HomeScreen.qml). The web UI looks first
         (start_look) and adds what the person keeps."""
         path_str = desktop_open.local_path(path_str)
         job = self._job_start("scan", f"Scan {path_str}", "Finds every game folder inside", cancellable=True)
-        threading.Thread(target=self._scan_worker, args=(path_str, job), daemon=True).start()
+        try:
+            threading.Thread(target=self._scan_worker, args=(path_str, job), daemon=True).start()
+        except RuntimeError:
+            logger.exception("Could not start the library scan")
+            message = "Could not start the library scan. Try again."
+            self._job_finish(job, message, ok=False)
+            return {"status": "error", "message": message}
+        return {"status": "ok", "job": job}
 
     # ---- Look, Review, Add (pythia.look; UX review A16) ------------------------
     @method("string", returns="answer")
