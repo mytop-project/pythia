@@ -15,18 +15,31 @@ import kotlinx.serialization.json.*
 internal fun LibraryReview(connection: PythiaConnection, onActivity: () -> Unit) {
     val events by connection.events.collectAsState()
     val scope = rememberCoroutineScope()
-    var snapshot by remember(connection) { mutableStateOf<Answer?>(null) }
+    var snapshot by remember(connection) { mutableStateOf<Answer.Ok?>(null) }
+    var refreshError by remember(connection) { mutableStateOf<Answer?>(null) }
+    var refreshing by remember(connection) { mutableStateOf(true) }
     var refresh by remember(connection) { mutableIntStateOf(0) }
-    LaunchedEffect(connection, refresh, events.firstOrNull { it.name == "lookChanged" }?.number) {
-        snapshot = connection.call { getLook() }
+    fun refreshReview() {
+        refreshing = true
+        refresh++
     }
-    val fields = (snapshot as? Answer.Ok)?.fields
+    LaunchedEffect(connection, refresh, events.firstOrNull { it.name == "lookChanged" }?.number) {
+        refreshing = true
+        val answer = connection.call { getLook() }
+        if (answer is Answer.Ok) snapshot = answer
+        refreshError = answer.takeUnless { it is Answer.Ok }
+        refreshing = false
+    }
+    if (refreshing) LoadingStatus(if (snapshot == null) "Loading folder review…" else "Refreshing folder review…")
+    refreshError?.takeUnless { refreshing }?.let {
+        if (snapshot != null) Text("Couldn’t refresh. Showing the last loaded review.")
+        AnswerMessage(it)
+        TextButton(onClick = ::refreshReview) { Text("Retry loading review") }
+    }
+    val current = !refreshing && refreshError == null
+    val fields = snapshot?.fields
     when {
-        snapshot == null -> LoadingStatus("Loading folder review…")
-        snapshot !is Answer.Ok -> {
-            AnswerMessage(snapshot)
-            TextButton(onClick = { refresh++ }) { Text("Retry loading review") }
-        }
+        fields == null -> Unit
         fields?.get("state")?.text() == "looking" -> {
             val counts = fields["counts"] as? JsonObject
             val folders = counts?.get("folders")?.text() ?: "0"
@@ -36,8 +49,8 @@ internal fun LibraryReview(connection: PythiaConnection, onActivity: () -> Unit)
             var stopError by remember(job) { mutableStateOf<Answer?>(null) }
             LoadingStatus(if (stopping) "Stopping the scan…" else "Looking for games… $folders folders checked, $games games found.")
             if (job != null) {
-                TextButton(enabled = !stopping, onClick = {
-                    if (!stopping) {
+                TextButton(enabled = !stopping && current, onClick = {
+                    if (!stopping && current) {
                         stopping = true
                         stopError = null
                         scope.launch {
@@ -46,7 +59,7 @@ internal fun LibraryReview(connection: PythiaConnection, onActivity: () -> Unit)
                                 stopError = answer
                                 stopping = false
                             }
-                            refresh++
+                            refreshReview()
                         }
                     }
                 }) { Text("Stop scan") }
@@ -64,8 +77,9 @@ internal fun LibraryReview(connection: PythiaConnection, onActivity: () -> Unit)
                 ScanNotes(snapshot.rows("errors"), snapshot.rows("skipped"))
                 ReviewProposals(
                     connection, job, proposals, fields?.get("summary")?.text(),
+                    current = current,
                     onActivity = onActivity,
-                    onRefresh = { refresh++ },
+                    onRefresh = ::refreshReview,
                 )
             }
         }
@@ -101,6 +115,7 @@ private fun ReviewProposals(
     reviewJob: String?,
     proposals: List<JsonObject>,
     summary: String?,
+    current: Boolean,
     onActivity: () -> Unit,
     onRefresh: () -> Unit,
 ) {
@@ -114,18 +129,16 @@ private fun ReviewProposals(
     val scope = rememberCoroutineScope()
     Text("Review games", style = MaterialTheme.typography.titleMedium)
     summary?.let { Text(it) }
-    TextButton(enabled = !submitting && !reviewJob.isNullOrBlank(), onClick = discard@{
-        if (submitting || reviewJob.isNullOrBlank()) return@discard
+    TextButton(enabled = current && !submitting && !reviewJob.isNullOrBlank(), onClick = discard@{
+        if (!current || submitting || reviewJob.isNullOrBlank()) return@discard
         submitting = true
         result = null
         scope.launch {
-            var discarded = false
             try {
                 val response = connection.call { discardLookReview(reviewJob) }
-                discarded = response is Answer.Ok
-                if (discarded) onRefresh() else result = response
+                if (response is Answer.Ok) onRefresh() else result = response
             } finally {
-                if (!discarded) submitting = false
+                submitting = false
             }
         }
     }) { Text("Discard review") }
@@ -189,8 +202,8 @@ private fun ReviewProposals(
             }
         }
     }
-    Button(enabled = !submitting && !reviewJob.isNullOrBlank() && selectedCount > 0, onClick = add@{
-        if (submitting || reviewJob.isNullOrBlank() || selectedCount == 0) return@add
+    Button(enabled = current && !submitting && !reviewJob.isNullOrBlank() && selectedCount > 0, onClick = add@{
+        if (!current || submitting || reviewJob.isNullOrBlank() || selectedCount == 0) return@add
         val rows = JsonArray(proposals.mapIndexedNotNull { index, proposal ->
             if (index in excluded) return@mapIndexedNotNull null
             val match = proposal["match"] as? JsonObject
