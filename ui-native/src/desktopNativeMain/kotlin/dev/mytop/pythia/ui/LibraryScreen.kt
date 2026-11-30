@@ -55,7 +55,7 @@ fun LibraryScreen(connection: PythiaConnection) {
     var installed by remember { mutableStateOf(false) }
     var favourites by remember { mutableStateOf(false) }
     var updatesOnly by remember { mutableStateOf(false) }
-    var unknownSourceOnly by remember { mutableStateOf(false) }
+    var unidentifiedOnly by remember { mutableStateOf(false) }
     var platformFilter by remember { mutableStateOf<String?>(null) }
     var systemFilter by remember { mutableStateOf<String?>(null) }
     var storeFilter by remember { mutableStateOf<String?>(null) }
@@ -105,7 +105,7 @@ fun LibraryScreen(connection: PythiaConnection) {
             }
         }
     }
-    LaunchedEffect(search, installed, favourites, updatesOnly, unknownSourceOnly, sort, systemFilter, platformFilter, storeFilter, runnerFilter, collectionFilter) {
+    LaunchedEffect(search, installed, favourites, updatesOnly, unidentifiedOnly, sort, systemFilter, platformFilter, storeFilter, runnerFilter, collectionFilter) {
         libraryScroll.scrollToItem(0)
     }
     Column(Modifier.fillMaxSize().padding(16.dp).onPreviewKeyEvent {
@@ -141,7 +141,7 @@ fun LibraryScreen(connection: PythiaConnection) {
                         FilterChip(installed, { installed = !installed }, label = { Text("Installed") })
                         FilterChip(favourites, { favourites = !favourites }, label = { Text("Favourites") })
                         FilterChip(updatesOnly, { updatesOnly = !updatesOnly }, label = { Text("Updates available") })
-                        FilterChip(unknownSourceOnly, { unknownSourceOnly = !unknownSourceOnly }, label = { Text("Unknown source") })
+                        FilterChip(unidentifiedOnly, { unidentifiedOnly = !unidentifiedOnly }, label = { Text("Not identified") })
                         Box {
                             TextButton(onClick = { sortMenu = true }) { Text("Sort by ${sort.label}") }
                             DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
@@ -216,13 +216,13 @@ fun LibraryScreen(connection: PythiaConnection) {
                                 AnswerMessage(it)
                                 TextButton(onClick = refreshCollections) { Text("Retry loading collections") }
                             }
-                            val games = remember(answer.value, search, installed, favourites, updatesOnly, unknownSourceOnly, sort, systemFilter, platformFilter, storeFilter, runnerFilter, collectionMembers) {
+                            val games = remember(answer.value, search, installed, favourites, updatesOnly, unidentifiedOnly, sort, systemFilter, platformFilter, storeFilter, runnerFilter, collectionMembers) {
                                 val byTitle = compareBy<Card> { it.sortName.lowercase() }.thenBy { it.id }
                                 val filtered = answer.value.games.filter { game ->
                                     game.title.contains(search, ignoreCase = true) &&
                                         (!installed || game.installed) && (!favourites || game.favourite) &&
                                         (!updatesOnly || game.hasUpdate) &&
-                                        (!unknownSourceOnly || (game.installed && game.sources.all { it == "unknown" })) &&
+                                        (!unidentifiedOnly || game.unidentified == true) &&
                                         systemFilter?.let { it in game.systems } != false &&
                                         platformFilter?.let { it in game.platforms } != false &&
                                         storeFilter?.let { it in game.stores } != false &&
@@ -257,7 +257,7 @@ fun LibraryScreen(connection: PythiaConnection) {
                                     installed = false
                                     favourites = false
                                     updatesOnly = false
-                                    unknownSourceOnly = false
+                                    unidentifiedOnly = false
                                     platformFilter = null
                                     systemFilter = null
                                     storeFilter = null

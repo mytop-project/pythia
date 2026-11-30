@@ -142,6 +142,10 @@
         "title": {
           "type": "string"
         },
+        "unidentified": {
+          "type": "boolean",
+          "optional": true
+        },
         "year": {
           "type": {
             "oneOf": [
@@ -1017,6 +1021,16 @@
       "returns": "answer"
     },
     {
+      "name": "dismiss_merge_group",
+      "params": [
+        {
+          "name": "game_ids",
+          "type": "any"
+        }
+      ],
+      "returns": "answer"
+    },
+    {
       "name": "enable_platform",
       "params": [
         {
@@ -1813,6 +1827,11 @@
           "type": "any"
         }
       ],
+      "returns": "answer"
+    },
+    {
+      "name": "restore_dismissed_merge_groups",
+      "params": [],
       "returns": "answer"
     },
     {

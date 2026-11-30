@@ -184,7 +184,11 @@ def answer_problems(answer: dict, tp: type) -> list[str]:
 # ---- the fields of each answer -------------------------------------------------------------------------------------
 
 
-class Card(TypedDict):
+class OptionalCardFields(TypedDict, total=False):
+    unidentified: bool
+
+
+class Card(OptionalCardFields):
     id: str
     title: str
     sort_name: str

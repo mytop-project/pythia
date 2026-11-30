@@ -30,6 +30,10 @@ NOT_KEPT = {
     "rating": "Pythia does not record a game's rating.",
 }
 NO_PLATFORM = "Unknown platform"
+_KNOWN_ENGINES = frozenset({
+    "renpy", "kirikiri", "unity", "unreal", "godot", "rpgmaker", "rpgmaker_mv", "rpgmaker_vx", "twine",
+    "august", "buriko", "catsystem2", "cmvs", "flash_air",
+})
 
 ART_ROLES = ("cover", "banner", "logo", "background", "icon", "screenshot")
 # A screenshot is asked for as "screenshot" (the newest) or "screenshot:<n>" (n from 0, newest first; art_list says
@@ -116,6 +120,22 @@ def _title(entries: list[dict], system_uuid: str) -> str:
     return ""
 
 
+def _unidentified_here(entries: list[dict], system_uuid: str) -> bool:
+    # Match the legacy review classification against this computer's record.
+    own = next((entry for entry in entries if entry.get("system_uuid") == system_uuid), {})
+    variants = list(_variants(own))
+    kinds = {
+        str(source["kind"])
+        for variant in variants
+        if isinstance(source := variant.get("source"), dict) and source.get("kind")
+    }
+    return (
+        any(variant.get("path") for variant in variants)
+        and (not kinds or "unknown" in kinds)
+        and not kinds.intersection(_KNOWN_ENGINES)
+    )
+
+
 def card(game: dict, system_uuid: str) -> dict:
     """One game's card, from one record of Backend._games (``game_id``, ``entries``, ``cover``, ``favourite``)."""
     entries = game.get("entries") or []
@@ -158,6 +178,7 @@ def card(game: dict, system_uuid: str) -> dict:
         "stores": stores,
         "sources": sources,
         "has_update": any(e.get("available_updates") for e in entries),
+        "unidentified": _unidentified_here(entries, system_uuid),
     }
 
 
