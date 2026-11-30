@@ -75,7 +75,13 @@ def main() -> None:
         try:
             from pythia.ui.app import main as ui_main  # noqa: PLC0415
         except ImportError as ex:
-            sys.stderr.write(f"Desktop UI unavailable ({ex}), falling back to the headless CLI.\n")
+            from pythia.ui.startup_error import report_startup_error  # noqa: PLC0415
+
+            report_startup_error(
+                f"Pythia could not load the desktop launcher ({ex}).",
+                background="--tray" in sys.argv[1:],
+            )
+            sys.exit(1)
         else:
             ui_main()
             return
