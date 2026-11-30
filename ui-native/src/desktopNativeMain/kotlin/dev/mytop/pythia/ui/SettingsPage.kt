@@ -138,7 +138,7 @@ internal fun SettingsPage(connection: PythiaConnection) {
                 AnswerMessage(it, message)
             }
         }
-        item {
+        if (service?.get("state_key")?.text() != "not_available" || serviceResult != null) item {
             Text("Windows security screens", style = MaterialTheme.typography.titleMedium)
             serviceResult?.let { AnswerMessage(it, "Service setting saved.") }
             Text("Service mode lets a paired device see and answer UAC prompts and the lock and sign-in screen.")
@@ -148,7 +148,7 @@ internal fun SettingsPage(connection: PythiaConnection) {
                     enabled = !busy && serviceAvailable && (serviceOn || consent.isNotBlank())) {
                     confirmation = if (serviceOn) "disable" else "enable"
                 }
-                if (!serviceAvailable) Text(service?.get("reason")?.text().orEmpty())
+                if (!serviceAvailable) service?.get("reason")?.text()?.takeIf(String::isNotBlank)?.let { Text(it) }
                 if (serviceAvailable && !serviceOn && consent.isBlank()) Text("The service explanation is unavailable. Refresh before enabling it.")
                 if (serviceInstalled && !serviceOn) TextButton(enabled = !busy, onClick = { confirmation = "uninstall" }) {
                     Text("Remove the helper")
