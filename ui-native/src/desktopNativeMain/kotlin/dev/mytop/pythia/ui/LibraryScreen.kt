@@ -938,7 +938,7 @@ private fun ActivityPage(connection: PythiaConnection) {
                 Text(label, color = if (state == "failed") MaterialTheme.colorScheme.error else LocalContentColor.current)
                 row["detail"]?.text()?.takeIf { it.isNotBlank() }?.let { Text(it) }
                 row["summary"]?.text()?.takeIf { it.isNotBlank() }?.let { Text(it) }
-                if (id.isNotBlank() && (row["log"] as? JsonArray)?.isNotEmpty() == true) {
+                if (id.isNotBlank() && (state == "running" || (row["log"] as? JsonArray)?.isNotEmpty() == true)) {
                     TextButton(onClick = { inspectedJob = id }) { Text("View job log") }
                 }
                 if (state == "running" && id.isNotBlank() && row["stopping"]?.text() != "true" && row["cancellable"]?.text() == "true") TextButton(enabled = !busy, onClick = {
@@ -950,12 +950,25 @@ private fun ActivityPage(connection: PythiaConnection) {
     val inspected = jobs.firstOrNull { inspectedJob != null && it["id"]?.text() == inspectedJob }
     if (inspected != null) {
         val lines = (inspected["log"] as? JsonArray).orEmpty()
+        val running = inspected["state"]?.text() == "running"
         AlertDialog(
             onDismissRequest = { inspectedJob = null },
             title = { Text(inspected["title"]?.text().orEmpty().ifBlank { "Job log" }) },
             text = {
-                LazyColumn(modifier = Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(lines) { line -> Text(line.text()) }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    jobsError?.let { AnswerMessage(it) }
+                    if (lines.isEmpty()) {
+                        Text("This job has no log entries yet.")
+                    } else {
+                        LazyColumn(modifier = Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(lines) { line -> Text(line.text()) }
+                        }
+                    }
+                }
+            },
+            dismissButton = {
+                if (running || jobsError != null) {
+                    TextButton(onClick = { jobsRefresh++ }) { Text("Refresh log") }
                 }
             },
             confirmButton = { TextButton(onClick = { inspectedJob = null }) { Text("Close") } },
