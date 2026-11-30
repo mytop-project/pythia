@@ -223,7 +223,22 @@ def run_update_check(log=None, should_cancel=None) -> dict:
             continue
         # One thread's last full check is kept per entry and per folder ("f95_checked").
         if all(last_changed <= _last_check(entry, thread_id) for entry, _v, _p in targets):
-            continue  # nothing new since our last full check
+            for entry, installed_version, scope in targets:
+                if not installed_version:
+                    continue
+                saved = entry.get("available_updates") or []
+                remaining = [
+                    update for update in saved
+                    if (
+                        update.get("source") != "f95checker" or update.get("for") != scope
+                        or update.get("thread_id") not in (None, thread_id)
+                        or _has_version_update(installed_version, update.get("version"))
+                    )
+                ]
+                if len(remaining) != len(saved):
+                    entry["available_updates"] = remaining
+                    save_entry_and_sync_cache(entry)
+            continue  # no remote change, but an installed version may have changed
 
         checked += 1
         log(f"Checking F95zone thread {thread_id} ({targets[0][0].get('canonical_name')})...")
@@ -245,10 +260,7 @@ def run_update_check(log=None, should_cancel=None) -> dict:
                 if not (u.get("source") == "f95checker" and u.get("for") == scope)
             ]
             reported_version = result["version"]
-            has_update = bool(installed_version and reported_version and reported_version != installed_version)
-            if has_update and versions.orderable(installed_version) and versions.orderable(reported_version):
-                has_update = versions.compare_loose(reported_version.strip(), installed_version.strip()) > 0
-            if has_update:
+            if _has_version_update(installed_version, reported_version):
                 update = {
                     "platform": "unknown",
                     "version": reported_version,
@@ -269,6 +281,16 @@ def run_update_check(log=None, should_cancel=None) -> dict:
             save_entry_and_sync_cache(entry)
 
     return {"checked": checked, "updated": updated, "errors": errors, "cancelled": cancelled}
+
+
+def _has_version_update(installed: str | None, reported: str | None) -> bool:
+    from pythia import versions
+
+    if not installed or not reported or reported == installed:
+        return False
+    if versions.orderable(installed) and versions.orderable(reported):
+        return versions.compare_loose(reported.strip(), installed.strip()) > 0
+    return True
 
 
 def _last_check(entry: dict, thread_id: int) -> int:
