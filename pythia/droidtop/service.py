@@ -34,9 +34,9 @@ def start_in_background() -> None:
         return
 
     def run():
-        from pythia.droidtop import takeover  # noqa: PLC0415
-
         try:
+            from pythia.droidtop import takeover  # noqa: PLC0415
+
             if serving().get("state") == "serving":
                 return
             if not takeover.serves():
@@ -62,7 +62,10 @@ def start_in_background() -> None:
         except Exception as ex:  # keep a front end alive whatever the agent does
             logger.exception("The droidtop agent failed to start: %s", ex)
 
-    threading.Thread(target=run, name="droidtop-agent", daemon=True).start()
+    try:
+        threading.Thread(target=run, name="droidtop-agent", daemon=True).start()
+    except RuntimeError:
+        logger.exception("Could not start the droidtop agent worker")
 
 
 def events(since: int = 0, wait: float = 0.0) -> list[dict]:
