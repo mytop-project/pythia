@@ -677,7 +677,8 @@ class Backend:
                 self.lookChanged.emit(_jsonable(shown))
 
         try:
-            result = look.look(path_str, progress=progress, should_cancel=self._cancel_flag(job))
+            cancelled = self._cancel_flag(job)
+            result = look.look(path_str, progress=progress, should_cancel=lambda: cancelled() or not self._look.is_current(job))
         except Exception as exc:  # noqa: BLE001 -- a worker failure must end the visible job
             logger.exception("Folder review failed for %s", path_str)
             message = (

@@ -240,6 +240,10 @@ class LookSlot:
             self._state = state
         return dict(state)
 
+    def is_current(self, job: str) -> bool:
+        with self._lock:
+            return self._current(job)
+
     def _current(self, job: str) -> bool:
         return self._state is not None and self._state.get("job") == job
 
