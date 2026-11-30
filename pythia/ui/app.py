@@ -46,9 +46,9 @@ def run(argv: list[str] | None = None) -> int:
     bundled_ui = Path(sys.executable).parent / "native-ui" / name
     frozen = getattr(sys, "frozen", False)
     legacy_available = not frozen or find_spec("pythia.ui.mode") is not None
-    mac_preview = sys.platform == "darwin" and ui_hint == "native" and legacy_available
+    mac_preview = sys.platform == "darwin" and legacy_available and not bundled_ui.is_file()
     preview_path = None
-    if mac_preview and (not frozen or not bundled_ui.is_file()):
+    if ui_hint == "native" and (not frozen or mac_preview):
         configured = os.environ.get("PYTHIA_NATIVE_UI")
         if configured:
             candidate = Path(configured).expanduser()
