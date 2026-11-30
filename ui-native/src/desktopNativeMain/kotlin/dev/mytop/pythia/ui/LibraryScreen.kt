@@ -833,6 +833,7 @@ internal fun AddGameDialog(
 private fun ActivityPage(connection: PythiaConnection) {
     var intake by remember { mutableStateOf<Answer?>(null) }
     var review by remember { mutableStateOf<JsonObject?>(null) }
+    var inspectedJob by remember(connection) { mutableStateOf<String?>(null) }
     var answer by remember { mutableStateOf<Answer?>(null) }
     var result by remember { mutableStateOf<Answer?>(null) }
     var working by remember(connection) { mutableStateOf<String?>(null) }
@@ -937,11 +938,28 @@ private fun ActivityPage(connection: PythiaConnection) {
                 Text(label, color = if (state == "failed") MaterialTheme.colorScheme.error else LocalContentColor.current)
                 row["detail"]?.text()?.takeIf { it.isNotBlank() }?.let { Text(it) }
                 row["summary"]?.text()?.takeIf { it.isNotBlank() }?.let { Text(it) }
+                if (id.isNotBlank() && (row["log"] as? JsonArray)?.isNotEmpty() == true) {
+                    TextButton(onClick = { inspectedJob = id }) { Text("View job log") }
+                }
                 if (state == "running" && id.isNotBlank() && row["stopping"]?.text() != "true" && row["cancellable"]?.text() == "true") TextButton(enabled = !busy, onClick = {
                     runJobAction("Requesting cancellation…") { connection.call { cancelJob(id).asAnswer() } }
                 }) { Text("Cancel") }
             }
         }
+    }
+    val inspected = jobs.firstOrNull { inspectedJob != null && it["id"]?.text() == inspectedJob }
+    if (inspected != null) {
+        val lines = (inspected["log"] as? JsonArray).orEmpty()
+        AlertDialog(
+            onDismissRequest = { inspectedJob = null },
+            title = { Text(inspected["title"]?.text().orEmpty().ifBlank { "Job log" }) },
+            text = {
+                LazyColumn(modifier = Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(lines) { line -> Text(line.text()) }
+                }
+            },
+            confirmButton = { TextButton(onClick = { inspectedJob = null }) { Text("Close") } },
+        )
     }
     review?.let { decision ->
         val path = decision["path"]?.text()
