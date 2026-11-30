@@ -6,20 +6,28 @@ pythia \- game library manager for your computers and handhelds
 [\fI\,OPTION\/\fR]... [\fI\,URI\/\fR]
 .br
 .B pythia
-\fB\-\-ui\fR \fI\,desktop|bigpicture|web\/\fR [\fB\-\-error\-console\fR]
+\fB\-\-ui\fR \fI\,native|desktop|bigpicture|web\/\fR [\fB\-\-error\-console\fR]
+.br
+.B pythia
+\fB\-\-tray\fR
 .SH DESCRIPTION
 Pythia tracks which versions of which games exist on which of your computers and
 handhelds. While it runs, it is this computer's droidtop agent: paired droidtop
 handhelds sync their library and saves with it.
 .PP
-With no option, or with \fB\-\-ui\fR, Pythia opens its window. Any other option runs
-the command line interface and needs no display.
+With no option, Pythia opens its bundled shared window when available.
+Use \fB\-\-ui\fR to select a frontend or \fB\-\-tray\fR to start in the background.
+Other commands run through the command line interface.
 .PP
 \fIURI\fR is a pythia:rungame/<slug>, pythia:rungameid/<id> or pythia:install/<slug> URI.
 .SS "Interface:"
 .TP
-\fB\-\-ui\fR \fI\,desktop|bigpicture|web\/\fR
-Open this front end.
+\fB\-\-ui\fR \fI\,native|desktop|bigpicture|web\/\fR
+Open the selected frontend. Use \fBnative\fR to require the shared UI.
+The other names require an installation that includes the legacy frontends.
+.TP
+\fB\-\-tray\fR
+Start Pythia in the background without opening a window.
 .TP
 \fB\-\-error\-console\fR
 Show the error console in the web front end.
