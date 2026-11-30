@@ -157,6 +157,9 @@ fun LibraryScreen(connection: PythiaConnection) {
                     DiagnosticActions(connection)
                     var refresh by remember(connection) { mutableIntStateOf(0) }
                     var refreshedInfo by remember(connection) { mutableStateOf<Answer?>(null) }
+                    var openingFolder by remember(connection) { mutableStateOf(false) }
+                    var folderResult by remember(connection) { mutableStateOf<Answer?>(null) }
+                    val diagnosticsScope = rememberCoroutineScope()
                     LaunchedEffect(connection, refresh) {
                         if (refresh > 0) refreshedInfo = connection.call { getSystemInfo() }
                     }
@@ -168,6 +171,18 @@ fun LibraryScreen(connection: PythiaConnection) {
                                 val path = info.fields[key]?.text()?.takeIf(String::isNotBlank) ?: continue
                                 Text(label, style = MaterialTheme.typography.labelMedium)
                                 SelectionContainer { Text(path) }
+                                TextButton(enabled = !openingFolder, onClick = open@{
+                                    if (openingFolder) return@open
+                                    openingFolder = true
+                                    folderResult = null
+                                    diagnosticsScope.launch {
+                                        try {
+                                            folderResult = connection.call { openPath(path) }
+                                        } finally {
+                                            openingFolder = false
+                                        }
+                                    }
+                                }) { Text(if (key == "app_data_folder") "Open app data folder" else "Open sync folder") }
                             }
                         }
                         else -> {
@@ -178,6 +193,7 @@ fun LibraryScreen(connection: PythiaConnection) {
                             }) { Text("Retry loading system information") }
                         }
                     }
+                    folderResult?.let { AnswerMessage(it) }
                 }
                 else -> Unit
             }
