@@ -222,6 +222,7 @@ class Backend:
         self._collections_version = ""
         self._lock = threading.Lock()
         self._preparing_games: set[str] = set()
+        self._app_update_running = False
         self._syncing_accounts: set[str] = set()
         from pythia.pairing_offers import PairingOffers
 
@@ -3574,6 +3575,7 @@ class Backend:
             "channel": current if current in updater.LANES else "",
             "state": result.get("state", ""),
             "line": result.get("line", ""),
+            "version": (result.get("info") or {}).get("versionName", ""),
         }
 
     @method("string", returns="answer")
@@ -3587,6 +3589,61 @@ class Backend:
             return self._unavailable("set_app_update_channel", reason)
         updater.set_lane(channel)
         return {"status": "ok", "channel": channel}
+
+    @method("string", returns="answer")
+    @_guarded
+    @_off_the_main_thread
+    def install_app_update(self, version: str):
+        from pythia import updater
+
+        reason = updater.updatable()
+        if reason or self._on_quit is None:
+            return self._unavailable("install_app_update", reason or "Pythia cannot restart from this session.")
+        if not updater.BUILD_TAG.fullmatch(f"v{version}"):
+            raise ValueError("Check for updates before choosing an installer.")
+        with self._lock:
+            if self._app_update_running:
+                raise ValueError("A Pythia update is already in progress. See Activity.")
+            self._app_update_running = True
+        job = None
+        try:
+            job = self._job_start("app-update", "Update Pythia", version)
+            threading.Thread(target=self._install_app_update_worker, args=(job, version), daemon=True).start()
+        except Exception:
+            with self._lock:
+                self._app_update_running = False
+            if job is not None:
+                self._job_finish(job, "Could not start the Pythia update. Try again.", ok=False)
+            raise
+        return {"status": "ok", "job": job}
+
+    def _install_app_update_worker(self, job: str, version: str) -> None:
+        import shutil
+
+        from pythia import updater
+
+        installer = None
+        try:
+            result = updater.check()
+            if result.get("state") == "error":
+                raise ValueError(result["line"])
+            info = result.get("info") or {}
+            if result.get("state") != "newer" or info.get("versionName") != version:
+                raise ValueError("The available update changed. Check for updates again.")
+            self._job_log(job, f"Downloading Pythia {version}")
+            installer = updater.download(info)
+            updater.apply(installer)
+        except Exception as exc:  # noqa: BLE001 -- keep the app open and show the failure in Activity
+            if installer is not None:
+                shutil.rmtree(os.path.dirname(installer), ignore_errors=True)
+            logger.exception("Could not prepare the Pythia update")
+            self._job_finish(job, str(exc) or "Could not prepare the Pythia update.", ok=False)
+            with self._lock:
+                self._app_update_running = False
+            return
+        self._job_finish(job, "Installer started. Pythia will close.")
+        if self._on_quit is not None:
+            self._on_quit()
 
     @method(returns="answer")
     @_guarded

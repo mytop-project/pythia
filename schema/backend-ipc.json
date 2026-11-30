@@ -1409,6 +1409,16 @@
       "returns": "answer"
     },
     {
+      "name": "install_app_update",
+      "params": [
+        {
+          "name": "version",
+          "type": "string"
+        }
+      ],
+      "returns": "answer"
+    },
+    {
       "name": "get_modes",
       "params": [],
       "returns": "answer"

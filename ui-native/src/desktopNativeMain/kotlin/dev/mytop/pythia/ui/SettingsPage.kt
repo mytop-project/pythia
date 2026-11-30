@@ -24,10 +24,11 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.*
 
 @Composable
-private fun AppUpdatesSettings(connection: PythiaConnection) {
+private fun AppUpdatesSettings(connection: PythiaConnection, onActivity: () -> Unit) {
     var status by remember(connection) { mutableStateOf<Answer?>(null) }
     var failure by remember(connection) { mutableStateOf<Answer?>(null) }
     var busy by remember(connection) { mutableStateOf(false) }
+    var confirmVersion by remember(connection) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(connection) { status = connection.call { getAppUpdate(false) } }
     fun refresh(check: Boolean, channel: String? = null) {
@@ -69,6 +70,10 @@ private fun AppUpdatesSettings(connection: PythiaConnection) {
                         }
                     }
                     TextButton(enabled = !busy, onClick = { refresh(true) }) { Text("Check for updates") }
+                    val version = current.fields["version"]?.text()?.takeIf(String::isNotBlank)
+                    if (current.fields["state"]?.text() == "newer" && version != null) {
+                        Button(enabled = !busy, onClick = { confirmVersion = version }) { Text("Install update…") }
+                    }
                 }
             }
             else -> {
@@ -79,11 +84,35 @@ private fun AppUpdatesSettings(connection: PythiaConnection) {
         if (busy) LoadingStatus("Reading update status…")
         failure?.let { AnswerMessage(it) }
     }
+    confirmVersion?.let { version ->
+        AlertDialog(
+            onDismissRequest = { if (!busy) confirmVersion = null },
+            title = { Text("Install Pythia $version?") },
+            text = { Text("Pythia will download and verify the installer, then close to apply the update.") },
+            confirmButton = {
+                TextButton(enabled = !busy, onClick = install@{
+                    if (busy) return@install
+                    busy = true
+                    failure = null
+                    scope.launch {
+                        try {
+                            val started = connection.call { installAppUpdate(version) }
+                            confirmVersion = null
+                            if (started is Answer.Ok) onActivity() else failure = started
+                        } finally {
+                            busy = false
+                        }
+                    }
+                }) { Text("Install update") }
+            },
+            dismissButton = { TextButton(enabled = !busy, onClick = { confirmVersion = null }) { Text("Cancel") } },
+        )
+    }
 }
 
 /** Settings use backend state; a rejected write never leaves an optimistic switch enabled. */
 @Composable
-internal fun SettingsPage(connection: PythiaConnection) {
+internal fun SettingsPage(connection: PythiaConnection, onActivity: () -> Unit) {
     var modes by remember { mutableStateOf<Answer?>(null) }
     var config by remember { mutableStateOf<Answer?>(null) }
     var result by remember { mutableStateOf<Answer?>(null) }
@@ -157,7 +186,7 @@ internal fun SettingsPage(connection: PythiaConnection) {
             result?.let { AnswerMessage(it, "Setting saved.") }
             if (busy) LoadingStatus("Updating settings…")
         }
-        item { AppUpdatesSettings(connection) }
+        item { AppUpdatesSettings(connection, onActivity) }
         item {
             Text("Library management", style = MaterialTheme.typography.titleMedium)
             AnswerMessage(modes)

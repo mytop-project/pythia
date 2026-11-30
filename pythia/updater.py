@@ -5,7 +5,7 @@ installer's build, size and SHA-256.
 - The lane starts as the one this build was installed from (owner, 2026-11-21: "The updater should default to
   whatever stream is installed"). Promotion publishes a build without rebuilding it, so an installer cannot
   carry its lane: the first check asks which lane has this very build, Stable first, then Testing, else
-  Unstable, and keeps the answer. The person can change it from the tray.
+  Unstable, and keeps the answer. The person can change it in shared Settings or from the legacy tray.
 - Only a release build updates itself (a standalone build CI stamped, pythia._build.CODE above 0). A copy run
   from the repository, or Pythia from a distribution's or the Launchpad package, is updated the way it was
   installed, and the updater says so.
@@ -14,7 +14,7 @@ installer's build, size and SHA-256.
   this one once Pythia has quit, and opens; on Linux the deb or rpm goes in through the system's administrator
   prompt (pkexec), then Pythia starts again. Pythia quits so its files can be replaced.
 
-Network and disk work: never on the Qt thread.
+Network and disk work run off the UI thread.
 """
 
 import hashlib

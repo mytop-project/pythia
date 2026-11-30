@@ -356,7 +356,7 @@ fun LibraryScreen(connection: PythiaConnection) {
                         }) else null,
                     )
                 }
-                "Settings" -> SettingsPage(connection)
+                "Settings" -> SettingsPage(connection, onActivity = { page = "Activity" })
                 "Diagnostics" -> Column(
                     modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
