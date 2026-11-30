@@ -61,7 +61,8 @@ def run(argv: list[str] | None = None) -> int:
                     background=background,
                 )
                 return 1
-        else:
+        mac_preview = sys.platform == "darwin" and ui_hint == "native" and legacy_available
+        if executable is None and (not frozen or mac_preview):
             configured_ui = os.environ.get("PYTHIA_NATIVE_UI")
             if configured_ui:
                 candidate = Path(configured_ui).expanduser()
@@ -77,6 +78,8 @@ def run(argv: list[str] | None = None) -> int:
             message = f"This Pythia installation cannot open the '{ui_hint}' frontend. Start Pythia without --ui."
         elif frozen:
             message = f"The shared Pythia UI is missing from {bundled_ui}."
+            if sys.platform == "darwin" and ui_hint == "native" and legacy_available:
+                message += " For a developer preview, set PYTHIA_NATIVE_UI to the absolute path of the macOS frontend."
             if not legacy_available:
                 message += " Reinstall Pythia to restore it."
         else:

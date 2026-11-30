@@ -92,3 +92,10 @@ libraries for both architectures. The frozen launcher currently looks for
 `native-ui/pythia-ui` beside the host executable, which PyInstaller places in
 `Pythia.app/Contents/MacOS`. The window and authenticated IPC checks need to
 exercise the installed app bundle before the macOS release job drops Qt.
+
+For a developer preview with an existing macOS frontend for your architecture,
+quit Pythia, then run the installed host from a terminal:
+
+```sh
+PYTHIA_NATIVE_UI=/absolute/path/to/pythia-ui /Applications/Pythia.app/Contents/MacOS/pythia --ui native
+```
