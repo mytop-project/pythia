@@ -2078,15 +2078,24 @@ class Backend:
     def _install_wine_for_job(self, job: str):
         from pythia import wine_setup
 
-        last = [-1]
+        last: list[int | None] = [None]
 
         def progress(done: int, total: int):
             step = done * 10 // total if total else -1
             if step != last[0]:
                 last[0] = step
+                with self._lock:
+                    entry = next((row for row in self._jobs if row["id"] == job), None)
+                    if entry is not None:
+                        entry["detail"] = "Downloading Wine" if step < 10 else "Preparing Wine"
+                        if total > 0 and done < total:
+                            entry["progress_percent"] = max(0, min(100, done * 100 // total))
+                        else:
+                            entry.pop("progress_percent", None)
                 self._job_log(
                     job, f"Downloaded {done // 2**20} of {total // 2**20} MB" if total else f"{done // 2**20} MB"
                 )
+                self.jobsChanged.emit(self.get_jobs()["jobs"])
 
         try:
             build = wine_setup.latest()
