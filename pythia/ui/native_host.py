@@ -143,7 +143,12 @@ def run(
             except OSError as error:
                 logger.exception("Could not start the shared UI at %s", executable)
                 reason = error.strerror or str(error)
-                say(f"Could not start the shared UI at {executable}: {reason}")
+                recovery = ""
+                if preview_path is not None:
+                    recovery = "\nCheck the executable and its companion libraries at PYTHIA_NATIVE_UI."
+                elif getattr(sys, "frozen", False):
+                    recovery = "\nReinstall Pythia if the shared UI files are damaged or missing."
+                say(f"Could not start the shared UI at {executable}: {reason}{recovery}\nLog file: {LOG_FILENAME}")
                 return 1
             reader = threading.Thread(target=_log_frontend_errors, args=(frontend,), name="pythia-ui-log", daemon=True)
             try:
