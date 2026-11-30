@@ -58,6 +58,11 @@ fun LibraryScreen(connection: PythiaConnection) {
     var systemFilter by remember { mutableStateOf<String?>(null) }
     var storeFilter by remember { mutableStateOf<String?>(null) }
     var runnerFilter by remember { mutableStateOf<String?>(null) }
+    var collectionFilter by remember(connection) { mutableStateOf<String?>(null) }
+    var collections by remember(connection) { mutableStateOf(emptyList<JsonObject>()) }
+    var collectionError by remember(connection) { mutableStateOf<Answer?>(null) }
+    var collectionRefresh by remember(connection) { mutableIntStateOf(0) }
+    val libraryEvents by connection.events.collectAsState()
     var sort by remember { mutableStateOf(LibrarySort.Title) }
     var sortMenu by remember { mutableStateOf(false) }
     val libraryScroll = rememberLazyListState()
@@ -68,6 +73,16 @@ fun LibraryScreen(connection: PythiaConnection) {
     var downloadFolder by remember(connection) { mutableStateOf("") }
     val search = query.trim()
     val connected = state is PythiaState.Ready
+    LaunchedEffect(connection, connected, collectionRefresh, libraryEvents.firstOrNull { it.name == "collectionsChanged" }?.number) {
+        if (connected) {
+            val loaded = connection.call { getCollections().asAnswer() }
+            if (loaded is Answer.Ok) {
+                collections = loaded.rows("collections")
+                collectionError = null
+                if (collections.none { it["id"]?.text() == collectionFilter }) collectionFilter = null
+            } else collectionError = loaded
+        }
+    }
     LaunchedEffect(connection, connected) {
         if (connected && !startupConfigRead) {
             val config = connection.call { getUiConfig() } as? Answer.Ok
@@ -79,7 +94,7 @@ fun LibraryScreen(connection: PythiaConnection) {
             }
         }
     }
-    LaunchedEffect(search, installed, favourites, sort, systemFilter, platformFilter, storeFilter, runnerFilter) {
+    LaunchedEffect(search, installed, favourites, sort, systemFilter, platformFilter, storeFilter, runnerFilter, collectionFilter) {
         libraryScroll.scrollToItem(0)
     }
     Column(Modifier.fillMaxSize().padding(16.dp).onPreviewKeyEvent {
@@ -159,6 +174,17 @@ fun LibraryScreen(connection: PythiaConnection) {
                             }
                             val stores = remember(answer.value) { libraryFilterOptions(answer.value.games.flatMap { it.stores }) }
                             val runners = remember(answer.value) { libraryFilterOptions(answer.value.games.flatMap { it.runners }) }
+                            val collectionNames = remember(collections) {
+                                collections.mapNotNull { row ->
+                                    val id = row["id"]?.text()?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+                                    id to row["name"]?.text().orEmpty().ifBlank { id }
+                                }.toMap()
+                            }
+                            val collectionMembers = remember(collections, collectionFilter) {
+                                collections.firstOrNull { it["id"]?.text() == collectionFilter }?.let { row ->
+                                    (row["game_ids"] as? JsonArray).orEmpty().map { it.text() }.toSet()
+                                }
+                            }
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 LibraryFilterMenu(
                                     "System", systems.sortedBy { (systemNames[it] ?: it).lowercase() }, systemFilter,
@@ -167,8 +193,16 @@ fun LibraryScreen(connection: PythiaConnection) {
                                 LibraryFilterMenu("Platform", platforms, platformFilter) { platformFilter = it }
                                 LibraryFilterMenu("Store", stores, storeFilter) { storeFilter = it }
                                 LibraryFilterMenu("Runner", runners, runnerFilter) { runnerFilter = it }
+                                LibraryFilterMenu(
+                                    "Collection", collectionNames.keys.toList(), collectionFilter,
+                                    optionLabel = { collectionNames[it] ?: it },
+                                ) { collectionFilter = it }
                             }
-                            val games = remember(answer.value, search, installed, favourites, sort, systemFilter, platformFilter, storeFilter, runnerFilter) {
+                            collectionError?.let {
+                                AnswerMessage(it)
+                                TextButton(onClick = { collectionRefresh++ }) { Text("Retry loading collections") }
+                            }
+                            val games = remember(answer.value, search, installed, favourites, sort, systemFilter, platformFilter, storeFilter, runnerFilter, collectionMembers) {
                                 val byTitle = compareBy<Card> { it.sortName.lowercase() }.thenBy { it.id }
                                 val filtered = answer.value.games.filter { game ->
                                     game.title.contains(search, ignoreCase = true) &&
@@ -176,7 +210,8 @@ fun LibraryScreen(connection: PythiaConnection) {
                                         systemFilter?.let { it in game.systems } != false &&
                                         platformFilter?.let { it in game.platforms } != false &&
                                         storeFilter?.let { it in game.stores } != false &&
-                                        runnerFilter?.let { it in game.runners } != false
+                                        runnerFilter?.let { it in game.runners } != false &&
+                                        (collectionMembers == null || game.id in collectionMembers)
                                 }
                                 filtered.sortedWith(when (sort) {
                                     LibrarySort.Title -> byTitle
@@ -209,6 +244,7 @@ fun LibraryScreen(connection: PythiaConnection) {
                                     systemFilter = null
                                     storeFilter = null
                                     runnerFilter = null
+                                    collectionFilter = null
                                 }) { Text("Clear search and filters") }
                             }
                             LazyColumn(state = libraryScroll, verticalArrangement = Arrangement.spacedBy(4.dp)) {
