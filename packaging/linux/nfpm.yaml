@@ -58,6 +58,8 @@ overrides:
       - libegl1
       - libgl1
       - libfontconfig1
+      - libwayland-client0
+      - libx11-6
       - libxkbcommon0
       - libxkbcommon-x11-0
       - libxcb-cursor0
@@ -72,6 +74,8 @@ overrides:
       - mesa-libEGL
       - mesa-libGL
       - fontconfig
+      - libwayland-client
+      - libX11
       - libxkbcommon
       - libxkbcommon-x11
       - xcb-util-cursor
