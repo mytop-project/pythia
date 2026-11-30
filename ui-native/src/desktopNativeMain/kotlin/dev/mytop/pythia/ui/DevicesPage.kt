@@ -145,7 +145,19 @@ internal fun DevicesPage(connection: PythiaConnection, onActivity: () -> Unit) {
                     else -> when {
                         status == null -> LoadingStatus("Starting pairing…")
                         status !is Answer.Ok -> Unit
-                        mode == "code" -> Text("Enter this code on the handheld you want to pair.")
+                        mode == "code" -> {
+                            val places = invitation.rows("places").mapNotNull { place ->
+                                val address = place["address"]?.text()?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+                                address to place["label"]?.text().orEmpty()
+                            }.distinctBy { it.first }
+                            Text("On Droidtop, open Computers and handhelds, choose Pair a computer, then enter an address below and the code above.")
+                            if (places.isEmpty()) {
+                                Text("No computer address is available. Check your network and start pairing again.")
+                            }
+                            places.forEach { (address, label) ->
+                                Text(if (label.isBlank()) address else "$address ($label)")
+                            }
+                        }
                         else -> Text("Open pairing on the other device. To pair another computer from here, choose Find computers.")
                     }
                 }
