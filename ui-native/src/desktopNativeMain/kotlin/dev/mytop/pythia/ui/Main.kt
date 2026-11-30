@@ -50,6 +50,7 @@ fun main(args: Array<String>) {
     if ("--probe" in args) exitProcess(probe())
     if ("--watch" in args) exitProcess(watch())
     val smoke = "--smoke" in args
+    var smokePassed = false
     application {
         val scope = rememberCoroutineScope()
         val connection = remember { PythiaConnection(scope) }
@@ -69,6 +70,7 @@ fun main(args: Array<String>) {
                     uiLog("smoke: ready")
                     delay(5_000)
                     uiLog("smoke: ok")
+                    smokePassed = true
                 }
                 exitApplication()
             }
@@ -83,6 +85,7 @@ fun main(args: Array<String>) {
             }
         }
     }
+    if (smoke && !smokePassed) exitProcess(1)
 }
 
 /** The Material scheme is the palette from mytop-ui's tokens and nothing else. */
