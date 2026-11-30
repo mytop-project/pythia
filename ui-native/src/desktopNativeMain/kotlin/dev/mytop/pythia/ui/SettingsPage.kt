@@ -2,6 +2,7 @@ package dev.mytop.pythia.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -173,6 +174,48 @@ internal fun SettingsPage(connection: PythiaConnection) {
                 }
             }) { Text(when (action) { "enable" -> "Turn on"; "disable" -> "Turn off"; else -> "Remove" }) } },
             dismissButton = { TextButton(onClick = { confirmation = null }) { Text("Cancel") } })
+    }
+}
+
+@Composable
+internal fun DiagnosticLog(connection: PythiaConnection) {
+    var answer by remember(connection) { mutableStateOf<Answer?>(null) }
+    var refresh by remember(connection) { mutableIntStateOf(0) }
+    LaunchedEffect(connection, refresh) {
+        answer = connection.call { getUiLog() }
+    }
+    Text("Recent log entries", style = MaterialTheme.typography.titleMedium)
+    TextButton(enabled = answer != null, onClick = {
+        answer = null
+        refresh++
+    }) { Text("Refresh log") }
+    when (val snapshot = answer) {
+        null -> LoadingStatus("Loading the diagnostics log…")
+        is Answer.Ok -> {
+            val entries = snapshot.rows("entries").asReversed()
+            if (entries.isEmpty()) {
+                Text("No log entries yet.")
+            } else {
+                SelectionContainer {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        items(entries) { entry ->
+                            val label = listOfNotNull(
+                                entry["level"]?.text()?.takeIf(String::isNotBlank),
+                                entry["source"]?.text()?.takeIf(String::isNotBlank),
+                            ).joinToString(" · ")
+                            Column {
+                                if (label.isNotBlank()) Text(label, style = MaterialTheme.typography.labelMedium)
+                                Text(entry["message"]?.text().orEmpty())
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        else -> AnswerMessage(snapshot)
     }
 }
 

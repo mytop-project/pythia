@@ -39,6 +39,7 @@ import kotlinx.serialization.json.*
 fun LibraryScreen(connection: PythiaConnection) {
     val state by connection.state.collectAsState()
     var page by remember { mutableStateOf("Library") }
+    var startupConfigRead by remember(connection) { mutableStateOf(false) }
     var selected by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var installed by remember { mutableStateOf(false) }
@@ -49,6 +50,18 @@ fun LibraryScreen(connection: PythiaConnection) {
     var saveKeys by remember { mutableStateOf(emptySet<String>()) }
     var downloadFolder by remember(connection) { mutableStateOf("") }
     val search = query.trim()
+    val connected = state is PythiaState.Ready
+    LaunchedEffect(connection, connected) {
+        if (connected && !startupConfigRead) {
+            val config = connection.call { getUiConfig() } as? Answer.Ok
+            if (config != null) {
+                startupConfigRead = true
+                if (config.fields["error_console"]?.text() == "true" && page == "Library" && selected == null) {
+                    page = "Diagnostics"
+                }
+            }
+        }
+    }
     LaunchedEffect(search, installed, favourites) {
         libraryScroll.scrollToItem(0)
     }
@@ -155,6 +168,7 @@ fun LibraryScreen(connection: PythiaConnection) {
                 ) {
                     Text("Diagnostics", style = MaterialTheme.typography.titleLarge)
                     DiagnosticActions(connection)
+                    DiagnosticLog(connection)
                     var refresh by remember(connection) { mutableIntStateOf(0) }
                     var refreshedInfo by remember(connection) { mutableStateOf<Answer?>(null) }
                     var openingFolder by remember(connection) { mutableStateOf(false) }
