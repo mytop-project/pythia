@@ -53,7 +53,7 @@ def run(argv: list[str] | None = None) -> int:
         return 1
     mac_preview = frozen and sys.platform == "darwin" and not bundled_ui.is_file()
     preview_path = None
-    if (not frozen and ui_hint in (None, "native")) or (mac_preview and ui_hint == "native"):
+    if (not frozen or mac_preview) and ui_hint in (None, "native"):
         configured = os.environ.get("PYTHIA_NATIVE_UI")
         if configured:
             candidate = Path(configured).expanduser()

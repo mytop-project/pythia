@@ -7,8 +7,10 @@ Release packages
 Download the installer for your system from the
 `Pythia releases <https://github.com/mytop-project/pythia/releases>`_.
 The Windows installer and Linux DEB and RPM packages include the shared UI.
-The macOS disk images use the HTML frontend hosted by Qt. Choose the image
-for Apple silicon or Intel as appropriate.
+Choose the macOS image for Apple silicon or Intel as appropriate. Images built
+without a shared frontend bundle use the HTML frontend hosted by Qt. To use
+a separately built shared frontend with one of those images, set
+``PYTHIA_NATIVE_UI`` to its executable path before launching Pythia.
 
 Launch Pythia from the application menu after installation. The Linux
 packages also provide the ``pythia`` command. Windows and Linux release
