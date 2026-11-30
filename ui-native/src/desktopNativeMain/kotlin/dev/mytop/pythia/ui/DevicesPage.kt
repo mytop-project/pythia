@@ -374,14 +374,15 @@ internal fun DevicesPage(
             title = { Text("Pairing uses your network") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(PAIRING_NETWORK_EXPLANATION)
+                if (busy) LoadingStatus("Saving pairing consent…")
                 networkResult?.let { AnswerMessage(it) }
             } },
             dismissButton = { TextButton(enabled = !busy, onClick = { networkRequest = null }) { Text("Cancel") } },
             confirmButton = { TextButton(enabled = !busy, onClick = {
-                if (!busy) {
+                if (!busy && networkRequest === request) {
                     busy = true
+                    networkResult = null
                     scope.launch {
-                        networkResult = null
                         try {
                             val answer = connection.call { markPairingNetworkExplained() }
                             if (answer is Answer.Ok) { networkRequest = null; startPairing(request) }
@@ -389,7 +390,7 @@ internal fun DevicesPage(
                         } finally { busy = false }
                     }
                 }
-            }) { Text(if (busy) "Working…" else "Continue") } },
+            }) { Text("Continue") } },
         )
     }
     forgetting?.let { device ->
