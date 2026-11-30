@@ -53,7 +53,10 @@ internal fun LibraryReview(connection: PythiaConnection, onActivity: () -> Unit)
             }
             stopError?.let { AnswerMessage(it) }
         }
-        fields?.get("state")?.text() != "none" -> {
+        fields?.get("state")?.text() == "none" -> {
+            fields["message"]?.text()?.takeIf(String::isNotBlank)?.let { AnswerMessage(snapshot, it) }
+        }
+        else -> {
             val job = fields?.get("job")?.text()
             key(job) {
                 fields?.get("root")?.text()?.takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }

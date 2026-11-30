@@ -639,9 +639,11 @@ class Backend:
                 self.lookChanged.emit(failure)
             return
         if result.get("status") == "cancelled":
-            if self._look.fail(job):
-                self.lookChanged.emit({"status": "none"})
-            self._job_finish(job, "Look stopped; nothing was added", cancelled=True)
+            message = "Scan stopped. No games were added."
+            stopped = {"status": "none", "message": message}
+            if self._look.finish(job, stopped):
+                self.lookChanged.emit(stopped)
+            self._job_finish(job, message, cancelled=True)
             return
         result["job"] = job
         if not self._look.finish(job, result):
