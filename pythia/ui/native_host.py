@@ -120,10 +120,18 @@ def run(
             return False
         return True
 
+    def report_frontend_exit(status: int) -> None:
+        reason = f"signal {-status}" if status < 0 and os.name == "posix" else f"status {status}"
+        report_startup_error(
+            f"The shared Pythia UI exited unexpectedly ({reason}). Log file: {LOG_FILENAME}",
+            background=False,
+        )
+
     def show(args, say):
         nonlocal frontend, frontend_log
         if not wait_for_backend(say):
             return 1
+        previous_failure = None
         with lock:
             if stop.is_set():
                 say(f"The shared Pythia UI backend is stopping or could not start. Log file: {LOG_FILENAME}")
@@ -133,7 +141,7 @@ def run(
                 if previous_status is None:
                     return 0
                 if previous_status:
-                    logger.error("Shared UI at %s exited with status %s before reopening", executable, previous_status)
+                    previous_failure = previous_status
             frontend = None
             frontend_log = None
             command = [str(executable)]
@@ -171,6 +179,8 @@ def run(
                 say(f"Could not start the shared UI log reader. Log file: {LOG_FILENAME}")
                 return 1
             frontend_log = reader
+        if previous_failure is not None:
+            threading.Thread(target=report_frontend_exit, args=(previous_failure,), daemon=True).start()
         return 0
 
     def quit_app(_args, _say):
@@ -250,12 +260,7 @@ def run(
             if exited_log is not None:
                 exited_log.join(timeout=0.5)
             if result != 0:
-                logger.error("Shared UI at %s exited with status %s", executable, result)
-                reason = f"signal {-result}" if result < 0 and os.name == "posix" else f"status {result}"
-                report_startup_error(
-                    f"The shared Pythia UI exited unexpectedly ({reason}). Log file: {LOG_FILENAME}",
-                    background=False,
-                )
+                report_frontend_exit(result)
             if not background:
                 return 128 - result if result < 0 and os.name == "posix" else result
         return 0
