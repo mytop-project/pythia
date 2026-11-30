@@ -283,6 +283,8 @@ internal fun DevicesPage(connection: PythiaConnection, onActivity: () -> Unit) {
             Column {
                 Text(device["name"]?.text().orEmpty().ifBlank { "Paired device" }, style = MaterialTheme.typography.titleMedium)
                 val offers = device["offered"] as? JsonObject
+                val sharesLibrary = offers?.get("library")?.text() == "true"
+                val sharesSaves = offers?.get("saves")?.text() == "true"
                 for ((key, label) in listOf("library" to "Share library", "saves" to "Share saves", "launch" to "Allow starting games here")) {
                     val on = (if (key == "launch") device[key] else offers?.get(key))?.text() == "true"
                     ToggleRow(label, on, enabled = !busy, change = change@{
@@ -301,6 +303,13 @@ internal fun DevicesPage(connection: PythiaConnection, onActivity: () -> Unit) {
                             }
                         }
                     })
+                }
+                if (!sharesLibrary || sharesSaves) {
+                    Text(
+                        if (sharesSaves) "Turning off library sharing also turns off save sharing."
+                        else "Turning on save sharing also shares the library.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
                 if (savingDevice == id) LoadingStatus("Saving sharing settings…")
                 deviceChangeResult?.takeIf { it.first == id }?.let { AnswerMessage(it.second, "Sharing settings saved.") }
