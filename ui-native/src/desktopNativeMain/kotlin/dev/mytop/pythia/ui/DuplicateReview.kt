@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.droidtop.lib.ui.contract.Answer
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -27,9 +28,14 @@ internal fun DuplicateReviewDialog(connection: PythiaConnection, onClose: () -> 
     var keepingSeparate by remember { mutableStateOf(false) }
     var submitError by remember { mutableStateOf<Answer?>(null) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(connection, retry) {
-        answer = null
-        answer = connection.call { getMergeCandidates(timeoutMs = 120_000) }
+    val reviewingGroup = selected != null
+    LaunchedEffect(connection, retry, reviewingGroup) {
+        if (!reviewingGroup) {
+            connection.libraryRevision.collect {
+                answer = null
+                answer = connection.call { getMergeCandidates(timeoutMs = 120_000) }
+            }
+        }
     }
     val groups = answer.rows("groups").mapNotNull { row ->
         val records = (row["members"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
