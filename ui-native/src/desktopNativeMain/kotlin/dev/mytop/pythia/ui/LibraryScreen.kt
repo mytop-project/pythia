@@ -845,7 +845,7 @@ private fun GamePage(
                         Text("Could not check whether the game is running.")
                         AnswerMessage(it)
                     }
-                    if ((playState != null && playState !is Answer.Ok) || runningStatusError != null) {
+                    if (primary.retryable || runningStatusError != null) {
                         TextButton(enabled = !busy && !refreshingControls, onClick = {
                             refreshingControls = true
                             play = null
