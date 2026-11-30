@@ -35,7 +35,32 @@ internal fun LibraryReview(connection: PythiaConnection, onActivity: () -> Unit)
         fields?.get("state")?.text() != "none" -> {
             val job = fields?.get("job")?.text()
             key(job) {
+                fields?.get("root")?.text()?.takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                ScanNotes(snapshot.rows("errors"), snapshot.rows("skipped"))
                 ReviewProposals(connection, job, snapshot.rows("proposals"), fields?.get("summary")?.text(), onActivity)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScanNotes(errors: List<JsonObject>, skipped: List<JsonObject>) {
+    if (errors.isEmpty() && skipped.isEmpty()) return
+    var expanded by remember { mutableStateOf(false) }
+    val counts = listOfNotNull(
+        errors.size.takeIf { it > 0 }?.let { "$it with errors" },
+        skipped.size.takeIf { it > 0 }?.let { "$it skipped" },
+    ).joinToString(", ")
+    TextButton(onClick = { expanded = !expanded }) {
+        Text(if (expanded) "Hide scan details" else "Show scan details ($counts)")
+    }
+    if (expanded) {
+        LazyColumn(Modifier.heightIn(max = 200.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(errors + skipped) { note ->
+                Column {
+                    note["path"]?.text()?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    note["message"]?.text()?.let { Text(it) }
+                }
             }
         }
     }
