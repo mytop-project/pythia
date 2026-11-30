@@ -264,12 +264,17 @@ private fun ExportDiagnosticsDialog(connection: PythiaConnection, onClose: () ->
 private fun DiagnosticLogDialog(connection: PythiaConnection, onClose: () -> Unit) {
     var answer by remember { mutableStateOf<Answer?>(null) }
     var refresh by remember { mutableStateOf(0) }
+    var returnedEntries by remember(connection) { mutableStateOf<JsonArray?>(null) }
     LaunchedEffect(connection, refresh) {
         answer = null
-        answer = connection.call { getUiLog() }
+        val snapshot = connection.call { getUiLog() }
+        (snapshot as? Answer.Ok)?.fields?.get("entries")?.let {
+            if (it is JsonArray) returnedEntries = it
+        }
+        answer = snapshot
     }
-    val returnedEntries = (answer as? Answer.Ok)?.fields?.get("entries") as? JsonArray
-    val entries = returnedEntries?.mapNotNull { it as? JsonObject }.orEmpty()
+    val log = returnedEntries
+    val entries = log?.mapNotNull { it as? JsonObject }.orEmpty()
 
     AlertDialog(
         onDismissRequest = onClose,
@@ -279,12 +284,16 @@ private fun DiagnosticLogDialog(connection: PythiaConnection, onClose: () -> Uni
                 when (answer) {
                     null -> LoadingStatus("Loading diagnostic log…")
                     is Answer.Ok -> when {
-                        returnedEntries == null -> Text("Pythia did not return the diagnostic log. Refresh to try again.")
-                        returnedEntries.isEmpty() -> Text("No diagnostic entries yet.")
+                        (answer as? Answer.Ok)?.fields?.get("entries") !is JsonArray ->
+                            Text("Pythia did not return the diagnostic log. Refresh to try again.")
+                        log.isNullOrEmpty() -> Text("No diagnostic entries yet.")
                         entries.isEmpty() -> Text("The diagnostic entries could not be read. Refresh to try again.")
                         else -> Unit
                     }
-                    else -> AnswerMessage(answer)
+                    else -> {
+                        if (entries.isNotEmpty()) Text("Showing the last loaded log.")
+                        AnswerMessage(answer)
+                    }
                 }
                 if (entries.isNotEmpty()) {
                     Text("Newest first")
