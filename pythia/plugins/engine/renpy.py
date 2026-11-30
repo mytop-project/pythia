@@ -1,11 +1,8 @@
 """
 Ren'Py engine plugin. Wraps renpy_patch/patch.py's existing, already-proven functions
-unchanged for detect()/enable() -- no logic rewritten, since version/lib-prefix
-detection and the ARM/x86_64 lib-add are already correct. platform_status() is new
-composition logic (not a patch.py rewrite): it turns get_lib_naming_info()'s existing
-per-platform folder check into the {supported, requires, fixable} shape every engine
-plugin reports. Every gap Ren'Py has is fixable by construction -- closing exactly
-that gap is the whole reason renpy_patch exists.
+for version and library layout detection and to add the requested Linux runtime
+libraries. The compatibility report describes which platform libraries an install
+already has and which ones the patcher can add.
 """
 
 import re
@@ -112,16 +109,28 @@ class RenpyEnginePlugin(EnginePlugin):
         return status
 
     def enable(self, game_root: Path, target_platforms: list, ctx) -> dict:
-        """Add whatever fixable platform gaps renpy_patch knows how to close.
-        target_platforms is accepted for interface consistency but not selectively
-        honored yet -- process_game_root() always attempts both linux-x86_64 and
-        linux-aarch64 in one pass (see renpy_patch's ARCH_TARGETS), and this wraps
-        that behavior unchanged rather than rewriting it to filter per-call."""
+        """Add the requested platform libraries and confirm they are present."""
         game_root = Path(game_root)
+        platforms = set(target_platforms)
+        report = self.platform_status(game_root, ctx)
+        unavailable = sorted(
+            platform for platform in platforms
+            if not (report.get(platform, {}).get("supported") or report.get(platform, {}).get("fixable"))
+        )
+        if unavailable:
+            return {"status": "error", "message": f"Cannot add Ren'Py support for {', '.join(unavailable)}."}
+        missing = {platform for platform in platforms if not report[platform]["supported"]}
+        if not missing:
+            return {"status": "ok", "summary": f"{game_root.name}: already complete"}
         cache_root = ctx.cache_dir(self.id)
         resolve_cache = patch.ResolveCache(cache_root)
-        summary = patch.process_game_root(game_root, game_root.name, cache_root, False, resolve_cache, ctx.log)
-        return {"summary": summary}
+        summary = patch.process_game_root(
+            game_root, game_root.name, cache_root, False, resolve_cache, ctx.log, platforms=missing
+        )
+        updated = self.platform_status(game_root, ctx)
+        if any(not updated[platform]["supported"] for platform in missing):
+            return {"status": "error", "message": summary}
+        return {"status": "ok", "summary": summary}
 
     def capabilities(self, ctx) -> dict:
         """renpy_patch is stdlib-only with no separate install step -- it can always

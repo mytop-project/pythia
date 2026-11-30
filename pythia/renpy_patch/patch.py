@@ -303,7 +303,7 @@ def ensure_cached_platform_folder(sdk_version, kind, folder_name, cache_root, lo
 # Process a single game root. Always ensures both x86_64 and aarch64. Returns
 # one summary line.
 # ---------------------------------------------------------------------------
-def process_game_root(root: Path, label: str, cache_root: Path, dry_run: bool, resolve_cache, log):
+def process_game_root(root: Path, label: str, cache_root: Path, dry_run: bool, resolve_cache, log, *, platforms=None):
     log(f"== {label} ==")
 
     prefix, pyver, found = get_lib_naming_info(root)
@@ -323,6 +323,8 @@ def process_game_root(root: Path, label: str, cache_root: Path, dry_run: bool, r
     failed = []
 
     for arch_key, platform, kind in ARCH_TARGETS:
+        if platforms is not None and platform not in platforms:
+            continue
         folder_name = f"{prefix}{platform}"
         target_dir = root / "lib" / folder_name
 
