@@ -18,6 +18,8 @@ from pythia.util.log import LOG_FILENAME, logger
 
 def _frontend_environment() -> dict[str, str]:
     environment = os.environ.copy()
+    if sys.platform.startswith("linux"):
+        environment.setdefault("SDL_APP_ID", "net.pythia.Pythia")
     if getattr(sys, "frozen", False) and sys.platform.startswith("linux"):
         # PyInstaller prepends its Python libraries for in-process extension
         # loading. The separate Compose executable resolves its own libraries.
