@@ -851,6 +851,9 @@ private fun GamePage(
                         var expanded by remember(folder.path) { mutableStateOf(false) }
                         Column {
                             Text(folder.path)
+                            folder.version?.takeIf(String::isNotBlank)?.let {
+                                Text("Version: $it", style = MaterialTheme.typography.bodySmall)
+                            }
                             LocalFolderActions(folder.path)
                             Box {
                                 var kindMenu by remember(folder.path) { mutableStateOf(false) }
