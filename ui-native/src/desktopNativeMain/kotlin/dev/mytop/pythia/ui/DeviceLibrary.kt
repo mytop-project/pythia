@@ -69,6 +69,7 @@ internal fun DeviceLibraryDialog(
     var copying by remember(deviceId) { mutableStateOf<String?>(null) }
     var launching by remember(deviceId) { mutableStateOf<String?>(null) }
     var actionResult by remember(deviceId) { mutableStateOf<Pair<String, Answer>?>(null) }
+    var search by remember(deviceId) { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     LaunchedEffect(connection, deviceId, retry) {
         answer = null
@@ -77,9 +78,17 @@ internal fun DeviceLibraryDialog(
     val permissions = (answer as? Answer.Ok)?.fields?.get("offered") as? JsonObject
     val canPlayThere = permissions?.get("launch")?.text() == "true"
     val busy = copying != null || launching != null
-    val games = answer.rows("games").mapNotNull { row ->
-        row["key"]?.text()?.takeIf(String::isNotBlank)?.let { it to row }
-    }.distinctBy { it.first }
+    val games = remember(answer) {
+        answer.rows("games").mapNotNull { row ->
+            row["key"]?.text()?.takeIf(String::isNotBlank)?.let { it to row }
+        }.distinctBy { it.first }
+    }
+    val query = search.trim()
+    val shownGames = remember(games, query) {
+        games.filter { (_, row) ->
+            query.isEmpty() || row["title"]?.text()?.contains(query, ignoreCase = true) == true
+        }
+    }
     AlertDialog(
         onDismissRequest = { if (!busy) onClose() },
         title = { Text("Shared by $deviceName") },
@@ -94,12 +103,23 @@ internal fun DeviceLibraryDialog(
                                 if (permissions?.get("library")?.text() == "true") "No games are available to copy."
                                 else "This device has not shared its library with this computer."
                             )
-                            else Text("Copying adds the game to this computer’s first game folder.")
+                            else {
+                                Text("Copying adds the game to this computer’s first game folder.")
+                                OutlinedTextField(
+                                    value = search, onValueChange = { search = it }, enabled = !busy, singleLine = true,
+                                    label = { Text("Search shared games") }, modifier = Modifier.fillMaxWidth(),
+                                )
+                                if (shownGames.isEmpty()) Text("No shared games match your search.")
+                            }
                         }
                         else -> AnswerMessage(loaded)
                     }
+                    actionResult?.takeIf { (key, _) -> shownGames.none { it.first == key } }?.let { (_, result) ->
+                        val message = (result as? Answer.Ok)?.fields?.get("message")?.text()?.takeIf(String::isNotBlank)
+                        AnswerMessage(result, message ?: "Started on $deviceName.")
+                    }
                 }
-                items(games, key = { it.first }) { (key, row) ->
+                items(shownGames, key = { it.first }) { (key, row) ->
                     val title = row["title"]?.text().orEmpty().ifBlank { "Untitled game" }
                     val version = row["version"]?.text()?.takeIf(String::isNotBlank)
                     val size = row["size"]?.text()?.toLongOrNull()?.takeIf { it > 0 }?.let { ValueFormat.size(it) }
