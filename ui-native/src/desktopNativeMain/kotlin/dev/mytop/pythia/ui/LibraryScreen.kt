@@ -17,6 +17,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
@@ -1145,6 +1146,9 @@ private fun GamePage(
         )
     }
     storeDraft?.let { draft ->
+        @Suppress("DEPRECATION")
+        val clipboard = LocalClipboardManager.current
+        var clipboardEmpty by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { if (!savingStore) { storeResult = null; storeDraft = null } },
             title = { Text("Link a store page") },
@@ -1152,9 +1156,27 @@ private fun GamePage(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (storeFolder.isNotBlank()) Text("Folder: $storeFolder")
                     OutlinedTextField(
-                        value = draft, onValueChange = { storeDraft = it; storeResult = null }, enabled = !savingStore,
+                        value = draft, onValueChange = {
+                            storeDraft = it
+                            storeResult = null
+                            clipboardEmpty = false
+                        }, enabled = !savingStore,
                         singleLine = true, label = { Text("Store URL or DLsite work code") },
                     )
+                    TextButton(enabled = !savingStore, onClick = {
+                        val pasted = clipboard.getText()?.text?.trim().orEmpty()
+                        clipboardEmpty = pasted.isBlank()
+                        if (!clipboardEmpty) {
+                            storeDraft = pasted
+                            storeResult = null
+                        }
+                    }) { Text("Paste link") }
+                    if (clipboardEmpty) {
+                        Text(
+                            "The clipboard has no text to paste.",
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        )
+                    }
                     storeResult?.let { AnswerMessage(it) }
                 }
             },
