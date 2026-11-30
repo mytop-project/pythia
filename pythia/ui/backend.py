@@ -241,6 +241,7 @@ class Backend:
         self._onboarding_paths: set[str] = set()
         self._merge_lock = threading.Lock()
         self._store_scan_lock = threading.Lock()
+        self._update_check_lock = threading.Lock()
         self._copying_shared_games: set[tuple[str, str]] = set()
         self._wine_setup_lock = threading.Lock()
         self._log_handler = _UiLogHandler(self)
@@ -1870,15 +1871,37 @@ class Backend:
         )
         self.accountSyncComplete.emit(f95_plugin.id, _jsonable(result))
 
-    @method()
+    @method(returns="answer")
+    @_guarded
     def check_updates(self):
         """Library > Check all updates: the real F95zone pass (plugins/library/
         f95_updates.run_update_check) over every game with an F95zone id. Other
         stores have no update check yet; the result says how many were checked."""
-        job = self._job_start("updates", "Check for updates", "Games with an F95zone id", cancellable=True)
-        threading.Thread(target=self._check_updates_worker, args=(job,), daemon=True).start()
+        if not self._update_check_lock.acquire(blocking=False):
+            return {"status": "error", "message": "An update check is already running. See Activity for progress."}
+        started = False
+        try:
+            job = self._job_start("updates", "Check for updates", "Games with an F95zone id", cancellable=True)
+            try:
+                threading.Thread(target=self._check_updates_worker, args=(job,), daemon=True).start()
+                started = True
+            except RuntimeError:
+                logger.exception("Could not start checking for updates")
+                message = "Could not start the update check. Try again."
+                self._job_finish(job, message, ok=False)
+                return {"status": "error", "message": message}
+        finally:
+            if not started:
+                self._update_check_lock.release()
+        return {"status": "ok", "job": job}
 
     def _check_updates_worker(self, job: str):
+        try:
+            self._run_update_check(job)
+        finally:
+            self._update_check_lock.release()
+
+    def _run_update_check(self, job: str):
         from pythia.plugins.library import f95_updates
 
         try:
@@ -1891,14 +1914,20 @@ class Backend:
             self._job_finish(job, str(exc), ok=False)
             self.updateCheckComplete.emit({"status": "error", "message": str(exc)})
             return
-        self.refresh_games()
         errors = result.get("errors") or []
         summary = f"{result.get('checked', 0)} checked, {result.get('updated', 0)} with an update"
         if errors:
             summary += f", {len(errors)} failed"
         if result.get("cancelled"):
             summary = "Stopped: " + summary
-        self._job_finish(job, summary, ok=not errors, cancelled=bool(result.get("cancelled")))
+        ok = not errors
+        try:
+            self.refresh_games()
+        except Exception:  # noqa: BLE001 -- retain the recorded check results
+            logger.exception("Could not refresh the library after checking for updates")
+            summary += ". Could not refresh the library. See the Pythia log."
+            ok = False
+        self._job_finish(job, summary, ok=ok, cancelled=bool(result.get("cancelled")))
         self.updateCheckComplete.emit(_jsonable({"status": "ok", **result}))
 
     @method(returns="string")

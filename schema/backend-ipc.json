@@ -924,7 +924,7 @@
     {
       "name": "check_updates",
       "params": [],
-      "returns": "none"
+      "returns": "answer"
     },
     {
       "name": "clear_finished_jobs",
