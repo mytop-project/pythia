@@ -944,7 +944,9 @@ class Backend:
     def stop_watch(self):
         with self._lock:
             stop_event = self._watch_stop_event
-            if stop_event is None or stop_event.is_set():
+            if stop_event is None:
+                return {"status": "ok", "already_stopped": True}
+            if stop_event.is_set():
                 return {"status": "ok"}
             watch_job = self._watcher.get("job") if self._watcher else None
             job = next((j for j in self._jobs if j["id"] == watch_job and j["state"] == "running"), None)

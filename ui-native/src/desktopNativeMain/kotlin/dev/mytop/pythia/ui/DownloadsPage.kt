@@ -114,7 +114,14 @@ internal fun DownloadsPage(
                     Text("Watching while this program runs: $it")
                 }
                 Button(enabled = !busy && !stopping && loadError == null, onClick = {
-                    runAction("Stopping the folder watch…") { result = connection.call { stopWatch() }; reload() }
+                    runAction("Stopping the folder watch…") {
+                        val stopped = connection.call { stopWatch() }
+                        if (stopped is Answer.Ok && stopped.fields["already_stopped"]?.text() == "true") {
+                            successMessage = "The folder watch already stopped."
+                        }
+                        result = stopped
+                        reload()
+                    }
                 }) { Text("Stop watching") }
             } else if (intake is Answer.Ok && loadError == null) {
                 Text("Watch a folder for new files you may want to add to the library.")
