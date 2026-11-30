@@ -322,8 +322,8 @@ internal fun DiagnosticLog(connection: PythiaConnection) {
             if (answer == null) answer = connection.call { getUiLog() }
             return@LaunchedEffect
         }
-        connection.events
-            .map { events -> events.firstOrNull { it.name == "uiLog" }?.number }
+        connection.viewRevisions
+            .map { it["uiLog"] }
             .distinctUntilChanged()
             .conflate()
             .collect {

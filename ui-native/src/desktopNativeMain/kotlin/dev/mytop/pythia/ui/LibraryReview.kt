@@ -27,8 +27,8 @@ internal fun LibraryReview(connection: PythiaConnection, onActivity: () -> Unit)
         refresh++
     }
     LaunchedEffect(connection, refresh) {
-        connection.events
-            .map { events -> events.firstOrNull { it.name == "lookChanged" }?.number }
+        connection.viewRevisions
+            .map { it["lookChanged"] }
             .distinctUntilChanged()
             .conflate()
             .collect {

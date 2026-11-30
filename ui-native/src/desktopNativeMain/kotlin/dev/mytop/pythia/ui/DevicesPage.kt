@@ -53,7 +53,7 @@ internal fun DevicesPage(
     var findingComputers by remember { mutableStateOf(false) }
     var pickingComputer by remember(connection) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    val events by connection.events.collectAsState()
+    val revisions by connection.viewRevisions.collectAsState()
     val pairingJobId = (codePairingRequest as? Answer.Ok)?.fields?.get("job")?.text()
     var pairingJob by remember(connection, pairingJobId) { mutableStateOf<JsonObject?>(null) }
     var pairingStatusRetry by remember(connection, pairingJobId) { mutableIntStateOf(0) }
@@ -63,7 +63,7 @@ internal fun DevicesPage(
     val pairingJobState = pairingJob?.get("state")?.text()
     val pairingJobPending = !pairingJobId.isNullOrBlank() &&
         (pairingJobState == "running" || (pairingJobState == null && !pairingStatusUnavailable))
-    LaunchedEffect(connection, pairingJobId, pairingStatusRetry, events.firstOrNull { it.name == "jobsChanged" }?.number) {
+    LaunchedEffect(connection, pairingJobId, pairingStatusRetry, revisions["jobsChanged"]) {
         if (!pairingJobId.isNullOrBlank() && pairingJobState != "done" && pairingJobState != "failed") {
             val snapshot = connection.call { getJobs() }
             val matchingJob = snapshot.rows("jobs").firstOrNull { it["id"]?.text() == pairingJobId }
@@ -104,7 +104,7 @@ internal fun DevicesPage(
         }
     }
     val completedPairing = pairingJobId.takeIf { pairingJobState == "done" }
-    LaunchedEffect(connection, deviceRefresh, completedPairing, events.firstOrNull { it.name == "handheldsChanged" }?.number) {
+    LaunchedEffect(connection, deviceRefresh, completedPairing, revisions["handheldsChanged"]) {
         retryingDevices = true
         val requestedRefresh = deviceRefresh
         val snapshot = connection.call { getHandhelds() }

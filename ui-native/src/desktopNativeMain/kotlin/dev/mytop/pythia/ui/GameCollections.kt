@@ -139,9 +139,9 @@ internal fun GameCollectionsDialog(connection: PythiaConnection, gameId: String,
     var saving by remember(connection, gameId) { mutableStateOf(false) }
     var loading by remember(connection) { mutableStateOf(true) }
     var refresh by remember(connection) { mutableIntStateOf(0) }
-    val events by connection.events.collectAsState()
+    val revisions by connection.viewRevisions.collectAsState()
     val scope = rememberCoroutineScope()
-    LaunchedEffect(connection, refresh, events.firstOrNull { it.name == "collectionsChanged" }?.number) {
+    LaunchedEffect(connection, refresh, revisions["collectionsChanged"]) {
         loading = true
         val loaded = connection.call { getCollections().asAnswer() }
         if (loaded is Answer.Ok) {

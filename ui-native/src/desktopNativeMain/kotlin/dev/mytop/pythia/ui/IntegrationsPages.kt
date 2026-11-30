@@ -204,9 +204,9 @@ internal fun AccountsPage(connection: PythiaConnection) {
     var jobsRefresh by remember(connection) { mutableIntStateOf(0) }
     var jobsError by remember(connection) { mutableStateOf<Answer?>(null) }
     var activeSyncs by remember(connection) { mutableStateOf(emptySet<String>()) }
-    val events by connection.events.collectAsState()
+    val revisions by connection.viewRevisions.collectAsState()
     val scope = rememberCoroutineScope()
-    LaunchedEffect(connection, refresh, events.firstOrNull { it.name == "accountSyncComplete" }?.number) {
+    LaunchedEffect(connection, refresh, revisions["accountSyncComplete"]) {
         refreshingAccounts = true
         val snapshot = connection.call { getAccountPlugins() }
         if (snapshot is Answer.Ok) answer = snapshot
@@ -214,8 +214,8 @@ internal fun AccountsPage(connection: PythiaConnection) {
         refreshingAccounts = false
     }
     LaunchedEffect(connection, jobsRefresh) {
-        connection.events
-            .map { events -> events.firstOrNull { it.name == "jobsChanged" }?.number }
+        connection.viewRevisions
+            .map { it["jobsChanged"] }
             .distinctUntilChanged()
             .conflate()
             .collect {

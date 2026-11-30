@@ -48,7 +48,7 @@ internal fun DownloadsPage(
     var downloaderRetry by remember(connection) { mutableStateOf(0) }
     var loadingDownloaders by remember(connection) { mutableStateOf(true) }
     var program by remember(connection) { mutableStateOf("") }
-    val events by connection.events.collectAsState()
+    val revisions by connection.viewRevisions.collectAsState()
     val scope = key(connection) { rememberCoroutineScope() }
     suspend fun reload() {
         val generation = ++loadGeneration
@@ -72,7 +72,7 @@ internal fun DownloadsPage(
             try { action() } finally { busy = false }
         }
     }
-    LaunchedEffect(connection, retry, events.firstOrNull { it.name == "intakeChanged" }?.number) { reload() }
+    LaunchedEffect(connection, retry, revisions["intakeChanged"]) { reload() }
     LaunchedEffect(connection, downloaderRetry) {
         loadingDownloaders = true
         downloaders = connection.call { getDownloaderPlugins() }

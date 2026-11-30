@@ -154,7 +154,8 @@ class PythiaConnection(
                             _events.update { listOf(event) + it.take(MAX_EVENTS - 1) }
                             when (e.name) {
                                 "collectionsChanged", "libraryFoldersChanged", "jobsChanged", "intakeChanged",
-                                "platformEnableComplete", "modesChanged" ->
+                                "platformEnableComplete", "modesChanged", "handheldsChanged", "lookChanged",
+                                "accountSyncComplete", "uiLog" ->
                                     _viewRevisions.update { it + (e.name to event.number) }
                             }
                             if (e.name in setOf("gamesChanged", "gameStarted", "gameStopped")) {
