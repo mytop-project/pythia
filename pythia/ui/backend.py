@@ -3661,15 +3661,20 @@ class Backend:
             self.jobsChanged.emit(self.get_jobs()["jobs"])
             updater.apply(installer)
         except Exception as exc:  # noqa: BLE001 -- keep the app open and show the failure in Activity
+            with self._lock:
+                self._cancels.pop(job, None)
+                was_cancelled = cancelled()
             if installer is not None:
                 shutil.rmtree(os.path.dirname(installer), ignore_errors=True)
-            if isinstance(exc, updater.UpdateCancelled):
-                self._job_finish(job, "Pythia update cancelled.", cancelled=True)
-            else:
-                logger.exception("Could not prepare the Pythia update")
-                self._job_finish(job, str(exc) or "Could not prepare the Pythia update.", ok=False)
-            with self._lock:
-                self._app_update_running = False
+            try:
+                if was_cancelled or isinstance(exc, updater.UpdateCancelled):
+                    self._job_finish(job, "Pythia update cancelled.", cancelled=True)
+                else:
+                    logger.exception("Could not prepare the Pythia update")
+                    self._job_finish(job, str(exc) or "Could not prepare the Pythia update.", ok=False)
+            finally:
+                with self._lock:
+                    self._app_update_running = False
             return
         self._job_finish(job, "Installer started. Pythia will close.")
         if self._on_quit is not None:
