@@ -1154,7 +1154,7 @@ class Backend:
                     [command_str], Path(watch_dir_str), detected, stop_event=stop_event,
                     on_read_error=read_error, create_folder=False,
                 )
-                if not stop_event.is_set() and process.returncode not in (None, 0):
+                if process is not None and not stop_event.is_set() and process.returncode not in (None, 0):
                     failure = f"{Path(command_str).name} exited with code {process.returncode}."
             else:
                 downloads.watch(Path(watch_dir_str), detected, stop_event=stop_event, on_read_error=read_error)

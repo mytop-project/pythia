@@ -110,18 +110,21 @@ def launch_and_watch(
     on_read_error: Callable[[bool], None] | None = None,
     *,
     create_folder: bool = True,
-) -> subprocess.Popen:
+) -> subprocess.Popen | None:
     """
     Launch `command` as its own process/window, then poll `watch_dir` (in the calling
     thread -- run this on a background thread yourself, same pattern as onboarding/
     scanning) for files that appear after launch, calling `on_new_file(path)` for each
     new one. Returns the process handle once watching stops, either because the
     process exited (if stop_when_process_exits) or `stop_event` was set.
+    Returns None if the watch was stopped before starting the program.
     """
     watch_dir = Path(watch_dir)
     if create_folder:
         watch_dir.mkdir(parents=True, exist_ok=True)
     seen = _snapshot(watch_dir)
+    if stop_event is not None and stop_event.is_set():
+        return None
 
     stdout_pipe = subprocess.PIPE if stdout_watcher else None
     proc = subprocess.Popen(command, stdout=stdout_pipe, stderr=subprocess.STDOUT, text=True)
