@@ -11,6 +11,8 @@ import datetime
 import hashlib
 import json
 import os
+from functools import lru_cache
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 
@@ -328,6 +330,20 @@ def _screenshot_index(role: str) -> int | None:
         return 0
     head, _, tail = role.partition(":")
     return int(tail) if head == "screenshot" and tail.isdigit() else None
+
+
+@lru_cache(maxsize=256)
+def cover_thumbnail(path: Path, _version: tuple[int, int, int]) -> bytes | None:
+    """Resize a local cover. The file's timestamps and size invalidate the cached pixels."""
+    from PIL import Image
+
+    with Image.open(path) as image:
+        if image.width * image.height > 16_000_000:
+            return None
+        image.thumbnail((96, 128))
+        with image.convert("RGB") as rgb, BytesIO() as buffer:
+            rgb.save(buffer, format="JPEG", quality=80)
+            return buffer.getvalue()
 
 
 def art_path(entries: list[dict], role: str) -> tuple[Path | None, str | None]:

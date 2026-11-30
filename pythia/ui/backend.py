@@ -3274,21 +3274,19 @@ class Backend:
     def get_game_thumbnail(self, game_id: str):
         """Return a small cover for a visible native library row."""
         from base64 import b64encode
-        from io import BytesIO
-
-        from PIL import Image
 
         game = self._game_of(game_id)
         path, _ = gaming_api.art_path(game.get("entries") or [], "cover") if game else (None, None)
         if path is None:
             return self._unavailable("get_game_thumbnail", "This game has no cover.")
-        with Image.open(path) as image:
-            if image.width * image.height > 16_000_000:
-                return self._unavailable("get_game_thumbnail", "This cover is too large.")
-            image.thumbnail((96, 128))
-            with BytesIO() as buffer:
-                image.convert("RGB").save(buffer, format="JPEG", quality=80)
-                return {"status": "ok", "data": b64encode(buffer.getvalue()).decode("ascii")}
+        try:
+            info = path.stat()
+            pixels = gaming_api.cover_thumbnail(path, (info.st_mtime_ns, info.st_ctime_ns, info.st_size))
+        except OSError:
+            return self._unavailable("get_game_thumbnail", "This cover could not be read.")
+        if pixels is None:
+            return self._unavailable("get_game_thumbnail", "This cover is too large.")
+        return {"status": "ok", "data": b64encode(pixels).decode("ascii")}
 
     def _library_records(self) -> list[dict]:
         with self._lock:
