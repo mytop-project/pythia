@@ -303,7 +303,15 @@ private fun AccountRow(
             } }) { Text("Save ${spec["label"]?.text() ?: "account value"}") }
         }
         if (connected) TextButton(enabled = !busy && !accountStale && !syncing, onClick = { runAction {
-            result = connection.call { syncAccount(id) }
+            val answer = connection.call { syncAccount(id) }
+            result = answer
+            if (answer is Answer.Ok) {
+                successMessage = if (answer.fields["already_syncing"]?.text() == "true") {
+                    "This account is already syncing. See Activity for progress."
+                } else {
+                    "Sync requested. See Activity for progress."
+                }
+            }
             refreshSyncStatus()
         } }) {
             Text(when {

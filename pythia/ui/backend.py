@@ -1804,9 +1804,11 @@ class Backend:
             credentials.clear_local_credentials(plugin_id)
         return {"status": "ok"}
 
-    @method("string")
+    @method("string", returns="answer")
+    @_guarded
     def sync_account(self, plugin_id: str):
-        self._start_account_sync(plugin_id)
+        started = self._start_account_sync(plugin_id)
+        return {"status": "ok", "already_syncing": not started}
 
     def _start_account_sync(self, plugin_id: str) -> bool:
         with self._lock:

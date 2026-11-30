@@ -2289,7 +2289,7 @@
           "type": "string"
         }
       ],
-      "returns": "none"
+      "returns": "answer"
     },
     {
       "name": "sync_all_accounts",
