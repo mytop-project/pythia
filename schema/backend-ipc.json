@@ -522,6 +522,10 @@
         },
         "size": {
           "type": "integer"
+        },
+        "uri": {
+          "type": "string",
+          "optional": true
         }
       }
     },

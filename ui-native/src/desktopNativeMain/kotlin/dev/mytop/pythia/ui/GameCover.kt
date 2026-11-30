@@ -27,12 +27,13 @@ internal fun GameCover(
     thumbnail: Boolean = false,
     role: String = "cover",
     imageLabel: String? = null,
+    expectedUri: String? = null,
 ) {
-    var cover by remember(connection, gameId, thumbnail, role) { mutableStateOf<ImageBitmap?>(null) }
-    var loading by remember(connection, gameId, thumbnail, role) { mutableStateOf(true) }
-    var retry by remember(connection, gameId, thumbnail, role) { mutableStateOf(0) }
-    LaunchedEffect(connection, gameId, thumbnail, role, retry) {
-        val encoded = if (thumbnail) readThumbnail(connection, gameId) else readGameImage(connection, gameId, role)
+    var cover by remember(connection, gameId, thumbnail, role, expectedUri) { mutableStateOf<ImageBitmap?>(null) }
+    var loading by remember(connection, gameId, thumbnail, role, expectedUri) { mutableStateOf(true) }
+    var retry by remember(connection, gameId, thumbnail, role, expectedUri) { mutableStateOf(0) }
+    LaunchedEffect(connection, gameId, thumbnail, role, expectedUri, retry) {
+        val encoded = if (thumbnail) readThumbnail(connection, gameId) else readGameImage(connection, gameId, role, expectedUri)
         cover = if (encoded == null) null else withContext(Dispatchers.Default) {
             runCatching {
                 val image = SkiaImage.makeFromEncoded(encoded)
@@ -71,7 +72,7 @@ private suspend fun readThumbnail(connection: PythiaConnection, gameId: String):
 }
 
 @OptIn(ExperimentalEncodingApi::class)
-private suspend fun readGameImage(connection: PythiaConnection, gameId: String, role: String): ByteArray? {
+private suspend fun readGameImage(connection: PythiaConnection, gameId: String, role: String, expectedUri: String?): ByteArray? {
     val maxBytes = if (role.startsWith("screenshot:")) MAX_SCREENSHOT_BYTES else MAX_COVER_BYTES
     var bytes: ByteArray? = null
     var offset = 0
@@ -79,6 +80,8 @@ private suspend fun readGameImage(connection: PythiaConnection, gameId: String, 
     while (true) {
         val answer = connection.call { getGameArtData(gameId, role, offset.toLong(), IMAGE_CHUNK_BYTES).asAnswer() }
         val fields = (answer as? Answer.Ok)?.fields ?: return null
+        val actualUri = fields["uri"]?.text()?.takeIf(String::isNotBlank)
+        if (expectedUri != null && actualUri != null && expectedUri != actualUri) return null
         val size = fields["size"]?.text()?.toIntOrNull()?.takeIf { it in 1..maxBytes } ?: return null
         if (fields["offset"]?.text()?.toIntOrNull() != offset) return null
         val chunkRevision = fields["revision"]?.text()?.takeIf(String::isNotBlank)

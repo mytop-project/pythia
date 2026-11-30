@@ -316,6 +316,7 @@ class _GetGameArtDataResult(TypedDict):
 
 class GetGameArtDataResult(_GetGameArtDataResult, total=False):
     revision: str
+    uri: str
 
 
 class ArtFile(TypedDict):

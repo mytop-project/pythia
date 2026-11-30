@@ -1518,7 +1518,10 @@ private fun GameScreenshotsDialog(connection: PythiaConnection, gameId: String, 
                             TextButton(enabled = position > 0, onClick = { position-- }) { Text("Previous") }
                             TextButton(enabled = position < screenshots.lastIndex, onClick = { position++ }) { Text("Next") }
                         }
-                        GameCover(connection, gameId, role = "screenshot:$index", imageLabel = label)
+                        GameCover(
+                            connection, gameId, role = "screenshot:$index", imageLabel = label,
+                            expectedUri = current?.get("uri")?.text()?.takeIf(String::isNotBlank),
+                        )
                     }
                     else -> {
                         AnswerMessage(loaded)

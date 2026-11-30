@@ -522,6 +522,7 @@ def art_bytes(entries: list[dict], role: str, offset: int = 0, length: int = DEF
     return ui_contract.ok(
         slot="get_game_art_data",
         role=role,
+        uri=path.as_uri(),
         mime=_MIME.get(path.suffix.lower(), "application/octet-stream"),
         size=size,
         revision=f"{before.st_dev}:{before.st_ino}:{before.st_mtime_ns}:{before.st_ctime_ns}",
