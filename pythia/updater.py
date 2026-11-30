@@ -159,7 +159,11 @@ def check() -> dict:
     return {"state": "newer", "line": f"Pythia {info.get('versionName')} is available", "info": info, "channel": current}
 
 
-def download(info: dict, progress=None) -> str:
+class UpdateCancelled(Exception):
+    """The user stopped the download before installer handoff."""
+
+
+def download(info: dict, progress=None, *, cancelled=None) -> str:
     """Downloads this system's installer from [info] and checks it; returns its path."""
     kind = asset_kind()
     assets = info.get("assets")
@@ -189,6 +193,8 @@ def download(info: dict, progress=None) -> str:
             total = size or int(response.headers.get("Content-Length") or 0)
             done = 0
             for block in iter(lambda: response.read(1 << 20), b""):
+                if cancelled is not None and cancelled():
+                    raise UpdateCancelled
                 done += len(block)
                 if size is not None and done > size:
                     raise ValueError("The download exceeds its release size; nothing was installed")
@@ -196,6 +202,8 @@ def download(info: dict, progress=None) -> str:
                 digest.update(block)
                 if progress and total:
                     progress(min(done / total, 1.0))
+        if cancelled is not None and cancelled():
+            raise UpdateCancelled
         if (size is not None and done != size) or digest.hexdigest() != checksum.lower():
             raise ValueError("The download does not match its release; nothing was installed")
     except BaseException:

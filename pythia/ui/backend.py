@@ -3607,7 +3607,7 @@ class Backend:
             self._app_update_running = True
         job = None
         try:
-            job = self._job_start("app-update", "Update Pythia", version)
+            job = self._job_start("app-update", "Update Pythia", version, cancellable=True)
             threading.Thread(target=self._install_app_update_worker, args=(job, version, channel), daemon=True).start()
         except Exception:
             with self._lock:
@@ -3622,6 +3622,7 @@ class Backend:
 
         from pythia import updater
 
+        cancelled = self._cancel_flag(job)
         last_percent = -1
 
         def report_progress(fraction: float) -> None:
@@ -3640,19 +3641,33 @@ class Backend:
         installer = None
         try:
             result = updater.check()
+            if cancelled():
+                raise updater.UpdateCancelled
             if result.get("state") == "error":
                 raise ValueError(result["line"])
             info = result.get("info") or {}
             if result.get("state") != "newer" or result.get("channel") != channel or info.get("versionName") != version:
                 raise ValueError("The available update changed. Check for updates again.")
             self._job_log(job, f"Downloading Pythia {version}")
-            installer = updater.download(info, progress=report_progress)
+            installer = updater.download(info, progress=report_progress, cancelled=cancelled)
+            with self._lock:
+                if cancelled():
+                    raise updater.UpdateCancelled
+                self._cancels.pop(job, None)
+                entry = next((item for item in self._jobs if item["id"] == job), None)
+                if entry is not None:
+                    entry["cancellable"] = False
+                    entry["detail"] = "Starting installer"
+            self.jobsChanged.emit(self.get_jobs()["jobs"])
             updater.apply(installer)
         except Exception as exc:  # noqa: BLE001 -- keep the app open and show the failure in Activity
             if installer is not None:
                 shutil.rmtree(os.path.dirname(installer), ignore_errors=True)
-            logger.exception("Could not prepare the Pythia update")
-            self._job_finish(job, str(exc) or "Could not prepare the Pythia update.", ok=False)
+            if isinstance(exc, updater.UpdateCancelled):
+                self._job_finish(job, "Pythia update cancelled.", cancelled=True)
+            else:
+                logger.exception("Could not prepare the Pythia update")
+                self._job_finish(job, str(exc) or "Could not prepare the Pythia update.", ok=False)
             with self._lock:
                 self._app_update_running = False
             return
@@ -4032,7 +4047,8 @@ class Backend:
         """Stops a running job where Pythia can. The folder watch stops (stop_watch). A scan, a look, adding a
         reviewed look, a store scan, a sync, an update check and combining records stop between two items: the
         job's flag is set and its worker ends at the next item, what it did staying done (the job then ends with
-        ``cancelled`` true). Any other job (one write, a download, a pairing) cannot be stopped half way and
+        ``cancelled`` true). A Pythia update can stop before handing off the installer. Other jobs may not support
+        cancellation and
         the answer says so (``unavailable``); a job that already ended says that."""
         from pythia.ipc import ui_contract
 
