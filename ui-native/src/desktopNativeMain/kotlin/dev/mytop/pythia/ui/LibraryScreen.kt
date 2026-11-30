@@ -672,8 +672,8 @@ private fun GamePage(
                 item {
                     val primary = primaryAction(play)
                     val alreadyRunning = runningQuittable != null
-                    Button(enabled = !busy && !refreshingControls && !alreadyRunning && primary.enabled, onClick = launch@{
-                        if (busy || refreshingControls || runningQuittable != null) return@launch
+                    Button(enabled = !busy && !refreshingControls && runningStatusError == null && !alreadyRunning && primary.enabled, onClick = launch@{
+                        if (busy || refreshingControls || runningStatusError != null || runningQuittable != null) return@launch
                         busy = true
                         gameActionResult = null
                         scope.launch {
@@ -690,6 +690,7 @@ private fun GamePage(
                         Text(when {
                             busy -> "Working…"
                             refreshingControls -> "Checking game status…"
+                            runningStatusError != null -> "Game status unavailable"
                             alreadyRunning -> "Running"
                             else -> primary.label
                         })
@@ -753,7 +754,9 @@ private fun GamePage(
                             }
                         }) { Text("Quit game") }
                     }
-                    if (runningQuittable == false) Text("This game is running. Quit it from the game or its launcher.")
+                    if (runningQuittable == false && runningStatusError == null) {
+                        Text("This game is running. Quit it from the game or its launcher.")
+                    }
                     gameActionResult?.let { (answer, message) -> AnswerMessage(answer, message) }
                     TextButton(enabled = !busy, onClick = { choosingManager = true }) { Text("Open in game manager…") }
                     TextButton(enabled = !busy, onClick = { showingCompatibility = true }) { Text("Engine compatibility…") }
