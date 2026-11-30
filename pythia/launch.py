@@ -61,7 +61,9 @@ def main() -> None:
         multiprocessing.set_start_method("fork", force=True)
     _set_up_locale()
 
-    if len(sys.argv) == 1 or any(flag in sys.argv for flag in ("--ui", "--tray", "--error-console")):
+    if len(sys.argv) == 1 or any(
+        arg in ("--ui", "--tray", "--error-console") or arg.startswith("--ui=") for arg in sys.argv[1:]
+    ):
         try:
             from pythia.ui.app import main as ui_main  # noqa: PLC0415
         except ImportError as ex:

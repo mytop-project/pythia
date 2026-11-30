@@ -24,18 +24,23 @@ def run(argv: list[str] | None = None) -> int:
     argv = sys.argv if argv is None else argv
     background = "--tray" in argv
     ui_hint = None
-    if "--ui" in argv:
-        i = argv.index("--ui")
-        if i + 1 >= len(argv) or not argv[i + 1] or argv[i + 1].startswith("-"):
+    for i, arg in enumerate(argv):
+        if arg == "--ui":
+            ui_hint = argv[i + 1] if i + 1 < len(argv) else ""
+        elif arg.startswith("--ui="):
+            ui_hint = arg.partition("=")[2]
+        else:
+            continue
+        if not ui_hint or ui_hint.startswith("-"):
             report_startup_error("Specify a frontend after --ui, or start Pythia without --ui.", background=background)
             return 1
-        ui_hint = argv[i + 1]
         if ui_hint not in ("native", "desktop", "bigpicture", "web"):
             report_startup_error(
                 f"Unknown frontend {ui_hint!r}. Start Pythia without --ui to open the default frontend.",
                 background=background,
             )
             return 1
+        break
     # Validate the request before forwarding it to an already running Pythia.
     existing = instance.request("ping") if background else request_existing_window()
     if existing is not None:
