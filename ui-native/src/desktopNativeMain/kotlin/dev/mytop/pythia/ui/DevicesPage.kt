@@ -506,6 +506,7 @@ internal fun SaveBackupsPage(
         refreshError = snapshot.takeUnless { it is Answer.Ok }
     }
     LaunchedEffect(connection) { refreshBackups() }
+    val backups = answer.rows("backups")
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             onBack?.let { TextButton(onClick = it) { Text("Back to game") } }
@@ -573,7 +574,6 @@ internal fun SaveBackupsPage(
                 }
             }
         }
-        val backups = answer.rows("backups")
         val visibleBackups = if (gameId == null) {
             backups.filter { it["game"]?.text().orEmpty().contains(query.trim(), ignoreCase = true) }
         } else {
@@ -596,7 +596,7 @@ internal fun SaveBackupsPage(
                 Text(copy["game"]?.text() ?: "Game saves", style = MaterialTheme.typography.titleMedium)
                 Text(listOf("system", "last_snapshot", "state", "size").mapNotNull { copy[it]?.text()?.takeIf(String::isNotBlank) }.joinToString(" · "))
                 val canRestore = copy["key"]?.text().orEmpty().isNotBlank() && copy["path"]?.text().orEmpty().isNotBlank()
-                TextButton(enabled = !busy && canRestore, onClick = { restoring = copy }) { Text("Restore this copy") }
+                TextButton(enabled = !busy && refreshError == null && canRestore, onClick = { restoring = copy }) { Text("Restore this copy") }
                 if (!canRestore) Text("This copy has no game or file location recorded.")
             }
         }
@@ -607,10 +607,19 @@ internal fun SaveBackupsPage(
     restoring?.let { copy ->
         var restoreResult by remember(copy) { mutableStateOf<Answer?>(null) }
         val restored = restoreResult is Answer.Ok
+        val copyKey = copy["key"]?.text().orEmpty()
+        val copyPath = copy["path"]?.text().orEmpty()
+        val copyCurrent = refreshError == null && backups.any {
+            it["key"]?.text() == copyKey && it["path"]?.text() == copyPath
+        }
         AlertDialog(onDismissRequest = { if (!busy) restoring = null }, title = { Text(if (restored) "Saves restored" else "Restore this save copy?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!restored) Text("This replaces the current saves for ${copy["game"]?.text() ?: "this game"}. Pythia keeps the current saves as another copy first.")
+                    if (!restored && !busy && !copyCurrent) {
+                        Text(if (refreshError != null) "Close this dialog and refresh the backup list before restoring."
+                            else "This copy is no longer in the backup list.")
+                    }
                     val copyDetails = listOf("system", "last_snapshot", "size")
                         .mapNotNull { copy[it]?.text()?.takeIf(String::isNotBlank) }.joinToString(" · ")
                     if (copyDetails.isNotEmpty()) Text(copyDetails)
@@ -628,17 +637,18 @@ internal fun SaveBackupsPage(
                 }
             },
             dismissButton = { if (!restored) TextButton(enabled = !busy, onClick = { restoring = null }) { Text("Cancel") } },
-            confirmButton = { TextButton(enabled = !busy, onClick = confirm@{
+            confirmButton = { TextButton(enabled = !busy && (restored || copyCurrent), onClick = confirm@{
                 if (working != null || restoring !== copy) return@confirm
                 if (restored) {
                     restoring = null
                     return@confirm
                 }
+                if (!copyCurrent) return@confirm
                 restoreResult = null
                 working = "Restoring saves…"
                 scope.launch {
                     try {
-                        restoreResult = connection.call { restoreSaveCopy(copy["key"]?.text().orEmpty(), copy["path"]?.text().orEmpty(), copy["title"]?.text().orEmpty()) }
+                        restoreResult = connection.call { restoreSaveCopy(copyKey, copyPath, copy["title"]?.text().orEmpty()) }
                         refreshBackups()
                     } finally { working = null }
                 }
