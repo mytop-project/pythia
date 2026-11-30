@@ -705,6 +705,11 @@ class Backend:
             self._job_finish(job, f"Could not scan {path_str}: {exc}", ok=False)
             self.scanComplete.emit([])
             return
+        except Exception:  # noqa: BLE001 -- a plugin error must also finish the visible scan job
+            logger.exception("Library scan failed for %s", path_str)
+            self._job_finish(job, f"Could not finish scanning {path_str}. See the diagnostics log for details.", ok=False)
+            self.scanComplete.emit([])
+            return
         for r in results:
             if r["status"] == "ok":
                 self._job_log(job, f"  -> game_id {r['game_id']}")
