@@ -978,8 +978,10 @@ private fun ActivityPage(connection: PythiaConnection) {
                     if (lines.isEmpty()) {
                         Text("This job has no log entries yet.")
                     } else {
-                        LazyColumn(modifier = Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(lines) { line -> Text(line.text()) }
+                        SelectionContainer {
+                            LazyColumn(modifier = Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items(lines) { line -> Text(line.text()) }
+                            }
                         }
                     }
                 }
