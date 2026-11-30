@@ -3235,7 +3235,11 @@ class Backend:
         from pythia import store_installs
 
         result = store_installs.record(folder, key)
-        self.refresh_games()
+        try:
+            self.refresh_games()
+        except Exception:  # noqa: BLE001 -- preserve the result of the completed write
+            logger.exception("Could not refresh the library after recording a store installation")
+            result = {**result, "warning": "Could not refresh the library. See the Pythia log."}
         return _jsonable(result)
 
     @method(returns="answer")

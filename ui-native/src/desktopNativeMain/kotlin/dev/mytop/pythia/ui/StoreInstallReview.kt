@@ -49,6 +49,7 @@ internal fun StoreInstallReviewDialog(connection: PythiaConnection, onClose: () 
                     if (entries.isNotEmpty() && shown.isEmpty()) Text("No installations match your search.")
                     if (recording) LoadingStatus("Adding the installation…")
                     result?.let { AnswerMessage(it, "Added $addedName to the library.") }
+                    (result as? Answer.Ok)?.fields?.get("warning")?.text()?.takeIf(String::isNotBlank)?.let { Text(it) }
                 }
                 items(shown, key = { (it["key"]?.text() to it["folder"]?.text()) }) { row ->
                     val name = row["game"]?.text().orEmpty().ifBlank { "Unnamed game" }
