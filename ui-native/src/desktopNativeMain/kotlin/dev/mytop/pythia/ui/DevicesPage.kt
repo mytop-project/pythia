@@ -3,6 +3,7 @@ package dev.mytop.pythia.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -121,7 +122,9 @@ internal fun DevicesPage(connection: PythiaConnection, onActivity: () -> Unit) {
                 val state = fields?.get("state")?.text()
                 if (status is Answer.Ok && state != "paired" && state != "failed") {
                     (fields?.get("code") ?: (invitation as? Answer.Ok)?.fields?.get("code"))?.text()
-                        ?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.headlineLarge) }
+                        ?.takeIf { it.isNotBlank() }?.let { code ->
+                            SelectionContainer { Text(code, style = MaterialTheme.typography.headlineLarge) }
+                        }
                 }
                 fields?.get("name")?.text()?.let { Text(it) }
                 when (state) {
@@ -155,7 +158,10 @@ internal fun DevicesPage(connection: PythiaConnection, onActivity: () -> Unit) {
                                 Text("No computer address is available. Check your network and start pairing again.")
                             }
                             places.forEach { (address, label) ->
-                                Text(if (label.isBlank()) address else "$address ($label)")
+                                Column {
+                                    if (label.isNotBlank()) Text(label, style = MaterialTheme.typography.labelMedium)
+                                    SelectionContainer { Text(address) }
+                                }
                             }
                         }
                         else -> Text("Open pairing on the other device. To pair another computer from here, choose Find computers.")
