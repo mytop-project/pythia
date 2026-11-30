@@ -89,7 +89,8 @@ class PythiaConnection(
     /** Calls always use the current connection; a disconnected action has an honest answer. */
     suspend fun call(action: suspend PythiaBackend.() -> Answer): Answer {
         val current = backend ?: return Answer.Unavailable("Pythia is not connected. Try again when it reconnects.")
-        return current.action()
+        val answer = current.action()
+        return if (backend === current) answer else Answer.Unavailable("The Pythia connection changed before the result could be confirmed.")
     }
 
     /** Own an offer through startup, polling and withdrawal, serializing rapid page/mode changes. */
@@ -99,14 +100,19 @@ class PythiaConnection(
         body = { session, initial -> session.body(initial) },
     )
 
-    suspend fun gameDetail(id: String) = backend?.getGameDetail(id)
-        ?: TypedAnswer.Other(Answer.Unavailable("Pythia is not connected."))
+    suspend fun gameDetail(id: String) = read { getGameDetail(id) }
 
-    suspend fun gameSystems() = backend?.getGameSystems()
-        ?: TypedAnswer.Other(Answer.Unavailable("Pythia is not connected."))
+    suspend fun gameSystems() = read { getGameSystems() }
 
-    suspend fun runningGames() = backend?.getRunningGames()
-        ?: TypedAnswer.Other(Answer.Unavailable("Pythia is not connected."))
+    suspend fun runningGames() = read { getRunningGames() }
+
+    private suspend fun <T> read(action: suspend PythiaBackend.() -> TypedAnswer<T>): TypedAnswer<T> {
+        val current = backend ?: return TypedAnswer.Other(Answer.Unavailable("Pythia is not connected."))
+        val answer = current.action()
+        return if (backend === current) answer else TypedAnswer.Other(
+            Answer.Unavailable("The Pythia connection changed before the result could be confirmed."),
+        )
+    }
 
     fun refreshGames() { refresh.trySend(Unit) }
 
