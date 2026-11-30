@@ -105,17 +105,25 @@ internal fun AccountsPage(connection: PythiaConnection) {
     val syncableAccounts = rows.filter { (_, row) ->
         row["connected"]?.text() == "true" && row["bulk_sync"]?.text() != "false"
     }
+    val canSync = syncableAccounts.any { it.first !in activeSyncs }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("Accounts", style = MaterialTheme.typography.titleLarge) }
         item {
-            TextButton(enabled = !busy && syncableAccounts.any { it.first !in activeSyncs }, onClick = sync@{
-                if (busy) return@sync
+            TextButton(enabled = !busy && canSync, onClick = sync@{
+                if (busy || !canSync) return@sync
                 busy = true
                 result = null
                 scope.launch {
                     try { result = connection.call { syncAllAccounts() } } finally { busy = false }
                 }
             }) { Text("Sync connected accounts") }
+            if (answer is Answer.Ok && !busy && !canSync && rows.isNotEmpty()) {
+                Text(
+                    if (syncableAccounts.isEmpty()) "No connected accounts are eligible for bulk sync."
+                    else "All eligible accounts are already syncing. See Activity for progress.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
             if (busy) LoadingStatus("Requesting account sync…")
             if (jobsError != null && answer is Answer.Ok) {
                 Text("Account sync status is unavailable.")
