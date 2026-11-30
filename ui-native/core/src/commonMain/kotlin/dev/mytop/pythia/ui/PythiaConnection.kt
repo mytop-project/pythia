@@ -179,15 +179,19 @@ class PythiaConnection(
                     var readingInfo: Job? = null
                     try {
                         _state.value = PythiaState.Ready(opened.hello, null)
-                        updateGames(current)
-                        refreshing = scope.launch { for (ignored in refresh) updateGames(current) }
+                        refreshing = scope.launch {
+                            updateGames(current)
+                            for (ignored in refresh) updateGames(current)
+                        }
                         readingInfo = scope.launch {
                             val info = current.getSystemInfo()
                             if (backend === current) _state.update { state ->
                                 if (state is PythiaState.Ready) state.copy(systemInfo = info) else state
                             }
                         }
-                        _state.value = PythiaState.Unavailable(ended.await())
+                        val reason = ended.await()
+                        backend = null
+                        _state.value = PythiaState.Unavailable(reason)
                     } finally {
                         backend = null
                         opened.channel.close()
