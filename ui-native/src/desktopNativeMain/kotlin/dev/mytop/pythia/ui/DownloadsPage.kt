@@ -173,10 +173,15 @@ internal fun DownloadsPage(
                 Button(enabled = !busy && folder.isNotBlank() && downloaderAvailable, onClick = start@{
                     if (!downloaderAvailable) return@start
                     val selectedDownloader = downloader
+                    val selectedProgram = program.trim()
+                    val selectedFolder = folder.trim()
                     runAction("Starting the folder watch…") {
                         val started = connection.call {
-                            if (selectedDownloader.isNotEmpty()) startWatchFor(selectedDownloader, program.trim(), folder.trim())
-                            else startWatch(program.trim(), folder.trim())
+                            if (selectedDownloader.isNotEmpty()) startWatchFor(selectedDownloader, selectedProgram, selectedFolder)
+                            else startWatch(selectedProgram, selectedFolder)
+                        }
+                        if (started is Answer.Ok && started.fields["already_watching"]?.text() == "true") {
+                            successMessage = "This folder watch is already running."
                         }
                         result = started
                         if (started !is Answer.Ok && selectedDownloader.isNotEmpty()) downloaderRetry++
