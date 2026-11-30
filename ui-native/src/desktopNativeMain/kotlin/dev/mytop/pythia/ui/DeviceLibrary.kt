@@ -159,7 +159,12 @@ internal fun DeviceLibraryDialog(
                                 actionResult = null
                                 scope.launch {
                                     try {
-                                        actionResult = key to connection.call { playOnDevice(deviceId, key, title) }
+                                        val result = connection.call { playOnDevice(deviceId, key, title) }
+                                        actionResult = key to result
+                                        if (result !is Answer.Ok) {
+                                            refreshing = true
+                                            retry++
+                                        }
                                     } finally {
                                         launching = null
                                     }
