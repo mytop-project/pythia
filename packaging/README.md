@@ -2,7 +2,9 @@
 
 Every Pythia release is a standalone installer on every system (docs/SPEC.md, decision 11). Each one
 carries its own Python, desktop UI and droidtop agent, so nothing else needs installing first.
-Windows and Linux carry the shared native UI. The macOS disk image still carries Qt.
+Windows and Linux carry the shared native UI. The macOS build bundles it when
+both architecture-specific frontends are available. Otherwise the disk images
+use the Qt frontend, and the workflow reports the fallback.
 
 | System | What a release offers | Made by |
 |---|---|---|
@@ -45,9 +47,11 @@ user data, so it replaces the installed Windows build when installed there.
 - **Unstable**: every green build of `unstable` publishes itself as a pre-release tagged `v<version>-dev.<build>`
   (`release_channel.py publish-build`), where the build number is the count of commits up to it. Those
   releases are the build history and are never rewritten.
-- **Testing** and **Stable**: fixed tags `testing` and `stable`, moved by hand (Actions > Promote a build,
-  `release-promote.yml`) to an Unstable build. Promoting builds nothing: it publishes that build's own files
-  after checking each against its `release-info.json`.
+- **Testing** and **Stable**: pushes to these branches build installers and upload workflow artifacts.
+  The public updater tags `testing` and `stable` are moved by hand in **Actions > Promote a build**
+  (`release-promote.yml`). That workflow publishes the selected Unstable build's files after checking
+  each against its `release-info.json`.
+- **Develop**: receives development commits before promotion. It does not build installers.
 
 Every release carries `release-info.json`: the build, its commit, and each installer's name, size and
 SHA-256. It is the updater's one probe (`pythia/updater.py`), so its fields and the asset names above are a
