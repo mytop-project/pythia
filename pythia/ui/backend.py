@@ -1959,15 +1959,14 @@ class Backend:
             }
         )
 
-    @method("string", "string")
+    @method("string", "string", returns="answer")
+    @_guarded
+    @_off_the_main_thread
     def open_in_manager(self, game_id: str, manager_id: str):
         """Real, side-effecting hand-off -- launches an external application (the
         manager plugin's own tool, e.g. Steam). Never the game's own executable;
         Pythia's "never launches anything" boundary stays on the game itself. Callers
         should confirm with the user before calling this, same as cli.py's `open`."""
-        threading.Thread(target=self._open_in_manager_worker, args=(game_id, manager_id), daemon=True).start()
-
-    def _open_in_manager_worker(self, game_id: str, manager_id: str):
         from pythia.plugins import manager as manager_plugins
         from pythia.plugins.context import PluginContext
 
@@ -1977,14 +1976,14 @@ class Backend:
         candidates = manager_plugins.find_for_game(entries)
         match = next((c for c in candidates if c[0].id == manager_id), None)
         if match is None:
-            self._record(
-                "warn", "python", f"No manager plugin '{manager_id}' available for this game.", "open_in_manager"
-            )
-            return
+            return self._unavailable("open_in_manager", "This game manager is no longer available for this game.")
         plugin, detection = match
         ctx = PluginContext(log=self._log)
-        ok = plugin.open(detection, ctx)
-        self._log("Hand-off attempted." if ok else "Hand-off failed or not supported for this game.")
+        if not plugin.is_available(ctx):
+            return self._unavailable("open_in_manager", f"{plugin.display_name} is unavailable on this computer.")
+        if not plugin.open(detection, ctx):
+            return {"status": "error", "message": f"Could not hand off this game to {plugin.display_name}."}
+        return {"status": "ok"}
 
     # ---- engine enablement (EnginePlugin.platform_status / enable) ----------------
     def _own_install(self, game_id: str):

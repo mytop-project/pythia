@@ -1517,7 +1517,8 @@
           "type": "string"
         }
       ],
-      "returns": "none"
+      "returns": "answer",
+      "async": true
     },
     {
       "name": "open_path",
