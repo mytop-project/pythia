@@ -23,6 +23,64 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.*
 
+@Composable
+private fun AppUpdatesSettings(connection: PythiaConnection) {
+    var status by remember(connection) { mutableStateOf<Answer?>(null) }
+    var failure by remember(connection) { mutableStateOf<Answer?>(null) }
+    var busy by remember(connection) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(connection) { status = connection.call { getAppUpdate(false) } }
+    fun refresh(check: Boolean, channel: String? = null) {
+        if (busy) return
+        busy = true
+        failure = null
+        scope.launch {
+            try {
+                if (channel != null) {
+                    val changed = connection.call { setAppUpdateChannel(channel) }
+                    if (changed !is Answer.Ok) {
+                        failure = changed
+                        return@launch
+                    }
+                }
+                status = connection.call { getAppUpdate(check) }
+            } finally {
+                busy = false
+            }
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Pythia updates", style = MaterialTheme.typography.titleMedium)
+        when (val current = status) {
+            null -> LoadingStatus("Reading update settings…")
+            is Answer.Ok -> {
+                current.fields["line"]?.text()?.takeIf(String::isNotBlank)?.let { Text(it) }
+                if (current.fields["available"]?.text() == "true") {
+                    val channel = current.fields["channel"]?.text().orEmpty()
+                    if (channel.isEmpty()) Text("Pythia will detect the installed channel when it checks for updates.")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for ((key, label) in listOf("stable" to "Stable", "testing" to "Testing", "unstable" to "Unstable")) {
+                            FilterChip(
+                                selected = channel == key,
+                                enabled = !busy,
+                                onClick = { if (channel != key) refresh(false, key) },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+                    TextButton(enabled = !busy, onClick = { refresh(true) }) { Text("Check for updates") }
+                }
+            }
+            else -> {
+                AnswerMessage(current)
+                TextButton(enabled = !busy, onClick = { refresh(false) }) { Text("Retry update settings") }
+            }
+        }
+        if (busy) LoadingStatus("Reading update status…")
+        failure?.let { AnswerMessage(it) }
+    }
+}
+
 /** Settings use backend state; a rejected write never leaves an optimistic switch enabled. */
 @Composable
 internal fun SettingsPage(connection: PythiaConnection) {
@@ -99,6 +157,7 @@ internal fun SettingsPage(connection: PythiaConnection) {
             result?.let { AnswerMessage(it, "Setting saved.") }
             if (busy) LoadingStatus("Updating settings…")
         }
+        item { AppUpdatesSettings(connection) }
         item {
             Text("Library management", style = MaterialTheme.typography.titleMedium)
             AnswerMessage(modes)

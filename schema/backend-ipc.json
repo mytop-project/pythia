@@ -1389,6 +1389,26 @@
       "async": true
     },
     {
+      "name": "get_app_update",
+      "params": [
+        {
+          "name": "check",
+          "type": "boolean"
+        }
+      ],
+      "returns": "answer"
+    },
+    {
+      "name": "set_app_update_channel",
+      "params": [
+        {
+          "name": "channel",
+          "type": "string"
+        }
+      ],
+      "returns": "answer"
+    },
+    {
       "name": "get_modes",
       "params": [],
       "returns": "answer"

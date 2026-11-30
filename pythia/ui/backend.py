@@ -3557,6 +3557,37 @@ class Backend:
         return self._unavailable("set_sync_folder", "The library folder is set by PYTHIA_DATADIR_OVERRIDE for now.")
 
     # ---- modes (pythia.modes): agent mode forces manager mode ----------------
+    @method("boolean", returns="answer")
+    @_guarded
+    @_off_the_main_thread
+    def get_app_update(self, check: bool):
+        from pythia import settings, updater
+
+        reason = updater.updatable()
+        if reason:
+            return {"status": "ok", "available": False, "line": reason}
+        result = updater.check() if check else {}
+        current = settings.read_setting(updater.SETTING)
+        return {
+            "status": "ok",
+            "available": True,
+            "channel": current if current in updater.LANES else "",
+            "state": result.get("state", ""),
+            "line": result.get("line", ""),
+        }
+
+    @method("string", returns="answer")
+    @_guarded
+    @_off_the_main_thread
+    def set_app_update_channel(self, channel: str):
+        from pythia import updater
+
+        reason = updater.updatable()
+        if reason:
+            return self._unavailable("set_app_update_channel", reason)
+        updater.set_lane(channel)
+        return {"status": "ok", "channel": channel}
+
     @method(returns="answer")
     @_guarded
     def get_modes(self):
