@@ -22,7 +22,12 @@ private data class PairingRequest(val mode: String, val code: String = "")
 private fun String?.isFinishedPairing(): Boolean = this == "paired" || this == "failed" || this == "idle"
 
 @Composable
-internal fun DevicesPage(connection: PythiaConnection, onActivity: () -> Unit) {
+internal fun DevicesPage(
+    connection: PythiaConnection,
+    codePairingRequest: Answer?,
+    onCodePairingRequestChanged: (Answer?) -> Unit,
+    onActivity: () -> Unit,
+) {
     var devices by remember(connection) { mutableStateOf<Answer?>(null) }
     var deviceRefresh by remember(connection) { mutableStateOf(0) }
     var savingDevice by remember(connection) { mutableStateOf<String?>(null) }
@@ -33,7 +38,6 @@ internal fun DevicesPage(connection: PythiaConnection, onActivity: () -> Unit) {
     var invitation by remember { mutableStateOf<Answer?>(null) }
     var mode by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
-    var codePairingRequest by remember(connection) { mutableStateOf<Answer?>(null) }
     var busy by remember { mutableStateOf(false) }
     var confirming by remember { mutableStateOf(false) }
     var forgetting by remember { mutableStateOf<JsonObject?>(null) }
@@ -61,7 +65,7 @@ internal fun DevicesPage(connection: PythiaConnection, onActivity: () -> Unit) {
     suspend fun startPairing(request: PairingRequest) {
         if (request.mode == "typed") {
             val requestAnswer = connection.call { pairWithCode(request.code) }
-            codePairingRequest = requestAnswer
+            onCodePairingRequestChanged(requestAnswer)
             if (requestAnswer is Answer.Ok) code = ""
         } else {
             result = null
@@ -237,7 +241,7 @@ internal fun DevicesPage(connection: PythiaConnection, onActivity: () -> Unit) {
             )
             TextButton(enabled = !busy && mode.isEmpty() && !pairingJobPending && pairingCode.isNotEmpty() && !invalidLength,
                 onClick = {
-                    codePairingRequest = null
+                    onCodePairingRequestChanged(null)
                     result = null
                     requestPairing(PairingRequest("typed", pairingCode))
                 }) { Text("Pair using this code") }

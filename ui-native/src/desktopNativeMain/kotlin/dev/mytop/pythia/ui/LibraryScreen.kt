@@ -39,6 +39,7 @@ import kotlinx.serialization.json.*
 fun LibraryScreen(connection: PythiaConnection) {
     val state by connection.state.collectAsState()
     var page by remember { mutableStateOf("Library") }
+    var codePairingRequest by remember(connection) { mutableStateOf<Answer?>(null) }
     var startupConfigRead by remember(connection) { mutableStateOf(false) }
     var selected by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
@@ -159,7 +160,12 @@ fun LibraryScreen(connection: PythiaConnection) {
                 "Activity" -> ActivityPage(connection)
                 "Accounts" -> AccountsPage(connection)
                 "Plugins" -> PluginsPage(connection)
-                "Devices" -> DevicesPage(connection, onActivity = { page = "Activity" })
+                "Devices" -> DevicesPage(
+                    connection,
+                    codePairingRequest = codePairingRequest,
+                    onCodePairingRequestChanged = { codePairingRequest = it },
+                    onActivity = { page = "Activity" },
+                )
                 "Save backups" -> key(selected) {
                     SaveBackupsPage(
                         connection, initialQuery = saveSearch, gameKeys = saveKeys, gameId = selected,
