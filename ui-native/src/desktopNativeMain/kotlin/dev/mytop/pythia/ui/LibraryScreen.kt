@@ -554,7 +554,8 @@ private fun GamePage(
                         renameDraft = game.title
                     }) { Text("Rename game…") }
                 }
-                item { Text((game.platforms + game.runners).joinToString(" · ")) }
+                val systemsAndRunners = (game.platforms + game.runners).distinct()
+                if (systemsAndRunners.isNotEmpty()) item { Text(systemsAndRunners.joinToString(" · ")) }
                 item { TextButton(onClick = { onFindBackups(game.title, game.saveKeys.orEmpty().toSet()) }) { Text("Find save backups") } }
                 item {
                     val primary = primaryAction(play)
@@ -706,6 +707,23 @@ private fun GamePage(
                             }
                             finally { busy = false }
                         } }) { Text("Use automatic choice") }
+                    }
+                }
+                val metadata = listOf(
+                    "Year" to game.year?.toString().orEmpty(),
+                    "Genre" to game.genre.catalogText(),
+                    "Developer" to game.developer.catalogText(),
+                    "Publisher" to game.publisher.catalogText(),
+                    "Rating" to game.rating.catalogText(),
+                ).filter { (_, value) -> value.isNotBlank() }
+                val description = game.description.catalogText()
+                if (metadata.isNotEmpty() || description.isNotBlank()) item {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("About this game", style = MaterialTheme.typography.titleMedium)
+                        for ((label, value) in metadata) {
+                            Text("$label · $value")
+                        }
+                        if (description.isNotBlank()) SelectionContainer { Text(description) }
                     }
                 }
                 item { Text(playHistorySummary(game.playcount.toLong(), game.playtimeHours)) }
@@ -1747,6 +1765,12 @@ internal fun AnswerMessage(answer: Answer?, success: String? = null) {
         is Answer.Unavailable -> Text(answer.message, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         is Answer.Pending -> LoadingStatus()
     }
+}
+
+private fun JsonElement?.catalogText(): String = when (this) {
+    is JsonPrimitive -> contentOrNull.orEmpty().trim()
+    is JsonArray -> map { it.text().trim() }.filter { it.isNotEmpty() }.joinToString(", ")
+    else -> ""
 }
 
 internal fun JsonElement.text(): String = (this as? JsonPrimitive)?.contentOrNull.orEmpty()
