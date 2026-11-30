@@ -1,6 +1,6 @@
 # One build per system, each making what that system installs and running it (packaging/README.md): the
 # Windows installer, the Linux deb and rpm, and a macOS disk image for Apple silicon and one for Intel. Each
-# carries Python and pythia._native, built with cargo. Windows and Linux bundle the shared native UI. A green build of main is published as
+# carries Python and pythia._native, built with cargo. Windows and Linux bundle the shared native UI. A green build of unstable is published as
 # an Unstable pre-release (packaging/release_channel.py, docs/SPEC.md, decision 13); Testing and Stable are promoted
 # from those by release-promote.yml. No wheels are built here: Pythia's core is moving away from Python
 # (mytop-project/tracker#958), and a wheel can still be built from the repository by hand (python -m build).
@@ -9,7 +9,7 @@ name: Build
 
 on:
   push:
-    branches: [main]
+    branches: [unstable, testing, stable]
   workflow_dispatch:
     inputs:
       qt_free:
@@ -22,18 +22,18 @@ permissions:
 
 jobs:
   native-preview:
-    if: github.ref == 'refs/heads/ci/native-preview' || github.ref == 'refs/heads/main' || inputs.qt_free
+    if: github.ref_name != 'develop' && (github.ref == 'refs/heads/ci/native-preview' || contains(fromJSON('["unstable","testing","stable"]'), github.ref_name) || inputs.qt_free)
     uses: ./.github/workflows/ui-native.yml
     with:
-      qt_free: ${{ github.ref == 'refs/heads/main' || inputs.qt_free || false }}
+      qt_free: ${{ contains(fromJSON('["unstable","testing","stable"]'), github.ref_name) || inputs.qt_free || false }}
 
   windows:
     name: Windows installer
     needs: native-preview
-    if: always() && (needs.native-preview.result == 'success' || needs.native-preview.result == 'skipped')
+    if: github.ref_name != 'develop' && (always() && (needs.native-preview.result == 'success' || needs.native-preview.result == 'skipped'))
     runs-on: windows-latest
     env:
-      PYTHIA_QT_FREE: ${{ (github.ref == 'refs/heads/main' || inputs.qt_free) && '1' || '0' }}
+      PYTHIA_QT_FREE: ${{ (contains(fromJSON('["unstable","testing","stable"]'), github.ref_name) || inputs.qt_free) && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
       - name: The pinned droidtop-platforms data
@@ -88,12 +88,12 @@ jobs:
           & $cli --list-games
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/download-artifact@v4
-        if: github.ref == 'refs/heads/main' || inputs.qt_free
+        if: contains(fromJSON('["unstable","testing","stable"]'), github.ref_name) || inputs.qt_free
         with:
           name: pythia-native-distribution-windows
           path: dist/standalone/Pythia/native-ui
       - name: Qt-free standalone window and authenticated IPC smoke
-        if: github.ref == 'refs/heads/main' || inputs.qt_free
+        if: contains(fromJSON('["unstable","testing","stable"]'), github.ref_name) || inputs.qt_free
         shell: pwsh
         run: |
           & dist\standalone\Pythia\pythia-cli.exe --pythia-script packaging\check_qt_free.py
@@ -149,11 +149,11 @@ jobs:
   linux:
     name: Linux deb and rpm
     needs: native-preview
-    if: always() && (needs.native-preview.result == 'success' || needs.native-preview.result == 'skipped')
+    if: github.ref_name != 'develop' && (always() && (needs.native-preview.result == 'success' || needs.native-preview.result == 'skipped'))
     # The oldest supported Ubuntu, so the packages run on every distribution with its glibc or newer.
     runs-on: ubuntu-22.04
     env:
-      PYTHIA_QT_FREE: ${{ (github.ref == 'refs/heads/main' || inputs.qt_free) && '1' || '0' }}
+      PYTHIA_QT_FREE: ${{ (contains(fromJSON('["unstable","testing","stable"]'), github.ref_name) || inputs.qt_free) && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
       - name: The pinned droidtop-platforms data
@@ -191,12 +191,12 @@ jobs:
           dist/standalone/pythia/pythia --pythia-script packaging/check_standalone.py
           HOME="$RUNNER_TEMP/home" dist/standalone/pythia/pythia --list-games
       - uses: actions/download-artifact@v4
-        if: github.ref == 'refs/heads/main' || inputs.qt_free
+        if: contains(fromJSON('["unstable","testing","stable"]'), github.ref_name) || inputs.qt_free
         with:
           name: pythia-native-distribution-linux
           path: dist/standalone/pythia/native-ui
       - name: Qt-free standalone window and authenticated IPC smoke
-        if: github.ref == 'refs/heads/main' || inputs.qt_free
+        if: contains(fromJSON('["unstable","testing","stable"]'), github.ref_name) || inputs.qt_free
         run: |
           chmod +x dist/standalone/pythia/native-ui/pythia-ui
           LIBGL_ALWAYS_SOFTWARE=1 SDL_VIDEODRIVER=x11 xvfb-run -a dist/standalone/pythia/pythia --pythia-script packaging/check_qt_free.py
@@ -239,7 +239,7 @@ jobs:
 
   macos:
     name: macOS disk image (${{ matrix.arch }})
-    if: ${{ !inputs.qt_free }}
+    if: github.ref_name != 'develop' && (!inputs.qt_free)
     strategy:
       matrix:
         include:
@@ -285,10 +285,10 @@ jobs:
           name: pythia-macos-${{ matrix.arch }}
           path: dist/Pythia-*.dmg
 
-  # A green build of main is the Unstable lane: a permanent pre-release of its own (docs/SPEC.md, decision 13).
+  # A green build of unstable is the Unstable lane: a permanent pre-release of its own (docs/SPEC.md, decision 13).
   publish:
     name: Publish (Unstable)
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.ref_name != 'develop' && (github.event_name == 'push' && github.ref == 'refs/heads/unstable')
     needs: [windows, linux, macos]
     runs-on: ubuntu-24.04
     permissions:
