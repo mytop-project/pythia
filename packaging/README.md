@@ -76,8 +76,10 @@ Qt dependencies, legacy UI modules and assets. The Linux
 frontend is built on Ubuntu 22.04 and carries SDL3 with a relative library path;
 Windows carries the complete native distribution, including its runtime DLLs.
 The installers use the existing update asset names. Manual builds default to
-`qt_free=true`, which builds the shared UI packages for Windows and Linux and
-skips the macOS disk images. The package workflow skips `develop`.
+`qt_free=true`, which builds the shared UI packages for Windows and Linux.
+Select `native_macos` to also require shared UI disk images for Apple silicon
+and Intel. A manual build with this option fails if the pinned Compose Native
+repository cannot supply the macOS frontends. The package workflow skips `develop`.
 
 CI checks the frozen and installed programs with `packaging/check_qt_free.py`:
 no importable PySide/Qt binaries, a real native smoke window against the frozen

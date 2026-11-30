@@ -13,16 +13,20 @@ on:
   workflow_dispatch:
     inputs:
       qt_free:
-        description: Build only the Qt-free Windows/Linux packages
+        description: Build Qt-free Windows and Linux packages
         type: boolean
         default: true
+      native_macos:
+        description: Require the shared UI in manual macOS disk images
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   native-preview:
-    if: github.ref_name != 'develop' && (github.ref == 'refs/heads/ci/native-preview' || contains(fromJSON('["unstable","testing","stable"]'), github.ref_name) || inputs.qt_free)
+    if: github.ref_name != 'develop' && (github.ref == 'refs/heads/ci/native-preview' || contains(fromJSON('["unstable","testing","stable"]'), github.ref_name) || inputs.qt_free || inputs.native_macos)
     uses: ./.github/workflows/ui-native.yml
     with:
       qt_free: ${{ contains(fromJSON('["unstable","testing","stable"]'), github.ref_name) || inputs.qt_free || false }}
@@ -244,7 +248,7 @@ jobs:
   macos:
     name: macOS disk image (${{ matrix.arch }})
     needs: native-preview
-    if: github.ref_name != 'develop' && !inputs.qt_free && (always() && (needs.native-preview.result == 'success' || needs.native-preview.result == 'skipped'))
+    if: github.ref_name != 'develop' && (!inputs.qt_free || inputs.native_macos) && (always() && (needs.native-preview.result == 'success' || needs.native-preview.result == 'skipped'))
     strategy:
       matrix:
         include:
@@ -267,6 +271,7 @@ jobs:
       - name: Select the shared frontend for this architecture
         env:
           TARGET: ${{ matrix.target }}
+          REQUIRE_NATIVE: ${{ inputs.native_macos && '1' || '0' }}
         run: |
           set -euo pipefail
           frontends="$RUNNER_TEMP/macos-frontends"
@@ -278,6 +283,9 @@ jobs:
             test -x "$RUNNER_TEMP/macos-frontend/PythiaUI.app/Contents/MacOS/pythia-ui"
             echo "PYTHIA_NATIVE_BUNDLE=$RUNNER_TEMP/macos-frontend/PythiaUI.app" >> "$GITHUB_ENV"
             echo "PYTHIA_QT_FREE=1" >> "$GITHUB_ENV"
+          elif [ "$REQUIRE_NATIVE" = 1 ]; then
+            echo "::error::The pinned Compose Native repository did not produce macOS shared frontend bundles."
+            exit 1
           fi
       - name: The pinned droidtop-platforms data
         # pythia.platform_systems reads it, and every build of Pythia carries it (packaging/check_standalone.py).
