@@ -120,6 +120,43 @@ def find_merge_candidates():
     return candidates
 
 
+def merge_groups(pairs: list[dict]) -> list[dict]:
+    """Group exact matches and sibling parts. Similar names remain pair suggestions."""
+    members = {}
+    roots = {}
+
+    def root(game_id):
+        while roots[game_id] != game_id:
+            roots[game_id] = roots[roots[game_id]]
+            game_id = roots[game_id]
+        return game_id
+
+    for pair in pairs:
+        a, b = pair["a"], pair["b"]
+        for record in (a, b):
+            game_id = record["game_id"]
+            members[game_id] = record
+            roots.setdefault(game_id, game_id)
+        if pair["reason"] in ("parts", "same"):
+            roots[root(b["game_id"])] = root(a["game_id"])
+
+    grouped = {}
+    for game_id, record in members.items():
+        grouped.setdefault(root(game_id), []).append(record)
+    groups = [{"members": records, "reason": "strong"} for records in grouped.values() if len(records) > 1]
+    seen = set()
+    for pair in pairs:
+        if pair["reason"] in ("parts", "same"):
+            continue
+        a, b = pair["a"], pair["b"]
+        a_root, b_root = root(a["game_id"]), root(b["game_id"])
+        key = tuple(sorted((a_root, b_root)))
+        if a_root != b_root and key not in seen:
+            seen.add(key)
+            groups.append({"members": [a, b], "reason": "name"})
+    return sorted(groups, key=lambda group: (group["members"][0].get("name") or "").casefold())
+
+
 def merge(surviving_game_id: str, retired_game_id: str) -> dict:
     """Fold `retired_game_id`'s versions/platform_ids/ownership into
     `surviving_game_id`, on this system's own records only, then delete the retired

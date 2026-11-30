@@ -1068,7 +1068,8 @@ class Backend:
     @_guarded
     @_off_the_main_thread
     def get_merge_candidates(self):
-        return {"status": "ok", "candidates": _jsonable(reconciliation.find_merge_candidates())}
+        pairs = reconciliation.find_merge_candidates()
+        return {"status": "ok", "groups": _jsonable(reconciliation.merge_groups(pairs))}
 
     def _merge_candidates_worker(self):
         try:
@@ -1106,13 +1107,24 @@ class Backend:
         self._job_finish(job, "Folded" if ok else result.get("message", ""), ok)
         self.mergeComplete.emit(_jsonable(result))
 
-    @method("string", "any")
+    @method("string", "any", returns="answer")
+    @_guarded
     def merge_cluster(self, surviving_id: str, retired_ids):
         """Folds every record of a Reconciliation cluster into one, one after
         another in one job (UX review A16: "Combine as versions")."""
-        retired = [str(r) for r in retired_ids or [] if str(r) != surviving_id]
+        retired = list(dict.fromkeys(r for r in retired_ids or [] if isinstance(r, str) and r and r != surviving_id))
+        if not surviving_id or not retired:
+            return {"status": "error", "message": "Choose at least two different records to combine."}
         job = self._job_start("merge", f"Combine {len(retired) + 1} records", f"into {surviving_id}", cancellable=True)
-        threading.Thread(target=self._merge_cluster_worker, args=(surviving_id, retired, job), daemon=True).start()
+        try:
+            threading.Thread(target=self._merge_cluster_worker, args=(surviving_id, retired, job), daemon=True).start()
+        except RuntimeError:
+            logger.exception("Could not start combining game records")
+            message = "Could not start combining the records. Try again."
+            self._job_finish(job, message, ok=False)
+            self.mergeComplete.emit({"status": "error", "message": message})
+            return {"status": "error", "message": message}
+        return {"status": "ok", "job": job}
 
     def _merge_cluster_worker(self, surviving_id, retired, job):
         failed = []
@@ -1122,7 +1134,11 @@ class Backend:
             if stop():
                 break
             folded += 1
-            result = reconciliation.merge(surviving_id, retired_id)
+            try:
+                result = reconciliation.merge(surviving_id, retired_id)
+            except Exception:  # noqa: BLE001 -- report this record and continue the selected group
+                logger.exception("Could not combine game record %s", retired_id)
+                result = {"status": "error", "message": f"Could not combine {retired_id}. See the Pythia log."}
             if result.get("status") != "ok":
                 failed.append(result.get("message", retired_id))
                 self._job_log(job, f"not folded {retired_id}: {result.get('message')}")

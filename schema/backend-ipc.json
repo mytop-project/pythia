@@ -1422,7 +1422,7 @@
           "type": "any"
         }
       ],
-      "returns": "none"
+      "returns": "answer"
     },
     {
       "name": "merge_games",
