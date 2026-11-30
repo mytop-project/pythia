@@ -200,7 +200,10 @@ the droidtop coordinator for this lane. Later sections follow them.
       is build 0. The deb and rpm carry `<version>~dev.<build>`, so a newer
       build installs over an older one.
     - **The updater** (`pythia.updater`; owner: "Does pythia have an
-      auto-updater?"). A release build checks its lane two minutes after it
+      auto-updater?"). Shared Settings offers the update channel, **Check for
+      updates**, and version and channel confirmation before installation.
+      The download runs as an Activity job and can be cancelled before
+      installer handoff. The legacy tray checks its lane two minutes after it
       starts and every six hours, and says so in a tray message when a newer
       build is out; the tray has Check for updates (Update to <version> once
       one is found) and Update lane. It downloads this system's installer,
@@ -212,10 +215,11 @@ the droidtop coordinator for this lane. Later sections follow them.
       default to whatever stream is installed"). An installer cannot carry
       its lane, since promotion does not rebuild, so the first check asks
       which lane has this very build (Stable, then Testing, else Unstable)
-      and keeps it; the person changes it from the tray.
+      and keeps it. If a channel cannot be queried, detection stays undecided
+      until a later check or an explicit channel selection.
     - Only a release build updates itself. A copy run from the repository,
       or Pythia from a distribution or the Launchpad PPA, is updated the way
-      it was installed, and the tray says so.
+      it was installed, and the update controls explain that.
 13. **The shared UI and a Rust core (mytop-project/tracker#958).** Owner,
     2026-11-20: "let's migrate pythia to the shared UI", "Can we also move
     away from python for our core?", and, after weighing C, "I guess we'll

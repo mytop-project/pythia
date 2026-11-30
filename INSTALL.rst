@@ -16,6 +16,11 @@ Launch Pythia from the application menu after installation. The Linux
 packages also provide the ``pythia`` command. Windows and Linux release
 packages support ``pythia --ui native`` to require the shared UI.
 
+In a standalone release using the shared UI, open **Settings → Pythia
+updates** to choose a channel, check for updates, and install an available
+version. **Activity** shows progress and lets you cancel before the
+installer starts. Pythia closes when it hands off the verified installer.
+
 Source installation
 -------------------
 
