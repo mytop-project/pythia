@@ -701,11 +701,13 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
                 }) { Text("Retry loading folders") }
             }
         }
-        val folders = lastFolders.rows("folders")
+        val folders = lastFolders.rows("folders").distinctBy { row ->
+            row["kind"]?.text().orEmpty() to row["path"]?.text().orEmpty()
+        }
         if (answer is Answer.Ok && folders.isEmpty()) item { Text("No folders added yet.") }
         itemsIndexed(folders, key = { index, row ->
             val path = row["path"]?.text().orEmpty()
-            if (path.isBlank()) "unidentified-folder:$index" else "folder:${row["kind"]?.text()}:$path"
+            if (path.isBlank()) "unidentified-folder:$index" else "folder:${row["kind"]?.text().orEmpty()}:$path"
         }) { _, row ->
             val folderPath = row["path"]?.text().orEmpty()
             val folderKind = row["kind"]?.text().orEmpty()
@@ -713,7 +715,7 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
             var openResult by remember(folderPath) { mutableStateOf<Answer?>(null) }
             var opening by remember(folderPath) { mutableStateOf(false) }
             Column {
-                Text(folderPath)
+                Text(folderPath.ifBlank { "Folder path unavailable" })
                 Text(when {
                     !present -> "Folder is not available on this computer"
                     row["kind"]?.text() == "roms" -> "Console ROMs"
