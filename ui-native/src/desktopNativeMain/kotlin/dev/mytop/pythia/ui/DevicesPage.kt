@@ -18,6 +18,8 @@ internal fun Answer?.rows(name: String): List<JsonObject> =
 
 private data class PairingRequest(val mode: String, val code: String = "")
 
+private fun String?.isFinishedPairing(): Boolean = this == "paired" || this == "failed" || this == "idle"
+
 @Composable
 internal fun DevicesPage(connection: PythiaConnection, onActivity: () -> Unit) {
     var devices by remember(connection) { mutableStateOf<Answer?>(null) }
@@ -91,7 +93,7 @@ internal fun DevicesPage(connection: PythiaConnection, onActivity: () -> Unit) {
                     delay(1_000)
                     status = call { if (activeMode == "compare") pairCompareStatus() else pairingStatus() }
                     val state = (status as? Answer.Ok)?.fields?.get("state")?.text()
-                    if (state == "paired" || state == "failed" || status !is Answer.Ok) {
+                    if (state.isFinishedPairing() || status !is Answer.Ok) {
                         deviceRefresh++
                         break
                     }
@@ -109,7 +111,7 @@ internal fun DevicesPage(connection: PythiaConnection, onActivity: () -> Unit) {
             if (checkingNetwork) LoadingStatus("Checking pairing…")
             if (mode.isNotEmpty()) {
                 val state = (status as? Answer.Ok)?.fields?.get("state")?.text()
-                val finished = state == "paired" || state == "failed" || (status != null && status !is Answer.Ok)
+                val finished = state.isFinishedPairing() || (status != null && status !is Answer.Ok)
                 TextButton(onClick = { mode = ""; status = null; found = null }) {
                     Text(if (finished) "Done" else "Stop pairing")
                 }
@@ -120,7 +122,7 @@ internal fun DevicesPage(connection: PythiaConnection, onActivity: () -> Unit) {
                 AnswerMessage(status)
                 val fields = (status as? Answer.Ok)?.fields
                 val state = fields?.get("state")?.text()
-                if (status is Answer.Ok && state != "paired" && state != "failed") {
+                if (status is Answer.Ok && !state.isFinishedPairing()) {
                     (fields?.get("code") ?: (invitation as? Answer.Ok)?.fields?.get("code"))?.text()
                         ?.takeIf { it.isNotBlank() }?.let { code ->
                             SelectionContainer { Text(code, style = MaterialTheme.typography.headlineLarge) }
@@ -130,6 +132,7 @@ internal fun DevicesPage(connection: PythiaConnection, onActivity: () -> Unit) {
                 when (state) {
                     "paired" -> Text("Paired with ${fields?.get("paired")?.text().orEmpty()}")
                     "failed" -> Text(fields?.get("error")?.text() ?: "Pairing did not finish.", color = MaterialTheme.colorScheme.error)
+                    "idle" -> Text("This pairing session ended. Select Done to start a new one.")
                     "finishing" -> Text("Waiting for the other device…")
                     "comparing" -> {
                         Text("Do both screens show this code?")
