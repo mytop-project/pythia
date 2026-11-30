@@ -239,6 +239,7 @@ class Backend:
         self._look = LookSlot()
         self._adding_reviews: set[str | None] = set()
         self._onboarding_paths: set[str] = set()
+        self._merge_lock = threading.Lock()
         self._copying_shared_games: set[tuple[str, str]] = set()
         self._wine_setup_lock = threading.Lock()
         self._log_handler = _UiLogHandler(self)
@@ -1167,16 +1168,10 @@ class Backend:
     def merge_games(self, surviving_id: str, retired_id: str):
         if not surviving_id or not retired_id or surviving_id == retired_id:
             return {"status": "error", "message": "Choose two different game records to combine."}
-        job = self._job_start("merge", "Fold two records into one", f"{retired_id} into {surviving_id}")
-        try:
-            threading.Thread(target=self._merge_worker, args=(surviving_id, retired_id, job), daemon=True).start()
-        except RuntimeError:
-            logger.exception("Could not start merging game records")
-            message = "Could not start merging game records. Try again."
-            self._job_finish(job, message, ok=False)
-            self.mergeComplete.emit({"status": "error", "message": message})
-            return {"status": "error", "message": message}
-        return {"status": "ok", "job": job}
+        return self._start_merge_job(
+            "Fold two records into one", f"{retired_id} into {surviving_id}",
+            self._merge_worker, surviving_id, retired_id,
+        )
 
     def _merge_worker(self, surviving_id, retired_id, job):
         try:
@@ -1197,15 +1192,36 @@ class Backend:
         retired = list(dict.fromkeys(r for r in retired_ids or [] if isinstance(r, str) and r and r != surviving_id))
         if not surviving_id or not retired:
             return {"status": "error", "message": "Choose at least two different records to combine."}
-        job = self._job_start("merge", f"Combine {len(retired) + 1} records", f"into {surviving_id}", cancellable=True)
+        return self._start_merge_job(
+            f"Combine {len(retired) + 1} records", f"into {surviving_id}",
+            self._merge_cluster_worker, surviving_id, retired, cancellable=True,
+        )
+
+    def _start_merge_job(self, title, detail, worker, *args, cancellable=False):
+        if not self._merge_lock.acquire(blocking=False):
+            return {"status": "error", "message": "A merge is already running. See Activity for progress."}
+
+        def run():
+            try:
+                worker(*args, job)
+            finally:
+                self._merge_lock.release()
+
+        started = False
         try:
-            threading.Thread(target=self._merge_cluster_worker, args=(surviving_id, retired, job), daemon=True).start()
-        except RuntimeError:
-            logger.exception("Could not start combining game records")
-            message = "Could not start combining the records. Try again."
-            self._job_finish(job, message, ok=False)
-            self.mergeComplete.emit({"status": "error", "message": message})
-            return {"status": "error", "message": message}
+            job = self._job_start("merge", title, detail, cancellable=cancellable)
+            try:
+                threading.Thread(target=run, daemon=True).start()
+                started = True
+            except RuntimeError:
+                logger.exception("Could not start combining game records")
+                message = "Could not start combining the records. Try again."
+                self._job_finish(job, message, ok=False)
+                self.mergeComplete.emit({"status": "error", "message": message})
+                return {"status": "error", "message": message}
+        finally:
+            if not started:
+                self._merge_lock.release()
         return {"status": "ok", "job": job}
 
     def _merge_cluster_worker(self, surviving_id, retired, job):
