@@ -774,12 +774,24 @@ internal fun AddGameDialog(
         },
         confirmButton = {
             TextButton(enabled = !busy && path.isNotBlank(), onClick = {
-                working = "Adding game…"
+                working = "Checking the game path…"
                 busy = true
                 result = null
                 scope.launch {
                     try {
-                        val started = connection.call { startOnboard(path) }
+                        val requestedPath = path.trim()
+                        val checked = connection.call { checkPath(requestedPath, "game") }
+                        if (checked !is Answer.Ok) {
+                            result = checked
+                            return@launch
+                        }
+                        val reason = checked.fields["reason"]?.text().orEmpty()
+                        if (reason.isNotBlank()) {
+                            result = Answer.Error(reason)
+                            return@launch
+                        }
+                        working = "Adding game…"
+                        val started = connection.call { startOnboard(requestedPath) }
                         if (started is Answer.Ok) {
                             onClose()
                             onActivity()
