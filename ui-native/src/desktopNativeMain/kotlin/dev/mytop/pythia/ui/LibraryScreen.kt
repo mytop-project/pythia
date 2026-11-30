@@ -71,7 +71,13 @@ fun LibraryScreen(connection: PythiaConnection) {
             true
         } else false
     }, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        LibraryNavigation(page) { page = it; selected = null; returnFocus = null; saveSearch = ""; saveKeys = emptySet() }
+        LibraryNavigation(page) { destination ->
+            if (destination != "Library" || selected == null) returnFocus = null
+            page = destination
+            selected = null
+            saveSearch = ""
+            saveKeys = emptySet()
+        }
         when (val s = state) {
             PythiaState.Connecting -> { ShellLoading(); Text("Connecting to Pythia…") }
             is PythiaState.Unavailable -> {
