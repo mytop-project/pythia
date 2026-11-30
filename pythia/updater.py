@@ -249,13 +249,37 @@ def apply(path: str) -> None:
     if kind and kind.startswith("macos-dmg"):
         bundle = os.path.abspath(os.path.join(os.path.dirname(sys.executable), "..", ".."))
         current = shlex.quote(bundle)
-        backup = shlex.quote(bundle + ".old")
+        stage_template = shlex.quote(os.path.join(os.path.dirname(bundle), ".pythia-update.XXXXXX"))
         _after_quit(
+            "set -e\n"
             "mnt=$(mktemp -d)\n"
-            f'hdiutil attach -nobrowse -readonly -mountpoint "$mnt" {shlex.quote(path)} >/dev/null\n'
-            f'rm -rf {backup} && mv {current} {backup} && ditto "$mnt/Pythia.app" {current} '
-            f'&& rm -rf {backup} || mv {backup} {current}\n'
-            'hdiutil detach "$mnt" >/dev/null\n'
+            "trap 'hdiutil detach \"$mnt\" >/dev/null 2>&1 || true; rmdir \"$mnt\" 2>/dev/null || true' EXIT\n"
+            f'if ! hdiutil attach -nobrowse -readonly -mountpoint "$mnt" {shlex.quote(path)} >/dev/null; then\n'
+            f"    open {current}\n"
+            "    exit 1\n"
+            "fi\n"
+            f"if ! stage=$(mktemp -d {stage_template}); then\n"
+            f"    open {current}\n"
+            "    exit 1\n"
+            "fi\n"
+            'if ! ditto "$mnt/Pythia.app" "$stage/Pythia.app" || '
+            '[ ! -x "$stage/Pythia.app/Contents/MacOS/pythia" ]; then\n'
+            '    rm -rf "$stage"\n'
+            f"    open {current}\n"
+            "    exit 1\n"
+            "fi\n"
+            f'if ! mv {current} "$stage/previous.app"; then\n'
+            '    rm -rf "$stage"\n'
+            f"    open {current}\n"
+            "    exit 1\n"
+            "fi\n"
+            f'if ! mv "$stage/Pythia.app" {current}; then\n'
+            f'    mv "$stage/previous.app" {current}\n'
+            '    rm -rf "$stage"\n'
+            f"    open {current}\n"
+            "    exit 1\n"
+            "fi\n"
+            'rm -rf "$stage"\n'
             f"open {current}\n"
         )
         return
