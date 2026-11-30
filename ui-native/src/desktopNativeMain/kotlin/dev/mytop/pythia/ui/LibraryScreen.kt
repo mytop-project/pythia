@@ -2109,6 +2109,11 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
             }
         }
     }
+    fun clearJobs(ids: List<String>) {
+        if (ids.isEmpty()) return
+        val selected = JsonArray(ids.map { JsonPrimitive(it) })
+        runJobAction("Clearing finished jobs…") { connection.call { clearSelectedFinishedJobs(selected) } }
+    }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("Activity", style = MaterialTheme.typography.titleLarge) }
         item {
@@ -2140,9 +2145,7 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
                 if (finishedJobs.any { it["state"]?.text() == "failed" && it["copied_imported"]?.text() != "true" && !it["copied_folder"]?.text().isNullOrBlank() }) {
                     pendingClearJobs = ids
                 } else {
-                    runJobAction("Clearing finished jobs…") {
-                        connection.call { clearSelectedFinishedJobs(JsonArray(ids.map { JsonPrimitive(it) })) }
-                    }
+                    clearJobs(ids)
                 }
             }
         }) { Text("Clear all finished jobs") } }
@@ -2250,15 +2253,13 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
     pendingClearJobs?.let { ids ->
         AlertDialog(
             onDismissRequest = { pendingClearJobs = null },
-            title = { Text("Clear finished jobs?") },
+            title = { Text(if (ids.size == 1) "Clear 1 finished job?" else "Clear ${ids.size} finished jobs?") },
             text = { Text("This removes the Add copied folder shortcuts from Activity. The copied files stay on disk and can still be added from Library.") },
             confirmButton = {
                 TextButton(enabled = !busy && !retryingJobs && jobsError == null, onClick = {
                     if (!busy && !retryingJobs && jobsError == null) {
                         pendingClearJobs = null
-                        runJobAction("Clearing finished jobs…") {
-                            connection.call { clearSelectedFinishedJobs(JsonArray(ids.map { JsonPrimitive(it) })) }
-                        }
+                        clearJobs(ids)
                     }
                 }) { Text("Clear finished jobs") }
             },
