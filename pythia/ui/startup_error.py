@@ -1,6 +1,7 @@
 """Report an error before the Pythia window exists."""
 
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -80,11 +81,28 @@ def report_startup_error(message: str, *, background: bool) -> None:
         command = ["/usr/bin/osascript", "-e", script, "--", message, title]
     else:
         return
+    environment = desktop_process_environment()
     try:
-        subprocess.run(
-            command, env=desktop_process_environment(),
+        result = subprocess.run(
+            command, env=environment,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3, check=False,
         )
+        if result.returncode == 0:
+            return
     except (OSError, subprocess.TimeoutExpired):
-        # Startup errors are already logged when desktop notifications are unavailable.
+        pass
+
+    if not sys.platform.startswith("linux") or not (environment.get("DISPLAY") or environment.get("WAYLAND_DISPLAY")):
+        return
+    if zenity := shutil.which("zenity", path=environment.get("PATH")):
+        dialog = [zenity, "--error", "--no-markup", f"--title={title}", f"--text={message}"]
+    else:
+        return
+    try:
+        subprocess.Popen(  # noqa: S603 -- local desktop error dialog
+            dialog, env=environment, start_new_session=True,
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+    except OSError:
+        # The original error is already logged.
         pass
