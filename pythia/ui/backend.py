@@ -1037,9 +1037,10 @@ class Backend:
                     "status": "error",
                     "message": "This downloader is unavailable. Enable it in Plugins or choose another downloader.",
                 }
-        watch_dir_str = desktop_open.local_path(watch_dir_str)
-        if not watch_dir_str or not Path(watch_dir_str).is_dir():
-            return {"status": "error", "message": "Choose an existing download folder."}
+        watch_dir_str = desktop_open.local_path(watch_dir_str.strip())
+        reason = path_check.check(watch_dir_str, "folder")
+        if reason:
+            return {"status": "error", "message": reason}
         command_str = desktop_open.local_path(command_str.strip())
         reason = path_check.check(command_str, "program")
         if reason:
