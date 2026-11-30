@@ -882,6 +882,7 @@ private fun ActivityPage(connection: PythiaConnection) {
     var jobsRefresh by remember(connection) { mutableIntStateOf(0) }
     var intakeRefresh by remember(connection) { mutableIntStateOf(0) }
     var jobsError by remember(connection) { mutableStateOf<Answer?>(null) }
+    var jobFeedback by remember(connection) { mutableStateOf<Pair<String, Answer>?>(null) }
     var intakeError by remember(connection) { mutableStateOf<Answer?>(null) }
     val events by connection.events.collectAsState()
     val scope = rememberCoroutineScope()
@@ -914,13 +915,15 @@ private fun ActivityPage(connection: PythiaConnection) {
             job[field]?.text()?.contains(query, ignoreCase = true) == true
         }
     }
-    fun runJobAction(message: String, action: suspend () -> Answer) {
+    fun runJobAction(message: String, jobId: String? = null, action: suspend () -> Answer) {
         if (working != null) return
         working = message
         result = null
+        jobFeedback = null
         scope.launch {
             try {
-                result = action()
+                val outcome = action()
+                if (jobId == null) result = outcome else jobFeedback = jobId to outcome
                 jobsRefresh++
             } finally {
                 working = null
@@ -970,7 +973,7 @@ private fun ActivityPage(connection: PythiaConnection) {
                 val fields = (it as? Answer.Ok)?.fields
                 val cleared = fields?.get("cleared")?.text()?.toIntOrNull()
                 val message = when (cleared) {
-                    null -> if (fields?.get("stopping")?.text() == "true") "Cancellation requested." else null
+                    null -> null
                     0 -> "There were no finished jobs to clear."
                     1 -> "Cleared 1 finished job."
                     else -> "Cleared $cleared finished jobs."
@@ -1001,8 +1004,12 @@ private fun ActivityPage(connection: PythiaConnection) {
                     TextButton(onClick = { inspectedJob = id }) { Text("View job log") }
                 }
                 if (state == "running" && id.isNotBlank() && row["stopping"]?.text() != "true" && row["cancellable"]?.text() == "true") TextButton(enabled = !busy, onClick = {
-                    runJobAction("Requesting cancellation…") { connection.call { cancelJob(id).asAnswer() } }
+                    runJobAction("Requesting cancellation…", jobId = id) { connection.call { cancelJob(id).asAnswer() } }
                 }) { Text("Cancel") }
+                jobFeedback?.takeIf { it.first == id }?.let { (_, answer) ->
+                    val stopping = (answer as? Answer.Ok)?.fields?.get("stopping")?.text() == "true"
+                    AnswerMessage(answer, if (stopping) "Cancellation requested." else null)
+                }
             }
         }
     }
