@@ -467,6 +467,7 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
                 val game = d.value.fields
                 item {
                     Text(game.title, style = MaterialTheme.typography.headlineMedium)
+                    GameCover(connection, id)
                     TextButton(enabled = !busy, onClick = {
                         renameResult = null
                         renameDraft = game.title
