@@ -95,10 +95,12 @@ internal fun DownloadsPage(
             loadError?.takeUnless { loadingIntake }?.let {
                 if (snapshot != null) Text("Refresh failed. Showing the last known download and watch status.")
                 AnswerMessage(it)
-                TextButton(enabled = !busy, onClick = {
+            }
+            if (snapshot != null || loadError != null) {
+                TextButton(enabled = !busy && !loadingIntake, onClick = {
                     loadingIntake = true
                     retry++
-                }) { Text("Retry loading downloads") }
+                }) { Text(if (loadError == null) "Refresh downloads" else "Retry loading downloads") }
             }
             val stopping = watcher?.get("stopping")?.text() == "true"
             if (snapshot is Answer.Ok) {
@@ -201,8 +203,12 @@ internal fun DownloadsPage(
                             if (selectedDownloader.isNotEmpty()) startWatchFor(selectedDownloader, selectedProgram, selectedFolder)
                             else startWatch(selectedProgram, selectedFolder)
                         }
-                        if (started is Answer.Ok && started.fields["already_watching"]?.text() == "true") {
-                            successMessage = "This folder watch is already running."
+                        if (started is Answer.Ok) {
+                            successMessage = if (started.fields["already_watching"]?.text() == "true") {
+                                "This folder watch is already running."
+                            } else {
+                                "Folder watch requested."
+                            }
                         }
                         result = started
                         if (started !is Answer.Ok && selectedDownloader.isNotEmpty()) downloaderRetry++
