@@ -2771,11 +2771,18 @@ class Backend:
                     p = json.loads(progress.read_text())
                 except (OSError, ValueError):
                     continue
-                total = p.get("total") or 0
+                total = p.get("total") if isinstance(p, dict) else None
+                copied = p.get("done") if isinstance(p, dict) else None
+                if not isinstance(total, int) or total <= 0 or not isinstance(copied, int):
+                    continue
+                percent = min(100, max(0, copied * 100 // total))
                 with self._lock:
+                    if done.is_set():
+                        return
                     one = next((j for j in self._jobs if j["id"] == job), None)
-                    if one is not None and total:
-                        one["detail"] = f"{p.get('done', 0) * 100 // total}% of {total // (1024 * 1024)} MiB"
+                    if one is not None:
+                        one["progress_percent"] = percent
+                        one["detail"] = f"{percent}% of {total // (1024 * 1024)} MiB"
                 self.jobsChanged.emit(_jsonable(self._jobs))
 
         try:
@@ -2803,6 +2810,12 @@ class Backend:
             self._job_finish(job, "The copy did not report a game folder. Check the destination before retrying.", ok=False)
             return
         # Import the copy like any other game folder, asking if a match is ambiguous.
+        with self._lock:
+            one = next((j for j in self._jobs if j["id"] == job), None)
+            if one is not None:
+                one.pop("progress_percent", None)
+                one["detail"] = "Adding the copied game to the library"
+        self.jobsChanged.emit(self.get_jobs()["jobs"])
         self._job_log(job, f"Copied {title} into {folder}")
         self._onboard_worker(folder, job)
 

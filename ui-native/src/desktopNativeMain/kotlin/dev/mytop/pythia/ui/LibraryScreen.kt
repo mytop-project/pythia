@@ -1165,6 +1165,7 @@ private fun ActivityPage(connection: PythiaConnection) {
     var intakeRefresh by remember(connection) { mutableIntStateOf(0) }
     var jobsError by remember(connection) { mutableStateOf<Answer?>(null) }
     var jobFeedback by remember(connection) { mutableStateOf<Pair<String, Answer>?>(null) }
+    var workingJob by remember(connection) { mutableStateOf<String?>(null) }
     var intakeError by remember(connection) { mutableStateOf<Answer?>(null) }
     val events by connection.events.collectAsState()
     val scope = rememberCoroutineScope()
@@ -1200,6 +1201,7 @@ private fun ActivityPage(connection: PythiaConnection) {
     fun runJobAction(message: String, jobId: String? = null, action: suspend () -> Answer) {
         if (working != null) return
         working = message
+        workingJob = jobId
         result = null
         jobFeedback = null
         scope.launch {
@@ -1209,6 +1211,7 @@ private fun ActivityPage(connection: PythiaConnection) {
                 jobsRefresh++
             } finally {
                 working = null
+                workingJob = null
             }
         }
     }
@@ -1245,7 +1248,7 @@ private fun ActivityPage(connection: PythiaConnection) {
             runJobAction("Clearing finished jobs…") { connection.call { clearFinishedJobs() } }
         }) { Text("Clear all finished jobs") } }
         item {
-            working?.let { LoadingStatus(it) }
+            if (workingJob == null) working?.let { LoadingStatus(it) }
             if ((answer == null && jobsError == null) || (intake == null && intakeError == null)) {
                 LoadingStatus("Loading activity…")
             }
@@ -1289,6 +1292,11 @@ private fun ActivityPage(connection: PythiaConnection) {
                 Text(row["title"]?.text() ?: row["label"]?.text() ?: "Job")
                 Text(statusLabel(row), color = if (state == "failed") MaterialTheme.colorScheme.error else LocalContentColor.current)
                 row["detail"]?.text()?.takeIf { it.isNotBlank() }?.let { Text(it) }
+                val percent = row["progress_percent"]?.text()?.toIntOrNull()?.takeIf { it in 0..100 }
+                if (state == "running" && percent != null) {
+                    LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth())
+                }
+                if (workingJob == id) working?.let { LoadingStatus(it) }
                 row["summary"]?.text()?.takeIf { it.isNotBlank() }?.let { Text(it) }
                 if (id.isNotBlank() && (state == "running" || (row["log"] as? JsonArray)?.isNotEmpty() == true)) {
                     TextButton(onClick = { inspectedJob = id }) { Text("View job log") }
