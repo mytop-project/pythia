@@ -662,18 +662,17 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
         }
         item { ToggleRow("Console ROM folder", roms, enabled = !busy, change = { roms = !roms }) }
         item {
-            Button(enabled = path.isNotBlank() && !busy, onClick = {
+            Button(enabled = path.isNotBlank() && !busy, onClick = add@{
+                if (busy || path.isBlank()) return@add
+                val folderPath = path
+                val folderKind = if (roms) "roms" else "games"
+                busy = true
+                result = null
+                working = "Adding folder…"
+                success = if (roms) "Console ROM folder added." else "Folder added. Games are being scanned."
                 scope.launch {
-                    busy = true
-                    result = null
-                    working = "Adding folder…"
-                    success = if (roms) {
-                        "Console ROM folder added."
-                    } else {
-                        "Folder added. Games are being scanned."
-                    }
                     try {
-                        val added = connection.call { addLibraryFolder(path, if (roms) "roms" else "games") }
+                        val added = connection.call { addLibraryFolder(folderPath, folderKind) }
                         result = added
                         if (added is Answer.Ok) {
                             if (added.fields["already_tracked"]?.text() == "true") {
