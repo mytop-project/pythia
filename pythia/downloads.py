@@ -49,12 +49,13 @@ def _snapshot(watch_dir: Path) -> set[str]:
 
 
 def _poll(
-    watch_dir: Path, seen: set, on_new_file, poll_interval: float, stop_event, proc=None, stop_when_process_exits=True,
+    watch_dir: Path, seen: set[str] | None, on_new_file, poll_interval: float, stop_event, proc=None, stop_when_process_exits=True,
     on_read_error=None,
 ):
     """The folder poll both entry points share: report files not in `seen` (the
     listing taken before anything was launched), until `stop_event` is set (or the
-    launched process exits)."""
+    launched process exits). Without a pre-launch listing, the first readable
+    snapshot establishes the baseline."""
     read_failed = False
     while stop_event is None or not stop_event.is_set():
         # Take the final snapshot after observing exit so it includes files
@@ -72,10 +73,11 @@ def _poll(
             if read_failed and on_read_error is not None:
                 on_read_error(False)
             read_failed = False
-        for name in sorted(current - seen):
-            if stop_event is not None and stop_event.is_set():
-                return
-            on_new_file(watch_dir / name)
+        if current is not None and seen is not None:
+            for name in sorted(current - seen):
+                if stop_event is not None and stop_event.is_set():
+                    return
+                on_new_file(watch_dir / name)
         seen = current
 
         if process_exited:
@@ -96,7 +98,7 @@ def watch(
     """Poll `watch_dir` (in the calling thread) for files that appear from now on,
     calling `on_new_file(path)` for each, until `stop_event` is set."""
     watch_dir = Path(watch_dir)
-    _poll(watch_dir, _snapshot(watch_dir), on_new_file, poll_interval, stop_event, on_read_error=on_read_error)
+    _poll(watch_dir, None, on_new_file, poll_interval, stop_event, on_read_error=on_read_error)
 
 
 def launch_and_watch(
