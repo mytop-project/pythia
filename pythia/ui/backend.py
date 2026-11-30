@@ -233,6 +233,7 @@ class Backend:
         from pythia.look import LookSlot
 
         self._look = LookSlot()
+        self._adding_reviews: set[str | None] = set()
         self._log_handler = _UiLogHandler(self)
         logger.addHandler(self._log_handler)
         self.refresh_games()
@@ -652,14 +653,31 @@ class Backend:
     @_guarded
     def add_from_look(self, rows):
         """Adds the games Review kept, as reviewed (pythia.look.add)."""
+        reviewed_job = (self._look.get() or {}).get("job")
+        if isinstance(rows, dict):
+            if not reviewed_job or rows.get("review_job") != reviewed_job:
+                return {"status": "error", "message": "This review has changed. Review the current scan and try again."}
+            rows = rows.get("rows")
         rows = [dict(r) for r in rows or []]
         kept = [r for r in rows if r.get("keep", True)]
+        if not kept:
+            return {"status": "error", "message": "Select at least one game to add."}
+        with self._lock:
+            if reviewed_job in self._adding_reviews:
+                return {"status": "error", "message": "This review is already being added. See Activity for progress."}
+            self._adding_reviews.add(reviewed_job)
         title = f"Add {len(kept)} game{'s' if len(kept) != 1 else ''}"
-        job = self._job_start("onboard", title, "From the reviewed Look", cancellable=True)
-        reviewed_job = (self._look.get() or {}).get("job")
+        try:
+            job = self._job_start("onboard", title, "From the reviewed Look", cancellable=True)
+        except Exception:
+            with self._lock:
+                self._adding_reviews.discard(reviewed_job)
+            raise
         try:
             threading.Thread(target=self._add_worker, args=(rows, job, reviewed_job), daemon=True).start()
         except RuntimeError:
+            with self._lock:
+                self._adding_reviews.discard(reviewed_job)
             logger.exception("Could not start adding reviewed games")
             message = "Could not start adding the reviewed games. Try again."
             self._job_finish(job, message, ok=False)
@@ -667,6 +685,13 @@ class Backend:
         return {"status": "ok", "job": job}
 
     def _add_worker(self, rows, job, reviewed_job):
+        try:
+            self._add_review(rows, job, reviewed_job)
+        finally:
+            with self._lock:
+                self._adding_reviews.discard(reviewed_job)
+
+    def _add_review(self, rows, job, reviewed_job):
         from pythia import look
 
         try:

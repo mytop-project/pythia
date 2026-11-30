@@ -35,7 +35,7 @@ internal fun LibraryReview(connection: PythiaConnection, onActivity: () -> Unit)
         fields?.get("state")?.text() != "none" -> {
             val job = fields?.get("job")?.text()
             key(job) {
-                ReviewProposals(connection, snapshot.rows("proposals"), fields?.get("summary")?.text(), onActivity)
+                ReviewProposals(connection, job, snapshot.rows("proposals"), fields?.get("summary")?.text(), onActivity)
             }
         }
     }
@@ -44,6 +44,7 @@ internal fun LibraryReview(connection: PythiaConnection, onActivity: () -> Unit)
 @Composable
 private fun ReviewProposals(
     connection: PythiaConnection,
+    reviewJob: String?,
     proposals: List<JsonObject>,
     summary: String?,
     onActivity: () -> Unit,
@@ -80,8 +81,8 @@ private fun ReviewProposals(
             }
         }
     }
-    Button(enabled = !submitting && excluded.size < proposals.size, onClick = add@{
-        if (submitting) return@add
+    Button(enabled = !submitting && !reviewJob.isNullOrBlank() && excluded.size < proposals.size, onClick = add@{
+        if (submitting || reviewJob.isNullOrBlank()) return@add
         val rows = JsonArray(proposals.mapIndexedNotNull { index, proposal ->
             if (index in excluded) return@mapIndexedNotNull null
             val match = proposal["match"] as? JsonObject
@@ -91,7 +92,11 @@ private fun ReviewProposals(
         submitting = true
         scope.launch {
             try {
-                val response = connection.call { addFromLook(rows) }
+                val request = buildJsonObject {
+                    put("review_job", reviewJob)
+                    put("rows", rows)
+                }
+                val response = connection.call { addFromLook(request) }
                 if (response is Answer.Ok) onActivity() else result = response
             } finally {
                 submitting = false
