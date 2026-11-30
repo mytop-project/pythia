@@ -794,7 +794,13 @@ class Backend:
         job = self._job_start(
             "scan", "Store games", "Finds the games each store on this computer has installed", cancellable=True
         )
-        threading.Thread(target=self._store_scan_worker, args=(job,), daemon=True).start()
+        try:
+            threading.Thread(target=self._store_scan_worker, args=(job,), daemon=True).start()
+        except RuntimeError:
+            logger.exception("Could not start scanning for store games")
+            message = "Could not start looking for installed store games. Try again."
+            self._job_finish(job, message, ok=False)
+            return {"status": "error", "message": message}
         return {"status": "ok", "job": job}
 
     def _store_scan_worker(self, job: str):
@@ -806,9 +812,12 @@ class Backend:
         except AgentError as ex:
             self._job_finish(job, f"Could not ask the stores: {ex}", ok=False)
             return
+        except Exception:  # noqa: BLE001 -- report failure in Activity
+            logger.exception("Could not record installed store games")
+            self._job_finish(job, "Could not record installed store games. See the Pythia log.", ok=False)
+            return
         for failure in counts["failures"]:
             self._job_log(job, f"  could not record {failure['folder']}: {failure['message']}")
-        self.refresh_games()
         summary = (
             f"{counts['found']} store game{'s' if counts['found'] != 1 else ''} found: {counts['recorded']} recorded, "
             f"{counts['already']} already in the library"
@@ -817,7 +826,14 @@ class Backend:
             summary += f", {counts['failed']} failed"
         if counts["cancelled"]:
             summary = "Stopped: " + summary
-        self._job_finish(job, summary, ok=not counts["failed"], cancelled=counts["cancelled"])
+        ok = not counts["failed"]
+        try:
+            self.refresh_games()
+        except Exception:  # noqa: BLE001 -- report the completed writes even if the view cannot reload
+            logger.exception("Could not refresh the library after the store scan")
+            summary += ". Could not refresh the library. See the Pythia log."
+            ok = False
+        self._job_finish(job, summary, ok=ok, cancelled=counts["cancelled"])
 
     def _scan_worker(self, path_str: str, job: str):
         self._job_log(job, f"Scanning '{path_str}' ...")

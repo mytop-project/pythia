@@ -1298,6 +1298,18 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
             TextButton(onClick = onActivity) { Text("Review game matches in Activity") }
             TextButton(onClick = { reviewingDuplicates = true }) { Text("Find possible duplicates…") }
             TextButton(onClick = { exportingLibrary = true }) { Text("Export library report…") }
+            TextButton(enabled = !busy, onClick = scanStores@{
+                if (busy) return@scanStores
+                busy = true
+                working = "Starting store scan…"
+                result = null
+                scope.launch {
+                    try {
+                        val started = connection.call { startStoreScan() }
+                        if (started is Answer.Ok) onActivity() else result = started
+                    } finally { busy = false }
+                }
+            }) { Text("Find installed store games") }
             LibraryReview(connection, onActivity)
         }
         item {
