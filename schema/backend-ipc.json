@@ -642,6 +642,14 @@
         "kind": {
           "type": "string"
         },
+        "language": {
+          "type": {
+            "oneOf": [
+              "string",
+              "null"
+            ]
+          }
+        },
         "path": {
           "type": "string"
         },

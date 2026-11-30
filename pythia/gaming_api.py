@@ -288,6 +288,7 @@ def detail(game: dict, system_uuid: str) -> dict:
             {
                 "path": str(variant["path"]),
                 "kind": str(variant.get("kind") or "game"),
+                "language": variant.get("language"),
                 "version": group.get("version"),
                 "base_version": variant.get("base_version"),
             }

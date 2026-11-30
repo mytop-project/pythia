@@ -272,6 +272,7 @@ class _GameFields(TypedDict):
 class LocalGameFolder(TypedDict):
     path: str
     kind: str
+    language: str | None
     version: str | None
     base_version: str | None
 
