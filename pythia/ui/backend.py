@@ -1433,19 +1433,22 @@ class Backend:
     @_guarded
     def set_variant_details(self, game_id: str, path: str, kind: str, language: str):
         """A folder's kind (game, mod, patch or translation) and language, as the
-        person sets them; a rescan keeps them. An empty kind leaves the current detection in place."""
+        person sets them; a rescan keeps them. An empty kind leaves the current detection in place.
+        A language of "unchanged" leaves the saved language in place."""
 
         def change(entry, group, variant):
             if kind and kind not in datadir.KINDS:
                 return f"Kind is one of {', '.join(datadir.KINDS)}."
-            if language and language not in datadir.LANGUAGE_NAMES and language != "mtl":
+            if language and language not in datadir.LANGUAGE_NAMES and language not in ("mtl", "unchanged"):
                 return f"Pythia does not know the language {language!r}."
             if kind:
                 variant["kind"] = kind
                 variant["kind_set_by_person"] = True
-            variant["language"] = language or None
+            if language != "unchanged":
+                variant["language"] = language or None
             current_kind = variant.get("kind") or "game"
-            datadir.add_timeline_event(entry, "folder_described", f"{path}: {current_kind}, {language or 'no language'}")
+            current_language = variant.get("language") or "no language"
+            datadir.add_timeline_event(entry, "folder_described", f"{path}: {current_kind}, {current_language}")
             return None
 
         return self._edit_variant(game_id, path, change)

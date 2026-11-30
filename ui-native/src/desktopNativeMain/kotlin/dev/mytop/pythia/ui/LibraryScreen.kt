@@ -836,7 +836,7 @@ private fun GamePage(
                                             enabled = !busy && kind != folder.kind,
                                             onClick = {
                                                 kindMenu = false
-                                                editFolder(folder.path, kind, folder.language.orEmpty())
+                                                editFolder(folder.path, kind, "unchanged")
                                             },
                                         )
                                     }
