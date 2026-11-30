@@ -151,20 +151,25 @@ def run(
         stop.set()
         return 0
 
-    def show_preview(args, say):
+    def check_frontend(args, say):
         requested = args.get("path")
-        if not isinstance(requested, str) or Path(requested) != executable:
+        if "path" in args and (not isinstance(requested, str) or Path(requested) != executable):
             say("Pythia is running with a different frontend. Quit it before starting the requested preview.")
             return 1
-        return show(args, say)
+        return 0
+
+    def show_preview(args, say):
+        if "path" not in args:
+            say("Specify the frontend path to open a preview.")
+            return 1
+        return check_frontend(args, say) or show(args, say)
 
     running = instance.Instance({
-        "show": show, "show_native": show, "show_native_preview": show_preview, "quit": quit_app, **commands.HANDLERS,
+        "show": show, "show_native": show, "show_native_preview": show_preview,
+        "check_native_frontend": check_frontend, "quit": quit_app, **commands.HANDLERS,
     })
     if not running.start():
-        if background:
-            return 0
-        result = request_existing_window(native_only=native_only, preview_path=preview_path)
+        result = request_existing_window(native_only=native_only, preview_path=preview_path, background=background)
         return result if result is not None else 1
 
     server = None

@@ -12,7 +12,7 @@ import sys
 from importlib.util import find_spec
 from pathlib import Path
 
-from pythia import instance, settings
+from pythia import settings
 from pythia.database.games import rebuild_cache
 from pythia.migrations import migrate
 from pythia.startup import init_pythia, run_all_checks
@@ -49,8 +49,8 @@ def run(argv: list[str] | None = None) -> int:
         os.environ.get("PYTHIA_NATIVE_UI")
         if sys.platform == "darwin" and ui_hint == "native" and (not frozen or not bundled_ui.is_file()) else None
     )
-    existing = instance.request("ping") if background else request_existing_window(
-        native_only=ui_hint == "native", preview_path=preview_path,
+    existing = request_existing_window(
+        native_only=ui_hint == "native", preview_path=preview_path, background=background,
     )
     if existing is not None:
         return existing

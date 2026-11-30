@@ -19,20 +19,24 @@ def desktop_process_environment() -> dict[str, str]:
     return environment
 
 
-def request_existing_window(*, native_only: bool = False, preview_path: str | None = None) -> int | None:
-    """Ask the resident host to open its window and report a failed request."""
+def request_existing_window(
+    *, native_only: bool = False, preview_path: str | None = None, background: bool = False,
+) -> int | None:
+    """Open the resident window, or check the resident frontend for a background launch."""
     from pythia import instance
 
     messages: list[str] = []
     operation = "show_native_preview" if preview_path else "show_native" if native_only else "show"
     args = {"path": os.path.expanduser(preview_path)} if preview_path else None
+    if background:
+        operation = "check_native_frontend" if native_only else "ping"
     result = instance.request(operation, args, on_line=messages.append)
     if native_only and result == 2 and messages == [f"This Pythia does not know '{operation}'."]:
         messages = ["The running Pythia instance cannot confirm it uses the shared UI. Quit it and start Pythia again with --ui native."]
     if result not in (None, 0):
         report_startup_error(
             "\n".join(messages) or "The running Pythia instance could not open its window.",
-            background=False,
+            background=background,
         )
     return result
 
