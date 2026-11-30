@@ -183,10 +183,12 @@ internal fun SettingsPage(connection: PythiaConnection) {
 }
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 internal fun DiagnosticLog(connection: PythiaConnection) {
     var answer by remember(connection) { mutableStateOf<Answer?>(null) }
     var refresh by remember(connection) { mutableIntStateOf(0) }
     var live by remember(connection) { mutableStateOf(true) }
+    var onlyProblems by remember(connection) { mutableStateOf(false) }
     LaunchedEffect(connection, refresh, live) {
         if (!live) {
             if (answer == null) answer = connection.call { getUiLog() }
@@ -202,8 +204,9 @@ internal fun DiagnosticLog(connection: PythiaConnection) {
             }
     }
     Text("Recent log entries", style = MaterialTheme.typography.titleMedium)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(selected = live, onClick = { live = !live }, label = { Text("Live updates") })
+        FilterChip(selected = onlyProblems, onClick = { onlyProblems = !onlyProblems }, label = { Text("Warnings and errors") })
         TextButton(enabled = answer != null, onClick = {
             answer = null
             refresh++
@@ -212,9 +215,12 @@ internal fun DiagnosticLog(connection: PythiaConnection) {
     when (val snapshot = answer) {
         null -> LoadingStatus("Loading the diagnostics log…")
         is Answer.Ok -> {
-            val entries = snapshot.rows("entries").asReversed()
+            val allEntries = snapshot.rows("entries").asReversed()
+            val entries = if (onlyProblems) allEntries.filter {
+                it["level"]?.text() in setOf("warn", "error", "critical")
+            } else allEntries
             if (entries.isEmpty()) {
-                Text("No log entries yet.")
+                Text(if (allEntries.isEmpty()) "No log entries yet." else "No warnings or errors in the recent log.")
             } else {
                 SelectionContainer {
                     LazyColumn(
