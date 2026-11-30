@@ -363,6 +363,25 @@ internal fun DiagnosticLog(connection: PythiaConnection) {
 
 @Composable
 internal fun DiagnosticActions(connection: PythiaConnection) {
+    var appInfo by remember(connection) { mutableStateOf<Answer?>(null) }
+    var infoRetry by remember(connection) { mutableIntStateOf(0) }
+    LaunchedEffect(connection, infoRetry) {
+        appInfo = connection.call { getAppInfo() }
+    }
+    when (val info = appInfo) {
+        is Answer.Ok -> {
+            info.fields["version"]?.text()?.takeIf(String::isNotBlank)?.let { Text("Pythia $it") }
+            info.fields["platform"]?.text()?.takeIf(String::isNotBlank)?.let { Text(it) }
+        }
+        null -> LoadingStatus("Loading version information…")
+        else -> {
+            AnswerMessage(info)
+            TextButton(onClick = {
+                appInfo = null
+                infoRetry++
+            }) { Text("Retry version lookup") }
+        }
+    }
     var showLog by remember { mutableStateOf(false) }
     var showExport by remember { mutableStateOf(false) }
     TextButton(onClick = { showLog = true }) { Text("View diagnostic log") }
