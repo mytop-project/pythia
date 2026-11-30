@@ -24,6 +24,8 @@ private fun String?.isFinishedPairing(): Boolean = this == "paired" || this == "
 internal fun DevicesPage(connection: PythiaConnection, onActivity: () -> Unit) {
     var devices by remember(connection) { mutableStateOf<Answer?>(null) }
     var deviceRefresh by remember(connection) { mutableStateOf(0) }
+    var savingDevice by remember(connection) { mutableStateOf<String?>(null) }
+    var deviceChangeResult by remember(connection) { mutableStateOf<Pair<String, Answer>?>(null) }
     var found by remember { mutableStateOf<Answer?>(null) }
     var result by remember { mutableStateOf<Answer?>(null) }
     var status by remember { mutableStateOf<Answer?>(null) }
@@ -283,14 +285,25 @@ internal fun DevicesPage(connection: PythiaConnection, onActivity: () -> Unit) {
                 val offers = device["offered"] as? JsonObject
                 for ((key, label) in listOf("library" to "Share library", "saves" to "Share saves", "launch" to "Allow starting games here")) {
                     val on = (if (key == "launch") device[key] else offers?.get(key))?.text() == "true"
-                    ToggleRow(label, on, enabled = !busy, change = { scope.launch {
+                    ToggleRow(label, on, enabled = !busy, change = change@{
+                        if (busy) return@change
                         busy = true
-                        try {
-                            result = connection.call { if (key == "launch") setHandheldLaunch(id, !on) else setDeviceOffer(id, key, !on) }
-                            deviceRefresh++
-                        } finally { busy = false }
-                    } })
+                        savingDevice = id
+                        deviceChangeResult = null
+                        scope.launch {
+                            try {
+                                val answer = connection.call { if (key == "launch") setHandheldLaunch(id, !on) else setDeviceOffer(id, key, !on) }
+                                deviceChangeResult = id to answer
+                                if (answer is Answer.Ok) deviceRefresh++
+                            } finally {
+                                savingDevice = null
+                                busy = false
+                            }
+                        }
+                    })
                 }
+                if (savingDevice == id) LoadingStatus("Saving sharing settings…")
+                deviceChangeResult?.takeIf { it.first == id }?.let { AnswerMessage(it.second, "Sharing settings saved.") }
                 TextButton(enabled = !busy, onClick = { forgetting = device }) { Text("Forget device") }
             }
         }
