@@ -70,7 +70,7 @@ fun LibraryScreen(connection: PythiaConnection) {
     var loadingCollections by remember(connection) { mutableStateOf(true) }
     var collectionRefresh by remember(connection) { mutableIntStateOf(0) }
     var managingCollections by remember(connection) { mutableStateOf(false) }
-    val libraryEvents by connection.events.collectAsState()
+    val viewRevisions by connection.viewRevisions.collectAsState()
     var sort by remember { mutableStateOf(LibrarySort.Title) }
     var sortMenu by remember { mutableStateOf(false) }
     val libraryScroll = rememberLazyListState()
@@ -99,7 +99,7 @@ fun LibraryScreen(connection: PythiaConnection) {
         collectionRefresh++
         Unit
     }
-    LaunchedEffect(connection, connected, collectionRefresh, libraryEvents.firstOrNull { it.name == "collectionsChanged" }?.number) {
+    LaunchedEffect(connection, connected, collectionRefresh, viewRevisions["collectionsChanged"]) {
         if (connected) {
             loadingCollections = true
             val loaded = connection.call { getCollections().asAnswer() }
@@ -1608,8 +1608,8 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
     var reviewingStoreInstalls by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var retry by remember(connection) { mutableStateOf(0) }
-    val events by connection.events.collectAsState()
-    val foldersChanged = events.firstOrNull { it.name == "libraryFoldersChanged" }?.number
+    val viewRevisions by connection.viewRevisions.collectAsState()
+    val foldersChanged = viewRevisions["libraryFoldersChanged"]
     val folderList = rememberLazyListState()
     fun refreshFolders() {
         answer = null
@@ -1900,11 +1900,11 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
     var intakeError by remember(connection) { mutableStateOf<Answer?>(null) }
     var retryingJobs by remember(connection) { mutableStateOf(false) }
     var retryingIntake by remember(connection) { mutableStateOf(false) }
-    val events by connection.events.collectAsState()
+    val viewRevisions by connection.viewRevisions.collectAsState()
     val scope = rememberCoroutineScope()
     LaunchedEffect(connection, jobsRefresh) {
-        connection.events
-            .map { events -> events.firstOrNull { it.name == "jobsChanged" }?.number }
+        connection.viewRevisions
+            .map { it["jobsChanged"] }
             .distinctUntilChanged()
             .conflate()
             .collect {
@@ -1914,7 +1914,7 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
                 retryingJobs = false
             }
     }
-    LaunchedEffect(connection, intakeRefresh, events.firstOrNull { it.name == "intakeChanged" }?.number) {
+    LaunchedEffect(connection, intakeRefresh, viewRevisions["intakeChanged"]) {
         val snapshot = connection.call { getIntake() }
         intakeError = snapshot.takeUnless { it is Answer.Ok }
         if (snapshot is Answer.Ok) intake = snapshot

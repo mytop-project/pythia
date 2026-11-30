@@ -75,6 +75,9 @@ class PythiaConnection(
     val events: StateFlow<List<LoggedEvent>> get() = _events
     private val _libraryRevision = MutableStateFlow(0L)
     val libraryRevision: StateFlow<Long> get() = _libraryRevision
+    private val _viewRevisions = MutableStateFlow<Map<String, Long>>(emptyMap())
+    /** Latest revision per view event, retained independently of the diagnostics history. */
+    val viewRevisions: StateFlow<Map<String, Long>> get() = _viewRevisions
 
     private val retry = Channel<Unit>(Channel.CONFLATED)
     private var counter = 0L
@@ -149,6 +152,10 @@ class PythiaConnection(
                         current.events.collect { e ->
                             val event = LoggedEvent(++counter, e.name, eventPreview(e.args))
                             _events.update { listOf(event) + it.take(MAX_EVENTS - 1) }
+                            when (e.name) {
+                                "collectionsChanged", "libraryFoldersChanged", "jobsChanged", "intakeChanged" ->
+                                    _viewRevisions.update { it + (e.name to event.number) }
+                            }
                             if (e.name in setOf("gamesChanged", "gameStarted", "gameStopped")) {
                                 _libraryRevision.value = event.number
                                 refresh.trySend(Unit)
