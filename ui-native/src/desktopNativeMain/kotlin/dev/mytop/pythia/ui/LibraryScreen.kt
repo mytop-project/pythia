@@ -1834,6 +1834,8 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
     var jobFeedback by remember(connection) { mutableStateOf<Pair<String, Answer>?>(null) }
     var workingJob by remember(connection) { mutableStateOf<String?>(null) }
     var intakeError by remember(connection) { mutableStateOf<Answer?>(null) }
+    var retryingJobs by remember(connection) { mutableStateOf(false) }
+    var retryingIntake by remember(connection) { mutableStateOf(false) }
     val events by connection.events.collectAsState()
     val scope = rememberCoroutineScope()
     LaunchedEffect(connection, jobsRefresh) {
@@ -1845,12 +1847,14 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
                 val snapshot = connection.call { getJobs() }
                 jobsError = snapshot.takeUnless { it is Answer.Ok }
                 if (snapshot is Answer.Ok) answer = snapshot
+                retryingJobs = false
             }
     }
     LaunchedEffect(connection, intakeRefresh, events.firstOrNull { it.name == "intakeChanged" }?.number) {
         val snapshot = connection.call { getIntake() }
         intakeError = snapshot.takeUnless { it is Answer.Ok }
         if (snapshot is Answer.Ok) intake = snapshot
+        retryingIntake = false
     }
     val (activeJobs, finishedJobs) = answer.rows("jobs").partition { it["state"]?.text() == "running" }
     val jobs = activeJobs + finishedJobs
@@ -1934,12 +1938,20 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
             }
             if (jobsError != null && answer != null) Text("Showing the last loaded jobs.")
             if (intakeError != null && intake != null) Text("Showing the last loaded games to review.")
-            jobsError?.let { AnswerMessage(it) }
-            intakeError?.let { AnswerMessage(it) }
+            if (retryingJobs || retryingIntake) LoadingStatus("Refreshing activity…")
+            if (!retryingJobs) jobsError?.let { AnswerMessage(it) }
+            if (!retryingIntake) intakeError?.let { AnswerMessage(it) }
             if (jobsError != null || intakeError != null) {
-                TextButton(enabled = !busy, onClick = {
-                    if (jobsError != null) jobsRefresh++
-                    if (intakeError != null) intakeRefresh++
+                TextButton(enabled = !busy && !retryingJobs && !retryingIntake, onClick = retry@{
+                    if (retryingJobs || retryingIntake) return@retry
+                    if (jobsError != null) {
+                        retryingJobs = true
+                        jobsRefresh++
+                    }
+                    if (intakeError != null) {
+                        retryingIntake = true
+                        intakeRefresh++
+                    }
                 }) { Text("Retry loading activity") }
             }
             result?.let {
