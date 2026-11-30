@@ -604,7 +604,15 @@ class Backend:
             "scan", f"Look in {Path(path_str).name or path_str}", "Nothing is added until you Add", cancellable=True
         )
         self.lookChanged.emit(_jsonable(self._look.start(job, path_str)))
-        threading.Thread(target=self._look_worker, args=(path_str, job), daemon=True).start()
+        try:
+            threading.Thread(target=self._look_worker, args=(path_str, job), daemon=True).start()
+        except RuntimeError:
+            logger.exception("Could not start looking for games")
+            message = "Could not start looking for games. Try again."
+            self._job_finish(job, message, ok=False)
+            if self._look.fail(job):
+                self.lookChanged.emit({"status": "error", "message": message})
+            return {"status": "error", "message": message}
         return {"status": "ok", "job": job}
 
     def _look_worker(self, path_str: str, job: str):
@@ -648,7 +656,13 @@ class Backend:
         kept = [r for r in rows if r.get("keep", True)]
         title = f"Add {len(kept)} game{'s' if len(kept) != 1 else ''}"
         job = self._job_start("onboard", title, "From the reviewed Look", cancellable=True)
-        threading.Thread(target=self._add_worker, args=(rows, job), daemon=True).start()
+        try:
+            threading.Thread(target=self._add_worker, args=(rows, job), daemon=True).start()
+        except RuntimeError:
+            logger.exception("Could not start adding reviewed games")
+            message = "Could not start adding the reviewed games. Try again."
+            self._job_finish(job, message, ok=False)
+            return {"status": "error", "message": message}
         return {"status": "ok", "job": job}
 
     def _add_worker(self, rows, job):
