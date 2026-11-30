@@ -25,7 +25,12 @@ import kotlinx.serialization.json.*
 
 /** Settings use backend state; a rejected write never leaves an optimistic switch enabled. */
 @Composable
-internal fun SettingsPage(connection: PythiaConnection, offeredUpdate: Answer.Ok?, onActivity: () -> Unit) {
+internal fun SettingsPage(
+    connection: PythiaConnection,
+    offeredUpdate: Answer.Ok?,
+    onUpdateChannelChanged: () -> Unit,
+    onActivity: () -> Unit,
+) {
     var modes by remember { mutableStateOf<Answer?>(null) }
     var config by remember { mutableStateOf<Answer?>(null) }
     var result by remember { mutableStateOf<Answer?>(null) }
@@ -66,6 +71,7 @@ internal fun SettingsPage(connection: PythiaConnection, offeredUpdate: Answer.Ok
                         updateFailure = changed
                         return@launch
                     }
+                    onUpdateChannelChanged()
                 }
                 // Automatic channel detection can read two manifests before looking up the latest release.
                 updateStatus = connection.call { getAppUpdate(check, timeoutMs = if (check) 180_000L else 60_000L) }

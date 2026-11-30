@@ -84,7 +84,8 @@ fun LibraryScreen(connection: PythiaConnection) {
     val connected = state is PythiaState.Ready
     var automaticUpdate by remember(connection) { mutableStateOf<Answer.Ok?>(null) }
     var dismissedUpdate by remember(connection) { mutableStateOf<String?>(null) }
-    LaunchedEffect(connection, connected) {
+    var updateChannelRevision by remember(connection) { mutableIntStateOf(0) }
+    LaunchedEffect(connection, connected, updateChannelRevision) {
         if (!connected) {
             automaticUpdate = null
             return@LaunchedEffect
@@ -387,7 +388,16 @@ fun LibraryScreen(connection: PythiaConnection) {
                         }) else null,
                     )
                 }
-                "Settings" -> SettingsPage(connection, offeredUpdate = automaticUpdate, onActivity = { page = "Activity" })
+                "Settings" -> SettingsPage(
+                    connection,
+                    offeredUpdate = automaticUpdate,
+                    onUpdateChannelChanged = {
+                        automaticUpdate = null
+                        dismissedUpdate = null
+                        updateChannelRevision++
+                    },
+                    onActivity = { page = "Activity" },
+                )
                 "Diagnostics" -> Column(
                     modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
