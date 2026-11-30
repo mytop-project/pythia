@@ -651,16 +651,18 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
     var retry by remember(connection) { mutableStateOf(0) }
     val events by connection.events.collectAsState()
     val foldersChanged = events.firstOrNull { it.name == "libraryFoldersChanged" }?.number
+    val folderList = rememberLazyListState()
     LaunchedEffect(connection, retry, foldersChanged) {
         answer = null
         val loaded = connection.call { getLibraryFolders() }
         if (loaded is Answer.Ok) lastFolders = loaded
         answer = loaded
     }
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(state = folderList, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Text("Library folders", style = MaterialTheme.typography.titleLarge)
             TextButton(onClick = { importing = true }) { Text("Add a single game…") }
+            LibraryReview(connection, onActivity)
         }
         item {
             OutlinedTextField(
@@ -771,11 +773,11 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
                                     return@launch
                                 }
                                 working = "Starting the library scan…"
-                                val started = connection.call { startScan(folderPath) }
-                                if (started is Answer.Ok) onActivity() else folderResult = started
+                                val started = connection.call { startLook(folderPath) }
+                                if (started is Answer.Ok) folderList.scrollToItem(0) else folderResult = started
                             } finally { busy = false }
                         }
-                    }) { Text("Scan and add games") }
+                    }) { Text("Scan to review games") }
                 }
                 folderResult?.let { AnswerMessage(it) }
                 TextButton(enabled = !busy && answer is Answer.Ok && folderPath.isNotBlank() && folderKind in setOf("games", "roms"), onClick = stop@{
