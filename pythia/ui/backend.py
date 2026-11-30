@@ -744,14 +744,20 @@ class Backend:
             return
         for f in result["failures"]:
             self._job_log(job, f"not added: {f['name']} {f['path']}: {f['message']}")
-        self.refresh_games()
         text = f"Added {result['games']} game{'s' if result['games'] != 1 else ''} ({result['folders']} folders)"
         if result["failures"]:
             text += f", {len(result['failures'])} not added"
         if result.get("cancelled"):
             text = "Stopped: " + text
+        ok = not result["failures"] or bool(result["games"])
+        try:
+            self.refresh_games()
+        except Exception:  # noqa: BLE001 -- the completed writes must still be reported
+            logger.exception("Could not refresh the library after adding reviewed games")
+            text += ". Could not refresh the library. See the Pythia log."
+            ok = False
         self._job_finish(
-            job, text, ok=not result["failures"] or bool(result["games"]), cancelled=bool(result.get("cancelled"))
+            job, text, ok=ok, cancelled=bool(result.get("cancelled"))
         )
         if reviewed_job is not None and self._look.fail(reviewed_job):
             self.lookChanged.emit(_jsonable({**result, "status": "added", "summary": text}))
