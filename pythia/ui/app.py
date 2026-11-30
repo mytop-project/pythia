@@ -54,7 +54,7 @@ def run(argv: list[str] | None = None) -> int:
         return 1
     mac_preview = sys.platform == "darwin" and legacy_available and not bundled_ui.is_file()
     preview_path = None
-    if ui_hint == "native" and (not frozen or mac_preview):
+    if (not frozen and ui_hint in (None, "native")) or (mac_preview and ui_hint == "native"):
         configured = os.environ.get("PYTHIA_NATIVE_UI")
         if configured:
             candidate = Path(configured).expanduser()
@@ -64,8 +64,9 @@ def run(argv: list[str] | None = None) -> int:
                 )
                 return 1
             preview_path = str(candidate)
+    native_only = ui_hint == "native" or preview_path is not None
     existing = request_existing_window(
-        native_only=ui_hint == "native", web_only=ui_hint == "web", preview_path=preview_path, background=background,
+        native_only=native_only, web_only=ui_hint == "web", preview_path=preview_path, background=background,
     )
     if existing is not None:
         return existing
@@ -83,16 +84,6 @@ def run(argv: list[str] | None = None) -> int:
                 return 1
         if executable is None and preview_path:
             executable = Path(preview_path)
-        if executable is None and not frozen:
-            configured_ui = os.environ.get("PYTHIA_NATIVE_UI")
-            if configured_ui:
-                candidate = Path(configured_ui).expanduser()
-                if not candidate.is_absolute() or not candidate.is_file() or not os.access(candidate, os.X_OK):
-                    report_startup_error(
-                        "PYTHIA_NATIVE_UI must point to an existing executable by absolute path.", background=background
-                    )
-                    return 1
-                executable = candidate
 
     if executable is None and (ui_hint == "native" or not legacy_available):
         if frozen:
@@ -130,7 +121,7 @@ def run(argv: list[str] | None = None) -> int:
         from pythia.ui import native_host
 
         return native_host.run(
-            executable, error_console=error_console, background=background, native_only=ui_hint == "native",
+            executable, error_console=error_console, background=background, native_only=native_only,
             preview_path=preview_path,
         )
 
