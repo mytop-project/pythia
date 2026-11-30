@@ -2075,7 +2075,10 @@ class Backend:
         and plugin facts. No credentials are included."""
         from pythia.util.log import LOG_FILENAME
 
-        dest = Path(desktop_open.local_path(dest_dir))
+        local = desktop_open.local_path(dest_dir)
+        if not local.strip():
+            return {"status": "error", "message": "Choose a folder for the diagnostics export."}
+        dest = Path(local).absolute()
         if not dest.is_dir():
             return {"status": "error", "message": f"{dest} is not a folder."}
         stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
@@ -2098,7 +2101,7 @@ class Backend:
             except OSError:
                 logger.exception("Could not remove the incomplete diagnostic report")
             raise
-        result = {"status": "ok", "report": str(report), "folder": str(report.parent.absolute()), "log": None}
+        result = {"status": "ok", "report": str(report), "folder": str(dest), "log": None}
         source = Path(LOG_FILENAME)
         if source.is_file():
             copied = dest / f"pythia-{stamp}.log"
