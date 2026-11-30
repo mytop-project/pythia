@@ -46,6 +46,12 @@ def run(argv: list[str] | None = None) -> int:
     bundled_ui = Path(sys.executable).parent / "native-ui" / name
     frozen = getattr(sys, "frozen", False)
     legacy_available = not frozen or find_spec("pythia.ui.mode") is not None
+    if ui_hint == "web" and not legacy_available:
+        report_startup_error(
+            "This Pythia installation does not include the HTML test UI. Start Pythia without --ui.",
+            background=background,
+        )
+        return 1
     mac_preview = sys.platform == "darwin" and legacy_available and not bundled_ui.is_file()
     preview_path = None
     if ui_hint == "native" and (not frozen or mac_preview):
@@ -89,9 +95,7 @@ def run(argv: list[str] | None = None) -> int:
                 executable = candidate
 
     if executable is None and (ui_hint == "native" or not legacy_available):
-        if ui_hint not in (None, "native"):
-            message = f"This Pythia installation cannot open the '{ui_hint}' frontend. Start Pythia without --ui."
-        elif frozen:
+        if frozen:
             message = f"The shared Pythia UI is missing from {bundled_ui}."
             if sys.platform == "darwin" and ui_hint == "native" and legacy_available:
                 message += " For a developer preview, set PYTHIA_NATIVE_UI to the absolute path of the macOS frontend."
