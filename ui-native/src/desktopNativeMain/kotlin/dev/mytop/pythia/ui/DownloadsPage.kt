@@ -74,6 +74,7 @@ internal fun DownloadsPage(
             val id = row["id"]?.text()?.takeIf(String::isNotBlank) ?: return@mapNotNull null
             id to (row["display_name"]?.text() ?: id)
         }.toMap()
+    val downloaderAvailable = downloader.isEmpty() || downloader in downloaderNames
     val watcher = (intake as? Answer.Ok)?.fields?.get("watcher") as? JsonObject
     val detected = intake.rows("detected")
         .mapNotNull { it["path"]?.text()?.takeIf(String::isNotBlank) }
@@ -129,7 +130,7 @@ internal fun DownloadsPage(
                     }
                     downloaderNames.isNotEmpty() -> Box {
                         TextButton(enabled = !busy, onClick = { downloaderMenu = true }) {
-                            Text("Downloader: ${downloaderNames[downloader] ?: "None"}")
+                            Text("Downloader: ${downloaderNames[downloader] ?: if (downloader.isEmpty()) "None" else "Unavailable"}")
                         }
                         DropdownMenu(expanded = downloaderMenu, onDismissRequest = { downloaderMenu = false }) {
                             (mapOf("" to "None") + downloaderNames).forEach { (id, name) ->
@@ -140,6 +141,10 @@ internal fun DownloadsPage(
                             }
                         }
                     }
+                }
+                if (!downloaderAvailable) {
+                    Text("The selected downloader is unavailable. Choose another downloader or continue without one.")
+                    TextButton(enabled = !busy, onClick = { downloader = "" }) { Text("Continue without a downloader") }
                 }
                 OutlinedTextField(
                     folder, onFolderChange, enabled = !busy, singleLine = true,
@@ -165,10 +170,11 @@ internal fun DownloadsPage(
                         } else result = picked
                     }
                 }) { Text("Browse for program…") }
-                Button(enabled = !busy && folder.isNotBlank(), onClick = {
+                Button(enabled = !busy && folder.isNotBlank() && downloaderAvailable, onClick = start@{
+                    if (!downloaderAvailable) return@start
                     runAction("Starting the folder watch…") {
                         result = connection.call {
-                            if (downloader in downloaderNames) startWatchFor(downloader, program.trim(), folder.trim())
+                            if (downloader.isNotEmpty()) startWatchFor(downloader, program.trim(), folder.trim())
                             else startWatch(program.trim(), folder.trim())
                         }
                         reload()
