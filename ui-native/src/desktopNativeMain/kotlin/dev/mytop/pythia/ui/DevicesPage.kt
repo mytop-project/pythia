@@ -50,6 +50,7 @@ internal fun DevicesPage(
     var networkResult by remember { mutableStateOf<Answer?>(null) }
     var checkingNetwork by remember { mutableStateOf(false) }
     var findingComputers by remember { mutableStateOf(false) }
+    var pickingComputer by remember(connection) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val events by connection.events.collectAsState()
     val pairingJobId = (codePairingRequest as? Answer.Ok)?.fields?.get("job")?.text()
@@ -156,6 +157,7 @@ internal fun DevicesPage(
             item {
                 status?.let { AnswerMessage(it) }
                 if (pairingPollFailed) Text("This pairing session ended. Select Done and start a new one.")
+                pickingComputer?.let { LoadingStatus("Contacting $it…") }
                 val fields = (status as? Answer.Ok)?.fields
                 val state = fields?.get("state")?.text()
                 if (status is Answer.Ok && !state.isFinishedPairing()) {
@@ -260,11 +262,13 @@ internal fun DevicesPage(
                         if (busy || mode != "compare" || address.isBlank()) return@pick
                         busy = true
                         result = null
+                        pickingComputer = name
                         scope.launch {
                             try {
                                 val picked = connection.call { pickComputer(computer) }
                                 if (mode == "compare") result = picked
                             } finally {
+                                pickingComputer = null
                                 busy = false
                             }
                         }
