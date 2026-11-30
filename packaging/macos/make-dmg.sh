@@ -13,10 +13,16 @@ app=dist/standalone/Pythia.app
 lipo -verify_arch "$arch" "$app/Contents/MacOS/pythia"
 distribution=$native_ui
 if [ -z "$distribution" ]; then
-    if [ -d "$app/Contents/Helpers/PythiaUI.app" ]; then
-        distribution="$app/Contents/Helpers/PythiaUI.app"
-    elif [ -d "$app/Contents/MacOS/native-ui" ]; then
-        distribution="$app/Contents/MacOS/native-ui"
+    bundled_helper="$app/Contents/Helpers/PythiaUI.app"
+    bundled_flat="$app/Contents/MacOS/native-ui"
+    if [ -e "$bundled_helper" ] || [ -L "$bundled_helper" ]; then
+        [ -d "$bundled_helper/Contents" ] || { echo "invalid native UI helper: $bundled_helper" >&2; exit 1; }
+        [ ! -e "$bundled_flat" ] && [ ! -L "$bundled_flat" ] ||
+            { echo "the app contains two native UI distributions" >&2; exit 1; }
+        distribution="$bundled_helper"
+    elif [ -e "$bundled_flat" ] || [ -L "$bundled_flat" ]; then
+        [ -d "$bundled_flat" ] || { echo "invalid native UI directory: $bundled_flat" >&2; exit 1; }
+        distribution="$bundled_flat"
     elif [ "${PYTHIA_QT_FREE:-0}" = 1 ]; then
         echo "A Qt-free disk image needs a native frontend distribution. Pass its directory as the third argument." >&2
         exit 1
@@ -38,7 +44,8 @@ if [ -n "$native_ui" ]; then
     staged_app="$stage/Pythia.app"
     destination="$staged_app/Contents/MacOS/native-ui"
     helper="$staged_app/Contents/Helpers/PythiaUI.app"
-    [ ! -e "$destination" ] && [ ! -e "$helper" ] || { echo "the app already contains a native UI" >&2; exit 1; }
+    [ ! -e "$destination" ] && [ ! -L "$destination" ] && [ ! -e "$helper" ] && [ ! -L "$helper" ] ||
+        { echo "the app already contains a native UI" >&2; exit 1; }
     if [ "$frontend" = "$native_ui/Contents/MacOS/pythia-ui" ]; then
         destination="$helper"
         mkdir -p "$staged_app/Contents/Helpers"
