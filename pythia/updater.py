@@ -22,6 +22,7 @@ import json
 import os
 import platform
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -247,21 +248,24 @@ def apply(path: str) -> None:
         return
     if kind and kind.startswith("macos-dmg"):
         bundle = os.path.abspath(os.path.join(os.path.dirname(sys.executable), "..", ".."))
+        current = shlex.quote(bundle)
+        backup = shlex.quote(bundle + ".old")
         _after_quit(
             "mnt=$(mktemp -d)\n"
-            f'hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "{path}" >/dev/null\n'
-            f'rm -rf "{bundle}.old" && mv "{bundle}" "{bundle}.old" && ditto "$mnt/Pythia.app" "{bundle}" '
-            f'&& rm -rf "{bundle}.old" || mv "{bundle}.old" "{bundle}"\n'
+            f'hdiutil attach -nobrowse -readonly -mountpoint "$mnt" {shlex.quote(path)} >/dev/null\n'
+            f'rm -rf {backup} && mv {current} {backup} && ditto "$mnt/Pythia.app" {current} '
+            f'&& rm -rf {backup} || mv {backup} {current}\n'
             'hdiutil detach "$mnt" >/dev/null\n'
-            f'open "{bundle}"\n'
+            f"open {current}\n"
         )
         return
     if kind in ("linux-deb", "linux-rpm"):
-        install = (
-            f'pkexec apt-get install -y --allow-downgrades "{path}"'
-            if kind == "linux-deb"
-            else f'pkexec rpm -U --oldpackage "{path}"'
-        )
+        manager = "apt-get" if kind == "linux-deb" else "rpm"
+        pkexec = shutil.which("pkexec")
+        if pkexec is None or shutil.which(manager) is None:
+            raise ValueError(f"Pythia needs pkexec and {manager} to install this update.")
+        options = ["install", "-y", "--allow-downgrades"] if kind == "linux-deb" else ["-U", "--oldpackage"]
+        install = shlex.join([pkexec, manager, *options, path])
         _after_quit(f"{install}\npythia &\n")
         return
     raise ValueError("No Pythia release is made for this system")
