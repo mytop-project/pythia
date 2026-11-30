@@ -113,8 +113,12 @@ def info(artifacts, out, code_and_commit=None):
         found = glob.glob(os.path.join(artifacts, pattern))
         if len(found) != 1:
             sys.exit(f"Expected one {pattern} under {artifacts}, found {found}")
-        shutil.copyfile(found[0], os.path.join(out, name))
-        assets[kind] = {"name": name, "sha256": sha256(os.path.join(out, name)), "size": os.path.getsize(found[0])}
+        source = found[0]
+        if not os.path.isfile(source) or os.path.getsize(source) == 0:
+            sys.exit(f"Installer is missing or empty: {source}")
+        destination = os.path.join(out, name)
+        shutil.copyfile(source, destination)
+        assets[kind] = {"name": name, "sha256": sha256(destination), "size": os.path.getsize(destination)}
     version = base_version()
     document = {
         "formatVersion": 1,
@@ -145,7 +149,7 @@ def files_of(document):
 def notes_for(document, lane):
     return (
         f"Pythia {document['versionName']} ({lane}), built from commit {document['commit']}. "
-        "Standalone installers, each with its own Python and Qt:\n\n"
+        "Standalone installers, each with its own Python runtime and desktop frontend:\n\n"
         "- Windows: pythia-windows-setup.exe\n"
         "- macOS: pythia-macos-arm64.dmg (Apple silicon) or pythia-macos-x86_64.dmg (Intel)\n"
         "- Linux: pythia-linux-amd64.deb (Debian, Ubuntu) or pythia-linux-x86_64.rpm (Fedora and others)\n\n"
