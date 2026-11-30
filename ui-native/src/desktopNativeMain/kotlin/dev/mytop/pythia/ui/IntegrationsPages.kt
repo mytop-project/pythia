@@ -166,10 +166,12 @@ internal fun AccountsPage(connection: PythiaConnection) {
     LaunchedEffect(connection, refresh, jobsRefresh, events.firstOrNull { it.name == "jobsChanged" }?.number) {
         val snapshot = connection.call { getJobs() }
         jobsError = snapshot.takeUnless { it is Answer.Ok }
-        activeSyncs = snapshot.rows("jobs")
-            .filter { it["state"]?.text() == "running" }
-            .mapNotNull { it["kind"]?.text()?.takeIf { kind -> kind.startsWith("sync:") }?.removePrefix("sync:") }
-            .toSet()
+        if (snapshot is Answer.Ok) {
+            activeSyncs = snapshot.rows("jobs")
+                .filter { it["state"]?.text() == "running" }
+                .mapNotNull { it["kind"]?.text()?.takeIf { kind -> kind.startsWith("sync:") }?.removePrefix("sync:") }
+                .toSet()
+        }
     }
     val rows = inventory(answer)
     val syncableAccounts = rows.filter { (_, row) ->
@@ -193,13 +195,14 @@ internal fun AccountsPage(connection: PythiaConnection) {
             if (answer is Answer.Ok && !busy && !canSync && rows.isNotEmpty()) {
                 Text(
                     if (syncableAccounts.isEmpty()) "No connected accounts are eligible for bulk sync."
-                    else "All eligible accounts are already syncing. See Activity for progress.",
+                    else if (jobsError == null) "All eligible accounts are already syncing. See Activity for progress."
+                    else "The last update showed all eligible accounts syncing.",
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
             if (busy) LoadingStatus("Requesting account sync…")
             if (jobsError != null && answer is Answer.Ok) {
-                Text("Account sync status is unavailable.")
+                Text("Couldn’t refresh account sync status.")
                 TextButton(onClick = { jobsRefresh++ }) { Text("Retry sync status") }
             }
             when (val snapshot = answer) {
@@ -228,6 +231,7 @@ internal fun AccountsPage(connection: PythiaConnection) {
         items(rows, key = { it.first }) { (id, row) ->
             AccountRow(
                 connection, id, row, syncing = id in activeSyncs,
+                syncStatusStale = jobsError != null,
                 reload = { refresh++ },
                 refreshSyncStatus = { jobsRefresh++ },
             )
@@ -241,6 +245,7 @@ private fun AccountRow(
     id: String,
     row: JsonObject,
     syncing: Boolean,
+    syncStatusStale: Boolean,
     reload: () -> Unit,
     refreshSyncStatus: () -> Unit,
 ) {
@@ -288,7 +293,13 @@ private fun AccountRow(
         if (connected) TextButton(enabled = !busy && !syncing, onClick = { runAction {
             result = connection.call { syncAccount(id) }
             refreshSyncStatus()
-        } }) { Text(if (syncing) "Syncing library…" else "Sync library") }
+        } }) {
+            Text(when {
+                !syncing -> "Sync library"
+                syncStatusStale -> "Sync status unavailable"
+                else -> "Syncing library…"
+            })
+        }
         if (row["has_local_credentials"]?.text() == "true") {
             TextButton(enabled = !busy && !syncing, onClick = { confirmClear = true }) { Text("Clear credentials on this computer…") }
         }
