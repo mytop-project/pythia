@@ -1485,7 +1485,12 @@ private fun GameScreenshotsDialog(connection: PythiaConnection, gameId: String, 
     var retry by remember(connection, gameId) { mutableIntStateOf(0) }
     var position by remember(connection, gameId) { mutableIntStateOf(0) }
     LaunchedEffect(connection, gameId, retry) {
-        gallery = connection.call { getGameArtList(gameId).asAnswer() }
+        val loaded = connection.call { getGameArtList(gameId).asAnswer() }
+        if (loaded is Answer.Ok) {
+            val lastPosition = loaded.rows("screenshots").count { it["index"]?.text()?.toLongOrNull() != null } - 1
+            position = position.coerceAtMost(lastPosition.coerceAtLeast(0))
+        }
+        gallery = loaded
     }
     val screenshots = gallery.rows("screenshots").mapNotNull { it["index"]?.text()?.toLongOrNull() }
     val index = screenshots.getOrNull(position)
@@ -1512,12 +1517,17 @@ private fun GameScreenshotsDialog(connection: PythiaConnection, gameId: String, 
                     }
                     else -> {
                         AnswerMessage(loaded)
-                        TextButton(onClick = { gallery = null; retry++ }) { Text("Try again") }
                     }
                 }
             }
         },
         confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
+        dismissButton = {
+            TextButton(enabled = gallery != null, onClick = {
+                gallery = null
+                retry++
+            }) { Text(if (gallery == null || gallery is Answer.Ok) "Refresh" else "Try again") }
+        },
     )
 }
 
