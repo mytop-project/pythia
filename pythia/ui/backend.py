@@ -1178,13 +1178,24 @@ class Backend:
     @method(returns="answer")
     @_guarded
     def stop_watch(self):
+        return self._stop_watch()
+
+    @method("string", returns="answer")
+    @_guarded
+    def stop_watch_if_current(self, watch_id: str):
+        """Stop the folder watch identified by a Downloads snapshot."""
+        return self._stop_watch(expected_job=watch_id)
+
+    def _stop_watch(self, expected_job: str | None = None):
         with self._lock:
             stop_event = self._watch_stop_event
             if stop_event is None:
                 return {"status": "ok", "already_stopped": True}
+            watch_job = self._watcher.get("job") if self._watcher else None
+            if expected_job is not None and expected_job != watch_job:
+                return {"status": "error", "message": "The folder watch changed. Review the current watch and try again."}
             if stop_event.is_set():
                 return {"status": "ok"}
-            watch_job = self._watcher.get("job") if self._watcher else None
             job = next((j for j in self._jobs if j["id"] == watch_job and j["state"] == "running"), None)
             if job is not None:
                 job["stopping"] = True
@@ -2572,6 +2583,7 @@ class Backend:
         with self._lock:
             watcher = self._watcher and {k: v for k, v in self._watcher.items() if k != "job"}
             if watcher is not None:
+                watcher["watch_id"] = self._watcher["job"]
                 watcher["stopping"] = self._watch_stop_event is not None and self._watch_stop_event.is_set()
             return _jsonable(
                 {

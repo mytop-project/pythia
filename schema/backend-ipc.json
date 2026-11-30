@@ -2325,6 +2325,16 @@
       "returns": "answer"
     },
     {
+      "name": "stop_watch_if_current",
+      "params": [
+        {
+          "name": "watch_id",
+          "type": "string"
+        }
+      ],
+      "returns": "answer"
+    },
+    {
       "name": "sync_account",
       "params": [
         {

@@ -133,10 +133,12 @@ internal fun DownloadsPage(
                 watcher["program"]?.text()?.takeIf(String::isNotBlank)?.let {
                     Text("Watching while this program runs: $it. Stopping the watch leaves the program running.")
                 }
-                Button(enabled = !busy && !stopping && intakeCurrent, onClick = stop@{
+                val watchId = watcher["watch_id"]?.text()?.takeIf(String::isNotBlank)
+                Button(enabled = !busy && !stopping && intakeCurrent && watchId != null, onClick = stop@{
                     if (!hasCurrentIntake()) return@stop
+                    val expected = watchId ?: return@stop
                     runAction("Stopping the folder watch…") {
-                        val stopped = connection.call { stopWatch() }
+                        val stopped = connection.call { stopWatchIfCurrent(expected) }
                         if (stopped is Answer.Ok) {
                             successMessage = if (stopped.fields["already_stopped"]?.text() == "true") {
                                 "The folder watch already stopped."
