@@ -663,7 +663,9 @@ private fun GamePage(
                 item { TextButton(onClick = { onFindBackups(game.title, game.saveKeys.orEmpty().toSet()) }) { Text("Find save backups") } }
                 item {
                     val primary = primaryAction(play)
-                    Button(enabled = !busy && primary.enabled, onClick = {
+                    val alreadyRunning = runningQuittable != null
+                    Button(enabled = !busy && !alreadyRunning && primary.enabled, onClick = launch@{
+                        if (busy || runningQuittable != null) return@launch
                         busy = true
                         gameActionResult = null
                         scope.launch {
@@ -676,7 +678,13 @@ private fun GamePage(
                                 }
                             } finally { busy = false }
                         }
-                    }) { Text(if (busy) "Working…" else primary.label) }
+                    }) {
+                        Text(when {
+                            busy -> "Working…"
+                            alreadyRunning -> "Running"
+                            else -> primary.label
+                        })
+                    }
                     val playState = play
                     when (playState) {
                         null -> LoadingStatus("Reading launch options…")
