@@ -1221,6 +1221,17 @@
       "result": "GetGameSystemsResult"
     },
     {
+      "name": "get_game_thumbnail",
+      "params": [
+        {
+          "name": "game_id",
+          "type": "string"
+        }
+      ],
+      "returns": "answer",
+      "async": true
+    },
+    {
       "name": "get_games",
       "params": [
         {

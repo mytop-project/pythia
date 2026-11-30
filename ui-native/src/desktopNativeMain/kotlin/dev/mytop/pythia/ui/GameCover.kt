@@ -18,10 +18,11 @@ private const val MAX_COVER_BYTES = 4 * 1024 * 1024
 private const val COVER_CHUNK_BYTES = 256L * 1024
 
 @Composable
-internal fun GameCover(connection: PythiaConnection, gameId: String) {
-    var cover by remember(connection, gameId) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(connection, gameId) {
-        val encoded = readCover(connection, gameId) ?: return@LaunchedEffect
+internal fun GameCover(connection: PythiaConnection, gameId: String, thumbnail: Boolean = false) {
+    var cover by remember(connection, gameId, thumbnail) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(connection, gameId, thumbnail) {
+        val encoded = (if (thumbnail) readThumbnail(connection, gameId) else readCover(connection, gameId))
+            ?: return@LaunchedEffect
         cover = withContext(Dispatchers.Default) {
             runCatching {
                 val image = SkiaImage.makeFromEncoded(encoded)
@@ -33,7 +34,14 @@ internal fun GameCover(connection: PythiaConnection, gameId: String) {
             }.getOrNull()
         }
     }
-    cover?.let { Image(it, contentDescription = null, modifier = Modifier.heightIn(max = 200.dp)) }
+    cover?.let { Image(it, contentDescription = null, modifier = Modifier.heightIn(max = if (thumbnail) 56.dp else 200.dp)) }
+}
+
+@OptIn(ExperimentalEncodingApi::class)
+private suspend fun readThumbnail(connection: PythiaConnection, gameId: String): ByteArray? {
+    val answer = connection.call { getGameThumbnail(gameId) } as? Answer.Ok ?: return null
+    val data = answer.fields["data"]?.text()?.takeIf { it.length in 1..128 * 1024 } ?: return null
+    return runCatching { Base64.decode(data) }.getOrNull()
 }
 
 @OptIn(ExperimentalEncodingApi::class)

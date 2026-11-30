@@ -213,7 +213,7 @@ fun LibraryScreen(connection: PythiaConnection) {
                             }
                             LazyColumn(state = libraryScroll, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 items(games, key = { it.id }) { game ->
-                                    GameRow(game, restoreFocus = returnFocus == game.id, restored = { returnFocus = null }) {
+                                    GameRow(connection, game, restoreFocus = returnFocus == game.id, restored = { returnFocus = null }) {
                                         returnFocus = game.id
                                         selected = game.id
                                     }
@@ -384,18 +384,29 @@ private fun LibraryNavigation(page: String, navigate: (String) -> Unit) {
 }
 
 @Composable
-private fun GameRow(game: Card, restoreFocus: Boolean, restored: () -> Unit, open: () -> Unit) {
+private fun GameRow(connection: PythiaConnection, game: Card, restoreFocus: Boolean, restored: () -> Unit, open: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val requester = remember(game.id) { FocusRequester() }
     LaunchedEffect(restoreFocus) {
         if (restoreFocus) { requester.requestFocus(); restored() }
     }
-    Column(Modifier.fillMaxWidth().focusRequester(requester).onFocusChanged { focused = it.isFocused }.rowFocus(focused)
-        .clickable(onClick = open).padding(12.dp)) {
-        Text(game.title, style = MaterialTheme.typography.titleMedium)
-        Text(listOfNotNull(if (game.installed) "Installed" else "Not installed", game.runner,
-            if (game.favourite) "Favourite" else null,
-            if (game.hasUpdate) "Update found" else null).joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(
+        Modifier.fillMaxWidth().focusRequester(requester).onFocusChanged { focused = it.isFocused }.rowFocus(focused)
+            .clickable(onClick = open).padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if ("cover" in game.art) {
+            Box(Modifier.size(width = 44.dp, height = 56.dp), contentAlignment = Alignment.Center) {
+                GameCover(connection, game.id, thumbnail = true)
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            Text(game.title, style = MaterialTheme.typography.titleMedium)
+            Text(listOfNotNull(if (game.installed) "Installed" else "Not installed", game.runner,
+                if (game.favourite) "Favourite" else null,
+                if (game.hasUpdate) "Update found" else null).joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 

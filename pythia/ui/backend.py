@@ -3268,6 +3268,28 @@ class Backend:
             version, cards = self._games_version, self._cards
         return ui_contract.ok("get_game_systems", version=version, systems=gaming_api.systems(cards))
 
+    @method("string", returns="answer")
+    @_guarded
+    @_off_the_main_thread
+    def get_game_thumbnail(self, game_id: str):
+        """Return a small cover for a visible native library row."""
+        from base64 import b64encode
+        from io import BytesIO
+
+        from PIL import Image
+
+        game = self._game_of(game_id)
+        path, _ = gaming_api.art_path(game.get("entries") or [], "cover") if game else (None, None)
+        if path is None:
+            return self._unavailable("get_game_thumbnail", "This game has no cover.")
+        with Image.open(path) as image:
+            if image.width * image.height > 16_000_000:
+                return self._unavailable("get_game_thumbnail", "This cover is too large.")
+            image.thumbnail((96, 128))
+            with BytesIO() as buffer:
+                image.convert("RGB").save(buffer, format="JPEG", quality=80)
+                return {"status": "ok", "data": b64encode(buffer.getvalue()).decode("ascii")}
+
     def _library_records(self) -> list[dict]:
         with self._lock:
             return list(self._games)
