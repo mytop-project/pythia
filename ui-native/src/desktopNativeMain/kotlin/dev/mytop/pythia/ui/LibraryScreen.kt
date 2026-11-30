@@ -1239,28 +1239,20 @@ private fun GamePage(
         EngineCompatibilityDialog(connection, id, onActivity, onClose = { showingCompatibility = false })
     }
     if (confirmWineSetup) {
-        AlertDialog(
-            onDismissRequest = { confirmWineSetup = false },
-            title = { Text("Set up Windows games?") },
-            text = { Text("Pythia downloads Wine Staging from Kron4ek’s Wine-Builds and unpacks it into its own runners folder. Each Windows game runs in its own Wine prefix.") },
-            confirmButton = {
-                TextButton(enabled = !busy, onClick = {
-                    confirmWineSetup = false
-                    busy = true
-                    gameActionResult = null
-                    scope.launch {
-                        try {
-                            val started = connection.call { setUpWindowsGames() }
-                            if (started is Answer.Ok) onActivity()
-                            else gameActionResult = started to "Windows game setup requested."
-                        } finally {
-                            busy = false
-                        }
-                    }
-                }) { Text("Set up") }
-            },
-            dismissButton = { TextButton(onClick = { confirmWineSetup = false }) { Text("Cancel") } },
-        )
+        WineSetupDialog(onDismiss = { confirmWineSetup = false }, enabled = !busy) {
+            confirmWineSetup = false
+            busy = true
+            gameActionResult = null
+            scope.launch {
+                try {
+                    val started = connection.call { setUpWindowsGames() }
+                    if (started is Answer.Ok) onActivity()
+                    else gameActionResult = started to "Windows game setup requested."
+                } finally {
+                    busy = false
+                }
+            }
+        }
     }
     if (editingCollections) GameCollectionsDialog(connection, id) { editingCollections = false }
     removingStore?.let { platform ->

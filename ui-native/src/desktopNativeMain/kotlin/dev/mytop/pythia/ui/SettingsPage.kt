@@ -40,6 +40,9 @@ internal fun SettingsPage(
     var agentStatus by remember(connection) { mutableStateOf<Answer?>(null) }
     var showWineStatus by remember(connection) { mutableStateOf(false) }
     var wineStatus by remember(connection) { mutableStateOf<Answer?>(null) }
+    var wineSetupFailure by remember(connection) { mutableStateOf<Answer?>(null) }
+    var confirmWineSetup by remember(connection) { mutableStateOf(false) }
+    var wineSetupBusy by remember(connection) { mutableStateOf(false) }
     var wineRefresh by remember(connection) { mutableIntStateOf(0) }
     var confirmSync by remember { mutableStateOf<Boolean?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -127,6 +130,21 @@ internal fun SettingsPage(
     val serviceAvailable = (service?.get("available") as? JsonPrimitive)?.booleanOrNull
     val serviceInstalled = (service?.get("installed") as? JsonPrimitive)?.booleanOrNull
     val consent = (service?.get("consent") as? JsonPrimitive)?.contentOrNull.orEmpty()
+    if (confirmWineSetup) {
+        WineSetupDialog(onDismiss = { confirmWineSetup = false }, enabled = !wineSetupBusy) {
+            confirmWineSetup = false
+            wineSetupBusy = true
+            wineSetupFailure = null
+            scope.launch {
+                try {
+                    val started = connection.call { setUpWindowsGames() }
+                    if (started is Answer.Ok) onActivity() else wineSetupFailure = started
+                } finally {
+                    wineSetupBusy = false
+                }
+            }
+        }
+    }
     updateConfirmation?.let { (version, channel) ->
         AlertDialog(
             onDismissRequest = { if (!updateBusy) updateConfirmation = null },
@@ -279,8 +297,13 @@ internal fun SettingsPage(
                         when {
                             current.fields["windows"]?.text() == "true" -> Text("Windows games can run directly on this computer.")
                             using.isNotBlank() -> SelectionContainer { Text("Wine in use: $using") }
-                            current.fields["supported"]?.text() == "true" -> Text("Wine was not found. Open a Windows game to set it up.")
+                            current.fields["supported"]?.text() == "true" -> Text("Wine was not found.")
                             else -> Text("Pythia cannot set up Wine on this system.")
+                        }
+                        if (current.fields["supported"]?.text() == "true") {
+                            TextButton(enabled = !wineSetupBusy, onClick = { confirmWineSetup = true }) {
+                                Text(if (using.isBlank()) "Set up Wine…" else "Get the latest Wine build…")
+                            }
                         }
                         if (system.isNotBlank() && system != using) SelectionContainer { Text("System Wine: $system") }
                         current.rows("builds").mapNotNull { it["name"]?.text()?.takeIf(String::isNotBlank) }.forEach {
@@ -289,7 +312,8 @@ internal fun SettingsPage(
                     }
                     else -> AnswerMessage(current)
                 }
-                TextButton(enabled = wineStatus != null, onClick = { wineRefresh++ }) { Text("Refresh runtime status") }
+                wineSetupFailure?.let { AnswerMessage(it) }
+                TextButton(enabled = wineStatus != null && !wineSetupBusy, onClick = { wineRefresh++ }) { Text("Refresh runtime status") }
             }
         }
         item {

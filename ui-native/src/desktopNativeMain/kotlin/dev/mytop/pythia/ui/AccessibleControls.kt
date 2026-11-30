@@ -2,7 +2,9 @@ package dev.mytop.pythia.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,4 +40,18 @@ internal fun LoadingStatus(label: String = "Working…") {
         ShellLoading()
         Text(label, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     }
+}
+
+
+@Composable
+internal fun WineSetupDialog(onDismiss: () -> Unit, enabled: Boolean, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Set up Windows games?") },
+        text = {
+            Text("Pythia checks Kron4ek’s Wine-Builds for the latest Wine Staging and installs it in its own runners folder. Each Windows game runs in its own Wine prefix.")
+        },
+        confirmButton = { TextButton(enabled = enabled, onClick = onConfirm) { Text("Set up Wine") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

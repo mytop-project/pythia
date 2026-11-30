@@ -194,14 +194,15 @@ def state(game_id: str, entries: list[dict] | None = None) -> dict:
         if _ids(entries, "egs"):
             # Epic's games check for its launcher; started from their folder they mostly quit at once.
             primary = {"action": "play", "enabled": False, "via": None, "reason": NO_EPIC}
-        elif launch:
+        elif launch and (launch.get("via") != "wine" or folder_launch.wine()):
             primary = {"action": "play", "enabled": True, "via": "folder", "reason": None, "launch": launch}
         else:
-            reason = (
-                folder_launch.why_not(variant["path"], (own or {}).get("canonical_name") or "")
-                if variant
-                else NO_AVAILABLE_FOLDER
-            )
+            if launch:
+                reason = folder_launch.NO_WINE
+            elif variant:
+                reason = folder_launch.why_not(variant["path"], (own or {}).get("canonical_name") or "")
+            else:
+                reason = NO_AVAILABLE_FOLDER
             primary = {"action": "play", "enabled": False, "via": None, "reason": reason}
             # Without Wine, the fix is one button (mytop-project/tracker#629): Pythia sets it up.
             from pythia import wine_setup  # noqa: PLC0415
