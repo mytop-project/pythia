@@ -43,8 +43,13 @@ def run(argv: list[str] | None = None) -> int:
             ui_hint = None  # Old shortcuts open the current default frontend.
         break
     name = "pythia-ui.exe" if sys.platform == "win32" else "pythia-ui"
-    bundled_ui = Path(sys.executable).parent / "native-ui" / name
+    host_dir = Path(sys.executable).parent
+    bundled_ui = host_dir / "native-ui" / name
     frozen = getattr(sys, "frozen", False)
+    if frozen and sys.platform == "darwin":
+        helper = host_dir.parent / "Helpers" / "PythiaUI.app" / "Contents" / "MacOS" / name
+        if helper.is_file():
+            bundled_ui = helper
     legacy_available = not frozen or find_spec("pythia.ui.mode") is not None
     if ui_hint == "web" and not legacy_available:
         report_startup_error(

@@ -104,17 +104,19 @@ libraries for both architectures. The frozen launcher currently looks for
 `Pythia.app/Contents/MacOS`. The window and authenticated IPC checks need to
 exercise the installed app bundle before the macOS release job drops Qt.
 
-To include an existing matching frontend distribution in a developer disk image,
-pass its directory to the disk-image script. The directory must contain
-`pythia-ui` and its companion files. The script checks the executable architecture
-and copies the distribution into the staged app. It then ad hoc signs and verifies
+To include an existing matching frontend in a developer disk image, pass the
+Compose Native app bundle to the disk-image script. The script verifies its
+signature and executable architecture, then embeds it under
+`Contents/Helpers/PythiaUI.app` so the frontend keeps its frameworks and
+resources. The script also accepts a directory containing a standalone
+`pythia-ui` and its companion files. It then ad hoc signs and verifies
 the modified bundle. For a shared-UI-only preview, set `PYTHIA_QT_FREE=1` when
 running the dependency freezer, PyInstaller, and the disk-image script. The
 disk-image script requires an executable frontend in the app or the supplied
 distribution in this mode.
 
 ```sh
-PYTHIA_QT_FREE=1 sh packaging/macos/make-dmg.sh <version> arm64 /absolute/path/to/native-ui
+PYTHIA_QT_FREE=1 sh packaging/macos/make-dmg.sh <version> arm64 /absolute/path/to/Pythia.app
 ```
 
 If the macOS app has no bundled native frontend, you can run a matching
