@@ -10,14 +10,20 @@ arch=${2:?arch}
 native_ui=${3:-}
 app=dist/standalone/Pythia.app
 [ -d "$app" ] || { echo "no $app: build the standalone app first" >&2; exit 1; }
-stage=$(mktemp -d)
-cp -R "$app" "$stage/"
 if [ -n "$native_ui" ]; then
     [ -x "$native_ui/pythia-ui" ] || { echo "no executable $native_ui/pythia-ui" >&2; exit 1; }
     lipo -verify_arch "$arch" "$native_ui/pythia-ui"
-    destination="$stage/Pythia.app/Contents/MacOS/native-ui"
+fi
+stage=$(mktemp -d)
+cp -R "$app" "$stage/"
+if [ -n "$native_ui" ]; then
+    staged_app="$stage/Pythia.app"
+    destination="$staged_app/Contents/MacOS/native-ui"
     [ ! -e "$destination" ] || { echo "the app already contains a native UI" >&2; exit 1; }
     cp -R "$native_ui" "$destination"
+    # The added distribution changes the bundle seal created by PyInstaller.
+    codesign --force --sign - "$staged_app"
+    codesign --verify --strict "$staged_app"
 fi
 ln -s /Applications "$stage/Applications"
 mkdir -p dist
