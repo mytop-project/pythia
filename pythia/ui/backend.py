@@ -3096,7 +3096,7 @@ class Backend:
             except OSError:
                 logger.warning("Could not remove the shared game copy progress file", exc_info=True)
 
-        folder = accepted.get("folder")
+        folder = accepted.get("folder") if isinstance(accepted, dict) else None
         if not isinstance(folder, str) or not folder.strip():
             self._job_finish(job, "The copy did not report a game folder. Check the destination before retrying.", ok=False)
             return
