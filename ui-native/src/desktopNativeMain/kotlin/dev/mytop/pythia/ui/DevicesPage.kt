@@ -3,7 +3,6 @@ package dev.mytop.pythia.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -210,18 +209,18 @@ internal fun DevicesPage(connection: PythiaConnection, onActivity: () -> Unit) {
                 }
             }
         }
-        val rows = devices.rows("devices")
+        val rows = devices.rows("devices").mapNotNull { device ->
+            val id = device["id"]?.text()?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+            id to device
+        }.distinctBy { it.first }
         if (devices is Answer.Ok && rows.isEmpty()) item { Text("No devices are paired yet.") }
-        itemsIndexed(rows, key = { index, device ->
-            device["id"]?.text()?.takeIf { it.isNotBlank() }?.let { "device:$it" } ?: "unidentified-device:$index"
-        }) { _, device ->
-            val id = device["id"]?.text().orEmpty()
+        items(rows, key = { "device:${it.first}" }) { (id, device) ->
             Column {
-                Text(device["name"]?.text() ?: "Paired device", style = MaterialTheme.typography.titleMedium)
+                Text(device["name"]?.text().orEmpty().ifBlank { "Paired device" }, style = MaterialTheme.typography.titleMedium)
                 val offers = device["offered"] as? JsonObject
                 for ((key, label) in listOf("library" to "Share library", "saves" to "Share saves", "launch" to "Allow starting games here")) {
                     val on = (if (key == "launch") device[key] else offers?.get(key))?.text() == "true"
-                    ToggleRow(label, on, enabled = !busy && id.isNotBlank(), change = { scope.launch {
+                    ToggleRow(label, on, enabled = !busy, change = { scope.launch {
                         busy = true
                         try {
                             result = connection.call { if (key == "launch") setHandheldLaunch(id, !on) else setDeviceOffer(id, key, !on) }
@@ -229,7 +228,7 @@ internal fun DevicesPage(connection: PythiaConnection, onActivity: () -> Unit) {
                         } finally { busy = false }
                     } })
                 }
-                TextButton(enabled = !busy && id.isNotBlank(), onClick = { forgetting = device }) { Text("Forget device") }
+                TextButton(enabled = !busy, onClick = { forgetting = device }) { Text("Forget device") }
             }
         }
     }
