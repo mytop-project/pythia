@@ -69,6 +69,8 @@ def asset_kind() -> str | None:
     if sys.platform == "darwin":
         return "macos-dmg-arm64" if platform.machine() == "arm64" else "macos-dmg-x86_64"
     if sys.platform.startswith("linux"):
+        if platform.machine().lower() not in ("x86_64", "amd64"):
+            return None
         if shutil.which("dpkg") and _quiet(["dpkg", "-s", "pythia"]):
             return "linux-deb"
         if shutil.which("rpm") and _quiet(["rpm", "-q", "pythia"]):
@@ -78,8 +80,8 @@ def asset_kind() -> str | None:
 
 def _quiet(command: list[str]) -> bool:
     try:
-        return subprocess.run(command, capture_output=True, timeout=TIMEOUT, check=False).returncode == 0
-    except OSError:
+        return subprocess.run(command, capture_output=True, timeout=5, check=False).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
         return False
 
 
