@@ -203,31 +203,41 @@ internal fun SettingsPage(connection: PythiaConnection) {
             DiagnosticActions(connection)
         }
         item {
-            OutlinedButton(enabled = !busy && !quitting, onClick = { confirmQuit = true }) {
+            OutlinedButton(enabled = !busy && !quitting, onClick = {
+                quitResult = null
+                confirmQuit = true
+            }) {
                 Text("Quit Pythia")
             }
-            quitResult?.let { AnswerMessage(it) }
         }
     }
     if (confirmQuit) {
         AlertDialog(
-            onDismissRequest = { confirmQuit = false },
+            onDismissRequest = { if (!quitting) confirmQuit = false },
             title = { Text("Quit Pythia?") },
-            text = { Text("This closes Pythia and disconnects paired devices from this computer.") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("This closes Pythia and disconnects paired devices from this computer.")
+                    if (quitting) LoadingStatus("Quitting Pythia…")
+                    quitResult?.let { AnswerMessage(it) }
+                }
+            },
             confirmButton = {
-                TextButton(onClick = {
-                    confirmQuit = false
+                TextButton(enabled = !quitting, onClick = {
                     quitting = true
+                    quitResult = null
                     scope.launch {
-                        try {
-                            quitResult = connection.call { quitApp() }
-                        } finally {
+                        val outcome = connection.call { quitApp() }
+                        if (outcome !is Answer.Ok) {
+                            quitResult = outcome
                             quitting = false
                         }
                     }
                 }) { Text("Quit Pythia") }
             },
-            dismissButton = { TextButton(onClick = { confirmQuit = false }) { Text("Cancel") } },
+            dismissButton = {
+                TextButton(enabled = !quitting, onClick = { confirmQuit = false }) { Text("Cancel") }
+            },
         )
     }
     confirmSync?.let { enable ->
