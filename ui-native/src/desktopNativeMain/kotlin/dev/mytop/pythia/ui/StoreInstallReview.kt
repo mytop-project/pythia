@@ -15,6 +15,7 @@ internal fun StoreInstallReviewDialog(connection: PythiaConnection, onClose: () 
     var snapshot by remember(connection) { mutableStateOf<Answer?>(null) }
     var refresh by remember(connection) { mutableIntStateOf(0) }
     var search by remember(connection) { mutableStateOf("") }
+    var onlyUntracked by remember(connection) { mutableStateOf(false) }
     var recording by remember(connection) { mutableStateOf(false) }
     var result by remember(connection) { mutableStateOf<Answer?>(null) }
     var addedName by remember(connection) { mutableStateOf("") }
@@ -24,11 +25,12 @@ internal fun StoreInstallReviewDialog(connection: PythiaConnection, onClose: () 
     }
     val entries = snapshot.rows("entries").distinctBy { it["key"]?.text() to it["folder"]?.text() }
     val query = search.trim()
-    val shown = remember(entries, query) {
+    val shown = remember(entries, query, onlyUntracked) {
         entries.filter { row ->
-            query.isEmpty() || listOf("game", "manager", "folder").any {
-                row[it]?.text()?.contains(query, ignoreCase = true) == true
-            }
+            (!onlyUntracked || row["state"]?.text() == "untracked") &&
+                (query.isEmpty() || listOf("game", "manager", "folder").any {
+                    row[it]?.text()?.contains(query, ignoreCase = true) == true
+                })
         }
     }
     AlertDialog(
@@ -46,7 +48,17 @@ internal fun StoreInstallReviewDialog(connection: PythiaConnection, onClose: () 
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                    if (entries.isNotEmpty() && shown.isEmpty()) Text("No installations match your search.")
+                    if (entries.isNotEmpty()) {
+                        FilterChip(
+                            selected = onlyUntracked,
+                            onClick = { onlyUntracked = !onlyUntracked },
+                            label = { Text("Only games to add") },
+                        )
+                        if (shown.isEmpty()) Text(
+                            if (query.isEmpty()) "No store installations to add."
+                            else "No installations match your search and filters.",
+                        )
+                    }
                     if (recording) LoadingStatus("Adding the installation…")
                     result?.let { AnswerMessage(it, "Added $addedName to the library.") }
                     (result as? Answer.Ok)?.fields?.get("warning")?.text()?.takeIf(String::isNotBlank)?.let { Text(it) }
