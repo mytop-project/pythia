@@ -368,28 +368,32 @@ internal fun DiagnosticActions(connection: PythiaConnection) {
     TextButton(onClick = { showLog = true }) { Text("View diagnostic log") }
     TextButton(onClick = { showExport = true }) { Text("Export diagnostics…") }
     if (showLog) DiagnosticLogDialog(connection, onClose = { showLog = false })
-    if (showExport) ExportDiagnosticsDialog(connection, onClose = { showExport = false })
+    if (showExport) ExportReportDialog(connection, diagnostics = true, onClose = { showExport = false })
 }
 
 @Composable
-private fun ExportDiagnosticsDialog(connection: PythiaConnection, onClose: () -> Unit) {
+internal fun ExportReportDialog(connection: PythiaConnection, diagnostics: Boolean, onClose: () -> Unit) {
     var path by remember { mutableStateOf("") }
     var result by remember { mutableStateOf<Answer?>(null) }
     var working by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    val report = (result as? Answer.Ok)?.fields?.get("report")?.text()
+    val reportField = if (diagnostics) "report" else "path"
+    val report = (result as? Answer.Ok)?.fields?.get(reportField)?.text()
     val exportFolder = (result as? Answer.Ok)?.fields?.get("folder")?.text()?.takeIf { it.isNotBlank() } ?: path
     var openResult by remember { mutableStateOf<Answer?>(null) }
 
     AlertDialog(
         onDismissRequest = { if (working == null) onClose() },
-        title = { Text("Export diagnostics") },
+        title = { Text(if (diagnostics) "Export diagnostics" else "Export library report") },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("Save a report and any available log to a folder on this computer. Review the files before sharing them.")
+                Text(
+                    if (diagnostics) "Save a report and any available log to a folder on this computer. Review the files before sharing them."
+                    else "Save this computer’s library records as a JSON file.",
+                )
                 if (report.isNullOrBlank()) {
                     OutlinedTextField(
                         value = path,
@@ -444,13 +448,15 @@ private fun ExportDiagnosticsDialog(connection: PythiaConnection, onClose: () ->
             else TextButton(enabled = working == null && path.isNotBlank(), onClick = export@{
                 if (working != null || !report.isNullOrBlank() || path.isBlank()) return@export
                 val destination = path
-                working = "Exporting diagnostics…"
+                working = if (diagnostics) "Exporting diagnostics…" else "Exporting library…"
                 result = null
                 scope.launch {
                     try {
-                        val exported = connection.call { exportDiagnostics(destination) }
-                        result = if (exported is Answer.Ok && exported.fields["report"]?.text().isNullOrBlank()) {
-                            Answer.Error("Pythia did not report where diagnostics were saved.")
+                        val exported = connection.call {
+                            if (diagnostics) exportDiagnostics(destination) else exportLibraryReport(destination)
+                        }
+                        result = if (exported is Answer.Ok && exported.fields[reportField]?.text().isNullOrBlank()) {
+                            Answer.Error("Pythia did not report where the export was saved.")
                         } else exported
                     } finally { working = null }
                 }

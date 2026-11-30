@@ -2326,6 +2326,7 @@ class Backend:
 
     @method("string", returns="answer")
     @_guarded
+    @_off_the_main_thread
     def export_library_report(self, dest_dir: str):
         """Bulk > Export report: this computer's records as one JSON file."""
         dest = Path(desktop_open.local_path(dest_dir))
@@ -2333,7 +2334,7 @@ class Backend:
             return {"status": "error", "message": f"{dest} is not a folder."}
         path = dest / f"pythia-library-{datetime.date.today().isoformat()}.json"
         path.write_text(json.dumps(self._games, indent=2), encoding="utf-8")
-        return {"status": "ok", "path": str(path), "games": len(self._games)}
+        return {"status": "ok", "path": str(path), "folder": str(dest.absolute()), "games": len(self._games)}
 
     @method("string", returns="answer")
     @_guarded
