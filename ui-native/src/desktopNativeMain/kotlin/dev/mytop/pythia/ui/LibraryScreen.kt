@@ -767,7 +767,14 @@ private fun GamePage(
                             scope.launch {
                                 try {
                                     val launched = connection.call { playGame(id) }
-                                    gameActionResult = launched to "Launch requested."
+                                    val launchFields = (launched as? Answer.Ok)?.fields
+                                    val feedback = when {
+                                        (launchFields?.get("install") as? JsonPrimitive)?.booleanOrNull == true ->
+                                            "Installation requested in the store launcher."
+                                        launchFields?.get("via")?.text() == "steam" -> "Launch requested in Steam."
+                                        else -> "Launch requested."
+                                    }
+                                    gameActionResult = launched to feedback
                                     if (launched is Answer.Ok) {
                                         connection.refreshGames()
                                         reload()

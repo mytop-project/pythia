@@ -2186,7 +2186,8 @@ class Backend:
                 )
                 return {"status": "error", "message": f"{store} did not open. Is it installed?"}
         if result.get("status") == "ok":
-            self._record("info", "pythia", f"Started {game_id} ({result.get('via')})", "play_game")
+            action = "Install requested for" if result.get("install") else "Launch requested for"
+            self._record("info", "pythia", f"{action} {game_id} ({result.get('via')})", "play_game")
         if result.get("via") == "folder":
             self.refresh_games()  # its last-played time, for Continue playing
         return result
