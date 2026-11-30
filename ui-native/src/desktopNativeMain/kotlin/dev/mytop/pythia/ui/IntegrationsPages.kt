@@ -10,6 +10,10 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.droidtop.lib.ui.contract.Answer
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.*
 
@@ -168,15 +172,21 @@ internal fun AccountsPage(connection: PythiaConnection) {
         accountError = snapshot.takeUnless { it is Answer.Ok }
         retryingAccounts = false
     }
-    LaunchedEffect(connection, refresh, jobsRefresh, events.firstOrNull { it.name == "jobsChanged" }?.number) {
-        val snapshot = connection.call { getJobs() }
-        jobsError = snapshot.takeUnless { it is Answer.Ok }
-        if (snapshot is Answer.Ok) {
-            activeSyncs = snapshot.rows("jobs")
-                .filter { it["state"]?.text() == "running" }
-                .mapNotNull { it["kind"]?.text()?.takeIf { kind -> kind.startsWith("sync:") }?.removePrefix("sync:") }
-                .toSet()
-        }
+    LaunchedEffect(connection, jobsRefresh) {
+        connection.events
+            .map { events -> events.firstOrNull { it.name == "jobsChanged" }?.number }
+            .distinctUntilChanged()
+            .conflate()
+            .collect {
+                val snapshot = connection.call { getJobs() }
+                jobsError = snapshot.takeUnless { it is Answer.Ok }
+                if (snapshot is Answer.Ok) {
+                    activeSyncs = snapshot.rows("jobs")
+                        .filter { it["state"]?.text() == "running" }
+                        .mapNotNull { it["kind"]?.text()?.takeIf { kind -> kind.startsWith("sync:") }?.removePrefix("sync:") }
+                        .toSet()
+                }
+            }
     }
     val rows = inventory(answer)
     val syncableAccounts = rows.filter { (_, row) ->
