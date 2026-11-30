@@ -10,21 +10,28 @@ arch=${2:?arch}
 native_ui=${3:-}
 app=dist/standalone/Pythia.app
 [ -d "$app" ] || { echo "no $app: build the standalone app first" >&2; exit 1; }
-if [ "${PYTHIA_QT_FREE:-0}" = 1 ] && [ -z "$native_ui" ] &&
-    [ ! -x "$app/Contents/Helpers/PythiaUI.app/Contents/MacOS/pythia-ui" ] &&
-    [ ! -x "$app/Contents/MacOS/native-ui/pythia-ui" ]; then
-    echo "A Qt-free disk image needs a native frontend distribution. Pass its directory as the third argument." >&2
-    exit 1
-fi
-if [ -n "$native_ui" ]; then
-    frontend="$native_ui/Contents/MacOS/pythia-ui"
-    if [ ! -x "$frontend" ]; then
-        frontend="$native_ui/pythia-ui"
+distribution=$native_ui
+if [ -z "$distribution" ]; then
+    if [ -d "$app/Contents/Helpers/PythiaUI.app" ]; then
+        distribution="$app/Contents/Helpers/PythiaUI.app"
+    elif [ -d "$app/Contents/MacOS/native-ui" ]; then
+        distribution="$app/Contents/MacOS/native-ui"
+    elif [ "${PYTHIA_QT_FREE:-0}" = 1 ]; then
+        echo "A Qt-free disk image needs a native frontend distribution. Pass its directory as the third argument." >&2
+        exit 1
     fi
-    [ -x "$frontend" ] || { echo "no executable pythia-ui under $native_ui" >&2; exit 1; }
+fi
+if [ -n "$distribution" ]; then
+    frontend="$distribution/pythia-ui"
+    if [ -d "$distribution/Contents" ]; then
+        frontend="$distribution/Contents/MacOS/pythia-ui"
+        codesign --verify --deep --strict "$distribution"
+    fi
+    [ -x "$frontend" ] || { echo "no executable pythia-ui under $distribution" >&2; exit 1; }
     lipo -verify_arch "$arch" "$frontend"
 fi
 stage=$(mktemp -d)
+trap 'rm -rf -- "$stage"' EXIT
 cp -R "$app" "$stage/"
 if [ -n "$native_ui" ]; then
     staged_app="$stage/Pythia.app"
@@ -32,7 +39,6 @@ if [ -n "$native_ui" ]; then
     helper="$staged_app/Contents/Helpers/PythiaUI.app"
     [ ! -e "$destination" ] && [ ! -e "$helper" ] || { echo "the app already contains a native UI" >&2; exit 1; }
     if [ "$frontend" = "$native_ui/Contents/MacOS/pythia-ui" ]; then
-        codesign --verify --deep --strict "$native_ui"
         destination="$helper"
         mkdir -p "$staged_app/Contents/Helpers"
     fi
