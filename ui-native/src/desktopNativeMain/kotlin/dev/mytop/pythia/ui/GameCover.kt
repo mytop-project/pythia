@@ -30,7 +30,8 @@ internal fun GameCover(
 ) {
     var cover by remember(connection, gameId, thumbnail, role) { mutableStateOf<ImageBitmap?>(null) }
     var loading by remember(connection, gameId, thumbnail, role) { mutableStateOf(true) }
-    LaunchedEffect(connection, gameId, thumbnail, role) {
+    var retry by remember(connection, gameId, thumbnail, role) { mutableStateOf(0) }
+    LaunchedEffect(connection, gameId, thumbnail, role, retry) {
         val encoded = if (thumbnail) readThumbnail(connection, gameId) else readGameImage(connection, gameId, role)
         cover = if (encoded == null) null else withContext(Dispatchers.Default) {
             runCatching {
@@ -52,7 +53,13 @@ internal fun GameCover(
     when {
         bitmap != null -> Image(bitmap, contentDescription = imageLabel, modifier = Modifier.heightIn(max = if (thumbnail) 56.dp else 200.dp))
         imageLabel != null && loading -> LoadingStatus("Loading image…")
-        imageLabel != null -> Text("Could not display this image.")
+        imageLabel != null -> androidx.compose.foundation.layout.Column {
+            Text("Could not display this image.")
+            androidx.compose.material3.TextButton(onClick = {
+                loading = true
+                retry++
+            }) { Text("Retry image") }
+        }
     }
 }
 
