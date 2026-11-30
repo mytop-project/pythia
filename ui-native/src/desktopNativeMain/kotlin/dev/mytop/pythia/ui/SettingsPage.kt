@@ -11,6 +11,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.droidtop.lib.ui.contract.Answer
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -182,7 +187,14 @@ internal fun DiagnosticLog(connection: PythiaConnection) {
     var answer by remember(connection) { mutableStateOf<Answer?>(null) }
     var refresh by remember(connection) { mutableIntStateOf(0) }
     LaunchedEffect(connection, refresh) {
-        answer = connection.call { getUiLog() }
+        connection.events
+            .map { events -> events.firstOrNull { it.name == "uiLog" }?.number }
+            .distinctUntilChanged()
+            .conflate()
+            .collect {
+                answer = connection.call { getUiLog() }
+                delay(750) // Coalesce bursts into one snapshot while Diagnostics is visible.
+            }
     }
     Text("Recent log entries", style = MaterialTheme.typography.titleMedium)
     TextButton(enabled = answer != null, onClick = {
