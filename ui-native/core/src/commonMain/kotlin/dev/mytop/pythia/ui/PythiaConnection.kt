@@ -25,7 +25,7 @@ import kotlinx.serialization.json.JsonPrimitive
 sealed interface PythiaState {
     data object Connecting : PythiaState
 
-    /** Connected: Pythia's `hello`, `get_system_info` once it has answered, and `get_games`, a typed answer, after it. */
+    /** Connected: Pythia's `hello`, `get_system_info` once it has answered, and the typed `get_games` answer. */
     data class Ready(
         val hello: Answer,
         val systemInfo: Answer?,
@@ -148,19 +148,26 @@ class PythiaConnection(
                         }
                     }
                     var refreshing: Job? = null
+                    var readingInfo: Job? = null
                     try {
                         _state.value = PythiaState.Ready(opened.hello, null)
-                        val info = current.getSystemInfo()
-                        _state.value = PythiaState.Ready(opened.hello, info)
                         updateGames(current)
                         refreshing = scope.launch { for (ignored in refresh) updateGames(current) }
+                        readingInfo = scope.launch {
+                            val info = current.getSystemInfo()
+                            if (backend === current) _state.update { state ->
+                                if (state is PythiaState.Ready) state.copy(systemInfo = info) else state
+                            }
+                        }
                         _state.value = PythiaState.Unavailable(ended.await())
                     } finally {
                         backend = null
                         opened.channel.close()
                         collecting.cancel()
                         refreshing?.cancel()
+                        readingInfo?.cancel()
                         refreshing?.cancelAndJoin()
+                        readingInfo?.cancelAndJoin()
                         collecting.cancelAndJoin()
                     }
                 }
