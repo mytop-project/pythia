@@ -482,7 +482,11 @@ class Backend:
                 # Keep every running job addressable until its worker reports an outcome.
                 finished = sorted(
                     (entry for entry in self._jobs if entry["state"] != "running"),
-                    key=lambda entry: entry["ended_at"] or "",
+                    # Keep recovery shortcuts ahead of routine history within the same limit.
+                    key=lambda entry: (
+                        entry["state"] == "failed" and bool(entry.get("copied_folder")) and not entry.get("copied_imported"),
+                        entry["ended_at"] or "",
+                    ),
                     reverse=True,
                 )
                 expired = {entry["id"] for entry in finished[_JOB_LIMIT:]}
