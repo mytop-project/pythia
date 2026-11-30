@@ -30,6 +30,12 @@ def run(argv: list[str] | None = None) -> int:
             report_startup_error("Specify a frontend after --ui, or start Pythia without --ui.", background=background)
             return 1
         ui_hint = argv[i + 1]
+        if ui_hint not in ("native", "desktop", "bigpicture", "web"):
+            report_startup_error(
+                f"Unknown frontend {ui_hint!r}. Start Pythia without --ui to open the default frontend.",
+                background=background,
+            )
+            return 1
     error_console = "--error-console" in argv
     name = "pythia-ui.exe" if sys.platform == "win32" else "pythia-ui"
     bundled_ui = Path(sys.executable).parent / "native-ui" / name
