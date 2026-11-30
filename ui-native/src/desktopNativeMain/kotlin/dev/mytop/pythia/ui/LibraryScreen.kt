@@ -577,6 +577,18 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
                     }
                 }
                 item { Text(playHistorySummary(game.playcount.toLong(), game.playtimeHours)) }
+                val history = game.timelineEvents.orEmpty()
+                if (history.isNotEmpty()) {
+                    item { Text("Recent history", style = MaterialTheme.typography.titleMedium) }
+                    items(history) { event ->
+                        val label = event["type"].orEmpty().replace('_', ' ').replaceFirstChar { it.uppercaseChar() }
+                        Column {
+                            Text(label)
+                            event["timestamp"]?.takeIf(String::isNotBlank)?.let { Text(it.take(10), style = MaterialTheme.typography.bodySmall) }
+                            event["detail"]?.takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        }
+                    }
+                }
                 if (game.notes.isNotBlank()) item { Text(game.notes) }
                 item {
                     TextButton(enabled = !busy, onClick = { notesResult = null; notesDraft = game.notes }) {

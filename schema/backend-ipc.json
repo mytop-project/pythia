@@ -387,6 +387,14 @@
             }
           }
         },
+        "timeline_events": {
+          "type": {
+            "array": {
+              "map": "string"
+            }
+          },
+          "optional": true
+        },
         "title": {
           "type": "string"
         },

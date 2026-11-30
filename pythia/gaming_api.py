@@ -225,12 +225,20 @@ def detail(game: dict, system_uuid: str) -> dict:
     updates = [u for e in entries for u in e.get("available_updates") or []]
     notes = next((str(e["notes"]) for e in entries if e.get("notes")), "")
     current = next((e["current_version"] for e in entries if e.get("current_version")), None)
+    history = [
+        {key: str(event.get(key) or "") for key in ("timestamp", "type", "detail")}
+        for entry in entries
+        for event in entry.get("timeline_events") or []
+        if isinstance(event, dict) and event.get("type")
+    ]
+    history.sort(key=lambda event: (_epoch(event["timestamp"]) or 0, event["timestamp"]), reverse=True)
     fields: dict[str, Any] = {
         "id": summary["id"],
         "title": summary["title"],
         "sort_name": summary["sort_name"],
         "year": summary["year"],
         "notes": notes,
+        "timeline_events": history[:50],
         "save_keys": sorted({key for entry in entries for key in keys_of(entry) if key not in {"title:", "title2:"}}),
         "platforms": summary["platforms"],
         "runners": summary["runners"],

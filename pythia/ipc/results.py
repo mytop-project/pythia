@@ -267,6 +267,7 @@ class _GameFields(TypedDict):
 
 class GameFields(_GameFields, total=False):
     save_keys: list[str]
+    timeline_events: list[dict[str, str]]
     # What Pythia records of these, when it has them (the others are under ``missing``).
     genre: Any
     developer: Any
