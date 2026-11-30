@@ -1458,7 +1458,13 @@ private fun EngineCompatibilityDialog(
                     Text("The engine plugin adds runtime files to the game folder.")
                     if (path.isNotBlank()) Text(path)
                     if (starting) LoadingStatus("Starting preparation…")
-                    failure?.let { AnswerMessage(it) }
+                    failure?.let {
+                        AnswerMessage(it)
+                        TextButton(onClick = {
+                            onClose()
+                            onActivity()
+                        }) { Text("View Activity") }
+                    }
                 }
             },
             confirmButton = {
