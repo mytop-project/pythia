@@ -60,6 +60,7 @@ def main() -> None:
         "PyQt6",
         "PyQt5",
         "pythia.ipc.qt",
+        "pythia.pad",
         "pythia.ui.bigpicture",
         "pythia.ui.desktop",
         "pythia.ui.mode",

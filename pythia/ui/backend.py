@@ -198,10 +198,12 @@ class Backend:
         *,
         on_quit: Callable[[], None] | None = None,
         choose_path: Callable[[str, bool], str] | None = None,
+        pad_reader: Callable[[Callable[[str], None]], Any] | None = None,
     ):
         super().__init__()
         self._on_quit = on_quit
         self._choose_path = choose_path
+        self._pad_reader = pad_reader
         self._read_clipboard: Callable[[], str] | None = None
         self._write_clipboard: Callable[[str], None] | None = None
         self._ring: Callable[[], None] | None = None
@@ -2299,10 +2301,10 @@ class Backend:
         """Starts reading game controllers (pythia.pad), once; each press then
         arrives as padAction while one of Pythia's windows has the focus.
         ``available`` is false, with ``reason``, when they cannot be read."""
-        from pythia.pad import PadReader
-
+        if self._pad_reader is None:
+            return self._unavailable("start_pad", "Controller input is handled by the shared frontend.")
         if self._pad is None:
-            self._pad = PadReader(self.padAction.emit)
+            self._pad = self._pad_reader(self.padAction.emit)
             self._pad.start()
         return {
             "status": "ok",

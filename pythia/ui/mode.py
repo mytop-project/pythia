@@ -57,6 +57,7 @@ def launch(error_console: bool = False, tray_only: bool = False):
     if not _become_the_running_pythia(app, tray_only):
         return
 
+    from pythia.pad import PadReader
     from pythia.ui.backend import Backend
 
     def choose_path(title: str, directory: bool) -> str:
@@ -65,7 +66,7 @@ def launch(error_console: bool = False, tray_only: bool = False):
         path, _ = QFileDialog.getOpenFileName(None, title)
         return path
 
-    backend = Backend(error_console=error_console, on_quit=app.quit, choose_path=choose_path)
+    backend = Backend(error_console=error_console, on_quit=app.quit, choose_path=choose_path, pad_reader=PadReader)
     from pythia.ui.tray import MainThread
 
     clipboard = app.clipboard()
