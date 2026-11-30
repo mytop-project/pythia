@@ -1097,30 +1097,38 @@ class Backend:
             return self._start_download_watcher(command_str, watch_dir_str, plugin_id)
 
     def _start_download_watcher(self, command_str: str, watch_dir_str: str, plugin_id: str):
-        stop_event = threading.Event()
-        job = self._job_start("watch", f"Watching {watch_dir_str}", f"Running {command_str}" if command_str else "")
+        job = self._job_start(
+            "watch", f"Watching {watch_dir_str}", f"Running {command_str}" if command_str else "", cancellable=True
+        )
+        with self._lock:
+            stop_event = self._cancels[job]
         try:
             worker = threading.Thread(
                 target=self._watch_worker, args=(command_str, watch_dir_str, stop_event, job), daemon=True
             )
             with self._lock:
-                worker.start()
-                if self._watch_stop_event is not None:
-                    self._watch_stop_event.set()
-                self._watch_stop_event = stop_event
-                self._watch_error = None
-                self._watcher = {
-                    "program": command_str,
-                    "folder": watch_dir_str,
-                    "plugin": plugin_id or None,
-                    "started_at": _now(),
-                    "job": job,
-                }
+                stopped_before_start = stop_event.is_set()
+                if not stopped_before_start:
+                    worker.start()
+                    if self._watch_stop_event is not None:
+                        self._watch_stop_event.set()
+                    self._watch_stop_event = stop_event
+                    self._watch_error = None
+                    self._watcher = {
+                        "program": command_str,
+                        "folder": watch_dir_str,
+                        "plugin": plugin_id or None,
+                        "started_at": _now(),
+                        "job": job,
+                    }
         except RuntimeError:
             logger.exception("Could not start the download folder watch")
             message = "Could not start the folder watch. Try again."
             self._job_finish(job, message, ok=False)
             return {"status": "error", "message": message}
+        if stopped_before_start:
+            self._job_finish(job, "Folder watch cancelled before starting.", cancelled=True)
+            return {"status": "error", "message": "The folder watch was cancelled before starting."}
         self._emit_intake()
         return {"status": "ok"}
 
@@ -1166,7 +1174,11 @@ class Backend:
             failure = f"Could not watch '{watch_dir_str}'. Try starting the folder watch again."
             self._job_finish(job, failure, ok=False)
         else:
-            self._job_finish(job, failure or "Stopped watching", ok=failure is None)
+            stopped = stop_event.is_set()
+            self._job_finish(
+                job, failure or ("Stopped watching" if stopped else "Folder watch finished."),
+                ok=failure is None, cancelled=stopped and failure is None,
+            )
         finally:
             with self._lock:
                 if self._watcher and self._watcher.get("job") == job:
