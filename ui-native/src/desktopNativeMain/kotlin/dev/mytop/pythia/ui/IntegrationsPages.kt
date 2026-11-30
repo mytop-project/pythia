@@ -155,7 +155,7 @@ internal fun AccountsPage(connection: PythiaConnection) {
     var result by remember { mutableStateOf<Answer?>(null) }
     var busy by remember { mutableStateOf(false) }
     var refresh by remember(connection) { mutableIntStateOf(0) }
-    var jobsRetry by remember(connection) { mutableIntStateOf(0) }
+    var jobsRefresh by remember(connection) { mutableIntStateOf(0) }
     var jobsError by remember(connection) { mutableStateOf<Answer?>(null) }
     var activeSyncs by remember(connection) { mutableStateOf(emptySet<String>()) }
     val events by connection.events.collectAsState()
@@ -163,7 +163,7 @@ internal fun AccountsPage(connection: PythiaConnection) {
     LaunchedEffect(connection, refresh, events.firstOrNull { it.name == "accountSyncComplete" }?.number) {
         answer = connection.call { getAccountPlugins() }
     }
-    LaunchedEffect(connection, refresh, jobsRetry, events.firstOrNull { it.name == "jobsChanged" }?.number) {
+    LaunchedEffect(connection, refresh, jobsRefresh, events.firstOrNull { it.name == "jobsChanged" }?.number) {
         val snapshot = connection.call { getJobs() }
         jobsError = snapshot.takeUnless { it is Answer.Ok }
         activeSyncs = snapshot.rows("jobs")
@@ -184,7 +184,10 @@ internal fun AccountsPage(connection: PythiaConnection) {
                 busy = true
                 result = null
                 scope.launch {
-                    try { result = connection.call { syncAllAccounts() } } finally { busy = false }
+                    try {
+                        result = connection.call { syncAllAccounts() }
+                        jobsRefresh++
+                    } finally { busy = false }
                 }
             }) { Text("Sync connected accounts") }
             if (answer is Answer.Ok && !busy && !canSync && rows.isNotEmpty()) {
@@ -197,7 +200,7 @@ internal fun AccountsPage(connection: PythiaConnection) {
             if (busy) LoadingStatus("Requesting account sync…")
             if (jobsError != null && answer is Answer.Ok) {
                 Text("Account sync status is unavailable.")
-                TextButton(onClick = { jobsRetry++ }) { Text("Retry sync status") }
+                TextButton(onClick = { jobsRefresh++ }) { Text("Retry sync status") }
             }
             when (val snapshot = answer) {
                 null -> LoadingStatus("Loading accounts…")
@@ -223,13 +226,24 @@ internal fun AccountsPage(connection: PythiaConnection) {
         }
         if (answer is Answer.Ok && rows.isEmpty()) item { Text("No installed source provides an account.") }
         items(rows, key = { it.first }) { (id, row) ->
-            AccountRow(connection, id, row, syncing = id in activeSyncs) { refresh++ }
+            AccountRow(
+                connection, id, row, syncing = id in activeSyncs,
+                reload = { refresh++ },
+                refreshSyncStatus = { jobsRefresh++ },
+            )
         }
     }
 }
 
 @Composable
-private fun AccountRow(connection: PythiaConnection, id: String, row: JsonObject, syncing: Boolean, reload: () -> Unit) {
+private fun AccountRow(
+    connection: PythiaConnection,
+    id: String,
+    row: JsonObject,
+    syncing: Boolean,
+    reload: () -> Unit,
+    refreshSyncStatus: () -> Unit,
+) {
     var confirmClear by remember(id) { mutableStateOf(false) }
     var result by remember(id) { mutableStateOf<Answer?>(null) }
     var busy by remember(id) { mutableStateOf(false) }
@@ -273,6 +287,7 @@ private fun AccountRow(connection: PythiaConnection, id: String, row: JsonObject
         }
         if (connected) TextButton(enabled = !busy && !syncing, onClick = { runAction {
             result = connection.call { syncAccount(id) }
+            refreshSyncStatus()
         } }) { Text(if (syncing) "Syncing library…" else "Sync library") }
         if (row["has_local_credentials"]?.text() == "true") {
             TextButton(enabled = !busy && !syncing, onClick = { confirmClear = true }) { Text("Clear credentials on this computer…") }
