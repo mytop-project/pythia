@@ -5,7 +5,7 @@
 #     VERSION=<version> nfpm package --config packaging/linux/nfpm.yaml --packager deb --target dist/
 #     VERSION=<version> nfpm package --config packaging/linux/nfpm.yaml --packager rpm --target dist/
 #
-# They carry their own Python and Qt, so they install on any x86-64 distribution with glibc 2.35 or newer
+# They bundle Python and the frontend and target x86-64 distributions with glibc 2.35 or newer
 # (built on Ubuntu 22.04). The package is called pythia, as the Launchpad-built Debian package is: one
 # replaces the other.
 name: pythia
@@ -20,7 +20,7 @@ description: |
   Multi-system game library manager.
   Pythia tracks which versions of which games exist on which of your computers and
   handhelds, where you own them, and what each one needs to run, and serves them to
-  droidtop handhelds. Largely based on Lutris. This build carries its own Python and Qt.
+  droidtop handhelds. Largely based on Lutris.
 vendor: Pythia
 homepage: https://github.com/mytop-project/pythia
 license: GPL-3.0-or-later
@@ -50,7 +50,7 @@ contents:
     dst: /usr/share/licenses/pythia/LICENSE
     packager: rpm
 
-# What Qt's xcb and Wayland platform plugins and libmagic load from the system.
+# System libraries for the frontend and libmagic. The Qt libraries also support legacy package builds.
 overrides:
   deb:
     depends:
