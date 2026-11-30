@@ -882,10 +882,12 @@ class Backend:
 
         try:
             if command_str:
-                downloads.launch_and_watch(
+                process = downloads.launch_and_watch(
                     [command_str], Path(watch_dir_str), detected, stop_event=stop_event,
                     on_read_error=read_error, create_folder=False,
                 )
+                if not stop_event.is_set() and process.returncode not in (None, 0):
+                    failure = f"{Path(command_str).name} exited with code {process.returncode}."
             else:
                 downloads.watch(Path(watch_dir_str), detected, stop_event=stop_event, on_read_error=read_error)
         except OSError as e:
@@ -896,7 +898,7 @@ class Backend:
             failure = f"Could not watch '{watch_dir_str}'. Try starting the folder watch again."
             self._job_finish(job, failure, ok=False)
         else:
-            self._job_finish(job, "Stopped watching")
+            self._job_finish(job, failure or "Stopped watching", ok=failure is None)
         finally:
             with self._lock:
                 if self._watcher and self._watcher.get("job") == job:
