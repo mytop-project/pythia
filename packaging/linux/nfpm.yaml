@@ -34,8 +34,6 @@ contents:
     type: symlink
   - src: share/applications/net.pythia.Pythia.desktop
     dst: /usr/share/applications/net.pythia.Pythia.desktop
-  - src: share/applications/net.pythia.Pythia1.desktop
-    dst: /usr/share/applications/net.pythia.Pythia1.desktop
   - src: share/metainfo/net.pythia.Pythia.metainfo.xml
     dst: /usr/share/metainfo/net.pythia.Pythia.metainfo.xml
   - src: share/man/man1/pythia.1
