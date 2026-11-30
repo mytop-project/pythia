@@ -6,7 +6,7 @@ pythia \- game library manager for your computers and handhelds
 [\fI\,OPTION\/\fR]... [\fI\,URI\/\fR]
 .br
 .B pythia
-\fB\-\-ui\fR \fI\,native|desktop|bigpicture|web\/\fR [\fB\-\-error\-console\fR]
+\fB\-\-ui\fR \fI\,native|web\/\fR [\fB\-\-error\-console\fR]
 .br
 .B pythia
 \fB\-\-tray\fR
@@ -22,15 +22,15 @@ Other commands run through the command line interface.
 \fIURI\fR is a pythia:rungame/<slug>, pythia:rungameid/<id> or pythia:install/<slug> URI.
 .SS "Interface:"
 .TP
-\fB\-\-ui\fR \fI\,native|desktop|bigpicture|web\/\fR
-Open the selected frontend. Use \fBnative\fR to require the shared UI.
-The other names require an installation that includes the legacy frontends.
+\fB\-\-ui\fR \fI\,native|web\/\fR
+Use \fBnative\fR to require the shared UI or \fBweb\fR to select the HTML test UI when it is included.
+Older shortcuts using \fBdesktop\fR or \fBbigpicture\fR open the default frontend.
 .TP
 \fB\-\-tray\fR
 Start Pythia in the background without opening a window.
 .TP
 \fB\-\-error\-console\fR
-Open Diagnostics in the shared frontend or show the error console in the legacy web frontend.
+Open Diagnostics in the shared frontend or show the error console in the HTML test UI.
 .SS "Options:"
 .TP
 \fB\-h\fR, \fB\-\-help\fR
