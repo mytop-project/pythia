@@ -193,7 +193,10 @@ private fun ExportDiagnosticsDialog(connection: PythiaConnection, onClose: () ->
         onDismissRequest = { if (working == null) onClose() },
         title = { Text("Export diagnostics") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Text("Save a report and any available log to a folder on this computer. Review the files before sharing them.")
                 if (report.isNullOrBlank()) {
                     OutlinedTextField(
@@ -249,7 +252,10 @@ private fun ExportDiagnosticsDialog(connection: PythiaConnection, onClose: () ->
             }) { Text("Export") }
         },
         dismissButton = {
-            if (report.isNullOrBlank()) TextButton(enabled = working == null, onClick = onClose) { Text("Cancel") }
+            if (report.isNullOrBlank()) TextButton(
+                enabled = working == null,
+                onClick = { if (working == null) onClose() },
+            ) { Text("Cancel") }
         },
     )
 }
