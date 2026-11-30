@@ -39,11 +39,16 @@ internal fun PluginsPage(connection: PythiaConnection) {
     var busy by remember { mutableStateOf<String?>(null) }
     var details by remember(connection) { mutableStateOf<Pair<String, JsonObject>?>(null) }
     var retry by remember(connection) { mutableIntStateOf(0) }
+    var retrying by remember(connection) { mutableStateOf(false) }
+    var loadGeneration by remember(connection) { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     suspend fun reloadPlugins() {
+        val generation = ++loadGeneration
         val snapshot = connection.call { getAllPlugins() }
+        if (generation != loadGeneration) return
         if (snapshot is Answer.Ok) answer = snapshot
         loadError = snapshot.takeUnless { it is Answer.Ok }
+        retrying = false
     }
     LaunchedEffect(connection, retry) { reloadPlugins() }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -51,10 +56,16 @@ internal fun PluginsPage(connection: PythiaConnection) {
         item { OutlinedTextField(query, { query = it }, label = { Text("Find a plugin") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         item {
             if (answer == null && loadError == null) LoadingStatus("Loading plugins…")
-            loadError?.let {
+            if (retrying) LoadingStatus("Refreshing plugins…")
+            loadError?.takeUnless { retrying }?.let {
                 if (answer != null) Text("Could not refresh plugin settings. Showing the previous list.")
                 AnswerMessage(it)
-                TextButton(enabled = busy == null, onClick = { retry++ }) { Text("Retry loading plugins") }
+                TextButton(enabled = busy == null, onClick = {
+                    if (!retrying) {
+                        retrying = true
+                        retry++
+                    }
+                }) { Text("Retry loading plugins") }
             }
         }
         val all = inventory(answer)
@@ -63,7 +74,7 @@ internal fun PluginsPage(connection: PythiaConnection) {
             (listOf(id, row["display_name"]?.text().orEmpty()) + categoryLabels(row))
                 .any { it.contains(search, ignoreCase = true) }
         }
-        if (answer != null && rows.isEmpty()) item { Text(if (all.isEmpty()) "No plugins are installed." else "No plugins match your search.") }
+        if (answer != null && loadError == null && rows.isEmpty()) item { Text(if (all.isEmpty()) "No plugins are installed." else "No plugins match your search.") }
         items(rows, key = { it.first }) { (id, row) ->
             val name = row["display_name"]?.text().orEmpty().ifBlank { id }
             val enabled = row["enabled"]?.text() == "true"
