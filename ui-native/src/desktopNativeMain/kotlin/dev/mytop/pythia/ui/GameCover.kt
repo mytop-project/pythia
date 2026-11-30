@@ -2,6 +2,7 @@ package dev.mytop.pythia.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
@@ -18,12 +19,18 @@ private const val MAX_COVER_BYTES = 4 * 1024 * 1024
 private const val COVER_CHUNK_BYTES = 256L * 1024
 
 @Composable
-internal fun GameCover(connection: PythiaConnection, gameId: String, thumbnail: Boolean = false) {
-    var cover by remember(connection, gameId, thumbnail) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(connection, gameId, thumbnail) {
-        val encoded = (if (thumbnail) readThumbnail(connection, gameId) else readCover(connection, gameId))
-            ?: return@LaunchedEffect
-        cover = withContext(Dispatchers.Default) {
+internal fun GameCover(
+    connection: PythiaConnection,
+    gameId: String,
+    thumbnail: Boolean = false,
+    role: String = "cover",
+    imageLabel: String? = null,
+) {
+    var cover by remember(connection, gameId, thumbnail, role) { mutableStateOf<ImageBitmap?>(null) }
+    var loading by remember(connection, gameId, thumbnail, role) { mutableStateOf(true) }
+    LaunchedEffect(connection, gameId, thumbnail, role) {
+        val encoded = if (thumbnail) readThumbnail(connection, gameId) else readGameImage(connection, gameId, role)
+        cover = if (encoded == null) null else withContext(Dispatchers.Default) {
             runCatching {
                 val image = SkiaImage.makeFromEncoded(encoded)
                 try {
@@ -33,8 +40,14 @@ internal fun GameCover(connection: PythiaConnection, gameId: String, thumbnail: 
                 }
             }.getOrNull()
         }
+        loading = false
     }
-    cover?.let { Image(it, contentDescription = null, modifier = Modifier.heightIn(max = if (thumbnail) 56.dp else 200.dp)) }
+    val bitmap = cover
+    when {
+        bitmap != null -> Image(bitmap, contentDescription = imageLabel, modifier = Modifier.heightIn(max = if (thumbnail) 56.dp else 200.dp))
+        imageLabel != null && loading -> LoadingStatus("Loading image…")
+        imageLabel != null -> Text("Could not display this image.")
+    }
 }
 
 @OptIn(ExperimentalEncodingApi::class)
@@ -45,11 +58,11 @@ private suspend fun readThumbnail(connection: PythiaConnection, gameId: String):
 }
 
 @OptIn(ExperimentalEncodingApi::class)
-private suspend fun readCover(connection: PythiaConnection, gameId: String): ByteArray? {
+private suspend fun readGameImage(connection: PythiaConnection, gameId: String, role: String): ByteArray? {
     var bytes: ByteArray? = null
     var offset = 0
     while (true) {
-        val answer = connection.call { getGameArtData(gameId, "cover", offset.toLong(), COVER_CHUNK_BYTES).asAnswer() }
+        val answer = connection.call { getGameArtData(gameId, role, offset.toLong(), COVER_CHUNK_BYTES).asAnswer() }
         val fields = (answer as? Answer.Ok)?.fields ?: return null
         val size = fields["size"]?.text()?.toIntOrNull()?.takeIf { it in 1..MAX_COVER_BYTES } ?: return null
         if (fields["offset"]?.text()?.toIntOrNull() != offset) return null

@@ -479,6 +479,7 @@ private fun GamePage(
     var confirmWineSetup by remember(id) { mutableStateOf(false) }
     var choosingManager by remember(id) { mutableStateOf(false) }
     var showingCompatibility by remember(id) { mutableStateOf(false) }
+    var showingScreenshots by remember(id) { mutableStateOf(false) }
     var editingCollections by remember(id) { mutableStateOf(false) }
     var notesDraft by remember(id) { mutableStateOf<String?>(null) }
     var notesResult by remember(id) { mutableStateOf<Answer?>(null) }
@@ -549,6 +550,7 @@ private fun GamePage(
                 item {
                     Text(game.title, style = MaterialTheme.typography.headlineMedium)
                     GameCover(connection, id)
+                    TextButton(onClick = { showingScreenshots = true }) { Text("Screenshots…") }
                     TextButton(enabled = !busy, onClick = {
                         renameResult = null
                         renameDraft = game.title
@@ -900,6 +902,9 @@ private fun GamePage(
             },
         )
     }
+    if (showingScreenshots) {
+        GameScreenshotsDialog(connection, id, onClose = { showingScreenshots = false })
+    }
     if (choosingManager) {
         GameManagerDialog(connection, id, onClose = { choosingManager = false })
     }
@@ -1061,6 +1066,45 @@ private fun GamePage(
             dismissButton = { TextButton(enabled = !savingNotes, onClick = { notesDraft = null }) { Text("Cancel") } },
         )
     }
+}
+
+@Composable
+private fun GameScreenshotsDialog(connection: PythiaConnection, gameId: String, onClose: () -> Unit) {
+    var gallery by remember(connection, gameId) { mutableStateOf<Answer?>(null) }
+    var retry by remember(connection, gameId) { mutableIntStateOf(0) }
+    var position by remember(connection, gameId) { mutableIntStateOf(0) }
+    LaunchedEffect(connection, gameId, retry) {
+        gallery = connection.call { getGameArtList(gameId).asAnswer() }
+    }
+    val screenshots = gallery.rows("screenshots").mapNotNull { it["index"]?.text()?.toLongOrNull() }
+    val index = screenshots.getOrNull(position)
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Screenshots") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                when (val loaded = gallery) {
+                    null -> LoadingStatus("Finding screenshots…")
+                    is Answer.Ok -> if (index == null) {
+                        Text("No screenshots are available on this computer.")
+                    } else {
+                        val label = "Screenshot ${position + 1} of ${screenshots.size}"
+                        Text(label)
+                        GameCover(connection, gameId, role = "screenshot:$index", imageLabel = label)
+                        if (screenshots.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(enabled = position > 0, onClick = { position-- }) { Text("Previous") }
+                            TextButton(enabled = position < screenshots.lastIndex, onClick = { position++ }) { Text("Next") }
+                        }
+                    }
+                    else -> {
+                        AnswerMessage(loaded)
+                        TextButton(onClick = { gallery = null; retry++ }) { Text("Try again") }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
+    )
 }
 
 @Composable
