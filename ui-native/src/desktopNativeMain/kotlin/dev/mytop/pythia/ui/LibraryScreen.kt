@@ -25,7 +25,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.droidtop.lib.ui.contract.Answer
 import dev.droidtop.lib.ui.format.ValueFormat
-import dev.droidtop.shell.gamepad.ShellLoading
 import dev.droidtop.shell.gamepad.rowFocus
 import dev.mytop.pythia.ui.backend.Card
 import dev.mytop.pythia.ui.backend.GetGameDetailResult
@@ -135,9 +134,9 @@ fun LibraryScreen(connection: PythiaConnection) {
             saveKeys = emptySet()
         }
         when (val s = state) {
-            PythiaState.Connecting -> { ShellLoading(); Text("Connecting to Pythia…") }
+            PythiaState.Connecting -> LoadingStatus("Connecting to Pythia…")
             is PythiaState.Unavailable -> {
-                Text(s.reason)
+                Text(s.reason, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 Button(onClick = connection::retryNow) { Text("Try again") }
             }
             is PythiaState.Ready -> when (page) {
@@ -185,7 +184,7 @@ fun LibraryScreen(connection: PythiaConnection) {
                         AnswerMessage(it)
                     }
                     when (val answer = s.games) {
-                        null -> { ShellLoading(); Text("Reading your library…") }
+                        null -> LoadingStatus("Reading your library…")
                         is TypedAnswer.Other -> AnswerMessage(answer.answer)
                         is TypedAnswer.Ok -> {
                             LaunchedEffect(answer.value.version) { uiLog("ui: rendered library games=${answer.value.games.size}") }
@@ -615,7 +614,7 @@ private fun GamePage(
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { TextButton(onClick = onBack, modifier = Modifier.focusRequester(backFocus)) { Text("Back to library") } }
         when (val d = detail) {
-            null -> item { ShellLoading() }
+            null -> item { LoadingStatus("Loading game details…") }
             is TypedAnswer.Other -> item {
                 AnswerMessage(d.answer)
                 TextButton(onClick = {
