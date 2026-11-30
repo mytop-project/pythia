@@ -488,6 +488,7 @@ internal fun SaveBackupsPage(
 ) {
     var query by remember(initialQuery) { mutableStateOf(initialQuery) }
     var currentGameKeys by remember(connection, gameId, gameKeys) { mutableStateOf(gameKeys) }
+    var gameLookupError by remember(connection, gameId) { mutableStateOf<Answer?>(null) }
     var answer by remember(connection) { mutableStateOf<Answer?>(null) }
     var refreshError by remember(connection) { mutableStateOf<Answer?>(null) }
     var result by remember { mutableStateOf<Answer?>(null) }
@@ -498,8 +499,13 @@ internal fun SaveBackupsPage(
     val scope = rememberCoroutineScope()
     suspend fun refreshBackups() {
         if (gameId != null) {
-            val detail = connection.gameDetail(gameId)
-            if (detail is TypedAnswer.Ok) currentGameKeys = detail.value.saveKeys.orEmpty().toSet()
+            when (val detail = connection.gameDetail(gameId)) {
+                is TypedAnswer.Ok -> {
+                    currentGameKeys = detail.value.saveKeys.orEmpty().toSet()
+                    gameLookupError = null
+                }
+                is TypedAnswer.Other -> gameLookupError = detail.answer
+            }
         }
         val snapshot = connection.call { getSaveBackups() }
         if (snapshot is Answer.Ok) answer = snapshot
@@ -522,7 +528,7 @@ internal fun SaveBackupsPage(
             }
         }
         item {
-            Button(enabled = !busy && (answer != null || refreshError != null), onClick = backUp@{
+            Button(enabled = !busy && gameLookupError == null && (answer != null || refreshError != null), onClick = backUp@{
                 if (working != null) return@backUp
                 working = "Backing up saves…"
                 scope.launch {
@@ -543,6 +549,10 @@ internal fun SaveBackupsPage(
             }) { Text("Refresh") }
             working?.let { LoadingStatus(it) }
             if (answer == null && refreshError == null) LoadingStatus("Loading save backups…")
+            gameLookupError?.let {
+                Text("Couldn’t check which backups belong to this game. The list uses its last known details.")
+                AnswerMessage(it)
+            }
             refreshError?.let { error ->
                 if (answer != null) Text("Refresh failed. Showing the previous list.")
                 AnswerMessage(error)
@@ -579,7 +589,7 @@ internal fun SaveBackupsPage(
         } else {
             backups.filter { it["key"]?.text().orEmpty() in currentGameKeys }
         }
-        if (answer is Answer.Ok && visibleBackups.isEmpty()) item {
+        if (answer is Answer.Ok && gameLookupError == null && visibleBackups.isEmpty()) item {
             Text(when {
                 gameId != null -> "No save backups for this game."
                 backups.isEmpty() -> "No kept save copies yet."
