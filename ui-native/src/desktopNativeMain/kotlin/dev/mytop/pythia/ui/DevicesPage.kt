@@ -616,17 +616,23 @@ internal fun SaveBackupsPage(
     }
     restoring?.let { copy ->
         var restoreResult by remember(copy) { mutableStateOf<Answer?>(null) }
-        val restored = restoreResult is Answer.Ok
+        val completed = restoreResult as? Answer.Ok
+        val files = completed?.fields?.get("files")?.text()?.toIntOrNull()
+        val restoreTitle = when {
+            completed == null -> "Restore this save copy?"
+            files != null && files > 0 -> "Saves restored"
+            else -> "Restore finished"
+        }
         val copyKey = copy["key"]?.text().orEmpty()
         val copyPath = copy["path"]?.text().orEmpty()
         val copyCurrent = refreshError == null && backups.any {
             it["key"]?.text() == copyKey && it["path"]?.text() == copyPath
         }
-        AlertDialog(onDismissRequest = { if (!busy) restoring = null }, title = { Text(if (restored) "Saves restored" else "Restore this save copy?") },
+        AlertDialog(onDismissRequest = { if (!busy) restoring = null }, title = { Text(restoreTitle) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!restored) Text("This replaces the current saves for ${copy["game"]?.text() ?: "this game"}. Pythia keeps the current saves as another copy first.")
-                    if (!restored && !busy && !copyCurrent) {
+                    if (completed == null) Text("This replaces the current saves for ${copy["game"]?.text() ?: "this game"}. Pythia keeps the current saves as another copy first.")
+                    if (completed == null && !busy && !copyCurrent) {
                         Text(if (refreshError != null) "Close this dialog and refresh the backup list before restoring."
                             else "This copy is no longer in the backup list.")
                     }
@@ -635,21 +641,20 @@ internal fun SaveBackupsPage(
                     if (copyDetails.isNotEmpty()) Text(copyDetails)
                     working?.let { LoadingStatus(it) }
                     restoreResult?.let {
-                        val files = (it as? Answer.Ok)?.fields?.get("files")?.text()?.toIntOrNull()
                         val message = when (files) {
                             0 -> "No save files were restored."
                             1 -> "Restored 1 save file."
-                            null -> "The selected save copy was restored."
+                            null -> "Pythia did not report how many files were restored."
                             else -> "Restored $files save files."
                         }
                         AnswerMessage(it, message)
                     }
                 }
             },
-            dismissButton = { if (!restored) TextButton(enabled = !busy, onClick = { restoring = null }) { Text("Cancel") } },
-            confirmButton = { TextButton(enabled = !busy && (restored || copyCurrent), onClick = confirm@{
+            dismissButton = { if (completed == null) TextButton(enabled = !busy, onClick = { restoring = null }) { Text("Cancel") } },
+            confirmButton = { TextButton(enabled = !busy && (completed != null || copyCurrent), onClick = confirm@{
                 if (working != null || restoring !== copy) return@confirm
-                if (restored) {
+                if (completed != null) {
                     restoring = null
                     return@confirm
                 }
@@ -662,6 +667,6 @@ internal fun SaveBackupsPage(
                         refreshBackups()
                     } finally { working = null }
                 }
-            }) { Text(if (restored) "Done" else "Restore") } })
+            }) { Text(if (completed != null) "Done" else "Restore") } })
     }
 }
