@@ -33,6 +33,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.*
 
+private enum class LibrarySort(val label: String) {
+    Title("Title"),
+    RecentlyPlayed("Recently played"),
+    MostPlayed("Most played"),
+}
+
 /** The native library calls the existing core; it never opens game files or guesses an action's result. */
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
@@ -47,6 +53,8 @@ fun LibraryScreen(connection: PythiaConnection) {
     var query by remember { mutableStateOf("") }
     var installed by remember { mutableStateOf(false) }
     var favourites by remember { mutableStateOf(false) }
+    var sort by remember { mutableStateOf(LibrarySort.Title) }
+    var sortMenu by remember { mutableStateOf(false) }
     val libraryScroll = rememberLazyListState()
     var returnFocus by remember { mutableStateOf<String?>(null) }
     var saveSearch by remember { mutableStateOf("") }
@@ -65,7 +73,7 @@ fun LibraryScreen(connection: PythiaConnection) {
             }
         }
     }
-    LaunchedEffect(search, installed, favourites) {
+    LaunchedEffect(search, installed, favourites, sort) {
         libraryScroll.scrollToItem(0)
     }
     Column(Modifier.fillMaxSize().padding(16.dp).onPreviewKeyEvent {
@@ -100,6 +108,21 @@ fun LibraryScreen(connection: PythiaConnection) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(installed, { installed = !installed }, label = { Text("Installed") })
                         FilterChip(favourites, { favourites = !favourites }, label = { Text("Favourites") })
+                        Box {
+                            TextButton(onClick = { sortMenu = true }) { Text("Sort by ${sort.label}") }
+                            DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                                LibrarySort.entries.forEach { choice ->
+                                    DropdownMenuItem(
+                                        text = { Text(choice.label) },
+                                        onClick = {
+                                            sort = choice
+                                            sortMenu = false
+                                        },
+                                        modifier = Modifier.semantics { this.selected = choice == sort },
+                                    )
+                                }
+                            }
+                        }
                         TextButton(enabled = !s.refreshingGames, onClick = connection::refreshGames) {
                             Text(
                                 when {
@@ -119,11 +142,17 @@ fun LibraryScreen(connection: PythiaConnection) {
                         is TypedAnswer.Other -> AnswerMessage(answer.answer)
                         is TypedAnswer.Ok -> {
                             LaunchedEffect(answer.value.version) { uiLog("ui: rendered library games=${answer.value.games.size}") }
-                            val games = remember(answer.value, search, installed, favourites) {
-                                answer.value.games.filter {
+                            val games = remember(answer.value, search, installed, favourites, sort) {
+                                val byTitle = compareBy<Card> { it.sortName.lowercase() }.thenBy { it.id }
+                                val filtered = answer.value.games.filter {
                                     it.title.contains(search, ignoreCase = true) &&
                                         (!installed || it.installed) && (!favourites || it.favourite)
                                 }
+                                filtered.sortedWith(when (sort) {
+                                    LibrarySort.Title -> byTitle
+                                    LibrarySort.RecentlyPlayed -> compareByDescending<Card> { it.lastPlayed }.then(byTitle)
+                                    LibrarySort.MostPlayed -> compareByDescending<Card> { it.playtimeHours }.then(byTitle)
+                                })
                             }
                             LaunchedEffect(games, returnFocus) {
                                 val target = returnFocus ?: return@LaunchedEffect

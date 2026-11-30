@@ -12,7 +12,7 @@ default or deleting the current front ends.
 
 | Surface | Native source path | Remaining before replacement |
 |---|---|---|
-| Library | `LibraryScreen.kt` | Artwork, system browsing, sorting, collections, large-library performance review |
+| Library | `LibraryScreen.kt` | Artwork, system browsing, collections, large-library performance review |
 | Search and filters | `LibraryScreen.kt` | Platform/store/runner facets, keyboard/pad focus review |
 | Game details and running | `LibraryScreen.kt`, `GameActions.kt` | Version choice, saves, history, store links, update actions |
 | How it runs | `LibraryScreen.kt`, `GameActions.kt` | Current choice marking, runner setup and full launch-path parity |
