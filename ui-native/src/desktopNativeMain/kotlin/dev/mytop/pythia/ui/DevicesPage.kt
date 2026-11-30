@@ -29,7 +29,8 @@ internal fun DevicesPage(
     onSubmitPairingCode: (String) -> Unit,
     onActivity: () -> Unit,
 ) {
-    var devices by remember(connection) { mutableStateOf<Answer?>(null) }
+    var devices by remember(connection) { mutableStateOf<Answer.Ok?>(null) }
+    var devicesError by remember(connection) { mutableStateOf<Answer?>(null) }
     var deviceRefresh by remember(connection) { mutableStateOf(0) }
     var savingDevice by remember(connection) { mutableStateOf<String?>(null) }
     var deviceChangeResult by remember(connection) { mutableStateOf<Pair<String, Answer>?>(null) }
@@ -96,7 +97,9 @@ internal fun DevicesPage(
     }
     val completedPairing = pairingJobId.takeIf { pairingJobState == "done" }
     LaunchedEffect(connection, deviceRefresh, completedPairing, events.firstOrNull { it.name == "handheldsChanged" }?.number) {
-        devices = connection.call { getHandhelds() }
+        val snapshot = connection.call { getHandhelds() }
+        devicesError = snapshot.takeUnless { it is Answer.Ok }
+        if (snapshot is Answer.Ok) devices = snapshot
     }
     // Serialize withdrawal while this connection survives. A lost IPC client still needs a backend-owned offer lease.
     LaunchedEffect(mode) {
@@ -276,23 +279,18 @@ internal fun DevicesPage(
                 if (feedback["job"] != null) Text("Pairing started. See Activity for progress.")
                 feedback["paired"]?.text()?.let { Text("Paired with $it") }
             }
-            when (val snapshot = devices) {
-                null -> LoadingStatus("Loading paired devices…")
-                is Answer.Ok -> Unit
-                else -> {
-                    AnswerMessage(snapshot)
-                    TextButton(enabled = !busy, onClick = {
-                        devices = null
-                        deviceRefresh++
-                    }) { Text("Retry loading devices") }
-                }
+            if (devices == null && devicesError == null) LoadingStatus("Loading paired devices…")
+            devicesError?.let {
+                if (devices != null) Text("Showing the last loaded paired devices.")
+                AnswerMessage(it)
+                TextButton(enabled = !busy, onClick = { deviceRefresh++ }) { Text("Retry loading devices") }
             }
         }
         val rows = devices.rows("devices").mapNotNull { device ->
             val id = device["id"]?.text()?.takeIf(String::isNotBlank) ?: return@mapNotNull null
             id to device
         }.distinctBy { it.first }
-        if (devices is Answer.Ok && rows.isEmpty()) item { Text("No devices are paired yet.") }
+        if (devices != null && devicesError == null && rows.isEmpty()) item { Text("No devices are paired yet.") }
         items(rows, key = { "device:${it.first}" }) { (id, device) ->
             Column {
                 Text(device["name"]?.text().orEmpty().ifBlank { "Paired device" }, style = MaterialTheme.typography.titleMedium)
@@ -309,8 +307,8 @@ internal fun DevicesPage(
                 val sharesSaves = offers?.get("saves")?.text() == "true"
                 for ((key, label) in listOf("library" to "Share library", "saves" to "Share saves", "launch" to "Allow starting games here")) {
                     val on = (if (key == "launch") device[key] else offers?.get(key))?.text() == "true"
-                    ToggleRow(label, on, enabled = !busy, change = change@{
-                        if (busy) return@change
+                    ToggleRow(label, on, enabled = !busy && devicesError == null, change = change@{
+                        if (busy || devicesError != null) return@change
                         busy = true
                         savingDevice = id
                         deviceChangeResult = null
@@ -341,7 +339,7 @@ internal fun DevicesPage(
                 TextButton(enabled = !busy, onClick = {
                     inspectingSync = id to device["name"]?.text().orEmpty().ifBlank { "Paired device" }
                 }) { Text("What syncs…") }
-                TextButton(enabled = !busy, onClick = { forgetting = device }) { Text("Forget device") }
+                TextButton(enabled = !busy && devicesError == null, onClick = { forgetting = device }) { Text("Forget device") }
             }
         }
     }
@@ -377,24 +375,30 @@ internal fun DevicesPage(
     }
     forgetting?.let { device ->
         var forgetError by remember(device) { mutableStateOf<Answer?>(null) }
+        val deviceId = device["id"]?.text().orEmpty()
+        val isPaired = devices.rows("devices").any { it["id"]?.text() == deviceId }
         val name = device["name"]?.text().orEmpty().ifBlank { "This device" }
         AlertDialog(onDismissRequest = { if (!busy) forgetting = null }, title = { Text("Forget this device?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("$name will need to pair again. Your game files stay where they are.")
                     if (busy) LoadingStatus("Forgetting device…")
+                    if (devicesError != null) {
+                        Text("Couldn’t refresh paired devices.")
+                        TextButton(enabled = !busy, onClick = { deviceRefresh++ }) { Text("Retry loading devices") }
+                    } else if (!isPaired) Text("This device is no longer paired.")
                     forgetError?.let { AnswerMessage(it) }
                 }
             },
             dismissButton = { TextButton(enabled = !busy, onClick = { forgetting = null }) { Text("Cancel") } },
             confirmButton = {
-                TextButton(enabled = !busy, onClick = confirm@{
-                    if (busy) return@confirm
+                TextButton(enabled = !busy && devicesError == null && isPaired, onClick = confirm@{
+                    if (busy || devicesError != null || !isPaired) return@confirm
                     busy = true
                     forgetError = null
                     scope.launch {
                         try {
-                            val answer = connection.call { forgetHandheld(device["id"]?.text().orEmpty()) }
+                            val answer = connection.call { forgetHandheld(deviceId) }
                             if (answer is Answer.Ok) {
                                 forgetting = null
                                 deviceRefresh++
