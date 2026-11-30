@@ -229,13 +229,18 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
                                 when {
                                     s.refreshingGames -> "Refreshing…"
                                     s.games is TypedAnswer.Other -> "Retry loading games"
+                                    s.gamesRefreshError != null -> "Retry refresh"
                                     else -> "Refresh"
                                 },
                             )
                         }
                     }
                     s.gamesRefreshError?.let {
-                        Text("Could not refresh. Showing the last loaded library.")
+                        Text(
+                            if (s.refreshingGames) "Retrying refresh. Showing the last loaded library."
+                            else "Could not refresh. Showing the last loaded library.",
+                            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        )
                         AnswerMessage(it)
                     }
                     when (val answer = s.games) {
