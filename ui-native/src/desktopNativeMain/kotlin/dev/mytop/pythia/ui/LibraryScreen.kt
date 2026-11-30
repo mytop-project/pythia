@@ -76,6 +76,7 @@ fun LibraryScreen(connection: PythiaConnection) {
     val libraryScroll = rememberLazyListState()
     val searchFocus = remember { FocusRequester() }
     var returnFocus by remember { mutableStateOf<String?>(null) }
+    var focusSearchOnReturn by remember { mutableStateOf(false) }
     var saveSearch by remember { mutableStateOf("") }
     var saveKeys by remember { mutableStateOf(emptySet<String>()) }
     var downloadFolder by remember(connection) { mutableStateOf("") }
@@ -145,7 +146,11 @@ fun LibraryScreen(connection: PythiaConnection) {
             }
             is PythiaState.Ready -> when (page) {
                 "Library" -> if (selected != null) {
-                    GamePage(connection, selected!!, onBack = { selected = null }, onActivity = { selected = null; page = "Activity" }, onFindBackups = { title, keys ->
+                    GamePage(connection, selected!!, onBack = { selected = null }, onRemoved = {
+                        returnFocus = null
+                        focusSearchOnReturn = true
+                        selected = null
+                    }, onActivity = { selected = null; page = "Activity" }, onFindBackups = { title, keys ->
                         saveSearch = title
                         saveKeys = keys
                         page = "Save backups"
@@ -153,6 +158,12 @@ fun LibraryScreen(connection: PythiaConnection) {
                 } else {
                     OutlinedTextField(value = query, onValueChange = { query = it }, label = { Text("Search games") },
                         singleLine = true, modifier = Modifier.fillMaxWidth().focusRequester(searchFocus))
+                    LaunchedEffect(focusSearchOnReturn) {
+                        if (focusSearchOnReturn) {
+                            searchFocus.requestFocus()
+                            focusSearchOnReturn = false
+                        }
+                    }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(installed, { installed = !installed }, label = { Text("Installed") })
                         FilterChip(favourites, { favourites = !favourites }, label = { Text("Favourites") })
@@ -488,6 +499,7 @@ private fun GamePage(
     connection: PythiaConnection,
     id: String,
     onBack: () -> Unit,
+    onRemoved: () -> Unit,
     onActivity: () -> Unit,
     onFindBackups: (String, Set<String>) -> Unit,
 ) {
@@ -1118,7 +1130,7 @@ private fun GamePage(
                             if (outcome is Answer.Ok) {
                                 removeTitle = null
                                 connection.refreshGames()
-                                onBack()
+                                onRemoved()
                             } else removeError = outcome
                         } finally { removing = false }
                     }
