@@ -2106,8 +2106,11 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
                     if (row["copied_imported"]?.text() == "true") Text("Added to the library later.")
                     else TextButton(onClick = { copiedFolderToImport = copiedFolder }) { Text("Add copied folder…") }
                 }
-                if (id.isNotBlank() && (state == "running" || (row["log"] as? JsonArray)?.isNotEmpty() == true)) {
-                    TextButton(onClick = { inspectedJob = id }) { Text("View job log") }
+                val hasLog = (row["log"] as? JsonArray)?.isNotEmpty() == true
+                if (id.isNotBlank() && (state == "running" || state == "failed" || hasLog)) {
+                    TextButton(onClick = { inspectedJob = id }) {
+                        Text(if (state == "failed" && !hasLog) "View job details" else "View job log")
+                    }
                 }
                 if (state == "running" && id.isNotBlank() && row["stopping"]?.text() != "true" && row["cancellable"]?.text() == "true") TextButton(enabled = !busy && jobsError == null, onClick = {
                     if (jobsError == null) runJobAction("Requesting cancellation…", jobId = id) { connection.call { cancelJob(id).asAnswer() } }
@@ -2150,7 +2153,9 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
                     jobsError?.let { AnswerMessage(it) }
                     if (inspected != null) {
                         Text(statusLabel(inspected), style = MaterialTheme.typography.titleSmall)
-                        inspected["summary"]?.text()?.takeIf { it.isNotBlank() }?.let { Text(it) }
+                        inspected["summary"]?.text()?.takeIf { it.isNotBlank() }?.let { summary ->
+                            SelectionContainer { Text(summary) }
+                        }
                     }
                     if (inspected?.get("log_truncated")?.text() == "true") {
                         Text("Showing recent log entries. See Diagnostics for the full application log.")
