@@ -15,6 +15,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.droidtop.lib.ui.contract.Answer
 import kotlinx.coroutines.launch
@@ -84,14 +87,23 @@ internal fun DownloadsPage(
                     }) { Text("Retry loading downloads") }
                 }
             }
-            if (watcher != null) {
-                val stopping = watcher["stopping"]?.text() == "true"
-                val watchedFolder = watcher["folder"]?.text().orEmpty()
-                Text(when {
+            val stopping = watcher?.get("stopping")?.text() == "true"
+            if (snapshot is Answer.Ok) {
+                val watchedFolder = watcher?.get("folder")?.text().orEmpty()
+                val watchError = snapshot.fields["watch_error"]?.text()?.takeIf(String::isNotBlank)
+                val watchStatus = when {
+                    watcher == null -> watchError ?: "No folder watch is active."
                     stopping -> "Stopping watch for $watchedFolder"
                     watcher["folder_unavailable"]?.text() == "true" -> "Waiting for $watchedFolder to become available"
                     else -> "Watching $watchedFolder"
-                })
+                }
+                Text(
+                    watchStatus,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    color = if (watcher == null && watchError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            if (watcher != null) {
                 watcher["plugin"]?.text()?.takeIf(String::isNotBlank)?.let { id ->
                     Text("Downloader: ${downloaderNames[id] ?: id}")
                 }
@@ -99,9 +111,6 @@ internal fun DownloadsPage(
                     runAction("Stopping the folder watch…") { result = connection.call { stopWatch() }; reload() }
                 }) { Text("Stop watching") }
             } else if (intake is Answer.Ok) {
-                (intake as? Answer.Ok)?.fields?.get("watch_error")?.text()?.takeIf { it.isNotBlank() }?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error)
-                }
                 Text("Watch a folder for new files you may want to add to the library.")
                 val inventory = downloaders
                 when {
