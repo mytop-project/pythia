@@ -193,6 +193,7 @@ private fun ExportDiagnosticsDialog(connection: PythiaConnection, onClose: () ->
     var working by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val report = (result as? Answer.Ok)?.fields?.get("report")?.text()
+    val exportFolder = (result as? Answer.Ok)?.fields?.get("folder")?.text()?.takeIf { it.isNotBlank() } ?: path
     var openResult by remember { mutableStateOf<Answer?>(null) }
 
     AlertDialog(
@@ -240,7 +241,7 @@ private fun ExportDiagnosticsDialog(connection: PythiaConnection, onClose: () ->
                         working = "Opening export folder…"
                         openResult = null
                         scope.launch {
-                            try { openResult = connection.call { openPath(path) } }
+                            try { openResult = connection.call { openPath(exportFolder) } }
                             finally { working = null }
                         }
                     }) { Text("Open export folder") }

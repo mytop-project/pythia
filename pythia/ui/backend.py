@@ -2098,7 +2098,7 @@ class Backend:
             except OSError:
                 logger.exception("Could not remove the incomplete diagnostic report")
             raise
-        result = {"status": "ok", "report": str(report), "log": None}
+        result = {"status": "ok", "report": str(report), "folder": str(report.parent.absolute()), "log": None}
         source = Path(LOG_FILENAME)
         if source.is_file():
             copied = dest / f"pythia-{stamp}.log"
