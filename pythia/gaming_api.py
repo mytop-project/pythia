@@ -231,6 +231,16 @@ def detail(game: dict, system_uuid: str) -> dict:
         for link in entry.get("platform_ids") or []
         if link.get("platform")
     ]
+    local_store_folders = {
+        str(variant["path"]): [
+            {"platform": str(link["platform"]), "id": str(link.get("id") or "")}
+            for link in variant.get("platform_ids") or []
+            if link.get("platform")
+        ]
+        for entry in entries if entry.get("system_uuid") == system_uuid
+        for variant in _variants(entry)
+        if variant.get("path")
+    }
     notes = next((str(e["notes"]) for e in entries if e.get("notes")), "")
     current = next((e["current_version"] for e in entries if e.get("current_version")), None)
     history = [
@@ -252,6 +262,7 @@ def detail(game: dict, system_uuid: str) -> dict:
         "runners": summary["runners"],
         "stores": store_ids,
         "local_store_links": local_store_links,
+        "local_store_folders": local_store_folders,
         "ownership": ownership,
         "versions": versions,
         "current_version": current,

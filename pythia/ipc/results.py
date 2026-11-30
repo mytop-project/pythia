@@ -268,6 +268,7 @@ class _GameFields(TypedDict):
 class GameFields(_GameFields, total=False):
     save_keys: list[str]
     local_store_links: list[StoreId]
+    local_store_folders: dict[str, list[StoreId]]
     timeline_events: list[dict[str, str]]
     # What Pythia records of these, when it has them (the others are under ``missing``).
     genre: Any

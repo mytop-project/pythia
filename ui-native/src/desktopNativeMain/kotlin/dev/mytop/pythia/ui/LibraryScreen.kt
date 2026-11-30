@@ -474,6 +474,8 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
     var storeResult by remember(id) { mutableStateOf<Answer?>(null) }
     var savingStore by remember(id) { mutableStateOf(false) }
     var removingStore by remember(id) { mutableStateOf<String?>(null) }
+    var storeFolder by remember(id) { mutableStateOf("") }
+    var showFolderLinks by remember(id) { mutableStateOf(false) }
     var running by remember(id) { mutableStateOf(false) }
     var result by remember(id) { mutableStateOf<Answer?>(null) }
     var busy by remember(id) { mutableStateOf(false) }
@@ -711,6 +713,7 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
                     game.localStoreLinks.orEmpty().distinctBy { it.platform }.forEach { link ->
                         TextButton(enabled = !busy && !savingStore, onClick = {
                             storeResult = null
+                            storeFolder = ""
                             removingStore = link.platform
                         }) { Text("Remove ${link.platform} link…") }
                     }
@@ -722,9 +725,33 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
                     }
                     TextButton(enabled = !busy, onClick = {
                         storeResult = null
+                        storeFolder = ""
                         storeDraft = ""
                     }) { Text("Link a store page…") }
                     if (storeDraft == null && removingStore == null) storeResult?.let { AnswerMessage(it) }
+                }
+                val folderLinks = game.localStoreFolders.orEmpty()
+                if (folderLinks.isNotEmpty()) item {
+                    TextButton(onClick = { showFolderLinks = !showFolderLinks }) {
+                        Text(if (showFolderLinks) "Hide folder links" else "Edit links by folder")
+                    }
+                }
+                if (showFolderLinks) items(folderLinks.entries.toList(), key = { "store-folder:${it.key}" }) { (folder, links) ->
+                    Column {
+                        Text(folder)
+                        TextButton(enabled = !busy && !savingStore, onClick = {
+                            storeResult = null
+                            storeFolder = folder
+                            storeDraft = ""
+                        }) { Text("Link a store page to this folder…") }
+                        links.distinctBy { it.platform }.forEach { link ->
+                            TextButton(enabled = !busy && !savingStore, onClick = {
+                                storeResult = null
+                                storeFolder = folder
+                                removingStore = link.platform
+                            }) { Text("Remove ${link.platform} link…") }
+                        }
+                    }
                 }
             }
         }
@@ -737,7 +764,7 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
             title = { Text("Remove $platform link?") },
             text = {
                 Column {
-                    Text("This removes the link from this computer’s record of the game.")
+                    Text(if (storeFolder.isBlank()) "This removes the link from this computer’s record of the game." else "Folder: $storeFolder")
                     storeResult?.let { AnswerMessage(it) }
                 }
             },
@@ -748,7 +775,7 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
                         storeResult = null
                         scope.launch {
                             try {
-                                val answer = connection.call { removeStoreLink(id, "", platform) }
+                                val answer = connection.call { removeStoreLink(id, storeFolder, platform) }
                                 storeResult = answer
                                 if (answer is Answer.Ok) {
                                     reload()
@@ -770,6 +797,7 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
             title = { Text("Link a store page") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (storeFolder.isNotBlank()) Text("Folder: $storeFolder")
                     OutlinedTextField(
                         value = draft, onValueChange = { storeDraft = it; storeResult = null }, enabled = !savingStore,
                         singleLine = true, label = { Text("Store URL or DLsite work code") },
@@ -782,7 +810,7 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
                     savingStore = true
                     scope.launch {
                         try {
-                            val linked = connection.call { setStoreLink(id, "", draft.trim()) }
+                            val linked = connection.call { setStoreLink(id, storeFolder, draft.trim()) }
                             storeResult = linked
                             if (linked is Answer.Ok) {
                                 reload()

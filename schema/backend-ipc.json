@@ -334,6 +334,16 @@
             ]
           }
         },
+        "local_store_folders": {
+          "type": {
+            "map": {
+              "array": {
+                "object": "StoreId"
+              }
+            }
+          },
+          "optional": true
+        },
         "local_store_links": {
           "type": {
             "array": {
