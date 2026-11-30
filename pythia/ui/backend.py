@@ -883,7 +883,8 @@ class Backend:
         try:
             if command_str:
                 downloads.launch_and_watch(
-                    [command_str], Path(watch_dir_str), detected, stop_event=stop_event, on_read_error=read_error
+                    [command_str], Path(watch_dir_str), detected, stop_event=stop_event,
+                    on_read_error=read_error, create_folder=False,
                 )
             else:
                 downloads.watch(Path(watch_dir_str), detected, stop_event=stop_event, on_read_error=read_error)

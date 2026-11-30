@@ -93,7 +93,6 @@ def watch(
     """Poll `watch_dir` (in the calling thread) for files that appear from now on,
     calling `on_new_file(path)` for each, until `stop_event` is set."""
     watch_dir = Path(watch_dir)
-    watch_dir.mkdir(parents=True, exist_ok=True)
     _poll(watch_dir, _snapshot(watch_dir), on_new_file, poll_interval, stop_event, on_read_error=on_read_error)
 
 
@@ -106,6 +105,8 @@ def launch_and_watch(
     stop_when_process_exits: bool = True,
     stop_event: Optional[threading.Event] = None,
     on_read_error: Callable[[bool], None] | None = None,
+    *,
+    create_folder: bool = True,
 ) -> subprocess.Popen:
     """
     Launch `command` as its own process/window, then poll `watch_dir` (in the calling
@@ -115,7 +116,8 @@ def launch_and_watch(
     process exited (if stop_when_process_exits) or `stop_event` was set.
     """
     watch_dir = Path(watch_dir)
-    watch_dir.mkdir(parents=True, exist_ok=True)
+    if create_folder:
+        watch_dir.mkdir(parents=True, exist_ok=True)
     seen = _snapshot(watch_dir)
 
     stdout_pipe = subprocess.PIPE if stdout_watcher else None
