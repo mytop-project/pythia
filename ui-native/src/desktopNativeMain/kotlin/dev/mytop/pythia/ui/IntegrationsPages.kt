@@ -25,36 +25,36 @@ private val categories = mapOf("library" to "Game source", "engine" to "Engine",
 
 @Composable
 internal fun PluginsPage(connection: PythiaConnection) {
-    var answer by remember { mutableStateOf<Answer?>(null) }
-    var result by remember { mutableStateOf<Answer?>(null) }
+    var answer by remember(connection) { mutableStateOf<Answer.Ok?>(null) }
+    var loadError by remember(connection) { mutableStateOf<Answer?>(null) }
+    var result by remember(connection) { mutableStateOf<Pair<String, Answer>?>(null) }
     var query by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf<String?>(null) }
     var retry by remember(connection) { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(connection, retry) { answer = connection.call { getAllPlugins() } }
+    suspend fun reloadPlugins() {
+        val snapshot = connection.call { getAllPlugins() }
+        if (snapshot is Answer.Ok) answer = snapshot
+        loadError = snapshot.takeUnless { it is Answer.Ok }
+    }
+    LaunchedEffect(connection, retry) { reloadPlugins() }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("Plugins", style = MaterialTheme.typography.titleLarge) }
         item { OutlinedTextField(query, { query = it }, label = { Text("Find a plugin") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         item {
-            when (val snapshot = answer) {
-                null -> LoadingStatus("Loading plugins…")
-                is Answer.Ok -> Unit
-                else -> {
-                    AnswerMessage(snapshot)
-                    TextButton(enabled = busy == null, onClick = {
-                        answer = null
-                        retry++
-                    }) { Text("Retry loading plugins") }
-                }
+            if (answer == null && loadError == null) LoadingStatus("Loading plugins…")
+            loadError?.let {
+                if (answer != null) Text("Could not refresh plugin settings. Showing the previous list.")
+                AnswerMessage(it)
+                TextButton(enabled = busy == null, onClick = { retry++ }) { Text("Retry loading plugins") }
             }
-            result?.let { AnswerMessage(it) }
         }
         val all = inventory(answer)
         val rows = all.filter { (id, row) ->
             row["display_name"]?.text()?.takeIf(String::isNotBlank).orEmpty().ifBlank { id }
                 .contains(query.trim(), ignoreCase = true)
         }
-        if (answer is Answer.Ok && rows.isEmpty()) item { Text(if (all.isEmpty()) "No plugins are installed." else "No plugins match your search.") }
+        if (answer != null && rows.isEmpty()) item { Text(if (all.isEmpty()) "No plugins are installed." else "No plugins match your search.") }
         items(rows, key = { it.first }) { (id, row) ->
             val name = row["display_name"]?.text().orEmpty().ifBlank { id }
             val enabled = row["enabled"]?.text() == "true"
@@ -62,18 +62,20 @@ internal fun PluginsPage(connection: PythiaConnection) {
                 Text(name, style = MaterialTheme.typography.titleMedium)
                 val kinds = (row["categories"] as? JsonArray).orEmpty().map { categories[it.text()] ?: "Other" }
                 Text((kinds + listOfNotNull(row["version"]?.text(), row["origin"]?.text())).filter { it.isNotBlank() }.joinToString(" · "))
-                ToggleRow(label = "Use $name", on = enabled, enabled = busy == null, change = toggle@{
-                    if (busy != null) return@toggle
+                ToggleRow(label = "Use $name", on = enabled, enabled = busy == null && loadError == null, change = toggle@{
+                    if (busy != null || loadError != null) return@toggle
                     busy = id
                     result = null
                     scope.launch {
                         try {
-                            result = connection.call { setPluginEnabled(id, !enabled) }
-                            answer = connection.call { getAllPlugins() }
+                            val updated = connection.call { setPluginEnabled(id, !enabled) }
+                            result = id to updated
+                            if (updated is Answer.Ok) reloadPlugins()
                         } finally { busy = null }
                     }
                 })
                 if (busy == id) LoadingStatus("Updating plugin…")
+                result?.takeIf { it.first == id }?.let { AnswerMessage(it.second, "Plugin setting saved.") }
             }
         }
     }
