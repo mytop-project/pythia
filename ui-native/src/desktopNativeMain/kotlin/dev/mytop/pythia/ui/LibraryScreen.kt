@@ -19,6 +19,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.droidtop.lib.ui.contract.Answer
@@ -193,12 +194,16 @@ private fun LibraryNavigation(page: String, navigate: (String) -> Unit) {
                     Tab(selected = selected == primary.size, onClick = { expanded = !expanded }, text = { Text("More") })
                 }
             }
-            Box(Modifier.fillMaxWidth(), contentAlignment = if (compact) Alignment.TopStart else Alignment.TopEnd) {
+            Box(Modifier.align(if (compact) Alignment.Start else Alignment.End)) {
                 if (compact) TextButton(onClick = { expanded = !expanded }) { Text("Navigate · $page") }
                 DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                     val destinations = if (compact) primary + secondary else secondary
                     destinations.forEach { name ->
-                        DropdownMenuItem(text = { Text(name) }, onClick = { expanded = false; navigate(name) })
+                        DropdownMenuItem(
+                            text = { Text(name) },
+                            modifier = Modifier.semantics { this.selected = page == name },
+                            onClick = { expanded = false; navigate(name) },
+                        )
                     }
                 }
             }
