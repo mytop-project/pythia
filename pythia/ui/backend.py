@@ -2293,7 +2293,7 @@ class Backend:
     def enable_platform(self, game_id: str, platform: str, expected_path: str = ""):
         """Run the engine plugin's own remediation for one platform (Ren'Py's
         renpy_patch, for instance). Writes into the game folder; the page confirms first."""
-        job = self._job_start("enable", f"Enable {platform}", game_id)
+        job = self._job_start("enable", f"Enable {platform}", expected_path or game_id)
         threading.Thread(target=self._enable_worker, args=(game_id, platform, job, expected_path), daemon=True).start()
 
     def _enable_worker(self, game_id: str, platform: str, job: str, expected_path: str = ""):
@@ -2321,7 +2321,8 @@ class Backend:
             logger.exception("enable_platform failed")
             result = {"status": "error", "message": str(exc)}
         ok = result.get("status", "ok") == "ok"
-        self._job_finish(job, f"{platform} ready" if ok else result.get("message", ""), ok)
+        summary = f"{platform} ready" if ok else result.get("message") or "The engine plugin could not prepare this install."
+        self._job_finish(job, summary, ok)
         self.platformEnableComplete.emit(_jsonable({"game_id": game_id, "platform": platform, **result}))
 
     # ---- the web UI's own needs (2026-10-14, pythia/ui/desktop/web) -------------
