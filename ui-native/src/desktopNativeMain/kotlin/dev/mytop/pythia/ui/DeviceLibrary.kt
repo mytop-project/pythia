@@ -64,7 +64,9 @@ internal fun DeviceLibraryDialog(
     onClose: () -> Unit,
     onActivity: () -> Unit,
 ) {
-    var answer by remember(deviceId) { mutableStateOf<Answer?>(null) }
+    var answer by remember(connection, deviceId) { mutableStateOf<Answer.Ok?>(null) }
+    var loadError by remember(connection, deviceId) { mutableStateOf<Answer?>(null) }
+    var refreshing by remember(connection, deviceId) { mutableStateOf(true) }
     var retry by remember(deviceId) { mutableIntStateOf(0) }
     var copying by remember(deviceId) { mutableStateOf<String?>(null) }
     var launching by remember(deviceId) { mutableStateOf<String?>(null) }
@@ -72,12 +74,15 @@ internal fun DeviceLibraryDialog(
     var search by remember(deviceId) { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     LaunchedEffect(connection, deviceId, retry) {
-        answer = null
-        answer = connection.call { deviceOffered(deviceId) }
+        val response = connection.call { deviceOffered(deviceId) }
+        loadError = response.takeUnless { it is Answer.Ok }
+        if (response is Answer.Ok) answer = response
+        refreshing = false
     }
-    val permissions = (answer as? Answer.Ok)?.fields?.get("offered") as? JsonObject
+    val permissions = answer?.fields?.get("offered") as? JsonObject
     val canPlayThere = permissions?.get("launch")?.text() == "true"
     val busy = copying != null || launching != null
+    val canAct = !busy && !refreshing && loadError == null
     val games = remember(answer) {
         answer.rows("games").mapNotNull { row ->
             row["key"]?.text()?.takeIf(String::isNotBlank)?.let { it to row }
@@ -95,24 +100,25 @@ internal fun DeviceLibraryDialog(
         text = {
             LazyColumn(Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
-                    when (val loaded = answer) {
-                        null -> LoadingStatus("Checking what the device shares…")
-                        is Answer.Ok -> {
-                            if (permissions?.get("saves")?.text() == "true") Text("This device shares saves.")
-                            if (games.isEmpty()) Text(
-                                if (permissions?.get("library")?.text() == "true") "No games are available to copy."
-                                else "This device has not shared its library with this computer."
+                    if (refreshing) LoadingStatus("Checking what the device shares…")
+                    loadError?.let {
+                        if (answer != null) Text("Showing the last loaded shared library.")
+                        AnswerMessage(it)
+                    }
+                    if (answer != null) {
+                        if (permissions?.get("saves")?.text() == "true") Text("This device shares saves.")
+                        if (games.isEmpty()) Text(
+                            if (permissions?.get("library")?.text() == "true") "No games are available to copy."
+                            else "This device has not shared its library with this computer."
+                        )
+                        else {
+                            Text("Copying adds the game to this computer’s first game folder.")
+                            OutlinedTextField(
+                                value = search, onValueChange = { search = it }, enabled = !busy, singleLine = true,
+                                label = { Text("Search shared games") }, modifier = Modifier.fillMaxWidth(),
                             )
-                            else {
-                                Text("Copying adds the game to this computer’s first game folder.")
-                                OutlinedTextField(
-                                    value = search, onValueChange = { search = it }, enabled = !busy, singleLine = true,
-                                    label = { Text("Search shared games") }, modifier = Modifier.fillMaxWidth(),
-                                )
-                                if (shownGames.isEmpty()) Text("No shared games match your search.")
-                            }
+                            if (shownGames.isEmpty()) Text("No shared games match your search.")
                         }
-                        else -> AnswerMessage(loaded)
                     }
                     actionResult?.takeIf { (key, _) -> shownGames.none { it.first == key } }?.let { (_, result) ->
                         val message = (result as? Answer.Ok)?.fields?.get("message")?.text()?.takeIf(String::isNotBlank)
@@ -127,8 +133,8 @@ internal fun DeviceLibraryDialog(
                         Text(title, style = MaterialTheme.typography.titleSmall)
                         listOfNotNull(version, size).joinToString(" · ").takeIf(String::isNotBlank)?.let { Text(it) }
                         if (row["accepted"]?.text() == "true") Text("Copied here before")
-                        TextButton(enabled = !busy, onClick = copy@{
-                            if (copying != null || launching != null) return@copy
+                        TextButton(enabled = canAct, onClick = copy@{
+                            if (!canAct || copying != null || launching != null) return@copy
                             copying = key
                             actionResult = null
                             scope.launch {
@@ -144,8 +150,8 @@ internal fun DeviceLibraryDialog(
                             }
                         }) { Text("Copy here") }
                         if (canPlayThere) {
-                            TextButton(enabled = !busy, onClick = play@{
-                                if (copying != null || launching != null) return@play
+                            TextButton(enabled = canAct, onClick = play@{
+                                if (!canAct || copying != null || launching != null) return@play
                                 launching = key
                                 actionResult = null
                                 scope.launch {
@@ -167,7 +173,11 @@ internal fun DeviceLibraryDialog(
                 }
             }
         },
-        confirmButton = { TextButton(enabled = answer != null && !busy, onClick = { retry++ }) { Text("Refresh") } },
+        confirmButton = {
+            TextButton(enabled = !refreshing && !busy, onClick = { refreshing = true; retry++ }) {
+                Text(if (loadError == null) "Refresh" else "Retry")
+            }
+        },
         dismissButton = { TextButton(enabled = !busy, onClick = onClose) { Text("Close") } },
     )
 }
