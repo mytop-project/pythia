@@ -124,8 +124,7 @@ def run(argv: list[str] | None = None) -> int:
 
     from pythia.ui import mode
 
-    mode.launch(error_console=error_console, tray_only=background)
-    return 0
+    return mode.launch(error_console=error_console, tray_only=background, web_only=ui_hint == "web")
 
 
 def main() -> None:

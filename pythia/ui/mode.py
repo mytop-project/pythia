@@ -6,7 +6,7 @@ import sys
 def _become_the_running_pythia(app, tray_only: bool) -> bool:
     """This process becomes the one running Pythia (pythia.instance): it answers requests (show, quit, the
     droidtop commands), puts its icon in the tray and keeps running there when its window closes (docs/SPEC.md,
-    decision 12). False when another Pythia already runs; that one is asked to show its window instead."""
+    decision 12). False when another Pythia already owns the instance."""
     import os  # noqa: PLC0415
 
     from pythia import instance  # noqa: PLC0415
@@ -33,7 +33,6 @@ def _become_the_running_pythia(app, tray_only: bool) -> bool:
         "quit": quit_app, **commands.HANDLERS,
     })
     if not running.start():
-        instance.request("show")
         return False
     app.aboutToQuit.connect(running.stop)
     icon = tray.install(app, os.path.join(datapath.get(), "media", "logo.png"))
@@ -47,7 +46,7 @@ def _become_the_running_pythia(app, tray_only: bool) -> bool:
     return True
 
 
-def launch(error_console: bool = False, tray_only: bool = False):
+def launch(error_console: bool = False, tray_only: bool = False, web_only: bool = False) -> int:
     try:
         from PySide6.QtWidgets import QApplication, QFileDialog
     except ImportError:
@@ -57,11 +56,17 @@ def launch(error_console: bool = False, tray_only: bool = False):
             "For the legacy UI, install the legacy-qt extra: pip install .[legacy-qt]",
             file=sys.stderr,
         )
-        sys.exit(1)
+        return 1
 
     app = QApplication.instance() or QApplication(sys.argv)
     if not _become_the_running_pythia(app, tray_only):
-        return
+        from pythia.ui.startup_error import report_startup_error, request_existing_window
+
+        result = request_existing_window(web_only=web_only, background=tray_only)
+        if result is None:
+            report_startup_error("Pythia could not reach the other instance. Try opening it again.", background=tray_only)
+            return 1
+        return result
 
     from pythia.pad import PadReader
     from pythia.ui.backend import Backend
@@ -88,4 +93,4 @@ def launch(error_console: bool = False, tray_only: bool = False):
 
     from pythia.ui.webview.app import run
 
-    sys.exit(run(app, backend))
+    return run(app, backend)
