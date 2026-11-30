@@ -2320,11 +2320,13 @@ class Backend:
                     result = plugin.enable(Path(variant["path"]), [platform], ctx)
                 except NotImplementedError:
                     result = {"status": "error", "message": f"{plugin.display_name} cannot prepare installs yet."}
+                if not isinstance(result, dict) or result.get("status") not in ("ok", "error"):
+                    result = {"status": "error", "message": f"{plugin.display_name} did not confirm engine setup."}
         except Exception as exc:  # noqa: BLE001
             self._record("error", "python", f"enable_platform({game_id}, {platform}) failed: {exc}", "enable_platform")
             logger.exception("enable_platform failed")
             result = {"status": "error", "message": str(exc)}
-        ok = result.get("status", "ok") == "ok"
+        ok = result["status"] == "ok"
         summary = f"{platform} ready" if ok else result.get("message") or "The engine plugin could not prepare this install."
         self._job_finish(job, summary, ok)
         self.platformEnableComplete.emit(_jsonable({"game_id": game_id, "platform": platform, **result}))
