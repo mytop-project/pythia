@@ -178,7 +178,9 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
         when (val s = state) {
             PythiaState.Connecting -> LoadingStatus("Connecting to Pythia…")
             is PythiaState.Unavailable -> {
+                Text("Pythia is disconnected", style = MaterialTheme.typography.titleMedium)
                 Text(s.reason, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                Text("Pythia reconnects automatically.")
                 Button(onClick = connection::retryNow) { Text("Try again") }
             }
             is PythiaState.Ready -> when (page) {

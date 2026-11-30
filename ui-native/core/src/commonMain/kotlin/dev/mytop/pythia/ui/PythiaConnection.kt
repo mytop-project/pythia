@@ -149,8 +149,8 @@ class PythiaConnection(
     }
 
     private suspend fun run() {
+        _state.value = PythiaState.Connecting
         while (true) {
-            _state.value = PythiaState.Connecting
             val ended = CompletableDeferred<String>()
             when (val opened = BackendChannel.open(scope, where) { ended.complete(it) }) {
                 is Opened.Down -> _state.value = PythiaState.Unavailable(opened.reason)
@@ -204,7 +204,10 @@ class PythiaConnection(
                     }
                 }
             }
-            withTimeoutOrNull(retryEveryMs) { retry.receive() }
+            // Keep the error and retry button visible during background attempts.
+            if (withTimeoutOrNull(retryEveryMs) { retry.receive() } != null) {
+                _state.value = PythiaState.Connecting
+            }
         }
     }
 
