@@ -1974,12 +1974,16 @@ internal fun AddGameDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     if (detectedPath == null) "Choose an installed game folder or a downloaded archive. Pythia unpacks archives beside the original file."
-                    else "Pythia unpacks archives beside the original file.",
+                    else "Review the folder or archive before adding it to your library. Pythia unpacks archives beside the original file.",
                 )
                 OutlinedTextField(
-                    value = path, onValueChange = { path = it; result = null }, singleLine = true, enabled = !busy,
+                    value = path, onValueChange = { path = it; result = null },
+                    singleLine = detectedPath == null,
+                    maxLines = if (detectedPath == null) 1 else 3,
+                    enabled = !busy,
                     readOnly = detectedPath != null,
                     label = { Text("Folder or archive path") },
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 if (detectedPath == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(enabled = !busy, onClick = { browse(true) }) { Text("Choose folder") }
