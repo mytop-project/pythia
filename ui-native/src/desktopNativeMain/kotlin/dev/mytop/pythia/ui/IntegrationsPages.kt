@@ -151,7 +151,9 @@ private fun capabilityStatus(state: JsonObject?, key: String, yes: String, no: S
 
 @Composable
 internal fun AccountsPage(connection: PythiaConnection) {
-    var answer by remember { mutableStateOf<Answer?>(null) }
+    var answer by remember(connection) { mutableStateOf<Answer.Ok?>(null) }
+    var accountError by remember(connection) { mutableStateOf<Answer?>(null) }
+    var retryingAccounts by remember(connection) { mutableStateOf(false) }
     var result by remember { mutableStateOf<Answer?>(null) }
     var busy by remember { mutableStateOf(false) }
     var refresh by remember(connection) { mutableIntStateOf(0) }
@@ -161,7 +163,10 @@ internal fun AccountsPage(connection: PythiaConnection) {
     val events by connection.events.collectAsState()
     val scope = rememberCoroutineScope()
     LaunchedEffect(connection, refresh, events.firstOrNull { it.name == "accountSyncComplete" }?.number) {
-        answer = connection.call { getAccountPlugins() }
+        val snapshot = connection.call { getAccountPlugins() }
+        if (snapshot is Answer.Ok) answer = snapshot
+        accountError = snapshot.takeUnless { it is Answer.Ok }
+        retryingAccounts = false
     }
     LaunchedEffect(connection, refresh, jobsRefresh, events.firstOrNull { it.name == "jobsChanged" }?.number) {
         val snapshot = connection.call { getJobs() }
@@ -177,7 +182,7 @@ internal fun AccountsPage(connection: PythiaConnection) {
     val syncableAccounts = rows.filter { (_, row) ->
         row["connected"]?.text() == "true" && row["bulk_sync"]?.text() != "false"
     }
-    val canSync = syncableAccounts.any { it.first !in activeSyncs }
+    val canSync = accountError == null && syncableAccounts.any { it.first !in activeSyncs }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("Accounts", style = MaterialTheme.typography.titleLarge) }
         item {
@@ -192,7 +197,7 @@ internal fun AccountsPage(connection: PythiaConnection) {
                     } finally { busy = false }
                 }
             }) { Text("Sync connected accounts") }
-            if (answer is Answer.Ok && !busy && !canSync && rows.isNotEmpty()) {
+            if (answer != null && accountError == null && !busy && !canSync && rows.isNotEmpty()) {
                 Text(
                     if (syncableAccounts.isEmpty()) "No connected accounts are eligible for bulk sync."
                     else if (jobsError == null) "All eligible accounts are already syncing. See Activity for progress."
@@ -205,13 +210,16 @@ internal fun AccountsPage(connection: PythiaConnection) {
                 Text("Couldn’t refresh account sync status.")
                 TextButton(onClick = { jobsRefresh++ }) { Text("Retry sync status") }
             }
-            when (val snapshot = answer) {
-                null -> LoadingStatus("Loading accounts…")
-                is Answer.Ok -> Unit
-                else -> {
-                    AnswerMessage(snapshot)
-                    TextButton(onClick = { answer = null; refresh++ }) { Text("Retry loading accounts") }
-                }
+            if (retryingAccounts || (answer == null && accountError == null)) LoadingStatus("Loading accounts…")
+            if (!retryingAccounts) accountError?.let {
+                if (answer != null) Text("Showing the last loaded accounts.")
+                AnswerMessage(it)
+                TextButton(onClick = {
+                    if (!retryingAccounts) {
+                        retryingAccounts = true
+                        refresh++
+                    }
+                }) { Text("Retry loading accounts") }
             }
             result?.let {
                 val started = (it as? Answer.Ok)?.fields?.get("started") as? JsonArray
@@ -227,11 +235,12 @@ internal fun AccountsPage(connection: PythiaConnection) {
                 AnswerMessage(it, message)
             }
         }
-        if (answer is Answer.Ok && rows.isEmpty()) item { Text("No installed source provides an account.") }
+        if (answer != null && accountError == null && rows.isEmpty()) item { Text("No installed source provides an account.") }
         items(rows, key = { it.first }) { (id, row) ->
             AccountRow(
                 connection, id, row, syncing = id in activeSyncs,
                 syncStatusStale = jobsError != null,
+                accountStale = accountError != null,
                 reload = { refresh++ },
                 refreshSyncStatus = { jobsRefresh++ },
             )
@@ -246,6 +255,7 @@ private fun AccountRow(
     row: JsonObject,
     syncing: Boolean,
     syncStatusStale: Boolean,
+    accountStale: Boolean,
     reload: () -> Unit,
     refreshSyncStatus: () -> Unit,
 ) {
@@ -257,7 +267,7 @@ private fun AccountRow(
     val browser = row["browser"] as? JsonObject
     val connected = row["connected"]?.text() == "true"
     fun runAction(action: suspend () -> Unit) {
-        if (busy) return
+        if (busy || accountStale) return
         busy = true
         result = null
         scope.launch {
@@ -268,12 +278,12 @@ private fun AccountRow(
         Text(row["display_name"]?.text().orEmpty().ifBlank { id }, style = MaterialTheme.typography.titleMedium)
         Text(if (connected) "Connected" else "Not connected")
         if (browser != null && browser.isNotEmpty()) {
-            TextButton(enabled = !busy, onClick = { runAction {
+            TextButton(enabled = !busy && !accountStale, onClick = { runAction {
                 result = connection.call { openAccountLogin(id) }
             } }) { Text("Sign in with your browser") }
             OutlinedTextField(pasted, { pasted = it }, label = { Text(browser["paste"]?.text() ?: "Paste the sign-in response") },
-                modifier = Modifier.fillMaxWidth(), visualTransformation = PasswordVisualTransformation(), singleLine = true, enabled = !busy)
-            Button(enabled = !busy && pasted.isNotBlank(), onClick = { runAction {
+                modifier = Modifier.fillMaxWidth(), visualTransformation = PasswordVisualTransformation(), singleLine = true, enabled = !busy && !accountStale)
+            Button(enabled = !busy && !accountStale && pasted.isNotBlank(), onClick = { runAction {
                 result = connection.call { finishAccountConnect(id, pasted.trim()) }
                 if (result is Answer.Ok) { pasted = ""; reload() }
             } }) { Text("Finish sign-in") }
@@ -283,14 +293,14 @@ private fun AccountRow(
             val key = spec["key"]?.text()?.takeIf(String::isNotBlank) ?: continue
             var value by remember(id, key) { mutableStateOf("") }
             OutlinedTextField(value, { value = it }, label = { Text(spec["label"]?.text() ?: "Account value") },
-                modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !busy,
+                modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !busy && !accountStale,
                 visualTransformation = if (spec["secret"]?.text() == "true") PasswordVisualTransformation() else VisualTransformation.None)
-            TextButton(enabled = !busy && value.isNotBlank(), onClick = { runAction {
+            TextButton(enabled = !busy && !accountStale && value.isNotBlank(), onClick = { runAction {
                 result = connection.call { setAccountCredential(id, key, value) }
                 if (result is Answer.Ok) { value = ""; reload() }
             } }) { Text("Save ${spec["label"]?.text() ?: "account value"}") }
         }
-        if (connected) TextButton(enabled = !busy && !syncing, onClick = { runAction {
+        if (connected) TextButton(enabled = !busy && !accountStale && !syncing, onClick = { runAction {
             result = connection.call { syncAccount(id) }
             refreshSyncStatus()
         } }) {
@@ -301,7 +311,7 @@ private fun AccountRow(
             })
         }
         if (row["has_local_credentials"]?.text() == "true") {
-            TextButton(enabled = !busy && !syncing, onClick = { confirmClear = true }) { Text("Clear credentials on this computer…") }
+            TextButton(enabled = !busy && !accountStale && !syncing, onClick = { confirmClear = true }) { Text("Clear credentials on this computer…") }
         }
         if (busy) LoadingStatus("Updating account…")
         result?.let { AnswerMessage(it) }
@@ -312,7 +322,7 @@ private fun AccountRow(
             title = { Text("Clear local account credentials?") },
             text = { Text("This removes the credentials saved by this computer. Pythia may still connect using credentials synced from another computer.") },
             confirmButton = {
-                TextButton(enabled = !busy && !syncing, onClick = {
+                TextButton(enabled = !busy && !accountStale && !syncing, onClick = {
                     confirmClear = false
                     runAction {
                         result = connection.call { clearLocalAccountCredentials(id) }
