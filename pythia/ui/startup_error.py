@@ -45,7 +45,7 @@ def request_existing_window(
         operation = "check_native_frontend" if native_only else "ping"
     result = instance.request(operation, args, on_line=messages.append)
     if native_only and result == 2 and messages == [f"This Pythia does not know '{operation}'."]:
-        messages = ["The running Pythia instance cannot confirm it uses the shared UI. Quit it and start Pythia again with --ui native."]
+        messages = ["The running Pythia instance cannot confirm it uses the shared UI. Quit it and try again."]
     if web_only and result == 2 and messages == [f"This Pythia does not know '{operation}'."]:
         messages = ["Quit the running Pythia instance before opening the HTML test UI with --ui web."]
     if result not in (None, 0):

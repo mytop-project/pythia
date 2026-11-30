@@ -63,7 +63,11 @@ def run(argv: list[str] | None = None) -> int:
                 )
                 return 1
             preview_path = str(candidate)
-    native_only = ui_hint == "native" or preview_path is not None
+    native_only = (
+        ui_hint == "native"
+        or preview_path is not None
+        or (ui_hint is None and frozen and (bundled_ui.is_file() or not legacy_available))
+    )
     existing = request_existing_window(
         native_only=native_only, web_only=ui_hint == "web", preview_path=preview_path, background=background,
     )
