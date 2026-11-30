@@ -394,7 +394,8 @@ internal fun SaveBackupsPage(
 ) {
     var query by remember(initialQuery) { mutableStateOf(initialQuery) }
     var currentGameKeys by remember(connection, gameId, gameKeys) { mutableStateOf(gameKeys) }
-    var answer by remember { mutableStateOf<Answer?>(null) }
+    var answer by remember(connection) { mutableStateOf<Answer?>(null) }
+    var refreshError by remember(connection) { mutableStateOf<Answer?>(null) }
     var result by remember { mutableStateOf<Answer?>(null) }
     var restoring by remember { mutableStateOf<JsonObject?>(null) }
     var working by remember { mutableStateOf<String?>(null) }
@@ -405,9 +406,11 @@ internal fun SaveBackupsPage(
             val detail = connection.gameDetail(gameId)
             if (detail is TypedAnswer.Ok) currentGameKeys = detail.value.saveKeys.orEmpty().toSet()
         }
-        answer = connection.call { getSaveBackups() }
+        val snapshot = connection.call { getSaveBackups() }
+        if (snapshot is Answer.Ok) answer = snapshot
+        refreshError = snapshot.takeUnless { it is Answer.Ok }
     }
-    LaunchedEffect(connection) { answer = connection.call { getSaveBackups() } }
+    LaunchedEffect(connection) { refreshBackups() }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             onBack?.let { TextButton(onClick = it) { Text("Back to game") } }
@@ -422,7 +425,7 @@ internal fun SaveBackupsPage(
             }
         }
         item {
-            Button(enabled = !busy && answer != null, onClick = backUp@{
+            Button(enabled = !busy && (answer != null || refreshError != null), onClick = backUp@{
                 if (working != null) return@backUp
                 working = "Backing up saves…"
                 scope.launch {
@@ -433,7 +436,7 @@ internal fun SaveBackupsPage(
                     } finally { working = null }
                 }
             }) { Text(if (gameId != null) "Back up this game" else "Back up saves now") }
-            TextButton(enabled = !busy && answer != null, onClick = refresh@{
+            TextButton(enabled = !busy && (answer != null || refreshError != null), onClick = refresh@{
                 if (working != null) return@refresh
                 working = "Refreshing save backups…"
                 scope.launch {
@@ -442,9 +445,10 @@ internal fun SaveBackupsPage(
                 }
             }) { Text("Refresh") }
             working?.let { LoadingStatus(it) }
-            when (val snapshot = answer) {
-                null -> LoadingStatus("Loading save backups…")
-                else -> AnswerMessage(snapshot)
+            if (answer == null && refreshError == null) LoadingStatus("Loading save backups…")
+            refreshError?.let { error ->
+                if (answer != null) Text("Refresh failed. Showing the previous list.")
+                AnswerMessage(error)
             }
             result?.let { AnswerMessage(it) }
             (result as? Answer.Ok)?.let { completed ->
@@ -512,7 +516,16 @@ internal fun SaveBackupsPage(
                         .mapNotNull { copy[it]?.text()?.takeIf(String::isNotBlank) }.joinToString(" · ")
                     if (copyDetails.isNotEmpty()) Text(copyDetails)
                     working?.let { LoadingStatus(it) }
-                    restoreResult?.let { AnswerMessage(it, "The selected save copy was restored.") }
+                    restoreResult?.let {
+                        val files = (it as? Answer.Ok)?.fields?.get("files")?.text()?.toIntOrNull()
+                        val message = when (files) {
+                            0 -> "No save files were restored."
+                            1 -> "Restored 1 save file."
+                            null -> "The selected save copy was restored."
+                            else -> "Restored $files save files."
+                        }
+                        AnswerMessage(it, message)
+                    }
                 }
             },
             dismissButton = { if (!restored) TextButton(enabled = !busy, onClick = { restoring = null }) { Text("Cancel") } },
