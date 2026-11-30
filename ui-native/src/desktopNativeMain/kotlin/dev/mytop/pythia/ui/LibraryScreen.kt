@@ -1509,11 +1509,11 @@ private fun GameScreenshotsDialog(connection: PythiaConnection, gameId: String, 
                     } else {
                         val label = "Screenshot ${position + 1} of ${screenshots.size}"
                         Text(label)
-                        GameCover(connection, gameId, role = "screenshot:$index", imageLabel = label)
                         if (screenshots.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton(enabled = position > 0, onClick = { position-- }) { Text("Previous") }
                             TextButton(enabled = position < screenshots.lastIndex, onClick = { position++ }) { Text("Next") }
                         }
+                        GameCover(connection, gameId, role = "screenshot:$index", imageLabel = label)
                     }
                     else -> {
                         AnswerMessage(loaded)
