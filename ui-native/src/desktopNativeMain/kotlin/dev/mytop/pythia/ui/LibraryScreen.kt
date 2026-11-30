@@ -2024,15 +2024,15 @@ internal fun AddGameDialog(
 
 @Composable
 private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit) {
-    var intake by remember { mutableStateOf<Answer?>(null) }
-    var review by remember { mutableStateOf<JsonObject?>(null) }
+    var intake by remember(connection) { mutableStateOf<Answer?>(null) }
+    var review by remember(connection) { mutableStateOf<JsonObject?>(null) }
     var submittedReview by remember(connection) { mutableStateOf<String?>(null) }
     var inspectedJob by remember(connection) { mutableStateOf<String?>(null) }
     var copiedFolderToImport by remember(connection) { mutableStateOf<String?>(null) }
     var confirmClearJobs by remember(connection) { mutableStateOf(false) }
     var jobQuery by remember(connection) { mutableStateOf("") }
-    var answer by remember { mutableStateOf<Answer?>(null) }
-    var result by remember { mutableStateOf<Answer?>(null) }
+    var answer by remember(connection) { mutableStateOf<Answer?>(null) }
+    var result by remember(connection) { mutableStateOf<Answer?>(null) }
     var working by remember(connection) { mutableStateOf<String?>(null) }
     val busy = working != null
     var jobsRefresh by remember(connection) { mutableIntStateOf(0) }
@@ -2043,7 +2043,7 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
     var intakeError by remember(connection) { mutableStateOf<Answer?>(null) }
     var retryingJobs by remember(connection) { mutableStateOf(false) }
     var retryingIntake by remember(connection) { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+    val scope = androidx.compose.runtime.key(connection) { rememberCoroutineScope() }
     LaunchedEffect(connection, jobsRefresh) {
         connection.viewRevisions
             .map { it["jobsChanged"] }
