@@ -6,7 +6,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -138,7 +140,10 @@ fun LibraryScreen(connection: PythiaConnection) {
                     onBack = if (selected != null) ({ page = "Library" }) else null,
                 )
                 "Settings" -> SettingsPage(connection)
-                "Diagnostics" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                "Diagnostics" -> Column(
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     Text("Diagnostics", style = MaterialTheme.typography.titleLarge)
                     DiagnosticActions(connection)
                     var refresh by remember(connection) { mutableIntStateOf(0) }
