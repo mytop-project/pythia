@@ -831,9 +831,20 @@ class Backend:
                 "job": job,
             }
         self._emit_intake()
-        threading.Thread(
-            target=self._watch_worker, args=(command_str, watch_dir_str, stop_event, job), daemon=True
-        ).start()
+        try:
+            threading.Thread(
+                target=self._watch_worker, args=(command_str, watch_dir_str, stop_event, job), daemon=True
+            ).start()
+        except RuntimeError:
+            logger.exception("Could not start the download folder watch")
+            with self._lock:
+                if self._watch_stop_event is stop_event:
+                    self._watcher = None
+                    self._watch_stop_event = None
+            message = "Could not start the folder watch. Try again."
+            self._job_finish(job, message, ok=False)
+            self._emit_intake()
+            return {"status": "error", "message": message}
         return {"status": "ok"}
 
     def _on_new_file(self, path: Path, stop_event: threading.Event):
