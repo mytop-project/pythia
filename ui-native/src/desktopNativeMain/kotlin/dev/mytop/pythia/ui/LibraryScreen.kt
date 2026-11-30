@@ -512,6 +512,7 @@ private fun GamePage(
     var folderVocabulary by remember(connection) { mutableStateOf<Answer?>(null) }
     var storeDraft by remember(id) { mutableStateOf<String?>(null) }
     var storeResult by remember(id) { mutableStateOf<Answer?>(null) }
+    var storeSuccess by remember(id) { mutableStateOf<String?>(null) }
     var updateLinkBusy by remember(id) { mutableStateOf(false) }
     var updateLinkError by remember(id) { mutableStateOf<Answer?>(null) }
     var savingStore by remember(id) { mutableStateOf(false) }
@@ -1008,7 +1009,10 @@ private fun GamePage(
                     val url = (play as? Answer.Ok)?.fields?.get("store_url")?.text().orEmpty()
                     if (url.isNotBlank()) {
                         TextButton(enabled = !busy, onClick = {
-                            scope.launch { storeResult = connection.call { openUrl(url) } }
+                            scope.launch {
+                                storeSuccess = null
+                                storeResult = connection.call { openUrl(url) }
+                            }
                         }) { Text("Open store page") }
                     }
                     TextButton(enabled = !busy, onClick = {
@@ -1016,7 +1020,9 @@ private fun GamePage(
                         storeFolder = ""
                         storeDraft = ""
                     }) { Text("Link a store page…") }
-                    if (storeDraft == null && removingStore == null) storeResult?.let { AnswerMessage(it) }
+                    if (storeDraft == null && removingStore == null) {
+                        storeResult?.let { AnswerMessage(it, storeSuccess) }
+                    }
                 }
                 val folderLinks = game.localStoreFolders.orEmpty()
                 if (folderLinks.isNotEmpty()) item {
@@ -1132,6 +1138,7 @@ private fun GamePage(
                                 val answer = connection.call { removeStoreLink(id, storeFolder, platform) }
                                 storeResult = answer
                                 if (answer is Answer.Ok) {
+                                    storeSuccess = "Store link removed."
                                     reload()
                                     removingStore = null
                                 }
@@ -1188,6 +1195,11 @@ private fun GamePage(
                             val linked = connection.call { setStoreLink(id, storeFolder, draft.trim()) }
                             storeResult = linked
                             if (linked is Answer.Ok) {
+                                val details = linked.fields["link"] as? JsonObject
+                                val store = details?.get("store")?.text()?.takeIf(String::isNotBlank)
+                                val note = details?.get("note")?.text()?.takeIf(String::isNotBlank)
+                                val confirmation = if (store == null) "Store link saved." else "Linked to $store."
+                                storeSuccess = listOfNotNull(confirmation, note).joinToString(" ")
                                 reload()
                                 storeDraft = null
                             }
