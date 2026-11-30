@@ -556,25 +556,33 @@ private fun GamePage(
     var folderActionError by remember(id) { mutableStateOf<Pair<String, Answer>?>(null) }
     var runningQuittable by remember(id) { mutableStateOf<Boolean?>(null) }
     var runningStatusError by remember(id) { mutableStateOf<Answer?>(null) }
+    var refreshingControls by remember(id) { mutableStateOf(true) }
     var gameActionResult by remember(id) { mutableStateOf<Pair<Answer, String>?>(null) }
     var busy by remember(id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val events by connection.events.collectAsState()
     val reloadLock = remember(connection, id) { Mutex() }
-    suspend fun reload() = reloadLock.withLock {
-        val loadedDetail = connection.gameDetail(id)
-        detail = loadedDetail
-        if (loadedDetail !is TypedAnswer.Ok) {
-            play = null
-            runningQuittable = null
-            runningStatusError = null
-            return@withLock
+    suspend fun reload(): Unit = reloadLock.withLock {
+        refreshingControls = true
+        try {
+            val loadedDetail = connection.gameDetail(id)
+            detail = loadedDetail
+            if (loadedDetail !is TypedAnswer.Ok) {
+                play = null
+                runningQuittable = null
+                runningStatusError = null
+                return@withLock
+            }
+            play = connection.call { getPlayState(id) }
+            val active = connection.call { getRunningGames().asAnswer() }
+            runningStatusError = active.takeUnless { it is Answer.Ok }
+            if (active is Answer.Ok) {
+                val runningEntries = active.rows("games").filter { it["game_id"]?.text() == id }
+                runningQuittable = runningEntries.takeIf { it.isNotEmpty() }?.any { it["quittable"]?.text() == "true" }
+            }
+        } finally {
+            refreshingControls = false
         }
-        play = connection.call { getPlayState(id) }
-        val active = connection.call { getRunningGames().asAnswer() }
-        runningStatusError = active.takeUnless { it is Answer.Ok }
-        val runningEntries = active.rows("games").filter { it["game_id"]?.text() == id }
-        runningQuittable = runningEntries.takeIf { it.isNotEmpty() }?.any { it["quittable"]?.text() == "true" }
         if (showChoices) choices = connection.call { getLaunchChoices(id) }
     }
     fun editFolder(path: String, kind: String, language: String) {
@@ -664,8 +672,8 @@ private fun GamePage(
                 item {
                     val primary = primaryAction(play)
                     val alreadyRunning = runningQuittable != null
-                    Button(enabled = !busy && !alreadyRunning && primary.enabled, onClick = launch@{
-                        if (busy || runningQuittable != null) return@launch
+                    Button(enabled = !busy && !refreshingControls && !alreadyRunning && primary.enabled, onClick = launch@{
+                        if (busy || refreshingControls || runningQuittable != null) return@launch
                         busy = true
                         gameActionResult = null
                         scope.launch {
@@ -681,6 +689,7 @@ private fun GamePage(
                     }) {
                         Text(when {
                             busy -> "Working…"
+                            refreshingControls -> "Checking game status…"
                             alreadyRunning -> "Running"
                             else -> primary.label
                         })
@@ -696,10 +705,10 @@ private fun GamePage(
                         AnswerMessage(it)
                     }
                     if ((playState != null && playState !is Answer.Ok) || runningStatusError != null) {
-                        TextButton(enabled = !busy, onClick = {
+                        TextButton(enabled = !busy && !refreshingControls, onClick = {
+                            refreshingControls = true
                             play = null
                             runningStatusError = null
-                            runningQuittable = null
                             detailRetry++
                         }) { Text("Retry game controls") }
                     }
@@ -732,7 +741,7 @@ private fun GamePage(
                                 } finally { busy = false }
                             }
                         }) { Text(if (game.favourite) "Remove favourite" else "Favourite") }
-                        if (runningQuittable == true) Button(enabled = !busy, onClick = {
+                        if (runningQuittable == true) Button(enabled = !busy && !refreshingControls && runningStatusError == null, onClick = {
                             busy = true
                             gameActionResult = null
                             scope.launch {
