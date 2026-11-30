@@ -13,6 +13,49 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 
 @Composable
+internal fun DeviceSyncDialog(connection: PythiaConnection, deviceId: String, deviceName: String, onClose: () -> Unit) {
+    var answer by remember(connection, deviceId) { mutableStateOf<Answer?>(null) }
+    var refresh by remember(connection, deviceId) { mutableIntStateOf(0) }
+    LaunchedEffect(connection, deviceId, refresh) {
+        answer = null
+        answer = connection.call { deviceSyncs(deviceId) }
+    }
+    val rows = answer.rows("rows")
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("What syncs with $deviceName") },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item {
+                    val loaded = answer
+                    when {
+                        loaded == null -> LoadingStatus("Loading sync settings…")
+                        loaded !is Answer.Ok -> AnswerMessage(loaded)
+                        rows.isEmpty() -> Text("No sync details are available.")
+                    }
+                }
+                items(rows) { row ->
+                    Column {
+                        Text(row["what"]?.text().orEmpty(), style = MaterialTheme.typography.titleSmall)
+                        val syncStatus = when (row["syncs"]?.text()) {
+                            "true" -> "Syncs"
+                            "false" -> "Does not sync"
+                            else -> "Sync status unavailable"
+                        }
+                        Text(syncStatus)
+                        row["detail"]?.text()?.takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
+        dismissButton = {
+            if (answer != null) TextButton(onClick = { refresh++ }) { Text("Refresh") }
+        },
+    )
+}
+
+@Composable
 internal fun DeviceLibraryDialog(
     connection: PythiaConnection,
     deviceId: String,
