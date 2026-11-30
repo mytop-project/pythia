@@ -727,7 +727,8 @@ class Backend:
             ("Stopped: " if stopped else "")
             + f"{ok} game{'s' if ok != 1 else ''} found"
             + (f", {skipped} folder{'s' if skipped != 1 else ''} left out (ROMs or a launcher)" if skipped else "")
-            + (f", {bad} not identified" if bad else ""),
+            + (f", {bad} could not be added" if bad else ""),
+            ok=stopped or ok > 0 or bad == 0,
             cancelled=stopped,
         )
         self.scanComplete.emit(_jsonable(results))
