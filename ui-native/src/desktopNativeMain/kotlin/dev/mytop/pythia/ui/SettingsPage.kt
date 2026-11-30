@@ -43,7 +43,6 @@ internal fun SettingsPage(connection: PythiaConnection) {
     var quitting by remember { mutableStateOf(false) }
     var quitResult by remember { mutableStateOf<Answer?>(null) }
     val scope = rememberCoroutineScope()
-    val revisions by connection.viewRevisions.collectAsState()
     val reloadLock = remember(connection) { Mutex() }
     suspend fun reload() = reloadLock.withLock {
         val refreshedModes = connection.call { getModes() }
@@ -66,7 +65,13 @@ internal fun SettingsPage(connection: PythiaConnection) {
             }
         }
     }
-    LaunchedEffect(connection, revisions["modesChanged"]) { reload() }
+    LaunchedEffect(connection) {
+        connection.viewRevisions
+            .map { it["modesChanged"] }
+            .distinctUntilChanged()
+            .conflate()
+            .collect { reload() }
+    }
     LaunchedEffect(connection, showWineStatus, wineRefresh) {
         if (showWineStatus) {
             wineStatus = null
