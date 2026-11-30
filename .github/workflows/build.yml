@@ -286,6 +286,8 @@ jobs:
           elif [ "$REQUIRE_NATIVE" = 1 ]; then
             echo "::error::The pinned Compose Native repository did not produce macOS shared frontend bundles."
             exit 1
+          else
+            echo "::warning::No shared macOS frontend bundle was produced. This disk image will use the Qt frontend."
           fi
       - name: The pinned droidtop-platforms data
         # pythia.platform_systems reads it, and every build of Pythia carries it (packaging/check_standalone.py).
@@ -327,7 +329,11 @@ jobs:
           mkdir -p "$mount"
           hdiutil attach "$image" -readonly -nobrowse -mountpoint "$mount"
           trap 'hdiutil detach "$mount"' EXIT
-          "$mount/Pythia.app/Contents/MacOS/pythia" --pythia-script packaging/check_qt_free.py
+          app="$mount/Pythia.app"
+          frontend="$app/Contents/Helpers/PythiaUI.app"
+          lipo -verify_arch "${{ matrix.arch }}" "$frontend/Contents/MacOS/pythia-ui"
+          codesign --verify --deep --strict "$frontend"
+          "$app/Contents/MacOS/pythia" --pythia-script packaging/check_qt_free.py
       - uses: actions/upload-artifact@v4
         with:
           name: pythia-macos-${{ matrix.arch }}
