@@ -15,12 +15,12 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 TMP=${RUNNER_TEMP:-/tmp}
 OUT=${OUT:-$PWD/integration-out}
 mkdir -p "$OUT"
-export PYTHONPATH="$ROOT"
 server_pid=""
 
 start_server() { # DATA_DIR LOG
   mkdir -p "$1"
-  PYTHIA_DATA_DIR="$1" python "$ROOT/ui-native/ci/serve_backend.py" >"$2" 2>&1 &
+  # Use the installed package, which contains the compiled agent.
+  PYTHIA_DATA_DIR="$1" python -I "$ROOT/ui-native/ci/serve_backend.py" >"$2" 2>&1 &
   server_pid=$!
   for _ in $(seq 1 120); do
     grep -q '^ready' "$2" && return 0
