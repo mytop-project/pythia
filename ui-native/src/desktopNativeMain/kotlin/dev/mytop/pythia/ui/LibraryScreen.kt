@@ -528,6 +528,8 @@ private fun GamePage(
     var storeDraft by remember(id) { mutableStateOf<String?>(null) }
     var storeResult by remember(id) { mutableStateOf<Answer?>(null) }
     var storeSuccess by remember(id) { mutableStateOf<String?>(null) }
+    var openingStore by remember(connection, id) { mutableStateOf(false) }
+    var openStoreError by remember(connection, id) { mutableStateOf<Answer?>(null) }
     var updateLinkBusy by remember(id) { mutableStateOf(false) }
     var updateLinkError by remember(id) { mutableStateOf<Answer?>(null) }
     var savingStore by remember(id) { mutableStateOf(false) }
@@ -1027,12 +1029,21 @@ private fun GamePage(
                     }
                     val url = (play as? Answer.Ok)?.fields?.get("store_url")?.text().orEmpty()
                     if (url.isNotBlank()) {
-                        TextButton(enabled = !busy, onClick = {
+                        TextButton(enabled = !busy && !openingStore, onClick = open@{
+                            if (openingStore) return@open
+                            openingStore = true
+                            openStoreError = null
                             scope.launch {
-                                storeSuccess = null
-                                storeResult = connection.call { openUrl(url) }
+                                try {
+                                    val answer = connection.call { openUrl(url) }
+                                    if (answer !is Answer.Ok) openStoreError = answer
+                                } finally {
+                                    openingStore = false
+                                }
                             }
                         }) { Text("Open store page") }
+                        if (openingStore) LoadingStatus("Opening store page…")
+                        openStoreError?.let { AnswerMessage(it) }
                     }
                     TextButton(enabled = !busy, onClick = {
                         storeResult = null
