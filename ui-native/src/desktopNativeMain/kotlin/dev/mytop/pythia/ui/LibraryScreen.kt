@@ -1620,7 +1620,7 @@ private fun ActivityPage(connection: PythiaConnection) {
         if (decisions.isNotEmpty()) {
             item { Text("Games to review", style = MaterialTheme.typography.titleMedium) }
             items(decisions, key = { "review:${it.first}" }) { (path, decision) ->
-                TextButton(onClick = { submittedReview = null; review = decision }) {
+                TextButton(enabled = intakeError == null, onClick = { submittedReview = null; review = decision }) {
                     Text(decision["name"]?.text()?.takeIf { it.isNotBlank() } ?: path)
                 }
             }
@@ -1646,7 +1646,7 @@ private fun ActivityPage(connection: PythiaConnection) {
             if (jobsError != null || intakeError != null) {
                 TextButton(enabled = !busy, onClick = {
                     if (jobsError != null) { jobsError = null; jobsRefresh++ }
-                    if (intakeError != null) { intakeError = null; intakeRefresh++ }
+                    if (intakeError != null) intakeRefresh++
                 }) { Text("Retry loading activity") }
             }
             result?.let {
@@ -1742,6 +1742,8 @@ private fun ActivityPage(connection: PythiaConnection) {
         val withdrawn = intake is Answer.Ok && current == null
         IntakeDecisionDialog(
             connection, current ?: decision, withdrawn,
+            refreshError = intakeError,
+            onRefresh = { intakeRefresh++ },
             onClose = { review = null },
             onUnavailable = { intakeRefresh++ },
             onResolved = {
@@ -1759,6 +1761,8 @@ private fun IntakeDecisionDialog(
     connection: PythiaConnection,
     decision: JsonObject,
     withdrawn: Boolean,
+    refreshError: Answer?,
+    onRefresh: () -> Unit,
     onClose: () -> Unit,
     onUnavailable: () -> Unit,
     onResolved: () -> Unit,
@@ -1769,7 +1773,7 @@ private fun IntakeDecisionDialog(
     val path = decision["path"]?.text().orEmpty()
     val candidates = (decision["candidates"] as? JsonObject)?.get("suggested") as? JsonArray
     fun resolve(gameId: String? = null) {
-        if (busy || withdrawn) return
+        if (busy || withdrawn || refreshError != null) return
         busy = true
         result = null
         val choice = buildJsonObject {
@@ -1803,7 +1807,11 @@ private fun IntakeDecisionDialog(
                     Text(path)
                     decision["version_label"]?.text()?.takeIf(String::isNotBlank)?.let { Text("Detected version $it") }
                     Text(if (withdrawn) "This game no longer needs review." else "Keep this as a new game or link it as a version of an existing game.")
-                    result?.let { AnswerMessage(it) }
+                    if (!withdrawn) result?.let { AnswerMessage(it) }
+                    if (refreshError != null) {
+                        Text("Couldn’t refresh this review.")
+                        TextButton(enabled = !busy, onClick = onRefresh) { Text("Retry loading review") }
+                    }
                 }
                 if (!withdrawn) {
                     val choices = candidates.orEmpty().mapNotNull { candidate ->
@@ -1812,14 +1820,14 @@ private fun IntakeDecisionDialog(
                         id to row["canonical_name"]?.text().orEmpty().ifBlank { id }
                     }.distinctBy { it.first }
                     items(choices, key = { it.first }) { (id, name) ->
-                        TextButton(enabled = !busy, onClick = { resolve(id) }) { Text("Link to $name") }
+                        TextButton(enabled = !busy && refreshError == null, onClick = { resolve(id) }) { Text("Link to $name") }
                     }
                 }
             }
         },
         confirmButton = {
             if (busy) LoadingStatus("Submitting review…")
-            else TextButton(enabled = !withdrawn, onClick = { resolve() }) { Text("Keep as new") }
+            else TextButton(enabled = !withdrawn && refreshError == null, onClick = { resolve() }) { Text("Keep as new") }
         },
         dismissButton = { TextButton(enabled = !busy, onClick = onClose) { Text(if (withdrawn) "Close" else "Decide later") } },
     )
