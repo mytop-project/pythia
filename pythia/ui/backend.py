@@ -29,6 +29,7 @@ import datetime
 import functools
 import json
 import logging
+import os
 import threading
 import uuid
 from collections.abc import Callable
@@ -237,6 +238,7 @@ class Backend:
 
         self._look = LookSlot()
         self._adding_reviews: set[str | None] = set()
+        self._onboarding_paths: set[str] = set()
         self._copying_shared_games: set[tuple[str, str]] = set()
         self._wine_setup_lock = threading.Lock()
         self._log_handler = _UiLogHandler(self)
@@ -533,17 +535,29 @@ class Backend:
         path_str = desktop_open.local_path(path_str)
         if not path_str or not Path(path_str).exists():
             return {"status": "error", "message": "This path is unavailable. Choose an existing game folder or archive."}
-        job = self._job_start("onboard", f"Add {Path(path_str).name or path_str}", path_str)
+        path_key = os.path.normcase(os.path.abspath(path_str))
+        with self._lock:
+            if path_key in self._onboarding_paths:
+                return {"status": "error", "message": "This game is already being added. See Activity for progress."}
+            self._onboarding_paths.add(path_key)
+        started = False
         try:
-            threading.Thread(target=self._onboard_worker, args=(path_str, job), daemon=True).start()
-        except RuntimeError:
-            logger.exception("Could not start game import")
-            message = "Could not start adding this game. Try again."
-            self._job_finish(job, message, ok=False)
-            return {"status": "error", "message": message}
+            job = self._job_start("onboard", f"Add {Path(path_str).name or path_str}", path_str)
+            try:
+                threading.Thread(target=self._onboard_worker, args=(path_str, job, path_key), daemon=True).start()
+                started = True
+            except RuntimeError:
+                logger.exception("Could not start game import")
+                message = "Could not start adding this game. Try again."
+                self._job_finish(job, message, ok=False)
+                return {"status": "error", "message": message}
+        finally:
+            if not started:
+                with self._lock:
+                    self._onboarding_paths.discard(path_key)
         return {"status": "ok"}
 
-    def _onboard_worker(self, path_str: str, job: str):
+    def _onboard_worker(self, path_str: str, job: str, path_key: str | None = None):
         try:
             self._onboard_path(path_str, job)
         except Exception:  # noqa: BLE001 -- a worker failure must end the visible job
@@ -551,6 +565,10 @@ class Backend:
             message = "Could not add this game. See the Pythia log for details."
             self._job_finish(job, message, ok=False)
             self.onboardComplete.emit({"status": "error", "message": message})
+        finally:
+            if path_key is not None:
+                with self._lock:
+                    self._onboarding_paths.discard(path_key)
 
     def _onboard_path(self, path_str: str, job: str):
         from pythia import archives
