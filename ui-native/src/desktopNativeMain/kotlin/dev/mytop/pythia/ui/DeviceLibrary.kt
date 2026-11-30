@@ -23,8 +23,22 @@ internal fun DeviceSyncDialog(connection: PythiaConnection, deviceId: String, de
     var refresh by remember(connection, deviceId) { mutableIntStateOf(0) }
     LaunchedEffect(connection, deviceId, refresh) {
         val response = connection.call { deviceSyncs(deviceId) }
-        if (response is Answer.Ok) answer = response
-        loadError = response.takeUnless { it is Answer.Ok }
+        if (response is Answer.Ok) {
+            val rows = response.fields["rows"] as? JsonArray
+            val complete = rows != null && rows.all { item ->
+                val row = item as? JsonObject
+                !row?.get("what")?.text().isNullOrBlank() &&
+                    (row?.get("syncs") as? JsonPrimitive)?.booleanOrNull != null
+            }
+            if (complete) {
+                answer = response
+                loadError = null
+            } else {
+                loadError = Answer.Unavailable("Pythia returned incomplete sync settings for this device. Try again.")
+            }
+        } else {
+            loadError = response
+        }
         refreshing = false
     }
     val rows = answer.rows("rows")
