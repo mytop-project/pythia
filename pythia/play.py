@@ -42,6 +42,7 @@ INSTALL_LINKS = {
 }
 NO_UPDATE = "Pythia records updates but does not download them yet."
 NO_RUNNER = "Nothing starts it here yet: choose how it runs."
+NO_AVAILABLE_FOLDER = "The recorded game folders are unavailable. Reconnect their storage or add the game from its current folder."
 NO_EPIC = "Epic's games start in Epic's launcher: More > Open in Epic Games Store."
 
 
@@ -199,7 +200,7 @@ def state(game_id: str, entries: list[dict] | None = None) -> dict:
             reason = (
                 folder_launch.why_not(variant["path"], (own or {}).get("canonical_name") or "")
                 if variant
-                else NO_RUNNER
+                else NO_AVAILABLE_FOLDER
             )
             primary = {"action": "play", "enabled": False, "via": None, "reason": reason}
             # Without Wine, the fix is one button (mytop-project/tracker#629): Pythia sets it up.
@@ -260,7 +261,9 @@ def _play_folder(game_id: str, name: str) -> dict:
 
     own = _own(game_id)
     variant, launch = launch_of(own)
-    if own is None or not variant or not launch:
+    if variant is None:
+        return {"status": "error", "message": NO_AVAILABLE_FOLDER}
+    if own is None or not launch:
         return {"status": "error", "message": NO_RUNNER}
     try:
         proc = folder_launch.start(variant["path"], launch, game_id)
