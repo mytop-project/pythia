@@ -846,7 +846,7 @@ internal fun AddGameDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Choose an installed game folder or a downloaded archive. Pythia unpacks archives beside the original file.")
                 OutlinedTextField(
-                    value = path, onValueChange = { path = it }, singleLine = true, enabled = !busy,
+                    value = path, onValueChange = { path = it; result = null }, singleLine = true, enabled = !busy,
                     label = { Text("Folder or archive path") },
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -519,7 +519,13 @@ class Backend:
         if not path_str or not Path(path_str).exists():
             return {"status": "error", "message": "This path is unavailable. Choose an existing game folder or archive."}
         job = self._job_start("onboard", f"Add {Path(path_str).name or path_str}", path_str)
-        threading.Thread(target=self._onboard_worker, args=(path_str, job), daemon=True).start()
+        try:
+            threading.Thread(target=self._onboard_worker, args=(path_str, job), daemon=True).start()
+        except RuntimeError:
+            logger.exception("Could not start game import")
+            message = "Could not start adding this game. Try again."
+            self._job_finish(job, message, ok=False)
+            return {"status": "error", "message": message}
         return {"status": "ok"}
 
     def _onboard_worker(self, path_str: str, job: str):
