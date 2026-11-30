@@ -211,6 +211,7 @@ class Backend:
         self._watcher: dict[str, Any] | None = None
         self._async_requests = 0
         self._games = []
+        self._games_by_id: dict[str, dict] = {}
         self._cards: list[dict] = []
         self._games_version = ""
         self._collections_version = ""
@@ -484,7 +485,7 @@ class Backend:
         from pythia import favourites
         from pythia.covers import cover_url
 
-        self._games = [
+        records = [
             {
                 "game_id": gid,
                 "entries": _jsonable(entries),
@@ -494,9 +495,12 @@ class Backend:
             for gid, entries in sorted(games.items())
         ]
         with self._lock:
-            self._cards = gaming_api.cards(self._games, get_system_uuid())
-            self._games_version = gaming_api.version(self._cards)
-            version = self._games_version
+            cards = gaming_api.cards(records, get_system_uuid())
+            version = gaming_api.version(cards)
+            self._games = records
+            self._games_by_id = {record["game_id"]: record for record in records}
+            self._cards = cards
+            self._games_version = version
         self.gamesChanged.emit()
         self.gamesVersionChanged.emit(version)
         # A collection another computer changed arrives with the library folder, as its games do.
@@ -3294,7 +3298,7 @@ class Backend:
 
     def _game_of(self, game_id: str) -> dict | None:
         with self._lock:
-            return next((g for g in self._games if g.get("game_id") == game_id), None)
+            return self._games_by_id.get(game_id)
 
     @method("string", returns="answer")
     @_guarded
