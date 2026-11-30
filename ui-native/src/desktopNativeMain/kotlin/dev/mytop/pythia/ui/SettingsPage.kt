@@ -367,6 +367,23 @@ internal fun DiagnosticActions(connection: PythiaConnection) {
     var showExport by remember { mutableStateOf(false) }
     TextButton(onClick = { showLog = true }) { Text("View diagnostic log") }
     TextButton(onClick = { showExport = true }) { Text("Export diagnostics…") }
+    var rebuilding by remember(connection) { mutableStateOf(false) }
+    var rebuildResult by remember(connection) { mutableStateOf<Answer?>(null) }
+    val scope = key(connection) { rememberCoroutineScope() }
+    TextButton(enabled = !rebuilding, onClick = rebuild@{
+        if (rebuilding) return@rebuild
+        rebuilding = true
+        rebuildResult = null
+        scope.launch {
+            try {
+                rebuildResult = connection.call { rebuildIndex(timeoutMs = 120_000) }
+            } finally {
+                rebuilding = false
+            }
+        }
+    }) { Text("Rebuild library index") }
+    if (rebuilding) LoadingStatus("Rebuilding the library index…")
+    rebuildResult?.let { AnswerMessage(it, "Library index rebuilt.") }
     if (showLog) DiagnosticLogDialog(connection, onClose = { showLog = false })
     if (showExport) ExportReportDialog(connection, diagnostics = true, onClose = { showExport = false })
 }
