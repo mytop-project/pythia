@@ -340,8 +340,8 @@ jobs:
           python -m pip install --upgrade pip
           python -m venv .venv
           . .venv/bin/activate
-          pip install . PySide6
-      - name: Probe and reconnect against the real Backend
+          pip install .
+      - name: Probe and reconnect against the Qt-free Backend
         env:
           OUT: ${{ github.workspace }}/integration-out
         run: |
