@@ -234,6 +234,6 @@ internal fun DownloadsPage(
         }
     }
     selected?.let { path ->
-        AddGameDialog(connection, onClose = { selected = null }, onActivity = onActivity, initialPath = path)
+        AddGameDialog(connection, onClose = { selected = null }, onActivity = onActivity, detectedPath = path)
     }
 }

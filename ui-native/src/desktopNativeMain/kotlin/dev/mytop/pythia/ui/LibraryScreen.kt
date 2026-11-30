@@ -1450,9 +1450,9 @@ internal fun AddGameDialog(
     connection: PythiaConnection,
     onClose: () -> Unit,
     onActivity: () -> Unit,
-    initialPath: String = "",
+    detectedPath: String? = null,
 ) {
-    var path by remember(initialPath) { mutableStateOf(initialPath) }
+    var path by remember(detectedPath) { mutableStateOf(detectedPath.orEmpty()) }
     var result by remember { mutableStateOf<Answer?>(null) }
     var busy by remember { mutableStateOf(false) }
     var working by remember { mutableStateOf("") }
@@ -1481,12 +1481,16 @@ internal fun AddGameDialog(
         title = { Text("Add a single game") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Choose an installed game folder or a downloaded archive. Pythia unpacks archives beside the original file.")
+                Text(
+                    if (detectedPath == null) "Choose an installed game folder or a downloaded archive. Pythia unpacks archives beside the original file."
+                    else "Pythia unpacks this download beside the original file if it is an archive.",
+                )
                 OutlinedTextField(
                     value = path, onValueChange = { path = it; result = null }, singleLine = true, enabled = !busy,
+                    readOnly = detectedPath != null,
                     label = { Text("Folder or archive path") },
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (detectedPath == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(enabled = !busy, onClick = { browse(true) }) { Text("Choose folder") }
                     TextButton(enabled = !busy, onClick = { browse(false) }) { Text("Choose archive") }
                 }
@@ -1497,7 +1501,7 @@ internal fun AddGameDialog(
         confirmButton = {
             TextButton(enabled = !busy && path.isNotBlank(), onClick = add@{
                 if (busy || path.isBlank()) return@add
-                val requestedPath = path.trim()
+                val requestedPath = detectedPath ?: path.trim()
                 working = "Checking the game path…"
                 busy = true
                 result = null
