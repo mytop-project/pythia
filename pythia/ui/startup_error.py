@@ -1,5 +1,6 @@
 """Report an error before the Pythia window exists."""
 
+import subprocess
 import sys
 
 from pythia.util.log import logger
@@ -21,7 +22,21 @@ def request_existing_window() -> int | None:
 
 def report_startup_error(message: str, *, background: bool) -> None:
     logger.error("%s", message)
-    if getattr(sys, "frozen", False) and sys.platform == "win32" and sys.__stderr__ is None and not background:
+    if background or not getattr(sys, "frozen", False):
+        return
+    if sys.platform == "win32" and sys.__stderr__ is None:
         from ctypes import windll  # noqa: PLC0415
 
         windll.user32.MessageBoxW(None, message, "Pythia", 0x10)
+    elif sys.platform.startswith("linux") and (sys.stderr is None or not sys.stderr.isatty()):
+        try:
+            subprocess.run(
+                ["notify-send", "--urgency=critical", "--app-name=Pythia", "--", "Pythia could not open", message],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=3,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            # Startup errors are already logged when desktop notifications are unavailable.
+            pass
