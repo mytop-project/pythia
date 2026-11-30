@@ -112,7 +112,16 @@ def run(executable: Path, *, error_console: bool = False, background: bool = Fal
                 say(f"Could not start the shared UI at {executable}: {reason}")
                 return 1
             reader = threading.Thread(target=_log_frontend_errors, args=(frontend,), name="pythia-ui-log", daemon=True)
-            reader.start()
+            try:
+                reader.start()
+            except RuntimeError:
+                logger.exception("Could not start the shared UI log reader")
+                with suppress(OSError):
+                    frontend.kill()
+                if frontend.stderr is not None:
+                    frontend.stderr.close()
+                say(f"Could not start the shared UI log reader. Log file: {LOG_FILENAME}")
+                return 1
             frontend_log = reader
         return 0
 
