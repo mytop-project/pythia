@@ -32,6 +32,7 @@ internal fun DeviceSyncDialog(connection: PythiaConnection, deviceId: String, de
                         loaded == null -> LoadingStatus("Loading sync settings…")
                         loaded !is Answer.Ok -> AnswerMessage(loaded)
                         rows.isEmpty() -> Text("No sync details are available.")
+                        else -> Unit
                     }
                 }
                 items(rows) { row ->

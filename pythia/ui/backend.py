@@ -2730,19 +2730,33 @@ class Backend:
                         one["detail"] = f"{p.get('done', 0) * 100 // total}% of {total // (1024 * 1024)} MiB"
                 self.jobsChanged.emit(_jsonable(self._jobs))
 
-        threading.Thread(target=watch, daemon=True).start()
+        try:
+            threading.Thread(target=watch, daemon=True).start()
+        except RuntimeError:
+            logger.exception("Could not start the shared game copy progress watcher")
         try:
             accepted = remote.accept(device_id, key, title, progress)
         except AgentError as exc:
             self._job_finish(job, f"{title} was not copied: {exc}", ok=False)
-        else:
-            # The copy is a new game folder here: it joins Pythia's library the
-            # way any added folder does, asking only when its game is unsure.
-            self._job_log(job, f"Copied {title} into {accepted.get('folder')}")
-            self._onboard_worker(str(accepted.get("folder")), job)
+            return
+        except Exception:  # noqa: BLE001 -- a worker failure must end the visible job
+            logger.exception("Could not copy a shared game")
+            self._job_finish(job, "Could not copy this game. See the Pythia log for details.", ok=False)
+            return
         finally:
             done.set()
-            progress.unlink(missing_ok=True)
+            try:
+                progress.unlink(missing_ok=True)
+            except OSError:
+                logger.warning("Could not remove the shared game copy progress file", exc_info=True)
+
+        folder = accepted.get("folder")
+        if not isinstance(folder, str) or not folder.strip():
+            self._job_finish(job, "The copy did not report a game folder. Check the destination before retrying.", ok=False)
+            return
+        # Import the copy like any other game folder, asking if a match is ambiguous.
+        self._job_log(job, f"Copied {title} into {folder}")
+        self._onboard_worker(folder, job)
 
     @method("string", "string", "string", returns="answer")
     @_guarded
