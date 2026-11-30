@@ -91,7 +91,10 @@ def _choose_path(title: str, folder: bool) -> str:
     raise RuntimeError("The desktop file picker could not open. Enter the path directly.")
 
 
-def run(executable: Path, *, error_console: bool = False, background: bool = False, native_only: bool = False) -> int:
+def run(
+    executable: Path, *, error_console: bool = False, background: bool = False,
+    native_only: bool = False, preview_path: str | None = None,
+) -> int:
     stop = threading.Event()
     ready = threading.Event()
     lock = threading.Lock()
@@ -148,11 +151,20 @@ def run(executable: Path, *, error_console: bool = False, background: bool = Fal
         stop.set()
         return 0
 
-    running = instance.Instance({"show": show, "show_native": show, "quit": quit_app, **commands.HANDLERS})
+    def show_preview(args, say):
+        requested = args.get("path")
+        if not isinstance(requested, str) or Path(requested) != executable:
+            say("Pythia is running with a different frontend. Quit it before starting the requested preview.")
+            return 1
+        return show(args, say)
+
+    running = instance.Instance({
+        "show": show, "show_native": show, "show_native_preview": show_preview, "quit": quit_app, **commands.HANDLERS,
+    })
     if not running.start():
         if background:
             return 0
-        result = request_existing_window(native_only=native_only)
+        result = request_existing_window(native_only=native_only, preview_path=preview_path)
         return result if result is not None else 1
 
     server = None

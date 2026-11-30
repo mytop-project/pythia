@@ -41,15 +41,21 @@ def run(argv: list[str] | None = None) -> int:
             )
             return 1
         break
+    name = "pythia-ui.exe" if sys.platform == "win32" else "pythia-ui"
+    bundled_ui = Path(sys.executable).parent / "native-ui" / name
+    frozen = getattr(sys, "frozen", False)
     # Validate the request before forwarding it to an already running Pythia.
-    existing = instance.request("ping") if background else request_existing_window(native_only=ui_hint == "native")
+    preview_path = (
+        os.environ.get("PYTHIA_NATIVE_UI")
+        if sys.platform == "darwin" and ui_hint == "native" and (not frozen or not bundled_ui.is_file()) else None
+    )
+    existing = instance.request("ping") if background else request_existing_window(
+        native_only=ui_hint == "native", preview_path=preview_path,
+    )
     if existing is not None:
         return existing
 
     error_console = "--error-console" in argv
-    name = "pythia-ui.exe" if sys.platform == "win32" else "pythia-ui"
-    bundled_ui = Path(sys.executable).parent / "native-ui" / name
-    frozen = getattr(sys, "frozen", False)
     legacy_available = not frozen or find_spec("pythia.ui.mode") is not None
     executable = None
     if ui_hint in (None, "native"):
@@ -112,6 +118,7 @@ def run(argv: list[str] | None = None) -> int:
 
         return native_host.run(
             executable, error_console=error_console, background=background, native_only=ui_hint == "native",
+            preview_path=preview_path,
         )
 
     from pythia.ui import mode
