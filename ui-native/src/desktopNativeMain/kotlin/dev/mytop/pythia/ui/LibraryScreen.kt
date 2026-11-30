@@ -62,6 +62,7 @@ fun LibraryScreen(connection: PythiaConnection) {
     var collections by remember(connection) { mutableStateOf(emptyList<JsonObject>()) }
     var collectionError by remember(connection) { mutableStateOf<Answer?>(null) }
     var collectionRefresh by remember(connection) { mutableIntStateOf(0) }
+    var managingCollections by remember(connection) { mutableStateOf(false) }
     val libraryEvents by connection.events.collectAsState()
     var sort by remember { mutableStateOf(LibrarySort.Title) }
     var sortMenu by remember { mutableStateOf(false) }
@@ -197,6 +198,7 @@ fun LibraryScreen(connection: PythiaConnection) {
                                     "Collection", collectionNames.keys.toList(), collectionFilter,
                                     optionLabel = { collectionNames[it] ?: it },
                                 ) { collectionFilter = it }
+                                TextButton(onClick = { managingCollections = true }) { Text("Manage collections…") }
                             }
                             collectionError?.let {
                                 AnswerMessage(it)
@@ -347,6 +349,11 @@ fun LibraryScreen(connection: PythiaConnection) {
                 }
                 else -> Unit
             }
+        }
+    }
+    if (connected && managingCollections) {
+        ManageCollectionsDialog(connection, collections, collectionError, onRefresh = { collectionRefresh++ }) {
+            managingCollections = false
         }
     }
 }
