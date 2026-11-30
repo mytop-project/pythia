@@ -96,20 +96,20 @@ def run(
     native_only: bool = False, preview_path: str | None = None,
 ) -> int:
     stop = threading.Event()
-    ready = threading.Event()
+    startup_finished = threading.Event()
     lock = threading.Lock()
-    show_requested = False
     frontend: subprocess.Popen | None = None
     frontend_log: threading.Thread | None = None
 
     def show(_args, say):
-        nonlocal frontend, frontend_log, show_requested
+        nonlocal frontend, frontend_log
+        if not startup_finished.wait(instance.START_TIMEOUT):
+            say(f"The shared Pythia UI backend is still starting. Try again. Log file: {LOG_FILENAME}")
+            return 1
         with lock:
             if stop.is_set():
+                say(f"The shared Pythia UI backend is stopping or could not start. Log file: {LOG_FILENAME}")
                 return 1
-            if not ready.is_set():
-                show_requested = True
-                return 0
             if frontend is not None:
                 previous_status = frontend.poll()
                 if previous_status is None:
@@ -186,14 +186,12 @@ def run(
                 background=background,
             )
             return 1
-        with lock:
-            ready.set()
-            open_window = not background or show_requested
+        startup_finished.set()
         startup_errors: list[str] = []
-        failed_to_show = open_window and show([], startup_errors.append) != 0
+        failed_to_show = not background and show({}, startup_errors.append) != 0
         for message in startup_errors:
             report_startup_error(message, background=False)
-        if failed_to_show and not background:
+        if failed_to_show:
             return 0 if stop.is_set() else 1
         while not stop.wait(0.2):
             with lock:
@@ -220,6 +218,7 @@ def run(
         return 0
     finally:
         stop.set()
+        startup_finished.set()
         with lock:
             child = frontend
             child_log = frontend_log
