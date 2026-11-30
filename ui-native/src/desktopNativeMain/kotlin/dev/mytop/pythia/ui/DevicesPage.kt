@@ -32,6 +32,7 @@ internal fun DevicesPage(
     var devices by remember(connection) { mutableStateOf<Answer.Ok?>(null) }
     var devicesError by remember(connection) { mutableStateOf<Answer?>(null) }
     var deviceRefresh by remember(connection) { mutableStateOf(0) }
+    var retryingDevices by remember(connection) { mutableStateOf(false) }
     var savingDevice by remember(connection) { mutableStateOf<String?>(null) }
     var deviceChangeResult by remember(connection) { mutableStateOf<Pair<String, Answer>?>(null) }
     var found by remember { mutableStateOf<Answer?>(null) }
@@ -105,6 +106,12 @@ internal fun DevicesPage(
         val snapshot = connection.call { getHandhelds() }
         devicesError = snapshot.takeUnless { it is Answer.Ok }
         if (snapshot is Answer.Ok) devices = snapshot
+        retryingDevices = false
+    }
+    fun retryDevices() {
+        if (retryingDevices) return
+        retryingDevices = true
+        deviceRefresh++
     }
     // Serialize withdrawal while this connection survives. A lost IPC client still needs a backend-owned offer lease.
     LaunchedEffect(mode) {
@@ -293,10 +300,11 @@ internal fun DevicesPage(
                 feedback["paired"]?.text()?.let { Text("Paired with $it") }
             }
             if (devices == null && devicesError == null) LoadingStatus("Loading paired devices…")
-            devicesError?.let {
+            if (retryingDevices) LoadingStatus("Refreshing paired devices…")
+            devicesError?.takeUnless { retryingDevices }?.let {
                 if (devices != null) Text("Showing the last loaded paired devices.")
                 AnswerMessage(it)
-                TextButton(enabled = !busy, onClick = { deviceRefresh++ }) { Text("Retry loading devices") }
+                TextButton(enabled = !busy, onClick = ::retryDevices) { Text("Retry loading devices") }
             }
         }
         val rows = devices.rows("devices").mapNotNull { device ->
@@ -403,9 +411,10 @@ internal fun DevicesPage(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("$name will need to pair again. Your game files stay where they are.")
                     if (busy) LoadingStatus("Forgetting device…")
-                    if (devicesError != null) {
+                    if (retryingDevices) LoadingStatus("Refreshing paired devices…")
+                    else if (devicesError != null) {
                         Text("Couldn’t refresh paired devices.")
-                        TextButton(enabled = !busy, onClick = { deviceRefresh++ }) { Text("Retry loading devices") }
+                        TextButton(enabled = !busy, onClick = ::retryDevices) { Text("Retry loading devices") }
                     } else if (!isPaired) Text("This device is no longer paired.")
                     forgetError?.let { AnswerMessage(it) }
                 }
