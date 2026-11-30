@@ -115,7 +115,9 @@ internal fun SettingsPage(
     LaunchedEffect(connection, showWineStatus, wineRefresh) {
         if (showWineStatus) {
             wineStatus = null
-            wineStatus = connection.call { getWineSetup() }
+            connection.libraryRevision.collect {
+                wineStatus = connection.call { getWineSetup() }
+            }
         }
     }
     val fields = (modes as? Answer.Ok)?.fields
@@ -300,7 +302,10 @@ internal fun SettingsPage(
                             current.fields["supported"]?.text() == "true" -> Text("Wine was not found.")
                             else -> Text("Pythia cannot set up Wine on this system.")
                         }
-                        if (current.fields["supported"]?.text() == "true") {
+                        if (!current.fields["running_job"]?.text().isNullOrBlank()) {
+                            Text("Wine setup is running.")
+                            TextButton(onClick = onActivity) { Text("View Activity") }
+                        } else if (current.fields["supported"]?.text() == "true") {
                             TextButton(enabled = !wineSetupBusy, onClick = { confirmWineSetup = true }) {
                                 Text(if (using.isBlank()) "Set up Wine…" else "Get the latest Wine build…")
                             }

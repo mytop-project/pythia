@@ -2069,8 +2069,13 @@ class Backend:
 
         from pythia import folder_launch, wine_setup
 
+        with self._lock:
+            running_job = next(
+                (job["id"] for job in self._jobs if job["kind"] == "wine" and job["state"] == "running"), None
+            )
         return {
             "status": "ok",
+            "running_job": running_job,
             "supported": wine_setup.supported(),
             "windows": folder_launch.on_windows(),
             "builds": wine_setup.builds(),
