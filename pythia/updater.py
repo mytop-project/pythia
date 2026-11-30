@@ -37,6 +37,13 @@ LANES = ("stable", "testing", "unstable")
 LANE_NAMES = {"stable": "Stable", "testing": "Testing", "unstable": "Unstable"}
 SETTING = "update_lane"
 BUILD_TAG = re.compile(r"^v[0-9][0-9.]*-dev\.(\d+)$")
+INSTALLER_NAMES = {
+    "windows-installer": "pythia-windows-setup.exe",
+    "macos-dmg-arm64": "pythia-macos-arm64.dmg",
+    "macos-dmg-x86_64": "pythia-macos-x86_64.dmg",
+    "linux-deb": "pythia-linux-amd64.deb",
+    "linux-rpm": "pythia-linux-x86_64.rpm",
+}
 TIMEOUT = 30
 
 
@@ -155,26 +162,41 @@ def check() -> dict:
 def download(info: dict, progress=None) -> str:
     """Downloads this system's installer from [info] and checks it; returns its path."""
     kind = asset_kind()
-    asset = (info.get("assets") or {}).get(kind or "")
-    if not asset:
+    assets = info.get("assets")
+    asset = assets.get(kind or "") if isinstance(assets, dict) else None
+    if not isinstance(asset, dict) or not asset:
         raise ValueError("This release has no installer for this system")
-    tag = "v" + info["versionName"]
-    url = f"https://github.com/{REPO}/releases/download/{tag}/{asset['name']}"
+    tag = f"v{info.get('versionName', '')}"
+    name = INSTALLER_NAMES.get(kind or "")
+    checksum = asset.get("sha256")
+    size = asset.get("size")
+    if (
+        not BUILD_TAG.fullmatch(tag)
+        or name is None
+        or asset.get("name") != name
+        or not isinstance(checksum, str)
+        or not re.fullmatch(r"[0-9a-fA-F]{64}", checksum)
+        or (size is not None and (type(size) is not int or size <= 0))
+    ):
+        raise ValueError("The release has invalid installer information. Check for updates again.")
+    url = f"https://github.com/{REPO}/releases/download/{tag}/{name}"
     request = urllib.request.Request(url, headers={"User-Agent": "Pythia-updater"})
     folder = tempfile.mkdtemp(prefix="pythia-update-")
-    path = os.path.join(folder, asset["name"])
+    path = os.path.join(folder, name)
     digest = hashlib.sha256()
     try:
         with urllib.request.urlopen(request, timeout=TIMEOUT) as response, open(path, "wb") as out:  # noqa: S310
-            total = int(asset.get("size") or response.headers.get("Content-Length") or 0)
+            total = size or int(response.headers.get("Content-Length") or 0)
             done = 0
             for block in iter(lambda: response.read(1 << 20), b""):
+                done += len(block)
+                if size is not None and done > size:
+                    raise ValueError("The download exceeds its release size; nothing was installed")
                 out.write(block)
                 digest.update(block)
-                done += len(block)
                 if progress and total:
                     progress(min(done / total, 1.0))
-        if digest.hexdigest().upper() != asset["sha256"].upper():
+        if (size is not None and done != size) or digest.hexdigest() != checksum.lower():
             raise ValueError("The download does not match its release; nothing was installed")
     except BaseException:
         shutil.rmtree(folder, ignore_errors=True)
