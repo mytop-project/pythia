@@ -151,7 +151,7 @@ internal fun DevicesPage(
         }
         if (mode.isNotEmpty()) {
             item {
-                AnswerMessage(status)
+                status?.let { AnswerMessage(it) }
                 val fields = (status as? Answer.Ok)?.fields
                 val state = fields?.get("state")?.text()
                 if (status is Answer.Ok && !state.isFinishedPairing()) {
@@ -204,6 +204,17 @@ internal fun DevicesPage(
                                 Column {
                                     if (label.isNotBlank()) Text(label, style = MaterialTheme.typography.labelMedium)
                                     SelectionContainer { Text(address) }
+                                }
+                            }
+                            val invite = (invitation as? Answer.Ok)?.fields?.get("invite")?.text()?.takeIf(String::isNotBlank)
+                            if (invite != null) {
+                                var showingInvite by remember(invite) { mutableStateOf(false) }
+                                TextButton(onClick = { showingInvite = !showingInvite }) {
+                                    Text(if (showingInvite) "Hide invitation text" else "Show invitation text")
+                                }
+                                if (showingInvite) {
+                                    Text("Paste this into the pairing code field on the other device.")
+                                    SelectionContainer { Text(invite) }
                                 }
                             }
                         }
