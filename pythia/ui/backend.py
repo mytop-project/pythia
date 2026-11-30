@@ -808,7 +808,7 @@ class Backend:
         each. See downloads.launch_and_watch; this doesn't move or import anything
         itself, that's a separate start_onboard() call once the user picks one.
         Nothing starts while manager mode is off (pythia.modes)."""
-        from pythia import modes
+        from pythia import modes, path_check
 
         manager = modes.manager_mode()
         if not manager["on"] and "downloads" in manager["pages"]:
@@ -825,6 +825,10 @@ class Backend:
         watch_dir_str = desktop_open.local_path(watch_dir_str)
         if not watch_dir_str or not Path(watch_dir_str).is_dir():
             return {"status": "error", "message": "Choose an existing download folder."}
+        command_str = desktop_open.local_path(command_str.strip())
+        reason = path_check.check(command_str, "program")
+        if reason:
+            return {"status": "error", "message": reason}
         stop_event = threading.Event()
         job = self._job_start("watch", f"Watching {watch_dir_str}", f"Running {command_str}" if command_str else "")
         try:
