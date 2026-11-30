@@ -1726,25 +1726,31 @@ class Backend:
         from pythia.plugins import library as library_plugins
 
         bulk_sync_ids = {p.id for p in library_plugins.enabled_plugins() if p.credential_fields or p.browser_connect}
-        return _jsonable(
-            [
-                {
-                    "id": p.id,
-                    "display_name": p.display_name,
-                    "connected": p.is_connected(),
-                    "has_local_credentials": credentials.has_local_credentials(p.id),
-                    "bulk_sync": p.id in bulk_sync_ids,
-                    "fields": [
-                        {"key": f["key"], "label": f["label"], "secret": bool(f.get("secret"))}
-                        for f in p.credential_fields
-                        if not p.browser_connect
-                    ],
-                    "browser": p.browser_connect,
-                }
-                for p in library_plugins.all_plugins()
-                if p.credential_fields or p.browser_connect
-            ]
-        )
+        rows = []
+        for plugin in library_plugins.all_plugins():
+            if not (plugin.credential_fields or plugin.browser_connect):
+                continue
+            connected = None
+            has_local_credentials = None
+            try:
+                has_local_credentials = credentials.has_local_credentials(plugin.id)
+                connected = plugin.is_connected()
+            except Exception:  # noqa: BLE001 -- keep the rest of the accounts visible
+                logger.exception("Could not check account status for %s", plugin.id)
+            rows.append({
+                "id": plugin.id,
+                "display_name": plugin.display_name,
+                "connected": connected,
+                "has_local_credentials": has_local_credentials,
+                "bulk_sync": plugin.id in bulk_sync_ids,
+                "fields": [
+                    {"key": field["key"], "label": field["label"], "secret": bool(field.get("secret"))}
+                    for field in plugin.credential_fields
+                    if not plugin.browser_connect
+                ],
+                "browser": plugin.browser_connect,
+            })
+        return _jsonable(rows)
 
     @method("string", returns="answer")
     @_guarded

@@ -281,7 +281,15 @@ private fun AccountRow(
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(row["display_name"]?.text().orEmpty().ifBlank { id }, style = MaterialTheme.typography.titleMedium)
-        Text(if (connected) "Connected" else "Not connected")
+        val statusUnavailable = row["connected"]?.text().isNullOrBlank()
+        Text(when {
+            statusUnavailable -> "Connection status unavailable"
+            connected -> "Connected"
+            else -> "Not connected"
+        })
+        if (statusUnavailable) {
+            TextButton(enabled = !busy, onClick = reload) { Text("Retry account status") }
+        }
         if (browser != null && browser.isNotEmpty()) {
             TextButton(enabled = !busy && !accountStale, onClick = { runAction("Continue signing in in your browser.") {
                 result = connection.call { openAccountLogin(id) }
