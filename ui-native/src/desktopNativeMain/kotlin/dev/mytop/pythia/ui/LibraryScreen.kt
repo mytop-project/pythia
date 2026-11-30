@@ -1590,6 +1590,10 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
     val events by connection.events.collectAsState()
     val foldersChanged = events.firstOrNull { it.name == "libraryFoldersChanged" }?.number
     val folderList = rememberLazyListState()
+    fun refreshFolders() {
+        answer = null
+        retry++
+    }
     LaunchedEffect(connection, retry, foldersChanged) {
         answer = null
         val loaded = connection.call { getLibraryFolders() }
@@ -1656,7 +1660,7 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
                                 success = "This folder is already tracked under that type."
                             }
                             path = ""
-                            retry++
+                            refreshFolders()
                             connection.refreshGames()
                         }
                     } finally { busy = false }
@@ -1672,10 +1676,11 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
             } else if (foldersStatus !is Answer.Ok) {
                 AnswerMessage(foldersStatus)
                 if (lastFolders.rows("folders").isNotEmpty()) Text("Showing the last loaded folders.")
-                TextButton(enabled = !busy, onClick = {
-                    answer = null
-                    retry++
-                }) { Text("Retry loading folders") }
+            }
+            if (foldersStatus != null) {
+                TextButton(enabled = !busy, onClick = ::refreshFolders) {
+                    Text(if (foldersStatus is Answer.Ok) "Refresh library folders" else "Retry loading folders")
+                }
             }
         }
         val folders = lastFolders.rows("folders").distinctBy { row ->
@@ -1709,8 +1714,8 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
                     }
                 }) { Text("Open folder") }
                 if (folderKind == "games") {
-                    TextButton(enabled = present && folderPath.isNotBlank() && !busy && !opening, onClick = scan@{
-                        if (busy || opening) return@scan
+                    TextButton(enabled = present && folderPath.isNotBlank() && !busy && !opening && answer is Answer.Ok, onClick = scan@{
+                        if (busy || opening || answer !is Answer.Ok) return@scan
                         busy = true
                         folderResult = null
                         working = "Checking the library folder…"
@@ -1747,7 +1752,7 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
                             if (removed is Answer.Ok) {
                                 success = "Folder is no longer tracked. Its files remain in place."
                                 result = removed
-                                retry++
+                                refreshFolders()
                             } else stopError = removed
                         } finally {
                             stopping = false
