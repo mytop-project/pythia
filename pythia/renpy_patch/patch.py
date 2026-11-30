@@ -42,6 +42,7 @@ import stat
 import sys
 import tarfile
 import tempfile
+from errno import EEXIST, ENOTEMPTY
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -350,8 +351,19 @@ def process_game_root(root: Path, label: str, cache_root: Path, dry_run: bool, r
             failed.append(arch_key)
             continue
 
-        shutil.copytree(cached_dir, target_dir)
-        _make_executable(target_dir)
+        target_dir.parent.mkdir(parents=True, exist_ok=True)
+        # Keep interrupted copies out of the directory used to detect installed support.
+        with tempfile.TemporaryDirectory(prefix=".pythia-renpy-", dir=target_dir.parent) as staging:
+            staged_dir = Path(staging) / folder_name
+            shutil.copytree(cached_dir, staged_dir)
+            _make_executable(staged_dir)
+            try:
+                staged_dir.rename(target_dir)
+            except OSError as exc:
+                if exc.errno not in (EEXIST, ENOTEMPTY) or not target_dir.is_dir():
+                    raise
+                log(f"  [ok] lib/{folder_name} already present")
+                continue
         log(f"  [+] added lib/{folder_name}")
         added.append(arch_key)
 
