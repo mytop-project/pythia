@@ -41,7 +41,7 @@ internal fun DownloadsPage(
     var working by remember(connection) { mutableStateOf("") }
     var retry by remember(connection) { mutableStateOf(0) }
     var loadGeneration by remember(connection) { mutableStateOf(0L) }
-    var retryingLoad by remember(connection) { mutableStateOf(false) }
+    var loadingIntake by remember(connection) { mutableStateOf(true) }
     var downloaders by remember(connection) { mutableStateOf<Answer?>(null) }
     var downloader by remember(connection) { mutableStateOf("") }
     var downloaderMenu by remember(connection) { mutableStateOf(false) }
@@ -51,12 +51,13 @@ internal fun DownloadsPage(
     val scope = key(connection) { rememberCoroutineScope() }
     suspend fun reload() {
         val generation = ++loadGeneration
+        loadingIntake = true
         val snapshot = connection.call { getIntake() }
         // Watch events can start a refresh while an action is already refreshing the list.
         if (generation == loadGeneration) {
             if (snapshot is Answer.Ok) intake = snapshot
             loadError = snapshot.takeUnless { it is Answer.Ok }
-            retryingLoad = false
+            loadingIntake = false
         }
     }
     fun runAction(label: String, action: suspend () -> Unit) {
@@ -82,18 +83,20 @@ internal fun DownloadsPage(
     val detected = intake.rows("detected")
         .mapNotNull { it["path"]?.text()?.takeIf(String::isNotBlank) }
         .distinct()
+    val intakeCurrent = intake is Answer.Ok && loadError == null && !loadingIntake
 
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Text("Downloads", style = MaterialTheme.typography.titleLarge)
             val snapshot = intake
-            if (snapshot == null && loadError == null) LoadingStatus("Loading downloads…")
-            if (retryingLoad) LoadingStatus("Refreshing downloads…")
-            loadError?.takeUnless { retryingLoad }?.let {
+            if (loadingIntake && !busy) {
+                LoadingStatus(if (snapshot == null) "Loading downloads…" else "Refreshing downloads…")
+            }
+            loadError?.takeUnless { loadingIntake }?.let {
                 if (snapshot != null) Text("Refresh failed. Showing the last known download and watch status.")
                 AnswerMessage(it)
                 TextButton(enabled = !busy, onClick = {
-                    retryingLoad = true
+                    loadingIntake = true
                     retry++
                 }) { Text("Retry loading downloads") }
             }
@@ -120,7 +123,7 @@ internal fun DownloadsPage(
                 watcher["program"]?.text()?.takeIf(String::isNotBlank)?.let {
                     Text("Watching while this program runs: $it. Stopping the watch leaves the program running.")
                 }
-                Button(enabled = !busy && !stopping && loadError == null, onClick = {
+                Button(enabled = !busy && !stopping && intakeCurrent, onClick = {
                     runAction("Stopping the folder watch…") {
                         val stopped = connection.call { stopWatch() }
                         if (stopped is Answer.Ok) {
@@ -188,8 +191,8 @@ internal fun DownloadsPage(
                         } else result = picked
                     }
                 }) { Text("Browse for program…") }
-                Button(enabled = !busy && folder.isNotBlank() && downloaderAvailable, onClick = start@{
-                    if (!downloaderAvailable) return@start
+                Button(enabled = !busy && intakeCurrent && folder.isNotBlank() && downloaderAvailable, onClick = start@{
+                    if (!intakeCurrent || !downloaderAvailable) return@start
                     val selectedDownloader = downloader
                     val selectedProgram = program.trim()
                     val selectedFolder = folder.trim()
@@ -211,7 +214,7 @@ internal fun DownloadsPage(
             result?.let { AnswerMessage(it, successMessage) }
             dismissError?.takeIf { it.first !in detected }?.let { AnswerMessage(it.second) }
         }
-        if (intake is Answer.Ok && loadError == null && detected.isEmpty()) {
+        if (intakeCurrent && detected.isEmpty()) {
             item { Text("No new downloads detected.") }
         }
         items(detected, key = { it }) { path ->
@@ -219,10 +222,10 @@ internal fun DownloadsPage(
                 val filename = path.substringAfterLast('/').substringAfterLast('\\').ifBlank { path }
                 Text(filename, style = MaterialTheme.typography.titleMedium)
                 if (filename != path) Text(path, style = MaterialTheme.typography.bodySmall)
-                TextButton(enabled = !busy && loadError == null, onClick = { selected = path }) {
+                TextButton(enabled = !busy && intakeCurrent, onClick = { selected = path }) {
                     Text("Add to library…")
                 }
-                TextButton(enabled = !busy && loadError == null, onClick = {
+                TextButton(enabled = !busy && intakeCurrent, onClick = {
                     if (busy) return@TextButton
                     runAction("Dismissing download…") {
                         dismissingPath = path
