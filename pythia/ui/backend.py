@@ -3330,7 +3330,7 @@ class Backend:
             job = next((j for j in self._jobs if j["id"] == job_id), None)
             watch_stop = self._watch_stop_event if self._watcher and self._watcher.get("job") == job_id else None
         if job is None:
-            return ui_contract.error(f"No job {job_id}", slot="cancel_job", code="no-such-job")
+            return ui_contract.error("This job is no longer in Activity.", slot="cancel_job", code="no-such-job")
         if job["state"] != "running":
             return self._unavailable("cancel_job", f"This job already ended ({job['state']}).")
         if watch_stop is not None:
@@ -3346,14 +3346,17 @@ class Backend:
             return ui_contract.ok("cancel_job", job=job_id, stopping=True)
         with self._lock:
             flag = self._cancels.get(job_id)
+            state = job["state"]
             requested = False
-            if job["state"] == "running" and job.get("cancellable") and flag is not None:
+            if state == "running" and job.get("cancellable") and flag is not None:
                 requested = True
                 job["stopping"] = True
                 flag.set()
         if requested:
             self.jobsChanged.emit(self.get_jobs()["jobs"])
             return ui_contract.ok("cancel_job", job=job_id, stopping=True)
+        if state != "running":
+            return self._unavailable("cancel_job", f"This job already ended ({state}).")
         return self._unavailable(
             "cancel_job",
             f"Pythia cannot stop a {job['kind']} job half way; it runs to its end. "
