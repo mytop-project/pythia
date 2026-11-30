@@ -36,6 +36,17 @@ internal fun DevicesPage(connection: PythiaConnection, onActivity: () -> Unit) {
     var findingComputers by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val events by connection.events.collectAsState()
+    val pairingJobId = (codePairingRequest as? Answer.Ok)?.fields?.get("job")?.text()
+    var pairingJob by remember(connection, pairingJobId) { mutableStateOf<JsonObject?>(null) }
+    val pairingJobState = pairingJob?.get("state")?.text()
+    LaunchedEffect(connection, pairingJobId, events.firstOrNull { it.name == "jobsChanged" }?.number) {
+        if (!pairingJobId.isNullOrBlank() && pairingJobState !in setOf("done", "failed")) {
+            val snapshot = connection.call { getJobs() }
+            if (snapshot is Answer.Ok) {
+                pairingJob = snapshot.rows("jobs").firstOrNull { it["id"]?.text() == pairingJobId }
+            }
+        }
+    }
     suspend fun startPairing(request: PairingRequest) {
         if (request.mode == "typed") {
             val requestAnswer = connection.call { pairWithCode(request.code) }
@@ -180,14 +191,23 @@ internal fun DevicesPage(connection: PythiaConnection, onActivity: () -> Unit) {
                 singleLine = true, modifier = Modifier.fillMaxWidth(), isError = invalidLength,
                 supportingText = { Text("Enter six digits or paste the QR code text.") },
             )
-            TextButton(enabled = !busy && mode.isEmpty() && pairingCode.isNotEmpty() && !invalidLength,
+            TextButton(enabled = !busy && mode.isEmpty() && pairingJobState != "running" && pairingCode.isNotEmpty() && !invalidLength,
                 onClick = {
                     codePairingRequest = null
                     result = null
                     requestPairing(PairingRequest("typed", pairingCode))
                 }) { Text("Pair using this code") }
             codePairingRequest?.let { request ->
-                AnswerMessage(request, "Pairing started.")
+                when (pairingJobState) {
+                    "running" -> LoadingStatus("Pairing with the handheld…")
+                    "done", "failed" -> Text(
+                        pairingJob?.get("summary")?.text().orEmpty().ifBlank {
+                            if (pairingJobState == "done") "Pairing completed." else "Pairing failed. Try again with a new code."
+                        },
+                        color = if (pairingJobState == "failed") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    )
+                    else -> AnswerMessage(request, "Pairing started. See Activity for progress.")
+                }
                 if (request is Answer.Ok) {
                     TextButton(enabled = !busy && mode.isEmpty(), onClick = onActivity) { Text("View pairing in Activity") }
                 }
