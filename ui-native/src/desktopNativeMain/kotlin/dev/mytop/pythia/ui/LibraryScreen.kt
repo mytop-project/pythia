@@ -1433,16 +1433,16 @@ private fun EngineCompatibilityDialog(
 ) {
     var report by remember(connection, gameId) { mutableStateOf<Answer?>(null) }
     var retry by remember(connection, gameId) { mutableIntStateOf(0) }
-    var target by remember(connection, gameId) { mutableStateOf<String?>(null) }
+    var target by remember(connection, gameId) { mutableStateOf<Pair<String, String>?>(null) }
     var starting by remember(connection, gameId) { mutableStateOf(false) }
     var failure by remember(connection, gameId) { mutableStateOf<Answer?>(null) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(connection, gameId, retry) {
         report = connection.call { getPlatformStatus(gameId) }
     }
-    val platformToPrepare = target
-    if (platformToPrepare != null) {
-        val path = (report as? Answer.Ok)?.fields?.get("path")?.text().orEmpty()
+    val preparation = target
+    if (preparation != null) {
+        val (platformToPrepare, path) = preparation
         AlertDialog(
             onDismissRequest = { if (!starting) target = null },
             title = { Text("Add $platformToPrepare support?") },
@@ -1491,6 +1491,7 @@ private fun EngineCompatibilityDialog(
                     is Answer.Ok -> {
                         val engine = loaded.fields["engine"]?.text()
                         val platforms = loaded.fields["platforms"] as? JsonObject
+                        val path = loaded.fields["path"]?.text().orEmpty()
                         item {
                             Text(when {
                                 loaded.fields["installed"]?.text() == "false" -> "This game has no install on this computer."
@@ -1498,7 +1499,6 @@ private fun EngineCompatibilityDialog(
                                 platforms.isNullOrEmpty() -> "$engine does not provide a platform report."
                                 else -> engine
                             })
-                            val path = loaded.fields["path"]?.text().orEmpty()
                             if (engine.isNullOrBlank() && path.isNotBlank()) {
                                 TextButton(enabled = !starting, onClick = rescan@{
                                     if (starting) return@rescan
@@ -1531,11 +1531,11 @@ private fun EngineCompatibilityDialog(
                                 })
                                 if (
                                     status["supported"]?.text() != "true" && status["fixable"]?.text() == "true" &&
-                                    !loaded.fields["path"]?.text().isNullOrBlank()
+                                    path.isNotBlank()
                                 ) {
                                     TextButton(onClick = {
                                         failure = null
-                                        target = platform
+                                        target = platform to path
                                     }) { Text("Add $platform support…") }
                                 }
                             }
