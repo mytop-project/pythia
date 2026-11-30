@@ -3234,12 +3234,17 @@ class Backend:
         """Records a launcher's game folder in the library, with its store id."""
         from pythia import store_installs
 
-        result = store_installs.record(folder, key)
+        if not self._store_scan_lock.acquire(blocking=False):
+            return {"status": "error", "message": "Store games are already being processed. Try again when that finishes."}
         try:
-            self.refresh_games()
-        except Exception:  # noqa: BLE001 -- preserve the result of the completed write
-            logger.exception("Could not refresh the library after recording a store installation")
-            result = {**result, "warning": "Could not refresh the library. See the Pythia log."}
+            result = store_installs.record(folder, key)
+            try:
+                self.refresh_games()
+            except Exception:  # noqa: BLE001 -- preserve the result of the completed write
+                logger.exception("Could not refresh the library after recording a store installation")
+                result = {**result, "warning": "Could not refresh the library. See the Pythia log."}
+        finally:
+            self._store_scan_lock.release()
         return _jsonable(result)
 
     @method(returns="answer")

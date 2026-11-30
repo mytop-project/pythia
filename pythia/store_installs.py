@@ -175,6 +175,10 @@ def entries() -> list[dict]:
 def record(folder: str, key: str) -> dict:
     """Records one launcher entry's folder (onboarding.onboard), keeping the
     store's id on the entry."""
+    if not folder.strip() or not key.strip():
+        return {"status": "error", "message": "Choose an installed store game first."}
+    if str(Path(folder).resolve()) in _tracked_folders():
+        return {"status": "ok", "already_recorded": True}
     result = onboarding.onboard(folder)
     if result.get("status") == "ok":
         _keep_store_id(result["path"], key)

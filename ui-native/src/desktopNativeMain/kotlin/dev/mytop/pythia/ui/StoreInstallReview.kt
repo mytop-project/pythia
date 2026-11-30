@@ -60,7 +60,10 @@ internal fun StoreInstallReviewDialog(connection: PythiaConnection, onClose: () 
                         )
                     }
                     if (recording) LoadingStatus("Adding the installation…")
-                    result?.let { AnswerMessage(it, "Added $addedName to the library.") }
+                    result?.let {
+                        val alreadyRecorded = (it as? Answer.Ok)?.fields?.get("already_recorded")?.text() == "true"
+                        AnswerMessage(it, if (alreadyRecorded) "$addedName is already in the library." else "Added $addedName to the library.")
+                    }
                     (result as? Answer.Ok)?.fields?.get("warning")?.text()?.takeIf(String::isNotBlank)?.let { Text(it) }
                 }
                 items(shown, key = { (it["key"]?.text() to it["folder"]?.text()) }) { row ->
