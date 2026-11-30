@@ -336,15 +336,17 @@ internal fun SaveBackupsPage(
                 else -> AnswerMessage(snapshot)
             }
             result?.let { AnswerMessage(it) }
-            (result as? Answer.Ok)?.fields?.let { feedback ->
+            (result as? Answer.Ok)?.let { completed ->
+                val feedback = completed.fields
                 val failures = (feedback["failures"] as? JsonArray).orEmpty()
                 if (failures.isNotEmpty()) Text("Some saves could not be backed up.", color = MaterialTheme.colorScheme.error)
                 val backedUp = feedback["backed_up"]?.text()
                 backedUp?.let { Text("$it games backed up") }
                 feedback["files"]?.text()?.let { count ->
-                    Text(when {
+                    AnswerMessage(completed, when {
                         backedUp != null -> "$count save files backed up."
                         count == "0" -> "No save files were put back."
+                        count == "1" -> "Restored 1 save file."
                         else -> "Restored $count save files."
                     })
                 }
