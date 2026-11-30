@@ -1396,7 +1396,10 @@ private fun GameScreenshotsDialog(connection: PythiaConnection, gameId: String, 
         onDismissRequest = onClose,
         title = { Text("Screenshots") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 when (val loaded = gallery) {
                     null -> LoadingStatus("Finding screenshots…")
                     is Answer.Ok -> if (index == null) {
