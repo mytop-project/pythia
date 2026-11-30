@@ -34,6 +34,7 @@ internal fun DownloadsPage(
     var loadError by remember(connection) { mutableStateOf<Answer?>(null) }
     var result by remember(connection) { mutableStateOf<Answer?>(null) }
     var dismissError by remember(connection) { mutableStateOf<Pair<String, Answer>?>(null) }
+    var dismissingPath by remember(connection) { mutableStateOf<String?>(null) }
     var successMessage by remember(connection) { mutableStateOf<String?>(null) }
     var selected by remember(connection) { mutableStateOf<String?>(null) }
     var busy by remember(connection) { mutableStateOf(false) }
@@ -196,7 +197,7 @@ internal fun DownloadsPage(
                     }
                 }) { Text(if (program.isBlank()) "Watch folder" else "Run program and watch folder") }
             }
-            if (busy) LoadingStatus(working)
+            if (busy && dismissingPath == null) LoadingStatus(working)
             result?.let { AnswerMessage(it, successMessage) }
         }
         if (intake is Answer.Ok && detected.isEmpty()) item { Text("No new downloads detected.") }
@@ -207,17 +208,24 @@ internal fun DownloadsPage(
                     Text("Add to library…")
                 }
                 TextButton(enabled = !busy && loadError == null, onClick = {
+                    if (busy) return@TextButton
                     runAction("Dismissing download…") {
-                        val answer = connection.call { forgetDetected(path) }
-                        if (answer is Answer.Ok) {
-                            successMessage = "Download dismissed from this list. The file is still on disk."
-                            result = answer
-                            reload()
-                        } else {
-                            dismissError = path to answer
+                        dismissingPath = path
+                        try {
+                            val answer = connection.call { forgetDetected(path) }
+                            if (answer is Answer.Ok) {
+                                successMessage = "Download dismissed from this list. The file is still on disk."
+                                result = answer
+                                reload()
+                            } else {
+                                dismissError = path to answer
+                            }
+                        } finally {
+                            dismissingPath = null
                         }
                     }
                 }) { Text("Dismiss") }
+                if (dismissingPath == path) LoadingStatus("Dismissing download…")
                 dismissError?.takeIf { it.first == path }?.let { AnswerMessage(it.second) }
             }
         }
