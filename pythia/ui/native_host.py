@@ -13,7 +13,7 @@ from pythia.droidtop import commands
 from pythia.ipc import host
 from pythia.ui.backend import Backend
 from pythia.ui.startup_error import report_startup_error, request_existing_window
-from pythia.util.log import logger
+from pythia.util.log import LOG_FILENAME, logger
 
 
 def _frontend_environment() -> dict[str, str]:
@@ -136,7 +136,7 @@ def run(executable: Path, *, error_console: bool = False, background: bool = Fal
             return 0
         if server is None:
             report_startup_error(
-                "Could not start the shared UI backend channel. See the Pythia log for details.",
+                f"Could not start the shared UI backend channel. Log file: {LOG_FILENAME}",
                 background=background,
             )
             return 1
@@ -164,7 +164,7 @@ def run(executable: Path, *, error_console: bool = False, background: bool = Fal
                 exited_log.join(timeout=0.5)
             if result != 0:
                 report_startup_error(
-                    f"The shared Pythia UI exited unexpectedly (status {result}). See the Pythia log for details.",
+                    f"The shared Pythia UI exited unexpectedly (status {result}). Log file: {LOG_FILENAME}",
                     background=background,
                 )
             if not background:
