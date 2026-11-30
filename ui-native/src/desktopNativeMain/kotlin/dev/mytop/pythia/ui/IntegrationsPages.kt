@@ -101,10 +101,14 @@ internal fun AccountsPage(connection: PythiaConnection) {
             .mapNotNull { it["kind"]?.text()?.takeIf { kind -> kind.startsWith("sync:") }?.removePrefix("sync:") }
             .toSet()
     }
+    val rows = inventory(answer)
+    val syncableAccounts = rows.filter { (_, row) ->
+        row["connected"]?.text() == "true" && row["bulk_sync"]?.text() != "false"
+    }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("Accounts", style = MaterialTheme.typography.titleLarge) }
         item {
-            TextButton(enabled = !busy && answer is Answer.Ok, onClick = sync@{
+            TextButton(enabled = !busy && syncableAccounts.any { it.first !in activeSyncs }, onClick = sync@{
                 if (busy) return@sync
                 busy = true
                 result = null
@@ -139,7 +143,6 @@ internal fun AccountsPage(connection: PythiaConnection) {
                 AnswerMessage(it, message)
             }
         }
-        val rows = inventory(answer)
         if (answer is Answer.Ok && rows.isEmpty()) item { Text("No installed source provides an account.") }
         items(rows, key = { it.first }) { (id, row) ->
             AccountRow(connection, id, row, syncing = id in activeSyncs) { refresh++ }

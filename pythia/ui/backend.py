@@ -1365,12 +1365,14 @@ class Backend:
         Settings Accounts section uses."""
         from pythia.plugins import library as library_plugins
 
+        bulk_sync_ids = {p.id for p in library_plugins.enabled_plugins() if p.credential_fields}
         return _jsonable(
             [
                 {
                     "id": p.id,
                     "display_name": p.display_name,
                     "connected": p.is_connected(),
+                    "bulk_sync": p.id in bulk_sync_ids,
                     "fields": [
                         {"key": f["key"], "label": f["label"], "secret": bool(f.get("secret"))}
                         for f in p.credential_fields
