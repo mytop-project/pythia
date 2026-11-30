@@ -599,11 +599,16 @@ class Backend:
 
         self._job_log(job, f"Onboarding '{pv['path']}' ...")
         result = onboarding.onboard(path_str, decision=decision)
-        self.refresh_games()
         ok = result.get("status") == "ok"
-        self._job_finish(
-            job, f"Added {result.get('name') or Path(path_str).name}" if ok else result.get("message", ""), ok
-        )
+        summary = f"Added {result.get('name') or Path(path_str).name}" if ok else result.get("message", "")
+        try:
+            self.refresh_games()
+        except Exception:  # noqa: BLE001 -- report the import outcome even if the view cannot reload
+            logger.exception("Could not refresh the library after importing %s", path_str)
+            warning = "Could not refresh the library. See the Pythia log."
+            summary = f"{summary}. {warning}" if summary else warning
+            result = {**result, "warning": warning}
+        self._job_finish(job, summary, ok)
         if ok:
             self.forget_detected(source_path)
         self.onboardComplete.emit(_jsonable(result))
