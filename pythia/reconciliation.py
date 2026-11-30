@@ -22,6 +22,7 @@ separate datadir+cache calls, same single-write-path consolidation as onboarding
 """
 
 import difflib
+import threading
 from pathlib import Path
 
 from pythia import datadir
@@ -30,6 +31,7 @@ from pythia.identity import get_system_uuid
 from pythia.onboarding import _is_generic_part_leaf
 
 NAME_SIMILARITY_THRESHOLD = 0.6
+_MERGE_LOCK = threading.Lock()
 
 
 def name_key(name: str) -> str:
@@ -162,6 +164,11 @@ def merge(surviving_game_id: str, retired_game_id: str) -> dict:
     `surviving_game_id`, on this system's own records only, then delete the retired
     entry's file. Returns {"status": "ok", "game_id", "retired_game_id"} or an error
     dict."""
+    with _MERGE_LOCK:
+        return _merge(surviving_game_id, retired_game_id)
+
+
+def _merge(surviving_game_id: str, retired_game_id: str) -> dict:
     if surviving_game_id == retired_game_id:
         return {"status": "error", "message": "Cannot merge a game into itself."}
 
@@ -204,13 +211,6 @@ def merge(surviving_game_id: str, retired_game_id: str) -> dict:
     datadir.add_timeline_event(
         survivor, "merged", f"folded in game_id {retired_game_id} ({retired.get('canonical_name', '?')})"
     )
-    # Delete the retired entry *before* saving the survivor with its merged-in
-    # variants -- real bug caught by testing: the retired variants keep their
-    # original "id" values when folded into the survivor, and those ids were
-    # still sitting in cache.db under the retired game_id's own rows until
-    # deleted, so saving the survivor first violated variants.id's uniqueness
-    # constraint (the same id existing under two different game_ids at once).
-    games_db.delete_game(retired_game_id)
-    games_db.save_entry_and_sync_cache(survivor)
+    games_db.replace_game_record(survivor, retired_game_id)
 
     return {"status": "ok", "game_id": surviving_game_id, "retired_game_id": retired_game_id}

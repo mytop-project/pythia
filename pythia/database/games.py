@@ -268,6 +268,14 @@ def rebuild_cache() -> None:
         _upsert_cache_from_entry(entry)
 
 
+def replace_game_record(survivor: dict[str, Any], retired_game_id: str) -> None:
+    """Persist the combined record before removing the retired copy."""
+    datadir.save_entry(survivor)
+    # The cache must release the retired variant IDs before indexing the survivor.
+    delete_game(retired_game_id, strict=True)
+    _upsert_cache_from_entry(survivor)
+
+
 def _row_to_game_dict(row: dict[str, Any]) -> DbGameDict:
     row = dict(row)
     for key in ("platform_ids", "ownership", "mods"):
@@ -552,7 +560,7 @@ def get_matching_game(params: dict[str, Any]) -> str | None:
     return _find_owning_game_id(game_fields, variant_fields)
 
 
-def delete_game(game_id: str) -> None:
+def delete_game(game_id: str, *, strict: bool = False) -> None:
     """Delete a game -- all its variants go with it. This system's own entry
     only (can't delete another synced system's file, see the datadir
     single-writer-per-file rule)."""
@@ -563,9 +571,10 @@ def delete_game(game_id: str) -> None:
         path = datadir.find_entry_file(entry["system_uuid"], game_id)
         if path is not None and entry["system_uuid"] == get_system_uuid():
             try:
-                path.unlink()
+                path.unlink(missing_ok=True)
             except OSError:
-                pass
+                if strict:
+                    raise
     with sql.db_cursor(settings.DB_PATH) as cursor:
         sql.cursor_execute(cursor, "DELETE FROM games WHERE id = ?", (game_id,))
         sql.cursor_execute(cursor, "DELETE FROM variants WHERE game_id = ?", (game_id,))
