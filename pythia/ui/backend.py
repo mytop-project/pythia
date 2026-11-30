@@ -531,14 +531,19 @@ class Backend:
     def games(self):
         return self._games
 
+    @staticmethod
+    def _check_job_path(value: str, want: str) -> tuple[str, str]:
+        from pythia import path_check
+
+        path = desktop_open.local_path(value)
+        return path, path_check.check(os.path.abspath(path) if path else "", want)
+
+
     # ---- onboard a single path (interactive) -----------------------------------
     @method("string", returns="answer")
     @_guarded
     def start_onboard(self, path_str: str):
-        from pythia import path_check
-
-        path_str = desktop_open.local_path(path_str)
-        reason = path_check.check(os.path.abspath(path_str) if path_str else "", "game")
+        path_str, reason = self._check_job_path(path_str, "game")
         if reason:
             return {"status": "error", "message": reason}
         path_key = os.path.normcase(os.path.abspath(path_str))
@@ -625,7 +630,9 @@ class Backend:
         """Scans a folder and records what it finds: the big-picture UI's
         scan (bigpicture/qml/HomeScreen.qml). The web UI looks first
         (start_look) and adds what the person keeps."""
-        path_str = desktop_open.local_path(path_str)
+        path_str, reason = self._check_job_path(path_str, "folder")
+        if reason:
+            return {"status": "error", "message": reason}
         job = self._job_start("scan", f"Scan {path_str}", "Finds every game folder inside", cancellable=True)
         try:
             threading.Thread(target=self._scan_worker, args=(path_str, job), daemon=True).start()
@@ -643,7 +650,9 @@ class Backend:
         """Looks through a folder for games without writing anything; its
         proposals arrive as lookChanged, with live counts while it walks. A
         Look started while another runs replaces it (pythia.look.LookSlot)."""
-        path_str = desktop_open.local_path(path_str)
+        path_str, reason = self._check_job_path(path_str, "folder")
+        if reason:
+            return {"status": "error", "message": reason}
         job = self._job_start(
             "scan", f"Look in {Path(path_str).name or path_str}", "Nothing is added until you Add", cancellable=True
         )
