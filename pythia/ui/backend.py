@@ -3013,6 +3013,7 @@ class Backend:
 
     @method("string", returns="answer")
     @_guarded
+    @_off_the_main_thread
     def device_syncs(self, device_id: str):
         """What syncs with a paired device (UX review AG6), from the sync model."""
         from pythia import droidtop

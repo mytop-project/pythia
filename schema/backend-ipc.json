@@ -1045,7 +1045,8 @@
           "type": "string"
         }
       ],
-      "returns": "answer"
+      "returns": "answer",
+      "async": true
     },
     {
       "name": "discard_look",
