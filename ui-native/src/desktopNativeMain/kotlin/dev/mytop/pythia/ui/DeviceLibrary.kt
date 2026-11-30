@@ -103,7 +103,7 @@ internal fun DeviceLibraryDialog(
             LazyColumn(Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
                     if (refreshing) LoadingStatus("Checking what the device shares…")
-                    loadError?.let {
+                    loadError?.takeUnless { refreshing }?.let {
                         if (answer != null) Text("Showing the last loaded shared library.")
                         AnswerMessage(it)
                     }
@@ -137,7 +137,7 @@ internal fun DeviceLibraryDialog(
                         listOfNotNull(platform, version, size).joinToString(" · ").takeIf(String::isNotBlank)?.let { Text(it) }
                         if (row["accepted"]?.text() == "true") Text("Copied here before")
                         TextButton(enabled = canAct, onClick = copy@{
-                            if (!canAct || copying != null || launching != null) return@copy
+                            if (refreshing || loadError != null || copying != null || launching != null) return@copy
                             copying = key
                             actionResult = null
                             scope.launch {
@@ -146,7 +146,11 @@ internal fun DeviceLibraryDialog(
                                     if (result is Answer.Ok) {
                                         onClose()
                                         onActivity()
-                                    } else actionResult = key to result
+                                    } else {
+                                        actionResult = key to result
+                                        refreshing = true
+                                        retry++
+                                    }
                                 } finally {
                                     copying = null
                                 }
@@ -154,7 +158,7 @@ internal fun DeviceLibraryDialog(
                         }) { Text("Copy here") }
                         if (canPlayThere) {
                             TextButton(enabled = canAct, onClick = play@{
-                                if (!canAct || copying != null || launching != null) return@play
+                                if (refreshing || loadError != null || copying != null || launching != null) return@play
                                 launching = key
                                 actionResult = null
                                 scope.launch {
@@ -182,7 +186,11 @@ internal fun DeviceLibraryDialog(
             }
         },
         confirmButton = {
-            TextButton(enabled = !refreshing && !busy, onClick = { refreshing = true; retry++ }) {
+            TextButton(enabled = !refreshing && !busy, onClick = refresh@{
+                if (refreshing || copying != null || launching != null) return@refresh
+                refreshing = true
+                retry++
+            }) {
                 Text(if (loadError == null) "Refresh" else "Retry")
             }
         },
