@@ -1807,6 +1807,13 @@ class Backend:
     @method("string", returns="answer")
     @_guarded
     def sync_account(self, plugin_id: str):
+        from pythia.plugins import library as library_plugins
+
+        plugin = next((p for p in library_plugins.all_plugins() if p.id == plugin_id), None)
+        if plugin is None:
+            return {"status": "error", "message": "This game source is no longer available."}
+        if not plugin.is_connected():
+            return {"status": "error", "message": f"Connect {plugin.display_name} before syncing its library."}
         started = self._start_account_sync(plugin_id)
         return {"status": "ok", "already_syncing": not started}
 
