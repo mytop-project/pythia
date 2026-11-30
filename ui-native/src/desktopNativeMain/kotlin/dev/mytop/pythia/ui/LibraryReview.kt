@@ -14,6 +14,7 @@ import kotlinx.serialization.json.*
 @Composable
 internal fun LibraryReview(connection: PythiaConnection, onActivity: () -> Unit) {
     val events by connection.events.collectAsState()
+    val scope = rememberCoroutineScope()
     var snapshot by remember(connection) { mutableStateOf<Answer?>(null) }
     var refresh by remember(connection) { mutableIntStateOf(0) }
     LaunchedEffect(connection, refresh, events.firstOrNull { it.name == "lookChanged" }?.number) {
@@ -30,7 +31,27 @@ internal fun LibraryReview(connection: PythiaConnection, onActivity: () -> Unit)
             val counts = fields["counts"] as? JsonObject
             val folders = counts?.get("folders")?.text() ?: "0"
             val games = counts?.get("games")?.text() ?: "0"
-            LoadingStatus("Looking for games… $folders folders checked, $games games found.")
+            val job = fields["job"]?.text()?.takeIf(String::isNotBlank)
+            var stopping by remember(job) { mutableStateOf(false) }
+            var stopError by remember(job) { mutableStateOf<Answer?>(null) }
+            LoadingStatus(if (stopping) "Stopping the scan…" else "Looking for games… $folders folders checked, $games games found.")
+            if (job != null) {
+                TextButton(enabled = !stopping, onClick = {
+                    if (!stopping) {
+                        stopping = true
+                        stopError = null
+                        scope.launch {
+                            val answer = connection.call { cancelJob(job).asAnswer() }
+                            if (answer !is Answer.Ok) {
+                                stopError = answer
+                                stopping = false
+                                refresh++
+                            }
+                        }
+                    }
+                }) { Text("Stop scan") }
+            }
+            stopError?.let { AnswerMessage(it) }
         }
         fields?.get("state")?.text() != "none" -> {
             val job = fields?.get("job")?.text()
