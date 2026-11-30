@@ -1484,16 +1484,21 @@ private fun GameScreenshotsDialog(connection: PythiaConnection, gameId: String, 
     var gallery by remember(connection, gameId) { mutableStateOf<Answer?>(null) }
     var retry by remember(connection, gameId) { mutableIntStateOf(0) }
     var position by remember(connection, gameId) { mutableIntStateOf(0) }
+    var requestedUri by remember(connection, gameId) { mutableStateOf<String?>(null) }
+    fun screenshotRows(answer: Answer?) = answer.rows("screenshots").filter { it["index"]?.text()?.toLongOrNull() != null }
     LaunchedEffect(connection, gameId, retry) {
         val loaded = connection.call { getGameArtList(gameId).asAnswer() }
         if (loaded is Answer.Ok) {
-            val lastPosition = loaded.rows("screenshots").count { it["index"]?.text()?.toLongOrNull() != null } - 1
-            position = position.coerceAtMost(lastPosition.coerceAtLeast(0))
+            val rows = screenshotRows(loaded)
+            val previous = requestedUri?.let { uri -> rows.indexOfFirst { it["uri"]?.text() == uri } } ?: -1
+            position = if (previous >= 0) previous else position.coerceAtMost(rows.lastIndex.coerceAtLeast(0))
+            requestedUri = null
         }
         gallery = loaded
     }
-    val screenshots = gallery.rows("screenshots").mapNotNull { it["index"]?.text()?.toLongOrNull() }
-    val index = screenshots.getOrNull(position)
+    val screenshots = screenshotRows(gallery)
+    val current = screenshots.getOrNull(position)
+    val index = current?.get("index")?.text()?.toLongOrNull()
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text("Screenshots") },
@@ -1524,6 +1529,7 @@ private fun GameScreenshotsDialog(connection: PythiaConnection, gameId: String, 
         confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
         dismissButton = {
             TextButton(enabled = gallery != null, onClick = {
+                if (gallery is Answer.Ok) requestedUri = current?.get("uri")?.text()?.takeIf(String::isNotBlank)
                 gallery = null
                 retry++
             }) { Text(if (gallery == null || gallery is Answer.Ok) "Refresh" else "Try again") }
