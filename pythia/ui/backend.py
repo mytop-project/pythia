@@ -225,6 +225,7 @@ class Backend:
         from pythia.pairing_offers import PairingOffers
 
         self._pairing_offers = PairingOffers()
+        self._pair_start_lock = threading.Lock()
         self._ui_log: list[dict] = []
         self._jobs: list[dict] = []
         self._cancels: dict[str, threading.Event] = {}  # a job's cancel flag, set by cancel_job
@@ -2749,20 +2750,25 @@ class Backend:
     @method("string", returns="answer")
     @_guarded
     def pair_with_code(self, code: str):
-        """Pairs with a handheld showing `code`, on a job of its own (it waits
+        """Pairs with a device showing `code`, on a job of its own (it waits
         on the network); pairingFinished says how it went."""
         from pythia import droidtop
 
         if not droidtop.available():
             return self._agent_unavailable("pair_with_code")
-        job = self._job_start("pair", "Pair a device", "Using a code from the other device")
-        try:
-            threading.Thread(target=self._pair_worker, args=(code.strip(), job), daemon=True).start()
-        except RuntimeError:
-            logger.exception("Could not start pairing with a handheld")
-            message = "Could not start pairing. Try again."
-            self._job_finish(job, message, ok=False)
-            return {"status": "error", "message": message}
+        with self._pair_start_lock:
+            with self._lock:
+                already_pairing = any(job["kind"] == "pair" and job["state"] == "running" for job in self._jobs)
+            if already_pairing:
+                return {"status": "error", "message": "Pairing is already in progress. See Activity for its status."}
+            job = self._job_start("pair", "Pair a device", "Using a code from the other device")
+            try:
+                threading.Thread(target=self._pair_worker, args=(code.strip(), job), daemon=True).start()
+            except RuntimeError:
+                logger.exception("Could not start pairing with a device")
+                message = "Could not start pairing. Try again."
+                self._job_finish(job, message, ok=False)
+                return {"status": "error", "message": message}
         return {"status": "ok", "job": job}
 
     def _pair_worker(self, code: str, job: str):
