@@ -199,11 +199,14 @@ internal fun DownloadsPage(
             }
             if (busy && dismissingPath == null) LoadingStatus(working)
             result?.let { AnswerMessage(it, successMessage) }
+            dismissError?.takeIf { it.first !in detected }?.let { AnswerMessage(it.second) }
         }
         if (intake is Answer.Ok && detected.isEmpty()) item { Text("No new downloads detected.") }
         items(detected, key = { it }) { path ->
             Column {
-                Text(path)
+                val filename = path.substringAfterLast('/').substringAfterLast('\\').ifBlank { path }
+                Text(filename, style = MaterialTheme.typography.titleMedium)
+                if (filename != path) Text(path, style = MaterialTheme.typography.bodySmall)
                 TextButton(enabled = !busy && loadError == null, onClick = { selected = path }) {
                     Text("Add to library…")
                 }
