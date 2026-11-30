@@ -1725,7 +1725,7 @@ class Backend:
         from pythia import credentials
         from pythia.plugins import library as library_plugins
 
-        bulk_sync_ids = {p.id for p in library_plugins.enabled_plugins() if p.credential_fields}
+        bulk_sync_ids = {p.id for p in library_plugins.enabled_plugins() if p.credential_fields or p.browser_connect}
         return _jsonable(
             [
                 {
@@ -1880,7 +1880,7 @@ class Backend:
         failed = []
         already_syncing = []
         for p in library_plugins.enabled_plugins():
-            if p.credential_fields and p.is_connected():
+            if (p.credential_fields or p.browser_connect) and p.is_connected():
                 try:
                     if self._start_account_sync(p.id):
                         started.append(p.id)
