@@ -890,7 +890,13 @@ class Backend:
             stop_event = self._watch_stop_event
             if stop_event is None or stop_event.is_set():
                 return
+            watch_job = self._watcher.get("job") if self._watcher else None
+            job = next((j for j in self._jobs if j["id"] == watch_job and j["state"] == "running"), None)
+            if job is not None:
+                job["stopping"] = True
             stop_event.set()
+        if job is not None:
+            self.jobsChanged.emit(self.get_jobs()["jobs"])
         self._emit_intake()
 
     @method("string")
