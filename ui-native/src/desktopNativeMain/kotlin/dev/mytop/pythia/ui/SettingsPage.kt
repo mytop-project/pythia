@@ -31,6 +31,9 @@ internal fun SettingsPage(connection: PythiaConnection) {
     var serviceResult by remember { mutableStateOf<Answer?>(null) }
     var syncResult by remember { mutableStateOf<Answer?>(null) }
     var agentStatus by remember(connection) { mutableStateOf<Answer?>(null) }
+    var showWineStatus by remember(connection) { mutableStateOf(false) }
+    var wineStatus by remember(connection) { mutableStateOf<Answer?>(null) }
+    var wineRefresh by remember(connection) { mutableIntStateOf(0) }
     var confirmSync by remember { mutableStateOf<Boolean?>(null) }
     var busy by remember { mutableStateOf(false) }
     var confirmation by remember { mutableStateOf<String?>(null) }
@@ -62,6 +65,12 @@ internal fun SettingsPage(connection: PythiaConnection) {
         }
     }
     LaunchedEffect(connection, events.firstOrNull { it.name == "modesChanged" }?.number) { reload() }
+    LaunchedEffect(connection, showWineStatus, wineRefresh) {
+        if (showWineStatus) {
+            wineStatus = null
+            wineStatus = connection.call { getWineSetup() }
+        }
+    }
     val fields = (modes as? Answer.Ok)?.fields
     val manager = fields?.get("manager") as? JsonObject
     val service = fields?.get("service") as? JsonObject
@@ -136,6 +145,32 @@ internal fun SettingsPage(connection: PythiaConnection) {
                     Text("Remove the helper")
                 }
             } else if (modes is Answer.Ok) Text("Service settings are unavailable. Refresh to try again.")
+        }
+        item {
+            TextButton(onClick = { showWineStatus = !showWineStatus }) {
+                Text(if (showWineStatus) "Hide Windows game runtime" else "Show Windows game runtime")
+            }
+            if (showWineStatus) {
+                when (val current = wineStatus) {
+                    null -> LoadingStatus("Checking Windows game runtime…")
+                    is Answer.Ok -> {
+                        val using = current.fields["using"]?.text().orEmpty()
+                        val system = current.fields["system"]?.text().orEmpty()
+                        when {
+                            current.fields["windows"]?.text() == "true" -> Text("Windows games can run directly on this computer.")
+                            using.isNotBlank() -> SelectionContainer { Text("Wine in use: $using") }
+                            current.fields["supported"]?.text() == "true" -> Text("Wine was not found. Open a Windows game to set it up.")
+                            else -> Text("Pythia cannot set up Wine on this system.")
+                        }
+                        if (system.isNotBlank() && system != using) SelectionContainer { Text("System Wine: $system") }
+                        current.rows("builds").mapNotNull { it["name"]?.text()?.takeIf(String::isNotBlank) }.forEach {
+                            Text(it, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    else -> AnswerMessage(current)
+                }
+                TextButton(enabled = wineStatus != null, onClick = { wineRefresh++ }) { Text("Refresh runtime status") }
+            }
         }
         item {
             Text("Startup", style = MaterialTheme.typography.titleMedium)
