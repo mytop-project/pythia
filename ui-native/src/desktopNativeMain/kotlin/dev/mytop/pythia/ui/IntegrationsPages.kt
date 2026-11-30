@@ -79,15 +79,17 @@ internal fun AccountsPage(connection: PythiaConnection) {
     var result by remember { mutableStateOf<Answer?>(null) }
     var busy by remember { mutableStateOf(false) }
     var refresh by remember(connection) { mutableIntStateOf(0) }
+    var jobsRetry by remember(connection) { mutableIntStateOf(0) }
+    var jobsError by remember(connection) { mutableStateOf<Answer?>(null) }
     var activeSyncs by remember(connection) { mutableStateOf(emptySet<String>()) }
     val events by connection.events.collectAsState()
     val scope = rememberCoroutineScope()
     LaunchedEffect(connection, refresh, events.firstOrNull { it.name == "accountSyncComplete" }?.number) {
         answer = connection.call { getAccountPlugins() }
     }
-    LaunchedEffect(connection, refresh, events.firstOrNull { it.name == "jobsChanged" }?.number) {
+    LaunchedEffect(connection, refresh, jobsRetry, events.firstOrNull { it.name == "jobsChanged" }?.number) {
         val snapshot = connection.call { getJobs() }
-        if (snapshot !is Answer.Ok) return@LaunchedEffect
+        jobsError = snapshot.takeUnless { it is Answer.Ok }
         activeSyncs = snapshot.rows("jobs")
             .filter { it["state"]?.text() == "running" }
             .mapNotNull { it["kind"]?.text()?.takeIf { kind -> kind.startsWith("sync:") }?.removePrefix("sync:") }
@@ -105,6 +107,10 @@ internal fun AccountsPage(connection: PythiaConnection) {
                 }
             }) { Text("Sync connected accounts") }
             if (busy) LoadingStatus("Requesting account sync…")
+            if (jobsError != null && answer is Answer.Ok) {
+                Text("Account sync status is unavailable.")
+                TextButton(onClick = { jobsRetry++ }) { Text("Retry sync status") }
+            }
             when (val snapshot = answer) {
                 null -> LoadingStatus("Loading accounts…")
                 is Answer.Ok -> Unit
