@@ -2994,6 +2994,13 @@ class Backend:
             return self._agent_unavailable("accept_offered_game")
         if not device_id or not key:
             return {"status": "error", "message": "Choose a game shared by a paired device."}
+        from pythia.droidtop import store
+
+        if not store.library_folders()["games"]:
+            return {
+                "status": "error",
+                "message": "Add a game folder under Library folders before copying a shared game.",
+            }
         identity = (device_id, key)
         with self._lock:
             if identity in self._copying_shared_games:
