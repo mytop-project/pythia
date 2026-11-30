@@ -25,7 +25,13 @@ def _become_the_running_pythia(app, tray_only: bool) -> bool:
         on_qt.run.emit(app.quit)
         return 0
 
-    running = instance.Instance({"show": show, "quit": quit_app, **commands.HANDLERS})
+    def check_web(_args, _say):
+        return 0
+
+    running = instance.Instance({
+        "show": show, "show_web": show, "check_web_frontend": check_web,
+        "quit": quit_app, **commands.HANDLERS,
+    })
     if not running.start():
         instance.request("show")
         return False

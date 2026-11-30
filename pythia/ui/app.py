@@ -51,7 +51,7 @@ def run(argv: list[str] | None = None) -> int:
         if sys.platform == "darwin" and ui_hint == "native" and (not frozen or not bundled_ui.is_file()) else None
     )
     existing = request_existing_window(
-        native_only=ui_hint == "native", preview_path=preview_path, background=background,
+        native_only=ui_hint == "native", web_only=ui_hint == "web", preview_path=preview_path, background=background,
     )
     if existing is not None:
         return existing
