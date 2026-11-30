@@ -492,6 +492,7 @@ private fun GamePage(
     var storeFolder by remember(id) { mutableStateOf("") }
     var showFolderLinks by remember(id) { mutableStateOf(false) }
     var running by remember(id) { mutableStateOf(false) }
+    var runningStatusError by remember(id) { mutableStateOf<Answer?>(null) }
     var gameActionResult by remember(id) { mutableStateOf<Pair<Answer, String>?>(null) }
     var busy by remember(id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -503,6 +504,7 @@ private fun GamePage(
         if (loadedDetail !is TypedAnswer.Ok) return@withLock
         play = connection.call { getPlayState(id) }
         val active = connection.call { getRunningGames().asAnswer() }
+        runningStatusError = active.takeUnless { it is Answer.Ok }
         running = ((active as? Answer.Ok)?.fields?.get("games") as? JsonArray)?.any {
             val game = it as? JsonObject ?: return@any false
             game["game_id"]?.text() == id && game["quittable"]?.text() == "true"
@@ -564,8 +566,24 @@ private fun GamePage(
                             } finally { busy = false }
                         }
                     }) { Text(if (busy) "Working…" else primary.label) }
-                    if (play !is Answer.Ok) AnswerMessage(play)
-                    if (play is Answer.Ok) primary.reason?.let { Text(it) }
+                    val playState = play
+                    when (playState) {
+                        null -> LoadingStatus("Reading launch options…")
+                        is Answer.Ok -> primary.reason?.let { Text(it) }
+                        else -> AnswerMessage(playState)
+                    }
+                    runningStatusError?.let {
+                        Text("Could not check whether the game is running.")
+                        AnswerMessage(it)
+                    }
+                    if ((playState != null && playState !is Answer.Ok) || runningStatusError != null) {
+                        TextButton(enabled = !busy, onClick = {
+                            play = null
+                            runningStatusError = null
+                            running = false
+                            detailRetry++
+                        }) { Text("Retry game controls") }
+                    }
                     val launch = (play as? Answer.Ok)?.fields?.get("primary") as? JsonObject
                     if (launch?.get("fix")?.text() == "wine") {
                         TextButton(enabled = !busy, onClick = { confirmWineSetup = true }) { Text("Set up Windows games…") }
