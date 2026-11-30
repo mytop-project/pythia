@@ -39,7 +39,7 @@ internal fun PluginsPage(connection: PythiaConnection) {
     var busy by remember { mutableStateOf<String?>(null) }
     var details by remember(connection) { mutableStateOf<String?>(null) }
     var retry by remember(connection) { mutableIntStateOf(0) }
-    var retrying by remember(connection) { mutableStateOf(false) }
+    var refreshingInventory by remember(connection) { mutableStateOf(false) }
     var loadGeneration by remember(connection) { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     suspend fun reloadPlugins() {
@@ -48,7 +48,7 @@ internal fun PluginsPage(connection: PythiaConnection) {
         if (generation != loadGeneration) return
         if (snapshot is Answer.Ok) answer = snapshot
         loadError = snapshot.takeUnless { it is Answer.Ok }
-        retrying = false
+        refreshingInventory = false
     }
     LaunchedEffect(connection, retry) { reloadPlugins() }
     val all = inventory(answer)
@@ -57,16 +57,17 @@ internal fun PluginsPage(connection: PythiaConnection) {
         item { OutlinedTextField(query, { query = it }, label = { Text("Find a plugin") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         item {
             if (answer == null && loadError == null) LoadingStatus("Loading plugins…")
-            if (retrying) LoadingStatus("Refreshing plugins…")
-            loadError?.takeUnless { retrying }?.let {
+            if (refreshingInventory) LoadingStatus("Refreshing plugins…")
+            loadError?.takeUnless { refreshingInventory }?.let {
                 if (answer != null) Text("Could not refresh plugin settings. Showing the previous list.")
                 AnswerMessage(it)
-                TextButton(enabled = busy == null, onClick = {
-                    if (!retrying) {
-                        retrying = true
-                        retry++
-                    }
-                }) { Text("Retry loading plugins") }
+            }
+            if (answer != null || loadError != null) {
+                TextButton(enabled = busy == null && !refreshingInventory, onClick = refresh@{
+                    if (busy != null || refreshingInventory) return@refresh
+                    refreshingInventory = true
+                    retry++
+                }) { Text(if (loadError == null) "Refresh plugins" else "Retry loading plugins") }
             }
         }
         val search = query.trim()
@@ -83,8 +84,8 @@ internal fun PluginsPage(connection: PythiaConnection) {
                 val kinds = categoryLabels(row)
                 Text((kinds + listOfNotNull(row["version"]?.text(), row["origin"]?.text())).filter { it.isNotBlank() }.joinToString(" · "))
                 TextButton(enabled = busy == null, onClick = { details = id }) { Text("Plugin details…") }
-                ToggleRow(label = "Use $name", on = enabled, enabled = busy == null && loadError == null, change = toggle@{
-                    if (busy != null || loadError != null) return@toggle
+                ToggleRow(label = "Use $name", on = enabled, enabled = busy == null && !refreshingInventory && loadError == null, change = toggle@{
+                    if (busy != null || refreshingInventory || loadError != null) return@toggle
                     busy = id
                     result = null
                     scope.launch {
