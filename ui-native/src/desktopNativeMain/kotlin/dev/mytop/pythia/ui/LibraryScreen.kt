@@ -874,7 +874,7 @@ private fun GamePage(
                                                     enabled = !busy && code != language,
                                                     onClick = {
                                                         languageMenu = false
-                                                        editFolder(folder.path, folder.kind, code)
+                                                        editFolder(folder.path, "", code)
                                                     },
                                                 )
                                             }
