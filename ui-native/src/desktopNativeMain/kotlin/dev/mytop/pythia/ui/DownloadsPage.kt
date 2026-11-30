@@ -30,21 +30,21 @@ internal fun DownloadsPage(
     onFolderChange: (String) -> Unit,
     onActivity: () -> Unit,
 ) {
-    var intake by remember { mutableStateOf<Answer?>(null) }
-    var result by remember { mutableStateOf<Answer?>(null) }
-    var successMessage by remember { mutableStateOf<String?>(null) }
-    var selected by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    var working by remember { mutableStateOf("") }
+    var intake by remember(connection) { mutableStateOf<Answer?>(null) }
+    var result by remember(connection) { mutableStateOf<Answer?>(null) }
+    var successMessage by remember(connection) { mutableStateOf<String?>(null) }
+    var selected by remember(connection) { mutableStateOf<String?>(null) }
+    var busy by remember(connection) { mutableStateOf(false) }
+    var working by remember(connection) { mutableStateOf("") }
     var retry by remember(connection) { mutableStateOf(0) }
     var loadGeneration by remember(connection) { mutableStateOf(0L) }
     var downloaders by remember(connection) { mutableStateOf<Answer?>(null) }
     var downloader by remember(connection) { mutableStateOf("") }
-    var downloaderMenu by remember { mutableStateOf(false) }
+    var downloaderMenu by remember(connection) { mutableStateOf(false) }
     var downloaderRetry by remember(connection) { mutableStateOf(0) }
     var program by remember(connection) { mutableStateOf("") }
     val events by connection.events.collectAsState()
-    val scope = rememberCoroutineScope()
+    val scope = key(connection) { rememberCoroutineScope() }
     suspend fun reload() {
         val generation = ++loadGeneration
         val snapshot = connection.call { getIntake() }
