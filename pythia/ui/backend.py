@@ -626,10 +626,17 @@ class Backend:
 
         try:
             result = look.look(path_str, progress=progress, should_cancel=self._cancel_flag(job))
-        except OSError as exc:
-            self._job_finish(job, f"Could not look in {path_str}: {exc}", ok=False)
-            if self._look.fail(job):
-                self.lookChanged.emit({"status": "error", "message": str(exc)})
+        except Exception as exc:  # noqa: BLE001 -- a worker failure must end the visible job
+            logger.exception("Folder review failed for %s", path_str)
+            message = (
+                f"Could not look in {path_str}: {exc}"
+                if isinstance(exc, OSError)
+                else "Could not scan this folder. See the Pythia log for details."
+            )
+            self._job_finish(job, message, ok=False)
+            failure = {"status": "error", "message": message, "job": job}
+            if self._look.finish(job, failure):
+                self.lookChanged.emit(failure)
             return
         if result.get("status") == "cancelled":
             if self._look.fail(job):
