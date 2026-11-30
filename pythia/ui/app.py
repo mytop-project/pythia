@@ -45,11 +45,19 @@ def run(argv: list[str] | None = None) -> int:
     name = "pythia-ui.exe" if sys.platform == "win32" else "pythia-ui"
     bundled_ui = Path(sys.executable).parent / "native-ui" / name
     frozen = getattr(sys, "frozen", False)
-    # Validate the request before forwarding it to an already running Pythia.
-    preview_path = (
-        os.environ.get("PYTHIA_NATIVE_UI")
-        if sys.platform == "darwin" and ui_hint == "native" and (not frozen or not bundled_ui.is_file()) else None
-    )
+    legacy_available = not frozen or find_spec("pythia.ui.mode") is not None
+    mac_preview = sys.platform == "darwin" and ui_hint == "native" and legacy_available
+    preview_path = None
+    if mac_preview and (not frozen or not bundled_ui.is_file()):
+        configured = os.environ.get("PYTHIA_NATIVE_UI")
+        if configured:
+            candidate = Path(configured).expanduser()
+            if not candidate.is_absolute() or not candidate.is_file() or not os.access(candidate, os.X_OK):
+                report_startup_error(
+                    "PYTHIA_NATIVE_UI must point to an existing executable by absolute path.", background=background
+                )
+                return 1
+            preview_path = str(candidate)
     existing = request_existing_window(
         native_only=ui_hint == "native", web_only=ui_hint == "web", preview_path=preview_path, background=background,
     )
@@ -57,7 +65,6 @@ def run(argv: list[str] | None = None) -> int:
         return existing
 
     error_console = "--error-console" in argv
-    legacy_available = not frozen or find_spec("pythia.ui.mode") is not None
     executable = None
     if ui_hint in (None, "native"):
         if frozen:
@@ -68,8 +75,9 @@ def run(argv: list[str] | None = None) -> int:
                     background=background,
                 )
                 return 1
-        mac_preview = sys.platform == "darwin" and ui_hint == "native" and legacy_available
-        if executable is None and (not frozen or mac_preview):
+        if executable is None and preview_path:
+            executable = Path(preview_path)
+        if executable is None and not frozen:
             configured_ui = os.environ.get("PYTHIA_NATIVE_UI")
             if configured_ui:
                 candidate = Path(configured_ui).expanduser()
