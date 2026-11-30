@@ -895,7 +895,8 @@ private fun ActivityPage(connection: PythiaConnection) {
         intakeError = snapshot.takeUnless { it is Answer.Ok }
         if (snapshot is Answer.Ok) intake = snapshot
     }
-    val jobs = answer.rows("jobs")
+    val (activeJobs, finishedJobs) = answer.rows("jobs").partition { it["state"]?.text() == "running" }
+    val jobs = activeJobs + finishedJobs
     fun statusLabel(job: JsonObject): String {
         val state = job["state"]?.text()
         return when {
