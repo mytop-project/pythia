@@ -105,10 +105,14 @@ internal fun SettingsPage(connection: PythiaConnection) {
                 if (managerLocked) Text(manager?.get("reason")?.text().orEmpty())
             }
         }
-        if (syncOn != null) item {
-            ToggleRow("Sync with Droidtop", syncOn, enabled = !busy && syncAvailable) {
-                syncResult = null
-                confirmSync = !syncOn
+        if (syncOn != null || syncResult != null) item {
+            if (syncOn != null) {
+                ToggleRow("Sync with Droidtop", syncOn, enabled = !busy && syncAvailable) {
+                    syncResult = null
+                    confirmSync = !syncOn
+                }
+            } else {
+                Text("Sync with Droidtop", style = MaterialTheme.typography.titleMedium)
             }
             sync?.get("reason")?.text()?.takeIf(String::isNotBlank)?.let { Text(it) }
             when (val status = agentStatus) {
@@ -126,7 +130,12 @@ internal fun SettingsPage(connection: PythiaConnection) {
                 else -> AnswerMessage(status)
             }
             syncResult?.let {
-                AnswerMessage(it, if (syncOn) "Sync setting enabled." else "Pythia stops serving paired devices when it quits.")
+                val message = when (syncOn) {
+                    true -> "Sync setting enabled."
+                    false -> "Pythia stops serving paired devices when it quits."
+                    null -> "Sync setting saved. Refresh settings to see its current state."
+                }
+                AnswerMessage(it, message)
             }
         }
         item {
