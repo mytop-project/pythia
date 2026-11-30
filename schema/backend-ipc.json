@@ -2087,7 +2087,7 @@
     {
       "name": "set_up_windows_games",
       "params": [],
-      "returns": "none"
+      "returns": "answer"
     },
     {
       "name": "set_variant_details",

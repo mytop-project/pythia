@@ -119,7 +119,7 @@ fun LibraryScreen(connection: PythiaConnection) {
             }
             is PythiaState.Ready -> when (page) {
                 "Library" -> if (selected != null) {
-                    GamePage(connection, selected!!, onBack = { selected = null }, onFindBackups = { title, keys ->
+                    GamePage(connection, selected!!, onBack = { selected = null }, onActivity = { selected = null; page = "Activity" }, onFindBackups = { title, keys ->
                         saveSearch = title
                         saveKeys = keys
                         page = "Save backups"
@@ -454,7 +454,13 @@ private fun GameRow(connection: PythiaConnection, game: Card, restoreFocus: Bool
 }
 
 @Composable
-private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Unit, onFindBackups: (String, Set<String>) -> Unit) {
+private fun GamePage(
+    connection: PythiaConnection,
+    id: String,
+    onBack: () -> Unit,
+    onActivity: () -> Unit,
+    onFindBackups: (String, Set<String>) -> Unit,
+) {
     var detail by remember(id) { mutableStateOf<TypedAnswer<GetGameDetailResult>?>(null) }
     var detailRetry by remember(id) { mutableIntStateOf(0) }
     var play by remember(id) { mutableStateOf<Answer?>(null) }
@@ -462,6 +468,7 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
     var launchChoiceResult by remember(id) { mutableStateOf<Answer?>(null) }
     var showChoices by remember(id) { mutableStateOf(false) }
     var showHistory by remember(id) { mutableStateOf(false) }
+    var confirmWineSetup by remember(id) { mutableStateOf(false) }
     var editingCollections by remember(id) { mutableStateOf(false) }
     var notesDraft by remember(id) { mutableStateOf<String?>(null) }
     var notesResult by remember(id) { mutableStateOf<Answer?>(null) }
@@ -544,6 +551,10 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
                     }) { Text(if (busy) "Working…" else primary.label) }
                     if (play !is Answer.Ok) AnswerMessage(play)
                     if (play is Answer.Ok) primary.reason?.let { Text(it) }
+                    val launch = (play as? Answer.Ok)?.fields?.get("primary") as? JsonObject
+                    if (launch?.get("fix")?.text() == "wine") {
+                        TextButton(enabled = !busy, onClick = { confirmWineSetup = true }) { Text("Set up Windows games…") }
+                    }
                     result?.let { AnswerMessage(it, "Done") }
                 }
                 item {
@@ -757,6 +768,29 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
         }
     }
     LaunchedEffect(id) { backFocus.requestFocus() }
+    if (confirmWineSetup) {
+        AlertDialog(
+            onDismissRequest = { confirmWineSetup = false },
+            title = { Text("Set up Windows games?") },
+            text = { Text("Pythia downloads Wine Staging from Kron4ek’s Wine-Builds and unpacks it into its own runners folder. Each Windows game runs in its own Wine prefix.") },
+            confirmButton = {
+                TextButton(enabled = !busy, onClick = {
+                    confirmWineSetup = false
+                    busy = true
+                    result = null
+                    scope.launch {
+                        try {
+                            val started = connection.call { setUpWindowsGames() }
+                            if (started is Answer.Ok) onActivity() else result = started
+                        } finally {
+                            busy = false
+                        }
+                    }
+                }) { Text("Set up") }
+            },
+            dismissButton = { TextButton(onClick = { confirmWineSetup = false }) { Text("Cancel") } },
+        )
+    }
     if (editingCollections) GameCollectionsDialog(connection, id) { editingCollections = false }
     removingStore?.let { platform ->
         AlertDialog(

@@ -238,6 +238,7 @@ class Backend:
         self._look = LookSlot()
         self._adding_reviews: set[str | None] = set()
         self._copying_shared_games: set[tuple[str, str]] = set()
+        self._wine_setup_lock = threading.Lock()
         self._log_handler = _UiLogHandler(self)
         logger.addHandler(self._log_handler)
         self.refresh_games()
@@ -1827,14 +1828,37 @@ class Backend:
             "using": folder_launch.wine(),
         }
 
-    @method()
+    @method(returns="answer")
+    @_guarded
     def set_up_windows_games(self):
         """Fetches and unpacks the latest Wine build into Pythia's runners
         folder, as a job on the Activity page."""
-        job = self._job_start("wine", "Set up Windows games", "Wine build")
-        threading.Thread(target=self._wine_setup_worker, args=(job,), daemon=True).start()
+        from pythia import wine_setup
+
+        if not wine_setup.supported():
+            return self._unavailable("set_up_windows_games", "Pythia cannot set up Wine on this system.")
+        if not self._wine_setup_lock.acquire(blocking=False):
+            return {"status": "error", "message": "Windows game setup is already running. See Activity."}
+        job = None
+        try:
+            job = self._job_start("wine", "Set up Windows games", "Wine build")
+            threading.Thread(target=self._wine_setup_worker, args=(job,), daemon=True).start()
+        except Exception:  # noqa: BLE001 -- release the setup lock if the job cannot start
+            self._wine_setup_lock.release()
+            logger.exception("Could not start setting up Windows games")
+            message = "Could not start Windows game setup. Try again."
+            if job is not None:
+                self._job_finish(job, message, ok=False)
+            return {"status": "error", "message": message}
+        return {"status": "ok", "job": job}
 
     def _wine_setup_worker(self, job: str):
+        try:
+            self._install_wine_for_job(job)
+        finally:
+            self._wine_setup_lock.release()
+
+    def _install_wine_for_job(self, job: str):
         from pythia import wine_setup
 
         last = [-1]
@@ -1853,6 +1877,10 @@ class Backend:
             done = wine_setup.install(progress, build)
         except wine_setup.SetupError as ex:
             self._job_finish(job, str(ex), ok=False)
+            return
+        except Exception:  # noqa: BLE001 -- a worker failure must end the visible job
+            logger.exception("Windows game setup failed")
+            self._job_finish(job, "Could not set up Windows games. See the Pythia log for details.", ok=False)
             return
         self._job_finish(job, f"Windows games are set up: {done['name']}")
         self.refresh_games()
