@@ -206,11 +206,15 @@ fun LibraryScreen(connection: PythiaConnection) {
                             val platforms = remember(answer.value) { libraryFilterOptions(answer.value.games.flatMap { it.platforms }) }
                             val systems = remember(answer.value) { libraryFilterOptions(answer.value.games.flatMap { it.systems }) }
                             var systemNames by remember(connection) { mutableStateOf(emptyMap<String, String>()) }
-                            LaunchedEffect(connection, answer.value.version) {
+                            var systemNamesFailed by remember(connection) { mutableStateOf(false) }
+                            var systemNamesRetry by remember(connection) { mutableIntStateOf(0) }
+                            LaunchedEffect(connection, answer.value.version, systemNamesRetry) {
+                                systemNamesFailed = false
+                                if (systems.isEmpty()) return@LaunchedEffect
                                 val loaded = connection.gameSystems()
                                 if (loaded is TypedAnswer.Ok) {
                                     systemNames = loaded.value.systems.associate { it.systemId to it.systemName }
-                                }
+                                } else systemNamesFailed = true
                             }
                             val stores = remember(answer.value) { libraryFilterOptions(answer.value.games.flatMap { it.stores }) }
                             val runners = remember(answer.value) { libraryFilterOptions(answer.value.games.flatMap { it.runners }) }
@@ -238,6 +242,14 @@ fun LibraryScreen(connection: PythiaConnection) {
                                     optionLabel = { collectionNames[it] ?: it },
                                 ) { collectionFilter = it }
                                 TextButton(onClick = { managingCollections = true }) { Text("Manage collections…") }
+                            }
+                            if (systemNamesFailed) {
+                                TextButton(onClick = {
+                                    systemNamesFailed = false
+                                    systemNamesRetry++
+                                }) {
+                                    Text("Retry loading system names")
+                                }
                             }
                             collectionError?.takeUnless { loadingCollections }?.let {
                                 AnswerMessage(it)
