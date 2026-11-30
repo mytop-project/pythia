@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -140,6 +141,18 @@ fun LibraryScreen(connection: PythiaConnection) {
                 "Diagnostics" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Diagnostics", style = MaterialTheme.typography.titleLarge)
                     DiagnosticActions(connection)
+                    when (val info = s.systemInfo) {
+                        null -> LoadingStatus("Loading system information…")
+                        is Answer.Ok -> {
+                            val folders = listOf("app_data_folder" to "App data folder", "sync_folder" to "Sync folder")
+                            for ((key, label) in folders) {
+                                val path = info.fields[key]?.text()?.takeIf(String::isNotBlank) ?: continue
+                                Text(label, style = MaterialTheme.typography.labelMedium)
+                                SelectionContainer { Text(path) }
+                            }
+                        }
+                        else -> AnswerMessage(info)
+                    }
                 }
                 else -> Unit
             }
