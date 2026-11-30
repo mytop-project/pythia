@@ -6,12 +6,14 @@ import sys
 from pythia.util.log import logger
 
 
-def request_existing_window() -> int | None:
+def request_existing_window(*, native_only: bool = False) -> int | None:
     """Ask the resident host to open its window and report a failed request."""
     from pythia import instance
 
     messages: list[str] = []
-    result = instance.request("show", on_line=messages.append)
+    result = instance.request("show_native" if native_only else "show", on_line=messages.append)
+    if native_only and result == 2 and messages == ["This Pythia does not know 'show_native'."]:
+        messages = ["The running Pythia instance cannot confirm it uses the shared UI. Quit it and start Pythia again with --ui native."]
     if result not in (None, 0):
         report_startup_error(
             "\n".join(messages) or "The running Pythia instance could not open its window.",

@@ -42,7 +42,7 @@ def run(argv: list[str] | None = None) -> int:
             return 1
         break
     # Validate the request before forwarding it to an already running Pythia.
-    existing = instance.request("ping") if background else request_existing_window()
+    existing = instance.request("ping") if background else request_existing_window(native_only=ui_hint == "native")
     if existing is not None:
         return existing
 
@@ -107,7 +107,9 @@ def run(argv: list[str] | None = None) -> int:
     if executable is not None:
         from pythia.ui import native_host
 
-        return native_host.run(executable, error_console=error_console, background=background)
+        return native_host.run(
+            executable, error_console=error_console, background=background, native_only=ui_hint == "native",
+        )
 
     from pythia.ui import mode
 
