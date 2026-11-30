@@ -50,10 +50,11 @@ private enum class LibrarySort(val label: String) {
 @OptIn(ExperimentalLayoutApi::class)
 fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = false) {
     val state by connection.state.collectAsState()
+    val connected = state is PythiaState.Ready
     var page by remember { mutableStateOf(if (startInDiagnostics) "Diagnostics" else "Library") }
-    var codePairingRequest by remember(connection) { mutableStateOf<Answer?>(null) }
-    var submittingPairingCode by remember(connection) { mutableStateOf(false) }
-    val pairingScope = rememberCoroutineScope()
+    var codePairingRequest by remember(connection, connected) { mutableStateOf<Answer?>(null) }
+    var submittingPairingCode by remember(connection, connected) { mutableStateOf(false) }
+    val pairingScope = key(connection, connected) { rememberCoroutineScope() }
     var startupConfigRead by remember(connection) { mutableStateOf(false) }
     var selected by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
@@ -81,7 +82,6 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
     var saveKeys by remember { mutableStateOf(emptySet<String>()) }
     var downloadFolder by remember(connection) { mutableStateOf("") }
     val search = query.trim()
-    val connected = state is PythiaState.Ready
     var automaticUpdate by remember(connection) { mutableStateOf<Answer.Ok?>(null) }
     var dismissedUpdate by remember(connection) { mutableStateOf<String?>(null) }
     var updateChannelRevision by remember(connection) { mutableIntStateOf(0) }
