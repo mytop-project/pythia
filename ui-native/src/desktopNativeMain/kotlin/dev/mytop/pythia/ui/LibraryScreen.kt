@@ -1313,6 +1313,9 @@ private fun ActivityPage(connection: PythiaConnection) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     jobsError?.let { AnswerMessage(it) }
+                    if (inspected?.get("log_truncated")?.text() == "true") {
+                        Text("Showing recent log entries. See Diagnostics for the full application log.")
+                    }
                     if (inspected == null) {
                         Text("This job is no longer in Activity.")
                     } else if (lines.isEmpty()) {

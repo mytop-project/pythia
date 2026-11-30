@@ -56,6 +56,8 @@ from pythia.util.log import logger
 
 _UI_LOG_LIMIT = 500
 _JOB_LIMIT = 100
+_JOB_LOG_LINES = 40
+_JOB_LOG_LINE_LENGTH = 256
 # Slot arguments that are secrets: never written to the log, shown as "***".
 _SECRET_ARG_SLOTS = {"set_account_credential": {2}}
 
@@ -445,7 +447,13 @@ class Backend:
         with self._lock:
             job = next((j for j in self._jobs if j["id"] == job_id), None)
             if job is not None:
-                job["log"].append(line)
+                shortened = len(line) > _JOB_LOG_LINE_LENGTH
+                job["log"].append(f"{line[:_JOB_LOG_LINE_LENGTH - 1]}…" if shortened else line)
+                if len(job["log"]) > _JOB_LOG_LINES:
+                    del job["log"][:-_JOB_LOG_LINES]
+                    shortened = True
+                if shortened:
+                    job["log_truncated"] = True
         self._log(line)
 
     def _cancel_flag(self, job_id: str):
