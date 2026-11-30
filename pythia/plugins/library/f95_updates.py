@@ -244,10 +244,14 @@ def run_update_check(log=None, should_cancel=None) -> dict:
                 for u in entry.get("available_updates", [])
                 if not (u.get("source") == "f95checker" and u.get("for") == scope)
             ]
-            if installed_version and result["version"] and result["version"] != installed_version:
+            reported_version = result["version"]
+            has_update = bool(installed_version and reported_version and reported_version != installed_version)
+            if has_update and versions.orderable(installed_version) and versions.orderable(reported_version):
+                has_update = versions.compare_loose(reported_version.strip(), installed_version.strip()) > 0
+            if has_update:
                 update = {
                     "platform": "unknown",
-                    "version": result["version"],
+                    "version": reported_version,
                     "source": "f95checker",
                     "thread_id": thread_id,
                     "detected_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
