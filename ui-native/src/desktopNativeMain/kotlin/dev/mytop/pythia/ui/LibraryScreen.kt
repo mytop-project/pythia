@@ -1625,7 +1625,13 @@ private fun ActivityPage(connection: PythiaConnection) {
             runJobAction("Clearing finished jobs…") { connection.call { clearFinishedJobs() } }
         }) { Text("Clear all finished jobs") } }
         item {
-            if (workingJob == null) working?.let { LoadingStatus(it) }
+            if (workingJob == null || visibleJobs.none { it["id"]?.text() == workingJob }) {
+                working?.let { LoadingStatus(it) }
+            }
+            jobFeedback?.takeIf { (id, _) -> visibleJobs.none { it["id"]?.text() == id } }?.let { (_, outcome) ->
+                val stopping = (outcome as? Answer.Ok)?.fields?.get("stopping")?.text() == "true"
+                AnswerMessage(outcome, if (stopping) "Cancellation requested." else null)
+            }
             if ((answer == null && jobsError == null) || (intake == null && intakeError == null)) {
                 LoadingStatus("Loading activity…")
             }
