@@ -2294,7 +2294,8 @@
     {
       "name": "sync_all_accounts",
       "params": [],
-      "returns": "answer"
+      "returns": "answer",
+      "async": true
     },
     {
       "name": "turn_agent_back_on",

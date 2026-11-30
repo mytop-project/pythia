@@ -1877,6 +1877,7 @@ class Backend:
 
     @method(returns="answer")
     @_guarded
+    @_off_the_main_thread
     def sync_all_accounts(self):
         """Library > Refresh all sources: every connected game source, one job each.
         Zero connected sources is a real answer, not an error."""
