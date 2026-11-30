@@ -193,6 +193,7 @@ private fun ExportDiagnosticsDialog(connection: PythiaConnection, onClose: () ->
     var working by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val report = (result as? Answer.Ok)?.fields?.get("report")?.text()
+    var openResult by remember { mutableStateOf<Answer?>(null) }
 
     AlertDialog(
         onDismissRequest = { if (working == null) onClose() },
@@ -234,13 +235,26 @@ private fun ExportDiagnosticsDialog(connection: PythiaConnection, onClose: () ->
                     (result as? Answer.Ok)?.fields?.get("log")?.text()?.takeIf { it.isNotBlank() }?.let {
                         SelectionContainer { Text("Log saved to $it") }
                     }
+                    TextButton(enabled = working == null, onClick = open@{
+                        if (working != null) return@open
+                        working = "Opening export folder…"
+                        openResult = null
+                        scope.launch {
+                            try { openResult = connection.call { openPath(path) } }
+                            finally { working = null }
+                        }
+                    }) { Text("Open export folder") }
+                    openResult?.let { AnswerMessage(it) }
                 }
                 working?.let { LoadingStatus(it) }
                 result?.let { AnswerMessage(it) }
             }
         },
         confirmButton = {
-            if (!report.isNullOrBlank()) TextButton(onClick = onClose) { Text("Done") }
+            if (!report.isNullOrBlank()) TextButton(
+                enabled = working == null,
+                onClick = { if (working == null) onClose() },
+            ) { Text("Done") }
             else TextButton(enabled = working == null && path.isNotBlank(), onClick = export@{
                 if (working != null || !report.isNullOrBlank() || path.isBlank()) return@export
                 val destination = path
