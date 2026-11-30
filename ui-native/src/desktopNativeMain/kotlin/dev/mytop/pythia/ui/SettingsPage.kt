@@ -9,6 +9,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import dev.droidtop.lib.ui.contract.Answer
 import kotlinx.coroutines.delay
@@ -299,6 +301,8 @@ internal fun SettingsPage(connection: PythiaConnection) {
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
 internal fun DiagnosticLog(connection: PythiaConnection) {
+    @Suppress("DEPRECATION")
+    val clipboard = LocalClipboardManager.current
     var answer by remember(connection) { mutableStateOf<Answer?>(null) }
     var refresh by remember(connection) { mutableIntStateOf(0) }
     var live by remember(connection) { mutableStateOf(true) }
@@ -306,6 +310,7 @@ internal fun DiagnosticLog(connection: PythiaConnection) {
     var confirmClear by remember(connection) { mutableStateOf(false) }
     var clearing by remember(connection) { mutableStateOf(false) }
     var clearResult by remember(connection) { mutableStateOf<Answer?>(null) }
+    var copied by remember(connection) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(connection, refresh, live) {
         if (!live) {
@@ -321,11 +326,25 @@ internal fun DiagnosticLog(connection: PythiaConnection) {
                 delay(750) // Coalesce bursts into one snapshot while Diagnostics is visible.
             }
     }
+    val allEntries = answer.rows("entries").asReversed()
+    val entries = if (onlyProblems) allEntries.filter {
+        it["level"]?.text() in setOf("warn", "error", "critical")
+    } else allEntries
+    fun entryLabel(entry: JsonObject): String = listOf("ts", "level", "source", "slot")
+        .mapNotNull { key -> entry[key]?.text()?.takeIf(String::isNotBlank) }.joinToString(" · ")
     Text("Recent log entries", style = MaterialTheme.typography.titleMedium)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(selected = live, onClick = { live = !live }, label = { Text("Live updates") })
-        FilterChip(selected = onlyProblems, onClick = { onlyProblems = !onlyProblems }, label = { Text("Warnings and errors") })
+        FilterChip(selected = onlyProblems, onClick = { onlyProblems = !onlyProblems; copied = false }, label = { Text("Warnings and errors") })
+        TextButton(enabled = entries.isNotEmpty() && !clearing, onClick = {
+            clipboard.setText(AnnotatedString(entries.joinToString("\n") { entry ->
+                listOf(entryLabel(entry), entry["message"]?.text().orEmpty())
+                    .filter(String::isNotBlank).joinToString(" — ")
+            }))
+            copied = true
+        }) { Text("Copy visible log") }
         TextButton(enabled = answer != null && !clearing, onClick = {
+            copied = false
             answer = null
             refresh++
         }) { Text("Refresh log") }
@@ -333,14 +352,11 @@ internal fun DiagnosticLog(connection: PythiaConnection) {
             Text("Clear recent entries…")
         }
     }
+    if (copied) Text("Log entries copied.")
     clearResult?.let { AnswerMessage(it, "Recent entries cleared.") }
     when (val snapshot = answer) {
         null -> LoadingStatus("Loading the diagnostics log…")
         is Answer.Ok -> {
-            val allEntries = snapshot.rows("entries").asReversed()
-            val entries = if (onlyProblems) allEntries.filter {
-                it["level"]?.text() in setOf("warn", "error", "critical")
-            } else allEntries
             if (entries.isEmpty()) {
                 Text(if (allEntries.isEmpty()) "No log entries yet." else "No warnings or errors in the recent log.")
             } else {
@@ -350,12 +366,7 @@ internal fun DiagnosticLog(connection: PythiaConnection) {
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         items(entries) { entry ->
-                            val label = listOfNotNull(
-                                entry["ts"]?.text()?.takeIf(String::isNotBlank),
-                                entry["level"]?.text()?.takeIf(String::isNotBlank),
-                                entry["source"]?.text()?.takeIf(String::isNotBlank),
-                                entry["slot"]?.text()?.takeIf(String::isNotBlank),
-                            ).joinToString(" · ")
+                            val label = entryLabel(entry)
                             Column {
                                 if (label.isNotBlank()) Text(label, style = MaterialTheme.typography.labelMedium)
                                 Text(entry["message"]?.text().orEmpty())
@@ -381,6 +392,7 @@ internal fun DiagnosticLog(connection: PythiaConnection) {
                 TextButton(enabled = !clearing, onClick = {
                     if (clearing) return@TextButton
                     clearing = true
+                    copied = false
                     clearResult = null
                     scope.launch {
                         try {
