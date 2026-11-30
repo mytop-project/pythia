@@ -88,7 +88,8 @@ internal fun DownloadsPage(
     val detected = intake.rows("detected")
         .mapNotNull { it["path"]?.text()?.takeIf(String::isNotBlank) }
         .distinct()
-    val intakeCurrent = intake is Answer.Ok && loadError == null && !loadingIntake
+    fun hasCurrentIntake() = intake is Answer.Ok && loadError == null && !loadingIntake
+    val intakeCurrent = hasCurrentIntake()
 
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
@@ -132,7 +133,8 @@ internal fun DownloadsPage(
                 watcher["program"]?.text()?.takeIf(String::isNotBlank)?.let {
                     Text("Watching while this program runs: $it. Stopping the watch leaves the program running.")
                 }
-                Button(enabled = !busy && !stopping && intakeCurrent, onClick = {
+                Button(enabled = !busy && !stopping && intakeCurrent, onClick = stop@{
+                    if (!hasCurrentIntake()) return@stop
                     runAction("Stopping the folder watch…") {
                         val stopped = connection.call { stopWatch() }
                         if (stopped is Answer.Ok) {
@@ -201,7 +203,7 @@ internal fun DownloadsPage(
                     }
                 }) { Text("Browse for program…") }
                 Button(enabled = !busy && intakeCurrent && folder.isNotBlank() && canUseDownloader, onClick = start@{
-                    if (!intakeCurrent || !canUseDownloader) return@start
+                    if (!hasCurrentIntake() || !canUseDownloader || (downloader.isNotEmpty() && loadingDownloaders)) return@start
                     val selectedDownloader = downloader
                     val selectedProgram = program.trim()
                     val selectedFolder = folder.trim()
@@ -238,11 +240,13 @@ internal fun DownloadsPage(
                 val filename = path.substringAfterLast('/').substringAfterLast('\\').ifBlank { path }
                 Text(filename, style = MaterialTheme.typography.titleMedium)
                 if (filename != path) Text(path, style = MaterialTheme.typography.bodySmall)
-                TextButton(enabled = !busy && intakeCurrent, onClick = { selected = path }) {
+                TextButton(enabled = !busy && intakeCurrent, onClick = {
+                    if (!busy && hasCurrentIntake()) selected = path
+                }) {
                     Text("Add to library…")
                 }
                 TextButton(enabled = !busy && intakeCurrent, onClick = {
-                    if (busy) return@TextButton
+                    if (busy || !hasCurrentIntake()) return@TextButton
                     runAction("Dismissing download…") {
                         dismissingPath = path
                         try {
