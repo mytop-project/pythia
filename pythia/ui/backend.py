@@ -2155,7 +2155,7 @@ class Backend:
     @_off_the_main_thread
     def forget_game(self, game_id: str):
         """Remove this system's record of a game. Files on disk are untouched."""
-        games_db.delete_game(game_id)
+        games_db.delete_game(game_id, strict=True)
         self.refresh_games()
         return {"status": "ok"}
 
