@@ -1017,7 +1017,9 @@ private fun EngineCompatibilityDialog(
                     failure = null
                     scope.launch {
                         try {
-                            val response = connection.call { enablePlatform(gameId, platformToPrepare) }
+                            val response = connection.call {
+                                enablePlatform(gameId, platformToPrepare, expectedPath = path)
+                            }
                             if (response is Answer.Ok) {
                                 onClose()
                                 onActivity()
@@ -1061,7 +1063,10 @@ private fun EngineCompatibilityDialog(
                                     requirements.isNotEmpty() -> requirements.joinToString(", ")
                                     else -> "Unavailable for this install"
                                 })
-                                if (status["supported"]?.text() != "true" && status["fixable"]?.text() == "true") {
+                                if (
+                                    status["supported"]?.text() != "true" && status["fixable"]?.text() == "true" &&
+                                    !loaded.fields["path"]?.text().isNullOrBlank()
+                                ) {
                                     TextButton(onClick = {
                                         failure = null
                                         target = platform

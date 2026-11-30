@@ -1026,6 +1026,11 @@
         {
           "name": "platform",
           "type": "string"
+        },
+        {
+          "name": "expected_path",
+          "type": "string",
+          "optional": true
         }
       ],
       "returns": "none"

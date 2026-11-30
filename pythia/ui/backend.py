@@ -2033,18 +2033,20 @@ class Backend:
         )
 
     @method("string", "string")
-    def enable_platform(self, game_id: str, platform: str):
+    def enable_platform(self, game_id: str, platform: str, expected_path: str = ""):
         """Run the engine plugin's own remediation for one platform (Ren'Py's
         renpy_patch, for instance). Writes into the game folder; the page confirms first."""
         job = self._job_start("enable", f"Enable {platform}", game_id)
-        threading.Thread(target=self._enable_worker, args=(game_id, platform, job), daemon=True).start()
+        threading.Thread(target=self._enable_worker, args=(game_id, platform, job, expected_path), daemon=True).start()
 
-    def _enable_worker(self, game_id: str, platform: str, job: str):
+    def _enable_worker(self, game_id: str, platform: str, job: str, expected_path: str = ""):
         from pythia.plugins import engine as engine_plugins
         from pythia.plugins.context import PluginContext
 
         try:
             _entry, _group, variant = self._own_install(game_id)
+            if expected_path and (variant is None or str(variant["path"]) != expected_path):
+                raise ValueError("The game folder changed. Reopen Engine Compatibility and confirm the current folder.")
             plugin = None
             if variant is not None:
                 kind = (variant.get("source") or {}).get("kind")
