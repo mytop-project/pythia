@@ -25,7 +25,8 @@ private fun String?.isFinishedPairing(): Boolean = this == "paired" || this == "
 internal fun DevicesPage(
     connection: PythiaConnection,
     codePairingRequest: Answer?,
-    onCodePairingRequestChanged: (Answer?) -> Unit,
+    submittingPairingCode: Boolean,
+    onSubmitPairingCode: (String) -> Unit,
     onActivity: () -> Unit,
 ) {
     var devices by remember(connection) { mutableStateOf<Answer?>(null) }
@@ -62,11 +63,12 @@ internal fun DevicesPage(
             pairingStatusUnavailable = matchingJob == null
         }
     }
-    suspend fun startPairing(request: PairingRequest) {
+    LaunchedEffect(codePairingRequest) {
+        if (codePairingRequest is Answer.Ok) code = ""
+    }
+    fun startPairing(request: PairingRequest) {
         if (request.mode == "typed") {
-            val requestAnswer = connection.call { pairWithCode(request.code) }
-            onCodePairingRequestChanged(requestAnswer)
-            if (requestAnswer is Answer.Ok) code = ""
+            onSubmitPairingCode(request.code)
         } else {
             result = null
             status = null
@@ -236,15 +238,16 @@ internal fun DevicesPage(
             val invalidLength = numericCode && pairingCode.isNotEmpty() && pairingCode.length != 6
             OutlinedTextField(
                 code, { code = it }, label = { Text("Code shown on a handheld") },
+                enabled = !submittingPairingCode,
                 singleLine = true, modifier = Modifier.fillMaxWidth(), isError = invalidLength,
                 supportingText = { Text("Enter six digits or paste the QR code text.") },
             )
-            TextButton(enabled = !busy && mode.isEmpty() && !pairingJobPending && pairingCode.isNotEmpty() && !invalidLength,
+            TextButton(enabled = !busy && !submittingPairingCode && mode.isEmpty() && !pairingJobPending && pairingCode.isNotEmpty() && !invalidLength,
                 onClick = {
-                    onCodePairingRequestChanged(null)
                     result = null
                     requestPairing(PairingRequest("typed", pairingCode))
                 }) { Text("Pair using this code") }
+            if (submittingPairingCode) LoadingStatus("Starting pairing…")
             codePairingRequest?.let { request ->
                 when {
                     pairingStatusUnavailable -> {

@@ -40,6 +40,8 @@ fun LibraryScreen(connection: PythiaConnection) {
     val state by connection.state.collectAsState()
     var page by remember { mutableStateOf("Library") }
     var codePairingRequest by remember(connection) { mutableStateOf<Answer?>(null) }
+    var submittingPairingCode by remember(connection) { mutableStateOf(false) }
+    val pairingScope = rememberCoroutineScope()
     var startupConfigRead by remember(connection) { mutableStateOf(false) }
     var selected by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
@@ -163,7 +165,20 @@ fun LibraryScreen(connection: PythiaConnection) {
                 "Devices" -> DevicesPage(
                     connection,
                     codePairingRequest = codePairingRequest,
-                    onCodePairingRequestChanged = { codePairingRequest = it },
+                    submittingPairingCode = submittingPairingCode,
+                    onSubmitPairingCode = { code ->
+                        if (!submittingPairingCode) {
+                            submittingPairingCode = true
+                            codePairingRequest = null
+                            pairingScope.launch {
+                                try {
+                                    codePairingRequest = connection.call { pairWithCode(code) }
+                                } finally {
+                                    submittingPairingCode = false
+                                }
+                            }
+                        }
+                    },
                     onActivity = { page = "Activity" },
                 )
                 "Save backups" -> key(selected) {
