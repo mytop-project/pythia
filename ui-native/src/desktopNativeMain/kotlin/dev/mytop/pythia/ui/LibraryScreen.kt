@@ -98,7 +98,13 @@ fun LibraryScreen(connection: PythiaConnection) {
                         FilterChip(installed, { installed = !installed }, label = { Text("Installed") })
                         FilterChip(favourites, { favourites = !favourites }, label = { Text("Favourites") })
                         TextButton(enabled = !s.refreshingGames, onClick = connection::refreshGames) {
-                            Text(if (s.refreshingGames) "Refreshing…" else "Refresh")
+                            Text(
+                                when {
+                                    s.refreshingGames -> "Refreshing…"
+                                    s.games is TypedAnswer.Other -> "Retry loading games"
+                                    else -> "Refresh"
+                                },
+                            )
                         }
                     }
                     s.gamesRefreshError?.let {
