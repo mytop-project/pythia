@@ -181,7 +181,6 @@ def add(rows: list[dict], should_cancel=None) -> dict:
         if not row.get("keep", True):
             continue
         game_id = row.get("link_to") or None
-        base_versions = {f["version"] for f in row["folders"] if f.get("kind", "game") == "game" and f.get("version")}
         ok_paths = []
         failed_folders = []
         for f in row["folders"]:
@@ -206,6 +205,14 @@ def add(rows: list[dict], should_cancel=None) -> dict:
         if found is None:
             continue
         _path, entry = found
+        base_versions = {f["version"] for f in ok_paths if f.get("kind", "game") == "game" and f.get("version")}
+        base_versions.update(
+            group["version"]
+            for group in entry.get("versions") or []
+            if group.get("version") and any(
+                variant.get("kind", "game") == "game" for variant in group.get("variants") or []
+            )
+        )
         for f in ok_paths:
             for group_ in entry.get("versions") or []:
                 for variant in group_.get("variants") or []:
