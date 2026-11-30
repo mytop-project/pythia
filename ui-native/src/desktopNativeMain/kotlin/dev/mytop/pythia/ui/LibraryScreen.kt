@@ -610,10 +610,19 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
                     }
                 }
                 if (game.availableUpdates.isNotEmpty()) {
-                    item { Text("Updates found", style = MaterialTheme.typography.titleMedium) }
+                    item {
+                        Text("Updates found", style = MaterialTheme.typography.titleMedium)
+                        Text("Get the update from its source, then add the updated game folder.")
+                    }
                     items(game.availableUpdates.distinct()) { update ->
                         val version = update["version"]?.text().orEmpty()
-                        Text(if (version.isBlank()) "A newer version was reported." else "Version $version")
+                        val source = update["source"]?.text()?.takeIf(String::isNotBlank)
+                        val folder = update["for"]?.text()?.takeIf(String::isNotBlank)
+                        Column {
+                            Text(if (version.isBlank()) "A newer version was reported" else "Version $version")
+                            source?.let { Text("Reported by $it", style = MaterialTheme.typography.bodySmall) }
+                            folder?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        }
                     }
                 }
                 item {
@@ -641,7 +650,7 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
-                        value = draft, onValueChange = { storeDraft = it }, enabled = !savingStore,
+                        value = draft, onValueChange = { storeDraft = it; storeResult = null }, enabled = !savingStore,
                         singleLine = true, label = { Text("Store URL or DLsite work code") },
                     )
                     storeResult?.let { AnswerMessage(it) }
