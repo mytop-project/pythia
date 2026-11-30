@@ -221,6 +221,7 @@ class Backend:
         self._games_version = ""
         self._collections_version = ""
         self._lock = threading.Lock()
+        self._preparing_games: set[str] = set()
         self._syncing_accounts: set[str] = set()
         from pythia.pairing_offers import PairingOffers
 
@@ -2293,11 +2294,27 @@ class Backend:
     def enable_platform(self, game_id: str, platform: str, expected_path: str = ""):
         """Run the engine plugin's own remediation for one platform (Ren'Py's
         renpy_patch, for instance). Writes into the game folder; the page confirms first."""
-        job = self._job_start("enable", f"Enable {platform}", expected_path or game_id)
+        with self._lock:
+            if game_id in self._preparing_games:
+                raise ValueError("Engine setup is already running for this game. See Activity for progress.")
+            self._preparing_games.add(game_id)
+
+        def prepare(job_id: str):
+            try:
+                self._enable_worker(game_id, platform, job_id, expected_path)
+            finally:
+                with self._lock:
+                    self._preparing_games.discard(game_id)
+
+        job = None
         try:
-            threading.Thread(target=self._enable_worker, args=(game_id, platform, job, expected_path), daemon=True).start()
-        except RuntimeError:
-            self._job_finish(job, "Could not start engine setup. Try again.", ok=False)
+            job = self._job_start("enable", f"Enable {platform}", expected_path or game_id)
+            threading.Thread(target=prepare, args=(job,), daemon=True).start()
+        except Exception:
+            with self._lock:
+                self._preparing_games.discard(game_id)
+            if job is not None:
+                self._job_finish(job, "Could not start engine setup. Try again.", ok=False)
             raise
 
     def _enable_worker(self, game_id: str, platform: str, job: str, expected_path: str = ""):
