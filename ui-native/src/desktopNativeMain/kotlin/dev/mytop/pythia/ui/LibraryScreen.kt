@@ -1823,6 +1823,7 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
     var submittedReview by remember(connection) { mutableStateOf<String?>(null) }
     var inspectedJob by remember(connection) { mutableStateOf<String?>(null) }
     var copiedFolderToImport by remember(connection) { mutableStateOf<String?>(null) }
+    var confirmClearJobs by remember(connection) { mutableStateOf(false) }
     var jobQuery by remember(connection) { mutableStateOf("") }
     var answer by remember { mutableStateOf<Answer?>(null) }
     var result by remember { mutableStateOf<Answer?>(null) }
@@ -1923,7 +1924,13 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
             }
         }
         item { TextButton(enabled = !busy && jobsError == null && finishedJobs.any { it["state"]?.text() in listOf("done", "failed") }, onClick = {
-            if (jobsError == null) runJobAction("Clearing finished jobs…") { connection.call { clearFinishedJobs() } }
+            if (!busy && jobsError == null) {
+                if (finishedJobs.any { it["state"]?.text() == "failed" && !it["copied_folder"]?.text().isNullOrBlank() }) {
+                    confirmClearJobs = true
+                } else {
+                    runJobAction("Clearing finished jobs…") { connection.call { clearFinishedJobs() } }
+                }
+            }
         }) { Text("Clear all finished jobs") } }
         item {
             if (workingJob == null || visibleJobs.none { it["id"]?.text() == workingJob }) {
@@ -2011,6 +2018,22 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
                 }
             }
         }
+    }
+    if (confirmClearJobs) {
+        AlertDialog(
+            onDismissRequest = { confirmClearJobs = false },
+            title = { Text("Clear finished jobs?") },
+            text = { Text("This removes the Add copied folder shortcuts from Activity. The copied files stay on disk and can still be added from Library.") },
+            confirmButton = {
+                TextButton(enabled = !busy && jobsError == null, onClick = {
+                    if (!busy && jobsError == null) {
+                        confirmClearJobs = false
+                        runJobAction("Clearing finished jobs…") { connection.call { clearFinishedJobs() } }
+                    }
+                }) { Text("Clear finished jobs") }
+            },
+            dismissButton = { TextButton(onClick = { confirmClearJobs = false }) { Text("Cancel") } },
+        )
     }
     copiedFolderToImport?.let { folder ->
         AddGameDialog(connection, onClose = { copiedFolderToImport = null }, onActivity = { jobsRefresh++ }, detectedPath = folder)
