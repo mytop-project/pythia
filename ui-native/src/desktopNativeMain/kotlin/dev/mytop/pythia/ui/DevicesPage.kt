@@ -168,7 +168,7 @@ internal fun DevicesPage(connection: PythiaConnection, onActivity: () -> Unit) {
                                 val address = place["address"]?.text()?.takeIf(String::isNotBlank) ?: return@mapNotNull null
                                 address to place["label"]?.text().orEmpty()
                             }.distinctBy { it.first }
-                            Text("On Droidtop, open Computers and handhelds, choose Pair a computer, then enter an address below and the code above.")
+                            Text("On Droidtop, go to Settings → Network → Computers and handhelds → Pair a computer. Enter an address below and the code above.")
                             if (places.isEmpty()) {
                                 Text("No computer address is available. Check your network and start pairing again.")
                             }

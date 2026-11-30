@@ -36,7 +36,7 @@ def pair_with(args: dict, say: Say) -> int:
 
 def pair_show(_args: dict, say: Say) -> int:
     shown = pair.show()
-    say("On droidtop: Settings > Computers > Pair a computer > Use a code from the computer.")
+    say("On Droidtop: Settings > Network > Computers and handhelds > Pair a computer.")
     for place in shown["places"]:
         say(f"Address: {place['address']}  ({place['label']})")
     say(f"Code:    {shown['code'][:3]} {shown['code'][3:]}")
@@ -58,7 +58,7 @@ def pair_show(_args: dict, say: Say) -> int:
 def devices(_args: dict, say: Say) -> int:
     found = store.devices()
     if not found:
-        say("No handheld is paired. On droidtop: Settings > Computers > Pair a computer.")
+        say("No handheld is paired. On Droidtop: Settings > Network > Computers and handhelds > Pair a computer.")
     for d in found:
         say(f"{d['id'][:16]}  {d['name']}")
     return 0
