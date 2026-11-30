@@ -188,8 +188,9 @@ def add(rows: list[dict], should_cancel=None) -> dict:
             decision = {"action": "link", "game_id": game_id} if game_id else {"action": "new"}
             result = onboarding.onboard(f["path"], decision=decision)
             if result.get("status") != "ok":
-                failures.append({"name": row["name"], "path": f["path"], "message": result.get("message", "")})
-                failed_folders.append(f)
+                message = result.get("message") or "Pythia could not add this folder."
+                failures.append({"name": row["name"], "path": f["path"], "message": message})
+                failed_folders.append({**f, "import_error": message})
                 continue
             game_id = game_id or result.get("game_id")
             ok_paths.append(f)

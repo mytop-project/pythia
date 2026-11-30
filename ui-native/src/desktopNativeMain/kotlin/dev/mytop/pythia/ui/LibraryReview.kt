@@ -174,7 +174,11 @@ private fun ReviewProposals(
                     excluded = if (index in excluded) excluded - index else excluded + index
                 }
                 (proposal["folders"] as? JsonArray).orEmpty().forEach { folder ->
-                    (folder as? JsonObject)?.get("path")?.text()?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    val details = folder as? JsonObject
+                    details?.get("path")?.text()?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    details?.get("import_error")?.text()?.takeIf(String::isNotBlank)?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error)
+                    }
                 }
                 if (!match?.get("game_id")?.text().isNullOrBlank()) {
                     ToggleRow("Link to ${match?.get("name")?.text() ?: "the existing game"}", index in linked,
