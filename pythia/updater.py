@@ -26,6 +26,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import urllib.error
 import urllib.request
 
@@ -36,6 +37,7 @@ REPO = "mytop-project/pythia"
 LANES = ("stable", "testing", "unstable")
 LANE_NAMES = {"stable": "Stable", "testing": "Testing", "unstable": "Unstable"}
 SETTING = "update_lane"
+_lane_lock = threading.Lock()
 BUILD_TAG = re.compile(r"^v[0-9][0-9.]*-dev\.(\d+)$")
 INSTALLER_NAMES = {
     "windows-installer": "pythia-windows-setup.exe",
@@ -113,8 +115,12 @@ def lane() -> str | None:
     if chosen in LANES:
         return chosen
     found = installed_lane()
-    if found is not None:
-        settings.write_setting(SETTING, found)
+    with _lane_lock:
+        chosen = settings.read_setting(SETTING)
+        if chosen in LANES:
+            return chosen
+        if found is not None:
+            settings.write_setting(SETTING, found)
     return found
 
 
@@ -137,7 +143,8 @@ def set_lane(value: str) -> None:
 
     if value not in LANES:
         raise ValueError(f"no lane {value}")
-    settings.write_setting(SETTING, value)
+    with _lane_lock:
+        settings.write_setting(SETTING, value)
 
 
 def _release_build(info: object) -> int:

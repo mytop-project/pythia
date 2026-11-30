@@ -61,7 +61,8 @@ internal fun SettingsPage(connection: PythiaConnection, onActivity: () -> Unit) 
                         return@launch
                     }
                 }
-                updateStatus = connection.call { getAppUpdate(check) }
+                // Automatic channel detection can read two manifests before looking up the latest release.
+                updateStatus = connection.call { getAppUpdate(check, timeoutMs = if (check) 180_000L else 60_000L) }
             } finally {
                 updateBusy = false
             }
