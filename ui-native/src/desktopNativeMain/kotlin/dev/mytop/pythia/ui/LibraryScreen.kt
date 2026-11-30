@@ -731,13 +731,14 @@ private fun ActivityPage(connection: PythiaConnection) {
     var answer by remember { mutableStateOf<Answer?>(null) }
     var result by remember { mutableStateOf<Answer?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var retry by remember(connection) { mutableStateOf(0) }
+    var jobsRefresh by remember(connection) { mutableIntStateOf(0) }
+    var intakeRefresh by remember(connection) { mutableIntStateOf(0) }
     val events by connection.events.collectAsState()
     val scope = rememberCoroutineScope()
-    LaunchedEffect(connection, retry, events.firstOrNull { it.name == "jobsChanged" }?.number) {
+    LaunchedEffect(connection, jobsRefresh, events.firstOrNull { it.name == "jobsChanged" }?.number) {
         answer = connection.call { getJobs() }
     }
-    LaunchedEffect(connection, retry, events.firstOrNull { it.name == "intakeChanged" }?.number) {
+    LaunchedEffect(connection, intakeRefresh, events.firstOrNull { it.name == "intakeChanged" }?.number) {
         intake = connection.call { getIntake() }
     }
     val jobs = answer.rows("jobs")
@@ -750,7 +751,7 @@ private fun ActivityPage(connection: PythiaConnection) {
                 scope.launch {
                     try {
                         result = connection.call { checkUpdates() }
-                        answer = connection.call { getJobs() }
+                        jobsRefresh++
                     } finally { busy = false }
                 }
             }) { Text(if (checkingUpdates) "Checking F95zone for updates…" else "Check F95zone for updates") }
@@ -770,7 +771,7 @@ private fun ActivityPage(connection: PythiaConnection) {
         }
         item { TextButton(enabled = !busy && jobs.any { it["state"]?.text() in listOf("done", "failed") }, onClick = { scope.launch {
             busy = true
-            try { result = connection.call { clearFinishedJobs() }; answer = connection.call { getJobs() } }
+            try { result = connection.call { clearFinishedJobs() }; jobsRefresh++ }
             finally { busy = false }
         } }) { Text("Clear finished jobs") } }
         item {
@@ -779,9 +780,8 @@ private fun ActivityPage(connection: PythiaConnection) {
             intake?.let { AnswerMessage(it) }
             if (listOfNotNull(answer, intake).any { it !is Answer.Ok }) {
                 TextButton(enabled = !busy, onClick = {
-                    if (answer !is Answer.Ok) answer = null
-                    if (intake !is Answer.Ok) intake = null
-                    retry++
+                    if (answer !is Answer.Ok) { answer = null; jobsRefresh++ }
+                    if (intake !is Answer.Ok) { intake = null; intakeRefresh++ }
                 }) { Text("Retry loading activity") }
             }
             result?.let { AnswerMessage(it) }
@@ -811,7 +811,7 @@ private fun ActivityPage(connection: PythiaConnection) {
                         try {
                             val cancelled = connection.call { cancelJob(id).asAnswer() }
                             result = cancelled
-                            answer = connection.call { getJobs() }
+                            jobsRefresh++
                         } finally { busy = false }
                     }
                 }) { Text("Cancel") }
@@ -823,7 +823,7 @@ private fun ActivityPage(connection: PythiaConnection) {
         val withdrawn = intake is Answer.Ok && intake.rows("decisions").none { it["path"]?.text() == path }
         IntakeDecisionDialog(connection, decision, withdrawn, onClose = { review = null }, onResolved = {
             review = null
-            scope.launch { intake = connection.call { getIntake() } }
+            intakeRefresh++
         })
     }
 }
