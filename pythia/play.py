@@ -96,8 +96,8 @@ def _runner_check(game_id: str) -> str | None:
 
 
 def folder_variant(own: dict | None) -> dict | None:
-    """The folder Play starts for a folder game: the Current version's, else
-    the one added last whose folder is still there."""
+    """Pick an available base game folder before considering standalone add-ons.
+    Within either group, use the preferred version or the most recently detected folder."""
     if not own:
         return None
     current = own.get("current_version")
@@ -107,7 +107,12 @@ def folder_variant(own: dict | None) -> dict | None:
             path = variant.get("path")
             if not path or not os.path.isdir(path):
                 continue
-            rank = (group.get("version") == current and current is not None, variant.get("detected_at") or "")
+            kind = variant.get("kind")
+            rank = (
+                kind not in ("mod", "patch", "translation"),
+                current is not None and group.get("version") == current,
+                variant.get("detected_at") or "",
+            )
             if best is None or rank > best[0]:
                 best = (rank, variant)
     return best[1] if best else None
