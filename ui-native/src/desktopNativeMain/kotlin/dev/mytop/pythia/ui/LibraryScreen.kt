@@ -486,6 +486,9 @@ private fun GamePage(
     var renameDraft by remember(id) { mutableStateOf<String?>(null) }
     var renameResult by remember(id) { mutableStateOf<Answer?>(null) }
     var renaming by remember(id) { mutableStateOf(false) }
+    var removeTitle by remember(id) { mutableStateOf<String?>(null) }
+    var removing by remember(id) { mutableStateOf(false) }
+    var removeError by remember(id) { mutableStateOf<Answer?>(null) }
     var versionResult by remember(id) { mutableStateOf<Answer?>(null) }
     var storeDraft by remember(id) { mutableStateOf<String?>(null) }
     var storeResult by remember(id) { mutableStateOf<Answer?>(null) }
@@ -624,6 +627,10 @@ private fun GamePage(
                     gameActionResult?.let { (answer, message) -> AnswerMessage(answer, message) }
                     TextButton(enabled = !busy, onClick = { choosingManager = true }) { Text("Open in game manager…") }
                     TextButton(enabled = !busy, onClick = { showingCompatibility = true }) { Text("Engine compatibility…") }
+                    TextButton(enabled = !busy, onClick = {
+                        removeError = null
+                        removeTitle = game.title
+                    }) { Text("Remove from library…") }
                 }
                 item {
                     TextButton(enabled = !busy, onClick = {
@@ -818,6 +825,38 @@ private fun GamePage(
         }
     }
     LaunchedEffect(id) { backFocus.requestFocus() }
+    removeTitle?.let { title ->
+        AlertDialog(
+            onDismissRequest = { if (!removing) removeTitle = null },
+            title = { Text("Remove “$title” from the library?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("This removes this computer’s library record. Game files are kept.")
+                    if (removing) LoadingStatus("Removing library record…")
+                    removeError?.let { AnswerMessage(it) }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !removing, onClick = {
+                    removing = true
+                    removeError = null
+                    scope.launch {
+                        try {
+                            val outcome = connection.call { forgetGame(id) }
+                            if (outcome is Answer.Ok) {
+                                removeTitle = null
+                                connection.refreshGames()
+                                onBack()
+                            } else removeError = outcome
+                        } finally { removing = false }
+                    }
+                }) { Text("Remove") }
+            },
+            dismissButton = {
+                TextButton(enabled = !removing, onClick = { removeTitle = null }) { Text("Cancel") }
+            },
+        )
+    }
     if (choosingManager) {
         GameManagerDialog(connection, id, onClose = { choosingManager = false })
     }
