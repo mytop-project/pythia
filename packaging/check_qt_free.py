@@ -51,7 +51,7 @@ def check_window(executable: Path) -> None:
 def main() -> None:
     root = Path(sys.executable).parent
     executable = root / "native-ui" / ("pythia-ui.exe" if sys.platform == "win32" else "pythia-ui")
-    assert executable.is_file(), executable
+    assert executable.is_file() and os.access(executable, os.X_OK), f"Missing or non-executable shared UI: {executable}"
     if sys.argv[1:] == ["--window-only"]:
         check_window(executable)
         return
@@ -68,10 +68,16 @@ def main() -> None:
     )
     for module in excluded_modules:
         assert importlib.util.find_spec(module) is None, f"{module} is importable in the frozen host"
+    # macOS bundles put linked frameworks and resources beside MacOS, not inside it.
+    mac_bundle = sys.platform == "darwin" and root.name == "MacOS" and root.parent.name == "Contents"
+    package = root.parent if mac_bundle else root
     forbidden = [
         path
-        for path in root.rglob("*")
-        if path.is_file() and ("pyside" in path.name.lower() or path.name.lower().startswith(("qt6", "libqt6")))
+        for path in package.rglob("*")
+        if (
+            path.is_file() and ("pyside" in path.name.lower() or path.name.lower().startswith(("qt6", "libqt6")))
+            or path.is_dir() and path.name.lower().startswith("qt") and path.suffix.lower() == ".framework"
+        )
     ]
     assert not forbidden, forbidden
     with tempfile.TemporaryDirectory(prefix="pythia-native-bundle-") as data:
