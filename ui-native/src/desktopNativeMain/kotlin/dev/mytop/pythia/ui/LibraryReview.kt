@@ -8,12 +8,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.droidtop.lib.ui.contract.Answer
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.*
 
 @Composable
 internal fun LibraryReview(connection: PythiaConnection, onActivity: () -> Unit) {
-    val events by connection.events.collectAsState()
     val scope = rememberCoroutineScope()
     var snapshot by remember(connection) { mutableStateOf<Answer.Ok?>(null) }
     var refreshError by remember(connection) { mutableStateOf<Answer?>(null) }
@@ -23,24 +26,33 @@ internal fun LibraryReview(connection: PythiaConnection, onActivity: () -> Unit)
         refreshing = true
         refresh++
     }
-    LaunchedEffect(connection, refresh, events.firstOrNull { it.name == "lookChanged" }?.number) {
-        refreshing = true
-        val answer = connection.call { getLook() }
-        if (answer is Answer.Ok) snapshot = answer
-        refreshError = answer.takeUnless { it is Answer.Ok }
-        refreshing = false
+    LaunchedEffect(connection, refresh) {
+        connection.events
+            .map { events -> events.firstOrNull { it.name == "lookChanged" }?.number }
+            .distinctUntilChanged()
+            .conflate()
+            .collect {
+                refreshing = true
+                val answer = connection.call { getLook() }
+                if (answer is Answer.Ok) snapshot = answer
+                refreshError = answer.takeUnless { it is Answer.Ok }
+                refreshing = false
+            }
     }
-    if (refreshing) LoadingStatus(if (snapshot == null) "Loading folder review…" else "Refreshing folder review…")
+    val fields = snapshot?.fields
+    val state = fields?.get("state")?.text()
+    if (refreshing && state != "looking") {
+        LoadingStatus(if (snapshot == null) "Loading folder review…" else "Refreshing folder review…")
+    }
     refreshError?.takeUnless { refreshing }?.let {
         if (snapshot != null) Text("Couldn’t refresh. Showing the last loaded review.")
         AnswerMessage(it)
         TextButton(onClick = ::refreshReview) { Text("Retry loading review") }
     }
     val current = !refreshing && refreshError == null
-    val fields = snapshot?.fields
     when {
         fields == null -> Unit
-        fields?.get("state")?.text() == "looking" -> {
+        state == "looking" -> {
             val counts = fields["counts"] as? JsonObject
             val folders = counts?.get("folders")?.text() ?: "0"
             val games = counts?.get("games")?.text() ?: "0"
@@ -49,8 +61,8 @@ internal fun LibraryReview(connection: PythiaConnection, onActivity: () -> Unit)
             var stopError by remember(job) { mutableStateOf<Answer?>(null) }
             LoadingStatus(if (stopping) "Stopping the scan…" else "Looking for games… $folders folders checked, $games games found.")
             if (job != null) {
-                TextButton(enabled = !stopping && current, onClick = {
-                    if (!stopping && current) {
+                TextButton(enabled = !stopping && refreshError == null, onClick = {
+                    if (!stopping && refreshError == null) {
                         stopping = true
                         stopError = null
                         scope.launch {
@@ -66,17 +78,17 @@ internal fun LibraryReview(connection: PythiaConnection, onActivity: () -> Unit)
             }
             stopError?.let { AnswerMessage(it) }
         }
-        fields?.get("state")?.text() == "none" -> {
+        state == "none" -> {
             fields["message"]?.text()?.takeIf(String::isNotBlank)?.let { AnswerMessage(snapshot, it) }
         }
         else -> {
-            val job = fields?.get("job")?.text()
+            val job = fields["job"]?.text()
             val proposals = snapshot.rows("proposals")
             key(job, proposals) {
-                fields?.get("root")?.text()?.takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                fields["root"]?.text()?.takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 ScanNotes(snapshot.rows("errors"), snapshot.rows("skipped"))
                 ReviewProposals(
-                    connection, job, proposals, fields?.get("summary")?.text(),
+                    connection, job, proposals, fields["summary"]?.text(),
                     current = current,
                     onActivity = onActivity,
                     onRefresh = ::refreshReview,
