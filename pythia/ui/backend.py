@@ -711,12 +711,16 @@ class Backend:
             self.scanComplete.emit([])
             return
         for r in results:
+            game_path = r.get("game_path")
             if r["status"] == "ok":
-                self._job_log(job, f"  -> game_id {r['game_id']}")
+                source = f"{game_path} -> " if game_path else ""
+                self._job_log(job, f"  {source}game_id {r['game_id']}")
             elif r["status"] == "skipped":
                 self._job_log(job, f"  left out: {r['message']}")
             else:
-                self._job_log(job, f"  error: {r['message']}")
+                message = r["message"]
+                source = f"{game_path}: " if game_path and game_path not in message else ""
+                self._job_log(job, f"  error: {source}{message}")
         self.refresh_games()
         ok = sum(1 for r in results if r["status"] == "ok")
         skipped = sum(1 for r in results if r["status"] == "skipped")

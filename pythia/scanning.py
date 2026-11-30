@@ -169,7 +169,9 @@ def scan_library(root: Path | str, should_cancel=None):
                 }
             )
             continue
-        results.append(onboarding.onboard(discovered))
+        result = onboarding.onboard(discovered)
+        result.setdefault("game_path", str(discovered))
+        results.append(result)
     return results
 
 
