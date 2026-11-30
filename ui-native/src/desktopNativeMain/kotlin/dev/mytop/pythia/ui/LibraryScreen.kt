@@ -554,7 +554,7 @@ private fun GamePage(
     var storeFolder by remember(id) { mutableStateOf("") }
     var showFolders by remember(id) { mutableStateOf(false) }
     var folderActionError by remember(id) { mutableStateOf<Pair<String, Answer>?>(null) }
-    var running by remember(id) { mutableStateOf(false) }
+    var runningQuittable by remember(id) { mutableStateOf<Boolean?>(null) }
     var runningStatusError by remember(id) { mutableStateOf<Answer?>(null) }
     var gameActionResult by remember(id) { mutableStateOf<Pair<Answer, String>?>(null) }
     var busy by remember(id) { mutableStateOf(false) }
@@ -566,17 +566,15 @@ private fun GamePage(
         detail = loadedDetail
         if (loadedDetail !is TypedAnswer.Ok) {
             play = null
-            running = false
+            runningQuittable = null
             runningStatusError = null
             return@withLock
         }
         play = connection.call { getPlayState(id) }
         val active = connection.call { getRunningGames().asAnswer() }
         runningStatusError = active.takeUnless { it is Answer.Ok }
-        running = ((active as? Answer.Ok)?.fields?.get("games") as? JsonArray)?.any {
-            val game = it as? JsonObject ?: return@any false
-            game["game_id"]?.text() == id && game["quittable"]?.text() == "true"
-        } == true
+        val runningEntries = active.rows("games").filter { it["game_id"]?.text() == id }
+        runningQuittable = runningEntries.takeIf { it.isNotEmpty() }?.any { it["quittable"]?.text() == "true" }
         if (showChoices) choices = connection.call { getLaunchChoices(id) }
     }
     fun editFolder(path: String, kind: String, language: String) {
@@ -693,7 +691,7 @@ private fun GamePage(
                         TextButton(enabled = !busy, onClick = {
                             play = null
                             runningStatusError = null
-                            running = false
+                            runningQuittable = null
                             detailRetry++
                         }) { Text("Retry game controls") }
                     }
@@ -726,7 +724,7 @@ private fun GamePage(
                                 } finally { busy = false }
                             }
                         }) { Text(if (game.favourite) "Remove favourite" else "Favourite") }
-                        Button(enabled = !busy && running, onClick = {
+                        if (runningQuittable == true) Button(enabled = !busy, onClick = {
                             busy = true
                             gameActionResult = null
                             scope.launch {
@@ -738,6 +736,7 @@ private fun GamePage(
                             }
                         }) { Text("Quit game") }
                     }
+                    if (runningQuittable == false) Text("This game is running. Quit it from the game or its launcher.")
                     gameActionResult?.let { (answer, message) -> AnswerMessage(answer, message) }
                     TextButton(enabled = !busy, onClick = { choosingManager = true }) { Text("Open in game manager…") }
                     TextButton(enabled = !busy, onClick = { showingCompatibility = true }) { Text("Engine compatibility…") }
