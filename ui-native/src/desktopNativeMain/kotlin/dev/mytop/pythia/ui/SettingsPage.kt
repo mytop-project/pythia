@@ -30,6 +30,7 @@ internal fun SettingsPage(connection: PythiaConnection) {
     var startupResult by remember { mutableStateOf<Answer?>(null) }
     var serviceResult by remember { mutableStateOf<Answer?>(null) }
     var syncResult by remember { mutableStateOf<Answer?>(null) }
+    var agentStatus by remember(connection) { mutableStateOf<Answer?>(null) }
     var confirmSync by remember { mutableStateOf<Boolean?>(null) }
     var busy by remember { mutableStateOf(false) }
     var confirmation by remember { mutableStateOf<String?>(null) }
@@ -44,6 +45,8 @@ internal fun SettingsPage(connection: PythiaConnection) {
         val refreshedConfig = connection.call { getUiConfig() }
         modes = refreshedModes
         config = refreshedConfig
+        val syncSettings = (refreshedModes as? Answer.Ok)?.fields?.get("sync") as? JsonObject
+        agentStatus = if (syncSettings?.get("available")?.text() == "true") connection.call { getAgentStatus() } else null
     }
     fun change(onResult: (Answer?) -> Unit = { result = it }, action: suspend () -> Answer) {
         if (busy) return
@@ -99,8 +102,22 @@ internal fun SettingsPage(connection: PythiaConnection) {
                 confirmSync = !syncOn
             }
             sync?.get("reason")?.text()?.takeIf(String::isNotBlank)?.let { Text(it) }
+            when (val status = agentStatus) {
+                is Answer.Ok -> {
+                    val serving = status.fields["serving"] as? JsonObject
+                    when (serving?.get("state")?.text()) {
+                        "serving" -> Text("Pythia is serving paired devices.")
+                        "stopped" -> Text("Pythia’s sync service stopped.")
+                        "off" -> Text("Pythia’s sync service is off.")
+                        else -> Text("Sync service status is unavailable.")
+                    }
+                    serving?.get("reason")?.text()?.takeIf(String::isNotBlank)?.let { Text(it) }
+                }
+                null -> Unit
+                else -> AnswerMessage(status)
+            }
             syncResult?.let {
-                AnswerMessage(it, if (syncOn) "Sync is enabled. Pythia is starting the service." else "Pythia stops serving paired devices when it quits.")
+                AnswerMessage(it, if (syncOn) "Sync setting enabled." else "Pythia stops serving paired devices when it quits.")
             }
         }
         item {
