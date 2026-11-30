@@ -502,27 +502,34 @@ internal fun SaveBackupsPage(
         }
     }
     restoring?.let { copy ->
-        AlertDialog(onDismissRequest = { restoring = null }, title = { Text("Restore this save copy?") },
+        var restoreResult by remember(copy) { mutableStateOf<Answer?>(null) }
+        val restored = restoreResult is Answer.Ok
+        AlertDialog(onDismissRequest = { if (!busy) restoring = null }, title = { Text(if (restored) "Saves restored" else "Restore this save copy?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("This replaces the current saves for ${copy["game"]?.text() ?: "this game"}. Pythia keeps the current saves as another copy first.")
+                    if (!restored) Text("This replaces the current saves for ${copy["game"]?.text() ?: "this game"}. Pythia keeps the current saves as another copy first.")
                     val copyDetails = listOf("system", "last_snapshot", "size")
                         .mapNotNull { copy[it]?.text()?.takeIf(String::isNotBlank) }.joinToString(" · ")
                     if (copyDetails.isNotEmpty()) Text(copyDetails)
+                    working?.let { LoadingStatus(it) }
+                    restoreResult?.let { AnswerMessage(it, "The selected save copy was restored.") }
                 }
             },
-            dismissButton = { TextButton(onClick = { restoring = null }) { Text("Cancel") } },
+            dismissButton = { if (!restored) TextButton(enabled = !busy, onClick = { restoring = null }) { Text("Cancel") } },
             confirmButton = { TextButton(enabled = !busy, onClick = confirm@{
                 if (working != null || restoring !== copy) return@confirm
-                restoring = null
+                if (restored) {
+                    restoring = null
+                    return@confirm
+                }
+                restoreResult = null
                 working = "Restoring saves…"
                 scope.launch {
                     try {
-                        result = null
-                        result = connection.call { restoreSaveCopy(copy["key"]?.text().orEmpty(), copy["path"]?.text().orEmpty(), copy["title"]?.text().orEmpty()) }
-                        answer = connection.call { getSaveBackups() }
+                        restoreResult = connection.call { restoreSaveCopy(copy["key"]?.text().orEmpty(), copy["path"]?.text().orEmpty(), copy["title"]?.text().orEmpty()) }
+                        refreshBackups()
                     } finally { working = null }
                 }
-            }) { Text("Restore") } })
+            }) { Text(if (restored) "Done" else "Restore") } })
     }
 }
