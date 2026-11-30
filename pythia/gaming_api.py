@@ -496,6 +496,8 @@ def art_bytes(entries: list[dict], role: str, offset: int = 0, length: int = DEF
 
     path, reason = art_path(entries, role)
     if path is None:
+        if _screenshot_index(role) is not None:
+            return ui_contract.error(reason or "Screenshot not found.", slot="get_game_art_data", code="screenshot-missing")
         return ui_contract.unavailable(reason or "No art.", slot="get_game_art_data")
     if offset < 0 or length < 1:
         return ui_contract.error(
@@ -511,6 +513,10 @@ def art_bytes(entries: list[dict], role: str, offset: int = 0, length: int = DEF
             handle.seek(offset)
             chunk = handle.read(length)
             after = os.fstat(handle.fileno())
+    except FileNotFoundError:
+        if _screenshot_index(role) is not None:
+            return ui_contract.error("Screenshot not found.", slot="get_game_art_data", code="screenshot-missing")
+        return ui_contract.unavailable("The art file is no longer available.", slot="get_game_art_data")
     except OSError as ex:
         return ui_contract.error(f"The art file could not be read: {ex}", slot="get_game_art_data", code="unreadable")
     if (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (after.st_size, after.st_mtime_ns, after.st_ctime_ns):

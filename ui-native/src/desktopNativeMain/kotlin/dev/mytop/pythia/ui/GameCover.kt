@@ -92,6 +92,7 @@ private suspend fun readGameImage(connection: PythiaConnection, gameId: String, 
     var revision: String? = null
     while (true) {
         val answer = connection.call { getGameArtData(gameId, role, offset.toLong(), IMAGE_CHUNK_BYTES).asAnswer() }
+        if ((answer as? Answer.Error)?.code == "screenshot-missing") throw ArtworkMoved()
         val fields = (answer as? Answer.Ok)?.fields ?: return null
         val actualUri = fields["uri"]?.text()?.takeIf(String::isNotBlank)
         if (expectedUri != null && actualUri != null && expectedUri != actualUri) throw ArtworkMoved()
