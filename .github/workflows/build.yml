@@ -15,7 +15,7 @@ on:
       qt_free:
         description: Build only the Qt-free Windows/Linux packages
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
