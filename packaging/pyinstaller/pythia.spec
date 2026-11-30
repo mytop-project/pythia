@@ -17,7 +17,7 @@ ROOT = Path(SPECPATH).resolve().parent.parent  # noqa: F821 (PyInstaller defines
 ICON = str(ROOT / "share" / "icons" / "hicolor" / "256x256" / "apps" / "net.pythia.Pythia.png")
 WINDOWS = sys.platform == "win32"
 MAC = sys.platform == "darwin"
-QT_FREE = os.environ.get("PYTHIA_QT_FREE") == "1"
+QT_FREE = os.environ.get("PYTHIA_QT_FREE", "0" if MAC else "1") == "1"
 LEGACY_UI = ("pythia.ui.desktop", "pythia.ui.bigpicture", "pythia.ui.webview", "pythia.ui.tray", "pythia.ui.mode", "pythia.ipc.qt")
 
 # The compiled droidtop agent, from the installed wheel. Run from the repository root, the source tree's own

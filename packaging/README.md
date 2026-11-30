@@ -14,7 +14,9 @@ Windows and Linux carry the shared native UI. The macOS disk image still carries
 All of them wrap one standalone build, `pyinstaller/pythia.spec`, made from Pythia installed straight into
 the build environment, which compiles `pythia._native` with Cargo, using
 `freeze_requirements.py` to select dependencies. The freezer omits PyGObject and dbus-python and includes
-the legacy Qt dependency only for packages that still use it. `.github/workflows/build.yml`
+the legacy Qt dependency for macOS by default. Windows and Linux default to the shared UI build.
+Set `PYTHIA_QT_FREE=0` for both the dependency freezer and PyInstaller when making a legacy preview.
+`.github/workflows/build.yml`
 has one job per system (macOS twice, one per chip), each building, installing and starting what it makes,
 on every push to `unstable`, `testing`, and `stable`, and by hand on a `ci/` branch. No wheels are built; one can still be built from the
 repository by hand (`python -m build`).
