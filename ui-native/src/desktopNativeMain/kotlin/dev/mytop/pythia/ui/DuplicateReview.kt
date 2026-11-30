@@ -20,6 +20,7 @@ internal fun DuplicateReviewDialog(connection: PythiaConnection, onClose: () -> 
     var selected by remember { mutableStateOf<List<JsonObject>?>(null) }
     var survivor by remember { mutableStateOf<String?>(null) }
     var submitting by remember { mutableStateOf(false) }
+    var keepingSeparate by remember { mutableStateOf(false) }
     var submitError by remember { mutableStateOf<Answer?>(null) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(connection, retry) {
@@ -67,7 +68,28 @@ internal fun DuplicateReviewDialog(connection: PythiaConnection, onClose: () -> 
                         }
                     }
                     item {
-                        if (submitting) LoadingStatus("Starting merge…")
+                        TextButton(enabled = !submitting, onClick = separate@{
+                            if (submitting) return@separate
+                            submitting = true
+                            keepingSeparate = true
+                            submitError = null
+                            scope.launch {
+                                try {
+                                    val ids = group.mapNotNull { it["game_id"]?.text() }
+                                    val outcome = connection.call { dismissMergeGroup(JsonArray(ids.map(::JsonPrimitive))) }
+                                    if (outcome is Answer.Ok) {
+                                        answer = null
+                                        selected = null
+                                        survivor = null
+                                        retry++
+                                    } else submitError = outcome
+                                } finally {
+                                    keepingSeparate = false
+                                    submitting = false
+                                }
+                            }
+                        }) { Text("Keep records separate") }
+                        if (submitting) LoadingStatus(if (keepingSeparate) "Saving review…" else "Starting merge…")
                         submitError?.let { AnswerMessage(it) }
                     }
                 }

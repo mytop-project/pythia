@@ -49,7 +49,7 @@ from pythia import (
     scanning,
 )
 from pythia.database import games as games_db
-from pythia.identity import get_system_uuid
+from pythia.identity import get_setting, get_system_uuid, set_setting
 from pythia.ipc import results as ipc_results
 from pythia.ipc.declarations import Event, method
 from pythia.util import desktop_open
@@ -1115,7 +1115,34 @@ class Backend:
     @_off_the_main_thread
     def get_merge_candidates(self):
         pairs = reconciliation.find_merge_candidates()
-        return {"status": "ok", "groups": _jsonable(reconciliation.merge_groups(pairs))}
+        dismissed = set(json.loads(get_setting("dismissed_merge_groups") or "[]"))
+        groups = _jsonable(reconciliation.merge_groups(pairs))
+        return {
+            "status": "ok",
+            "groups": [
+                group for group in groups
+                if self._merge_group_key(member["game_id"] for member in group["members"]) not in dismissed
+            ],
+        }
+
+    @staticmethod
+    def _merge_group_key(game_ids):
+        return json.dumps(sorted(set(game_ids)), separators=(",", ":"))
+
+    @method("any", returns="answer")
+    @_guarded
+    @_off_the_main_thread
+    def dismiss_merge_group(self, game_ids):
+        if not isinstance(game_ids, list) or any(not isinstance(value, str) or not value for value in game_ids):
+            return {"status": "error", "message": "Choose game records to keep separate."}
+        if len(set(game_ids)) < 2:
+            return {"status": "error", "message": "Choose at least two different game records."}
+        key = self._merge_group_key(game_ids)
+        with self._lock:
+            dismissed = set(json.loads(get_setting("dismissed_merge_groups") or "[]"))
+            dismissed.add(key)
+            set_setting("dismissed_merge_groups", json.dumps(sorted(dismissed)))
+        return {"status": "ok"}
 
     def _merge_candidates_worker(self):
         try:
@@ -1780,14 +1807,10 @@ class Backend:
 
     @method(returns="string")
     def get_ui_mode(self) -> str:
-        from pythia.identity import get_setting
-
         return get_setting("ui_mode") or ""
 
     @method("string")
     def set_ui_mode(self, mode: str):
-        from pythia.identity import set_setting
-
         set_setting("ui_mode", mode)
 
     # ---- Start in (pythia.start_shell; UX review A8) --------------------------
