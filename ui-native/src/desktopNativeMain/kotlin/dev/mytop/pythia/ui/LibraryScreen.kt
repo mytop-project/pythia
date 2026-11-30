@@ -748,18 +748,25 @@ private fun ActivityPage(connection: PythiaConnection) {
         if (snapshot is Answer.Ok) intake = snapshot
     }
     val jobs = answer.rows("jobs")
+    fun runJobAction(action: suspend () -> Answer) {
+        if (busy) return
+        busy = true
+        result = null
+        scope.launch {
+            try {
+                result = action()
+                jobsRefresh++
+            } finally {
+                busy = false
+            }
+        }
+    }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("Activity", style = MaterialTheme.typography.titleLarge) }
         item {
             val checkingUpdates = jobs.any { it["kind"]?.text() == "updates" && it["state"]?.text() == "running" }
             TextButton(enabled = !busy && !checkingUpdates && answer is Answer.Ok, onClick = {
-                busy = true
-                scope.launch {
-                    try {
-                        result = connection.call { checkUpdates() }
-                        jobsRefresh++
-                    } finally { busy = false }
-                }
+                runJobAction { connection.call { checkUpdates() } }
             }) { Text(if (checkingUpdates) "Checking F95zone for updates…" else "Check F95zone for updates") }
         }
         val decisions = intake.rows("decisions")
@@ -775,11 +782,9 @@ private fun ActivityPage(connection: PythiaConnection) {
                 }
             }
         }
-        item { TextButton(enabled = !busy && jobs.any { it["state"]?.text() in listOf("done", "failed") }, onClick = { scope.launch {
-            busy = true
-            try { result = connection.call { clearFinishedJobs() }; jobsRefresh++ }
-            finally { busy = false }
-        } }) { Text("Clear finished jobs") } }
+        item { TextButton(enabled = !busy && jobs.any { it["state"]?.text() in listOf("done", "failed") }, onClick = {
+            runJobAction { connection.call { clearFinishedJobs() } }
+        }) { Text("Clear finished jobs") } }
         item {
             if ((answer == null && jobsError == null) || (intake == null && intakeError == null)) {
                 LoadingStatus("Loading activity…")
@@ -816,14 +821,7 @@ private fun ActivityPage(connection: PythiaConnection) {
                 row["detail"]?.text()?.takeIf { it.isNotBlank() }?.let { Text(it) }
                 row["summary"]?.text()?.takeIf { it.isNotBlank() }?.let { Text(it) }
                 if (state == "running" && id.isNotBlank() && row["stopping"]?.text() != "true" && row["cancellable"]?.text() == "true") TextButton(enabled = !busy, onClick = {
-                    busy = true
-                    scope.launch {
-                        try {
-                            val cancelled = connection.call { cancelJob(id).asAnswer() }
-                            result = cancelled
-                            jobsRefresh++
-                        } finally { busy = false }
-                    }
+                    runJobAction { connection.call { cancelJob(id).asAnswer() } }
                 }) { Text("Cancel") }
             }
         }
