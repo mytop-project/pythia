@@ -32,6 +32,7 @@ internal fun DevicesPage(connection: PythiaConnection, onActivity: () -> Unit) {
     var code by remember { mutableStateOf("") }
     var codePairingRequest by remember(connection) { mutableStateOf<Answer?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var confirming by remember { mutableStateOf(false) }
     var forgetting by remember { mutableStateOf<JsonObject?>(null) }
     var networkRequest by remember { mutableStateOf<PairingRequest?>(null) }
     var networkResult by remember { mutableStateOf<Answer?>(null) }
@@ -138,15 +139,23 @@ internal fun DevicesPage(connection: PythiaConnection, onActivity: () -> Unit) {
                         Text("Do both screens show this code?")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             for ((same, label) in listOf(false to "Different codes", true to "Same code")) {
-                                Button(enabled = !busy, onClick = { scope.launch {
+                                Button(enabled = !busy, onClick = confirm@{
+                                    if (busy) return@confirm
                                     busy = true
-                                    try {
-                                        result = connection.call { confirmPairing(same, timeoutMs = 150_000) }
-                                        if (result is Answer.Ok) { mode = ""; deviceRefresh++ }
-                                    } finally { busy = false }
-                                } }) { Text(label) }
+                                    confirming = true
+                                    scope.launch {
+                                        try {
+                                            result = connection.call { confirmPairing(same, timeoutMs = 150_000) }
+                                            if (result is Answer.Ok) { mode = ""; deviceRefresh++ }
+                                        } finally {
+                                            confirming = false
+                                            busy = false
+                                        }
+                                    }
+                                }) { Text(label) }
                             }
                         }
+                        if (confirming) LoadingStatus("Waiting for pairing to finish…")
                     }
                     else -> when {
                         status == null -> LoadingStatus("Starting pairing…")
@@ -196,10 +205,17 @@ internal fun DevicesPage(connection: PythiaConnection, onActivity: () -> Unit) {
                     }
                 }
                 items(computers) { computer ->
-                    TextButton(enabled = !busy, onClick = { scope.launch {
+                    val address = computer["address"]?.text().orEmpty()
+                    val name = computer["name"]?.text().orEmpty().ifBlank { "Computer" }
+                    TextButton(enabled = !busy && address.isNotBlank(), onClick = { scope.launch {
                         busy = true
                         try { result = connection.call { pickComputer(computer) } } finally { busy = false }
-                    } }) { Text(computer["name"]?.text() ?: "Computer") }
+                    } }) {
+                        Column {
+                            Text(name)
+                            if (address.isNotBlank()) Text(address, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                 }
             }
         }
