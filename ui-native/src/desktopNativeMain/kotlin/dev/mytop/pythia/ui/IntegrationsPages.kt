@@ -107,13 +107,18 @@ internal fun PluginsPage(connection: PythiaConnection) {
 private fun PluginDetailsDialog(connection: PythiaConnection, id: String, plugin: JsonObject, onClose: () -> Unit) {
     val supported = (plugin["categories"] as? JsonArray).orEmpty().map { it.text() }
         .filter { it in setOf("library", "manager", "engine", "downloader") }.distinct()
-    var states by remember(connection, id) { mutableStateOf(emptyMap<String, Answer>()) }
+    var states by remember(connection, id, supported) { mutableStateOf(emptyMap<String, Answer.Ok>()) }
+    var errors by remember(connection, id, supported) { mutableStateOf(emptyMap<String, Answer>()) }
+    var refreshing by remember(connection, id, supported) { mutableStateOf(true) }
     var refresh by remember(connection, id) { mutableIntStateOf(0) }
-    LaunchedEffect(connection, id, refresh) {
-        states = emptyMap()
+    LaunchedEffect(connection, id, supported, refresh) {
+        errors = emptyMap()
         for (category in supported) {
-            states = states + (category to connection.call { getCapabilities(category) })
+            val answer = connection.call { getCapabilities(category) }
+            if (answer is Answer.Ok) states = states + (category to answer)
+            else errors = errors + (category to answer)
         }
+        refreshing = false
     }
     AlertDialog(
         onDismissRequest = onClose,
@@ -128,8 +133,10 @@ private fun PluginDetailsDialog(connection: PythiaConnection, id: String, plugin
                 items(supported, key = { it }) { category ->
                     Column {
                         Text(categories.getValue(category), style = MaterialTheme.typography.titleSmall)
+                        val error = errors[category]
+                        if (error != null && states[category] != null) Text("Showing the last known status.")
                         when (val answer = states[category]) {
-                            null -> LoadingStatus("Checking plugin…")
+                            null -> if (error == null) LoadingStatus("Checking plugin…")
                             is Answer.Ok -> {
                                 val state = answer.rows("plugins").firstOrNull { it["id"]?.text() == id }?.get("state") as? JsonObject
                                 val message = state?.get("error")?.text()?.takeIf(String::isNotBlank)
@@ -144,15 +151,20 @@ private fun PluginDetailsDialog(connection: PythiaConnection, id: String, plugin
                                 Text(message ?: status)
                                 state?.get("tool_version")?.text()?.takeIf(String::isNotBlank)?.let { Text("Tool version $it") }
                             }
-                            else -> AnswerMessage(answer)
                         }
+                        error?.let { AnswerMessage(it) }
                     }
                 }
             }
         },
         confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
         dismissButton = {
-            if (supported.isNotEmpty()) TextButton(enabled = states.size == supported.size, onClick = { refresh++ }) { Text("Refresh") }
+            if (supported.isNotEmpty()) TextButton(enabled = !refreshing, onClick = {
+                if (!refreshing) {
+                    refreshing = true
+                    refresh++
+                }
+            }) { Text(if (refreshing) "Checking…" else if (errors.isNotEmpty()) "Retry" else "Refresh") }
         },
     )
 }
