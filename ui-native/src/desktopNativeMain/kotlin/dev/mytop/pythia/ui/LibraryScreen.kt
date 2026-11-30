@@ -662,6 +662,7 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
         item {
             Text("Library folders", style = MaterialTheme.typography.titleLarge)
             TextButton(onClick = { importing = true }) { Text("Add a single game…") }
+            TextButton(onClick = onActivity) { Text("Review game matches in Activity") }
             LibraryReview(connection, onActivity)
         }
         item {
@@ -1126,7 +1127,11 @@ private fun IntakeDecisionDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 item {
+                    decision["name"]?.text()?.takeIf(String::isNotBlank)?.let {
+                        Text(it, style = MaterialTheme.typography.titleMedium)
+                    }
                     Text(path)
+                    decision["version_label"]?.text()?.takeIf(String::isNotBlank)?.let { Text("Detected version $it") }
                     Text(if (withdrawn) "This game no longer needs review." else "Keep this as a new game or link it as a version of an existing game.")
                     result?.let { AnswerMessage(it) }
                 }

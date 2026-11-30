@@ -17,7 +17,7 @@ default or deleting the current front ends.
 | Game details and running | `LibraryScreen.kt`, `GameActions.kt` | Version choice, saves, history, store links, update actions |
 | How it runs | `LibraryScreen.kt`, `GameActions.kt` | Current choice marking, runner setup and full launch-path parity |
 | Library folders | `LibraryScreen.kt` | Folder picker, scan cadence, watching and Look/Add workflows |
-| Review queue | `LibraryReview.kt` | Review folder scan proposals, omit games, and link suggested matches before adding. Interactive scan decisions, duplicate clusters, and merging remain to be wired. |
+| Review queue | `LibraryReview.kt`, Activity in `LibraryScreen.kt` | Review folder scan proposals before adding and resolve ambiguous game matches in Activity. Duplicate clusters and merging remain to be wired. |
 | Activity | `LibraryScreen.kt` | Job detail/log/progress, per-job busy state and event replay review |
 | Accounts | `IntegrationsPages.kt` | Disconnect/clear credential route where the backend supports it; sign-in feedback and capability review |
 | Plugins | `IntegrationsPages.kt` | Capability pages, repositories, installed tooling, input/mode integrations |
