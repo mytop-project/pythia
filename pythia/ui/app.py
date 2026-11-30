@@ -2,7 +2,7 @@
 
 With no UI override, frozen installs open their bundled shared UI when present.
 Source installs can point PYTHIA_NATIVE_UI at a separately built executable.
-Use --ui native to require the shared UI explicitly. The desktop and web modes use the legacy frontend selector. --tray starts in the background.
+Use --ui native to require the shared UI explicitly. Use --ui web to open the HTML test UI. --tray starts in the background.
 """
 
 import logging
@@ -39,7 +39,7 @@ def run(argv: list[str] | None = None) -> int:
                 background=background,
             )
             return 1
-        if ui_hint == "bigpicture":
+        if ui_hint in ("desktop", "bigpicture"):
             ui_hint = None  # Old shortcuts open the current default frontend.
         break
     name = "pythia-ui.exe" if sys.platform == "win32" else "pythia-ui"
@@ -124,7 +124,7 @@ def run(argv: list[str] | None = None) -> int:
 
     from pythia.ui import mode
 
-    mode.launch(hint=ui_hint, error_console=error_console, tray_only=background)
+    mode.launch(error_console=error_console, tray_only=background)
     return 0
 
 

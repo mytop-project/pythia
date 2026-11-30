@@ -1,4 +1,4 @@
-"""Start the legacy desktop or HTML frontend and own its PySide6 import boundary."""
+"""Start the HTML test frontend and own its PySide6 import boundary."""
 
 import sys
 
@@ -41,7 +41,7 @@ def _become_the_running_pythia(app, tray_only: bool) -> bool:
     return True
 
 
-def launch(hint: str | None = None, error_console: bool = False, tray_only: bool = False):
+def launch(error_console: bool = False, tray_only: bool = False):
     try:
         from PySide6.QtWidgets import QApplication, QFileDialog
     except ImportError:
@@ -53,9 +53,7 @@ def launch(hint: str | None = None, error_console: bool = False, tray_only: bool
         )
         sys.exit(1)
 
-    # Both remaining legacy frontends share one QApplication.
     app = QApplication.instance() or QApplication(sys.argv)
-    mode = "desktop" if hint == "desktop" else "web"
     if not _become_the_running_pythia(app, tray_only):
         return
 
@@ -81,9 +79,6 @@ def launch(hint: str | None = None, error_console: bool = False, tray_only: bool
 
     ipc.attach(app, backend)
 
-    if mode == "web":
-        from pythia.ui.webview.app import run
-    else:
-        from pythia.ui.desktop.app import run
+    from pythia.ui.webview.app import run
 
     sys.exit(run(app, backend))
