@@ -54,6 +54,7 @@ fun LibraryScreen(connection: PythiaConnection) {
     var installed by remember { mutableStateOf(false) }
     var favourites by remember { mutableStateOf(false) }
     var platformFilter by remember { mutableStateOf<String?>(null) }
+    var systemFilter by remember { mutableStateOf<String?>(null) }
     var storeFilter by remember { mutableStateOf<String?>(null) }
     var runnerFilter by remember { mutableStateOf<String?>(null) }
     var sort by remember { mutableStateOf(LibrarySort.Title) }
@@ -76,7 +77,7 @@ fun LibraryScreen(connection: PythiaConnection) {
             }
         }
     }
-    LaunchedEffect(search, installed, favourites, sort, platformFilter, storeFilter, runnerFilter) {
+    LaunchedEffect(search, installed, favourites, sort, systemFilter, platformFilter, storeFilter, runnerFilter) {
         libraryScroll.scrollToItem(0)
     }
     Column(Modifier.fillMaxSize().padding(16.dp).onPreviewKeyEvent {
@@ -146,18 +147,31 @@ fun LibraryScreen(connection: PythiaConnection) {
                         is TypedAnswer.Ok -> {
                             LaunchedEffect(answer.value.version) { uiLog("ui: rendered library games=${answer.value.games.size}") }
                             val platforms = remember(answer.value) { libraryFilterOptions(answer.value.games.flatMap { it.platforms }) }
+                            val systems = remember(answer.value) { libraryFilterOptions(answer.value.games.flatMap { it.systems }) }
+                            var systemNames by remember(connection) { mutableStateOf(emptyMap<String, String>()) }
+                            LaunchedEffect(connection, answer.value.version) {
+                                val loaded = connection.gameSystems()
+                                if (loaded is TypedAnswer.Ok) {
+                                    systemNames = loaded.value.systems.associate { it.systemId to it.systemName }
+                                }
+                            }
                             val stores = remember(answer.value) { libraryFilterOptions(answer.value.games.flatMap { it.stores }) }
                             val runners = remember(answer.value) { libraryFilterOptions(answer.value.games.flatMap { it.runners }) }
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                LibraryFilterMenu(
+                                    "System", systems.sortedBy { (systemNames[it] ?: it).lowercase() }, systemFilter,
+                                    optionLabel = { systemNames[it] ?: it },
+                                ) { systemFilter = it }
                                 LibraryFilterMenu("Platform", platforms, platformFilter) { platformFilter = it }
                                 LibraryFilterMenu("Store", stores, storeFilter) { storeFilter = it }
                                 LibraryFilterMenu("Runner", runners, runnerFilter) { runnerFilter = it }
                             }
-                            val games = remember(answer.value, search, installed, favourites, sort, platformFilter, storeFilter, runnerFilter) {
+                            val games = remember(answer.value, search, installed, favourites, sort, systemFilter, platformFilter, storeFilter, runnerFilter) {
                                 val byTitle = compareBy<Card> { it.sortName.lowercase() }.thenBy { it.id }
                                 val filtered = answer.value.games.filter { game ->
                                     game.title.contains(search, ignoreCase = true) &&
                                         (!installed || game.installed) && (!favourites || game.favourite) &&
+                                        systemFilter?.let { it in game.systems } != false &&
                                         platformFilter?.let { it in game.platforms } != false &&
                                         storeFilter?.let { it in game.stores } != false &&
                                         runnerFilter?.let { it in game.runners } != false
@@ -189,6 +203,7 @@ fun LibraryScreen(connection: PythiaConnection) {
                                     installed = false
                                     favourites = false
                                     platformFilter = null
+                                    systemFilter = null
                                     storeFilter = null
                                     runnerFilter = null
                                 }) { Text("Clear search and filters") }
@@ -301,15 +316,21 @@ private fun libraryFilterOptions(values: List<String>): List<String> =
     values.filter(String::isNotBlank).distinct().sortedWith(compareBy { it.lowercase() })
 
 @Composable
-private fun LibraryFilterMenu(label: String, options: List<String>, value: String?, onChange: (String?) -> Unit) {
+private fun LibraryFilterMenu(
+    label: String,
+    options: List<String>,
+    value: String?,
+    optionLabel: (String) -> String = { it },
+    onChange: (String?) -> Unit,
+) {
     if (options.isEmpty() && value == null) return
     var expanded by remember { mutableStateOf(false) }
     Box {
-        TextButton(onClick = { expanded = true }) { Text(value?.let { "$label: $it" } ?: label) }
+        TextButton(onClick = { expanded = true }) { Text(value?.let { "$label: ${optionLabel(it)}" } ?: label) }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             (listOf(null) + options).forEach { option ->
                 DropdownMenuItem(
-                    text = { Text(option ?: "Any ${label.lowercase()}") },
+                    text = { Text(option?.let(optionLabel) ?: "Any ${label.lowercase()}") },
                     onClick = {
                         onChange(option)
                         expanded = false
