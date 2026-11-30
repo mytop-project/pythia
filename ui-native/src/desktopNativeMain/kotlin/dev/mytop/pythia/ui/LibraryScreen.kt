@@ -53,6 +53,9 @@ fun LibraryScreen(connection: PythiaConnection) {
     var query by remember { mutableStateOf("") }
     var installed by remember { mutableStateOf(false) }
     var favourites by remember { mutableStateOf(false) }
+    var platformFilter by remember { mutableStateOf<String?>(null) }
+    var storeFilter by remember { mutableStateOf<String?>(null) }
+    var runnerFilter by remember { mutableStateOf<String?>(null) }
     var sort by remember { mutableStateOf(LibrarySort.Title) }
     var sortMenu by remember { mutableStateOf(false) }
     val libraryScroll = rememberLazyListState()
@@ -73,7 +76,7 @@ fun LibraryScreen(connection: PythiaConnection) {
             }
         }
     }
-    LaunchedEffect(search, installed, favourites, sort) {
+    LaunchedEffect(search, installed, favourites, sort, platformFilter, storeFilter, runnerFilter) {
         libraryScroll.scrollToItem(0)
     }
     Column(Modifier.fillMaxSize().padding(16.dp).onPreviewKeyEvent {
@@ -142,11 +145,22 @@ fun LibraryScreen(connection: PythiaConnection) {
                         is TypedAnswer.Other -> AnswerMessage(answer.answer)
                         is TypedAnswer.Ok -> {
                             LaunchedEffect(answer.value.version) { uiLog("ui: rendered library games=${answer.value.games.size}") }
-                            val games = remember(answer.value, search, installed, favourites, sort) {
+                            val platforms = remember(answer.value) { libraryFilterOptions(answer.value.games.flatMap { it.platforms }) }
+                            val stores = remember(answer.value) { libraryFilterOptions(answer.value.games.flatMap { it.stores }) }
+                            val runners = remember(answer.value) { libraryFilterOptions(answer.value.games.flatMap { it.runners }) }
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                LibraryFilterMenu("Platform", platforms, platformFilter) { platformFilter = it }
+                                LibraryFilterMenu("Store", stores, storeFilter) { storeFilter = it }
+                                LibraryFilterMenu("Runner", runners, runnerFilter) { runnerFilter = it }
+                            }
+                            val games = remember(answer.value, search, installed, favourites, sort, platformFilter, storeFilter, runnerFilter) {
                                 val byTitle = compareBy<Card> { it.sortName.lowercase() }.thenBy { it.id }
-                                val filtered = answer.value.games.filter {
-                                    it.title.contains(search, ignoreCase = true) &&
-                                        (!installed || it.installed) && (!favourites || it.favourite)
+                                val filtered = answer.value.games.filter { game ->
+                                    game.title.contains(search, ignoreCase = true) &&
+                                        (!installed || game.installed) && (!favourites || game.favourite) &&
+                                        platformFilter?.let { it in game.platforms } != false &&
+                                        storeFilter?.let { it in game.stores } != false &&
+                                        runnerFilter?.let { it in game.runners } != false
                                 }
                                 filtered.sortedWith(when (sort) {
                                     LibrarySort.Title -> byTitle
@@ -170,7 +184,14 @@ fun LibraryScreen(connection: PythiaConnection) {
                                 Button(onClick = { page = "Folders" }) { Text("Add a folder") }
                             } else if (games.isEmpty()) {
                                 Text("No games match. Clear the search or filters to see more games.")
-                                TextButton(onClick = { query = ""; installed = false; favourites = false }) { Text("Clear search and filters") }
+                                TextButton(onClick = {
+                                    query = ""
+                                    installed = false
+                                    favourites = false
+                                    platformFilter = null
+                                    storeFilter = null
+                                    runnerFilter = null
+                                }) { Text("Clear search and filters") }
                             }
                             LazyColumn(state = libraryScroll, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 items(games, key = { it.id }) { game ->
@@ -271,6 +292,30 @@ fun LibraryScreen(connection: PythiaConnection) {
                     folderResult?.let { AnswerMessage(it) }
                 }
                 else -> Unit
+            }
+        }
+    }
+}
+
+private fun libraryFilterOptions(values: List<String>): List<String> =
+    values.filter(String::isNotBlank).distinct().sortedWith(compareBy { it.lowercase() })
+
+@Composable
+private fun LibraryFilterMenu(label: String, options: List<String>, value: String?, onChange: (String?) -> Unit) {
+    if (options.isEmpty() && value == null) return
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { expanded = true }) { Text(value?.let { "$label: $it" } ?: label) }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            (listOf(null) + options).forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option ?: "Any ${label.lowercase()}") },
+                    onClick = {
+                        onChange(option)
+                        expanded = false
+                    },
+                    modifier = Modifier.semantics { this.selected = option == value },
+                )
             }
         }
     }
