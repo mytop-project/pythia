@@ -1119,6 +1119,7 @@ class Backend:
         groups = _jsonable(reconciliation.merge_groups(pairs))
         return {
             "status": "ok",
+            "has_dismissed_groups": bool(dismissed),
             "groups": [
                 group for group in groups
                 if self._merge_group_key(member["game_id"] for member in group["members"]) not in dismissed
@@ -1142,6 +1143,14 @@ class Backend:
             dismissed = set(json.loads(get_setting("dismissed_merge_groups") or "[]"))
             dismissed.add(key)
             set_setting("dismissed_merge_groups", json.dumps(sorted(dismissed)))
+        return {"status": "ok"}
+
+    @method(returns="answer")
+    @_guarded
+    @_off_the_main_thread
+    def restore_dismissed_merge_groups(self):
+        with self._lock:
+            set_setting("dismissed_merge_groups", "[]")
         return {"status": "ok"}
 
     def _merge_candidates_worker(self):

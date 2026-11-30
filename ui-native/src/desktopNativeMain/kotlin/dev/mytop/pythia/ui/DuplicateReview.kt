@@ -46,10 +46,30 @@ internal fun DuplicateReviewDialog(connection: PythiaConnection, onClose: () -> 
                             groups.isEmpty() -> Text("No possible duplicates found.")
                             else -> Text("Review the names and paths before combining records.")
                         }
+                        if ((answer as? Answer.Ok)?.fields?.get("has_dismissed_groups")?.text() == "true") {
+                            TextButton(enabled = !submitting, onClick = restore@{
+                                if (submitting) return@restore
+                                submitting = true
+                                submitError = null
+                                scope.launch {
+                                    try {
+                                        val outcome = connection.call { restoreDismissedMergeGroups() }
+                                        if (outcome is Answer.Ok) {
+                                            answer = null
+                                            retry++
+                                        } else submitError = outcome
+                                    } finally {
+                                        submitting = false
+                                    }
+                                }
+                            }) { Text("Restore dismissed suggestions") }
+                        }
+                        if (submitting) LoadingStatus("Restoring suggestions…")
+                        submitError?.let { AnswerMessage(it) }
                     }
                     items(groups) { (records, similarNames) ->
                         Column {
-                            TextButton(onClick = { selected = records }) {
+                            TextButton(enabled = !submitting, onClick = { submitError = null; selected = records }) {
                                 Text(records.map(::recordName).distinct().joinToString(" / "))
                             }
                             Text(if (similarNames) "Similar names. Compare both records." else "${records.size} matching records")
@@ -97,7 +117,7 @@ internal fun DuplicateReviewDialog(connection: PythiaConnection, onClose: () -> 
         },
         confirmButton = {
             if (group == null) {
-                TextButton(enabled = answer != null, onClick = { retry++ }) { Text("Search again") }
+                TextButton(enabled = answer != null && !submitting, onClick = { submitError = null; retry++ }) { Text("Search again") }
             } else {
                 TextButton(enabled = survivor != null && !submitting, onClick = merge@{
                     val keep = survivor ?: return@merge
