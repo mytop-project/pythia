@@ -50,5 +50,9 @@ fi
 ln -s /Applications "$stage/Applications"
 mkdir -p dist
 image="dist/Pythia-$version-macos-$arch.dmg"
-hdiutil create -volname "Pythia $version" -srcfolder "$stage" -ov -format UDZO "$image"
-hdiutil verify "$image"
+image_stage=$(mktemp -d "dist/.pythia-image.XXXXXX")
+trap 'rm -rf -- "$stage" "$image_stage"' EXIT
+candidate="$image_stage/Pythia.dmg"
+hdiutil create -volname "Pythia $version" -srcfolder "$stage" -format UDZO "$candidate"
+hdiutil verify "$candidate"
+mv -f "$candidate" "$image"
