@@ -3,6 +3,7 @@ package dev.mytop.pythia.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -350,17 +351,35 @@ internal fun DevicesPage(connection: PythiaConnection, onActivity: () -> Unit) {
         )
     }
     forgetting?.let { device ->
-        AlertDialog(onDismissRequest = { forgetting = null }, title = { Text("Forget this device?") },
-            text = { Text("${device["name"]?.text() ?: "This device"} will need to pair again. Your game files stay where they are.") },
-            dismissButton = { TextButton(onClick = { forgetting = null }) { Text("Cancel") } },
-            confirmButton = { TextButton(onClick = { forgetting = null; scope.launch {
-                busy = true
-                try {
-                    result = connection.call { forgetHandheld(device["id"]?.text().orEmpty()) }
-                    deviceRefresh++
+        var forgetError by remember(device) { mutableStateOf<Answer?>(null) }
+        val name = device["name"]?.text().orEmpty().ifBlank { "This device" }
+        AlertDialog(onDismissRequest = { if (!busy) forgetting = null }, title = { Text("Forget this device?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("$name will need to pair again. Your game files stay where they are.")
+                    if (busy) LoadingStatus("Forgetting device…")
+                    forgetError?.let { AnswerMessage(it) }
                 }
-                finally { busy = false }
-            } }) { Text("Forget") } })
+            },
+            dismissButton = { TextButton(enabled = !busy, onClick = { forgetting = null }) { Text("Cancel") } },
+            confirmButton = {
+                TextButton(enabled = !busy, onClick = confirm@{
+                    if (busy) return@confirm
+                    busy = true
+                    forgetError = null
+                    scope.launch {
+                        try {
+                            val answer = connection.call { forgetHandheld(device["id"]?.text().orEmpty()) }
+                            if (answer is Answer.Ok) {
+                                forgetting = null
+                                deviceRefresh++
+                            } else {
+                                forgetError = answer
+                            }
+                        } finally { busy = false }
+                    }
+                }) { Text("Forget") }
+            })
     }
 }
 
