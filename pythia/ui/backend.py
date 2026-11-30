@@ -2043,22 +2043,20 @@ class Backend:
         from pythia.plugins import engine as engine_plugins
         from pythia.plugins.context import PluginContext
 
-        _entry, _group, variant = self._own_install(game_id)
-        plugin = None
-        if variant is not None:
-            kind = (variant.get("source") or {}).get("kind")
-            plugin, _detection = engine_plugins.identify(Path(variant["path"]), current_kind=kind)
-        if plugin is None:
-            self._job_finish(job, "No engine plugin can prepare this install.", ok=False)
-            self.platformEnableComplete.emit(
-                {"status": "error", "game_id": game_id, "message": "No engine plugin can prepare this install."}
-            )
-            return
         try:
-            ctx = PluginContext(log=lambda line: self._job_log(job, line))
-            result = plugin.enable(Path(variant["path"]), [platform], ctx)
-        except NotImplementedError:
-            result = {"status": "error", "message": f"{plugin.display_name} cannot prepare installs yet."}
+            _entry, _group, variant = self._own_install(game_id)
+            plugin = None
+            if variant is not None:
+                kind = (variant.get("source") or {}).get("kind")
+                plugin, _detection = engine_plugins.identify(Path(variant["path"]), current_kind=kind)
+            if plugin is None:
+                result = {"status": "error", "message": "No engine plugin can prepare this install."}
+            else:
+                ctx = PluginContext(log=lambda line: self._job_log(job, line))
+                try:
+                    result = plugin.enable(Path(variant["path"]), [platform], ctx)
+                except NotImplementedError:
+                    result = {"status": "error", "message": f"{plugin.display_name} cannot prepare installs yet."}
         except Exception as exc:  # noqa: BLE001
             self._record("error", "python", f"enable_platform({game_id}, {platform}) failed: {exc}", "enable_platform")
             logger.exception("enable_platform failed")

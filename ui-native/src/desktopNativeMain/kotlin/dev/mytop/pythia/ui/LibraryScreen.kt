@@ -822,7 +822,7 @@ private fun GamePage(
         GameManagerDialog(connection, id, onClose = { choosingManager = false })
     }
     if (showingCompatibility) {
-        EngineCompatibilityDialog(connection, id, onClose = { showingCompatibility = false })
+        EngineCompatibilityDialog(connection, id, onActivity, onClose = { showingCompatibility = false })
     }
     if (confirmWineSetup) {
         AlertDialog(
@@ -982,11 +982,55 @@ private fun GamePage(
 }
 
 @Composable
-private fun EngineCompatibilityDialog(connection: PythiaConnection, gameId: String, onClose: () -> Unit) {
+private fun EngineCompatibilityDialog(
+    connection: PythiaConnection,
+    gameId: String,
+    onActivity: () -> Unit,
+    onClose: () -> Unit,
+) {
     var report by remember(connection, gameId) { mutableStateOf<Answer?>(null) }
     var retry by remember(connection, gameId) { mutableIntStateOf(0) }
+    var target by remember(connection, gameId) { mutableStateOf<String?>(null) }
+    var starting by remember(connection, gameId) { mutableStateOf(false) }
+    var failure by remember(connection, gameId) { mutableStateOf<Answer?>(null) }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(connection, gameId, retry) {
         report = connection.call { getPlatformStatus(gameId) }
+    }
+    val platformToPrepare = target
+    if (platformToPrepare != null) {
+        val path = (report as? Answer.Ok)?.fields?.get("path")?.text().orEmpty()
+        AlertDialog(
+            onDismissRequest = { if (!starting) target = null },
+            title = { Text("Add $platformToPrepare support?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("The engine plugin adds runtime files to the game folder.")
+                    if (path.isNotBlank()) Text(path)
+                    if (starting) LoadingStatus("Starting preparation…")
+                    failure?.let { AnswerMessage(it) }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !starting, onClick = {
+                    starting = true
+                    failure = null
+                    scope.launch {
+                        try {
+                            val response = connection.call { enablePlatform(gameId, platformToPrepare) }
+                            if (response is Answer.Ok) {
+                                onClose()
+                                onActivity()
+                            } else failure = response
+                        } finally { starting = false }
+                    }
+                }) { Text("Add support") }
+            },
+            dismissButton = {
+                TextButton(enabled = !starting, onClick = { target = null }) { Text("Cancel") }
+            },
+        )
+        return
     }
     AlertDialog(
         onDismissRequest = onClose,
@@ -1008,7 +1052,7 @@ private fun EngineCompatibilityDialog(connection: PythiaConnection, gameId: Stri
                         }
                         items(platforms?.entries.orEmpty().toList(), key = { it.key }) { (platform, entry) ->
                             val status = entry as? JsonObject ?: return@items
-                            val requirements = (status["requires"] as? JsonArray).orEmpty().mapNotNull { it.text() }
+                            val requirements = (status["requires"] as? JsonArray).orEmpty().map { it.text() }.filter { it.isNotBlank() }
                             Column {
                                 Text(platform, style = MaterialTheme.typography.titleSmall)
                                 Text(when {
@@ -1017,6 +1061,12 @@ private fun EngineCompatibilityDialog(connection: PythiaConnection, gameId: Stri
                                     requirements.isNotEmpty() -> requirements.joinToString(", ")
                                     else -> "Unavailable for this install"
                                 })
+                                if (status["supported"]?.text() != "true" && status["fixable"]?.text() == "true") {
+                                    TextButton(onClick = {
+                                        failure = null
+                                        target = platform
+                                    }) { Text("Add $platform support…") }
+                                }
                             }
                         }
                     }
