@@ -109,10 +109,12 @@ pass its directory to the disk-image script. The directory must contain
 `pythia-ui` and its companion files. The script checks the executable architecture
 and copies the distribution into the staged app. It then ad hoc signs and verifies
 the modified bundle. For a shared-UI-only preview, set `PYTHIA_QT_FREE=1` when
-running both the dependency freezer and PyInstaller before creating the disk image.
+running the dependency freezer, PyInstaller, and the disk-image script. The
+disk-image script requires an executable frontend in the app or the supplied
+distribution in this mode.
 
 ```sh
-sh packaging/macos/make-dmg.sh <version> arm64 /absolute/path/to/native-ui
+PYTHIA_QT_FREE=1 sh packaging/macos/make-dmg.sh <version> arm64 /absolute/path/to/native-ui
 ```
 
 If the macOS app has no bundled native frontend, you can run a matching

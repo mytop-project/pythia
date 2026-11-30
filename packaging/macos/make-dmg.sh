@@ -10,6 +10,11 @@ arch=${2:?arch}
 native_ui=${3:-}
 app=dist/standalone/Pythia.app
 [ -d "$app" ] || { echo "no $app: build the standalone app first" >&2; exit 1; }
+if [ "${PYTHIA_QT_FREE:-0}" = 1 ] && [ -z "$native_ui" ] &&
+    [ ! -x "$app/Contents/MacOS/native-ui/pythia-ui" ]; then
+    echo "A Qt-free disk image needs a native frontend distribution. Pass its directory as the third argument." >&2
+    exit 1
+fi
 if [ -n "$native_ui" ]; then
     [ -x "$native_ui/pythia-ui" ] || { echo "no executable $native_ui/pythia-ui" >&2; exit 1; }
     lipo -verify_arch "$arch" "$native_ui/pythia-ui"
