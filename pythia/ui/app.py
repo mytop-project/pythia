@@ -44,7 +44,8 @@ def run(argv: list[str] | None = None) -> int:
         break
     bundled_ui = bundled_frontend()
     frozen = getattr(sys, "frozen", False)
-    bundled_expected = bundled_ui.is_file() or (sys.platform == "darwin" and bundled_ui.parent.name == "MacOS")
+    # The flat distribution directory or macOS helper signals that this package included the shared UI.
+    bundled_expected = bundled_ui.parent.is_dir() or (sys.platform == "darwin" and bundled_ui.parent.name == "MacOS")
     legacy_available = not frozen or find_spec("pythia.ui.mode") is not None
     if ui_hint == "web" and not legacy_available:
         report_startup_error(
