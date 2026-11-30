@@ -63,7 +63,9 @@ def _poll(
         process_exited = proc is not None and stop_when_process_exits and proc.poll() is not None
         try:
             current = _snapshot(watch_dir)
-        except OSError:
+        except OSError as error:
+            if process_exited and (stop_event is None or not stop_event.is_set()):
+                raise OSError("The program exited before Pythia could read the download folder.") from error
             # A temporary read failure doesn't make everything new next time.
             current = seen
             if not read_failed and on_read_error is not None:
