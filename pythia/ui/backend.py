@@ -3248,7 +3248,14 @@ class Backend:
         if job["state"] != "running":
             return self._unavailable("cancel_job", f"This job already ended ({job['state']}).")
         if watch_stop is not None:
-            watch_stop.set()
+            with self._lock:
+                state = job["state"]
+                if state == "running":
+                    job["stopping"] = True
+                    watch_stop.set()
+            if state != "running":
+                return self._unavailable("cancel_job", f"This job already ended ({state}).")
+            self.jobsChanged.emit(self.get_jobs()["jobs"])
             self._emit_intake()
             return ui_contract.ok("cancel_job", job=job_id, stopping=True)
         with self._lock:
