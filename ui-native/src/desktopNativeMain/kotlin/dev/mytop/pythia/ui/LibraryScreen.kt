@@ -330,7 +330,10 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
                                 Button(onClick = { page = "Folders" }) { Text("Add a folder") }
                             } else if (games.isEmpty()) {
                                 Text("No games match. Clear the search or filters to see more games.")
-                                TextButton(onClick = clearLibraryFilters) { Text("Clear search and filters") }
+                                TextButton(onClick = {
+                                    searchFocus.requestFocus()
+                                    clearLibraryFilters()
+                                }) { Text("Clear search and filters") }
                             }
                             LazyColumn(state = libraryScroll, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 items(games, key = { it.id }) { game ->
