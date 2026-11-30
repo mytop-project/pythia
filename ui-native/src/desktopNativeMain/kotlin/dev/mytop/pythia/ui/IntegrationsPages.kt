@@ -195,7 +195,7 @@ private fun capabilityStatus(state: JsonObject?, key: String, yes: String, no: S
 internal fun AccountsPage(connection: PythiaConnection) {
     var answer by remember(connection) { mutableStateOf<Answer.Ok?>(null) }
     var accountError by remember(connection) { mutableStateOf<Answer?>(null) }
-    var retryingAccounts by remember(connection) { mutableStateOf(false) }
+    var refreshingAccounts by remember(connection) { mutableStateOf(false) }
     var result by remember { mutableStateOf<Answer?>(null) }
     var busy by remember { mutableStateOf(false) }
     var refresh by remember(connection) { mutableIntStateOf(0) }
@@ -208,7 +208,7 @@ internal fun AccountsPage(connection: PythiaConnection) {
         val snapshot = connection.call { getAccountPlugins() }
         if (snapshot is Answer.Ok) answer = snapshot
         accountError = snapshot.takeUnless { it is Answer.Ok }
-        retryingAccounts = false
+        refreshingAccounts = false
     }
     LaunchedEffect(connection, jobsRefresh) {
         connection.events
@@ -230,7 +230,7 @@ internal fun AccountsPage(connection: PythiaConnection) {
     val syncableAccounts = rows.filter { (_, row) ->
         row["connected"]?.text() == "true" && row["bulk_sync"]?.text() != "false"
     }
-    val canSync = accountError == null && syncableAccounts.any { it.first !in activeSyncs }
+    val canSync = accountError == null && !refreshingAccounts && syncableAccounts.any { it.first !in activeSyncs }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("Accounts", style = MaterialTheme.typography.titleLarge) }
         item {
@@ -258,16 +258,17 @@ internal fun AccountsPage(connection: PythiaConnection) {
                 Text("Couldn’t refresh account sync status.")
                 TextButton(onClick = { jobsRefresh++ }) { Text("Retry sync status") }
             }
-            if (retryingAccounts || (answer == null && accountError == null)) LoadingStatus("Loading accounts…")
-            if (!retryingAccounts) accountError?.let {
+            if (refreshingAccounts || (answer == null && accountError == null)) LoadingStatus("Loading accounts…")
+            if (!refreshingAccounts) accountError?.let {
                 if (answer != null) Text("Showing the last loaded accounts.")
                 AnswerMessage(it)
-                TextButton(onClick = {
-                    if (!retryingAccounts) {
-                        retryingAccounts = true
-                        refresh++
-                    }
-                }) { Text("Retry loading accounts") }
+            }
+            if (answer != null || accountError != null) {
+                TextButton(enabled = !busy && !refreshingAccounts, onClick = refreshAccounts@{
+                    if (busy || refreshingAccounts) return@refreshAccounts
+                    refreshingAccounts = true
+                    refresh++
+                }) { Text(if (accountError == null) "Refresh accounts" else "Retry loading accounts") }
             }
             result?.let {
                 val started = (it as? Answer.Ok)?.fields?.get("started") as? JsonArray
@@ -291,7 +292,7 @@ internal fun AccountsPage(connection: PythiaConnection) {
             AccountRow(
                 connection, id, row, syncing = id in activeSyncs,
                 syncStatusStale = jobsError != null,
-                accountStale = accountError != null,
+                accountStale = accountError != null || refreshingAccounts,
                 reload = { refresh++ },
                 refreshSyncStatus = { jobsRefresh++ },
             )
