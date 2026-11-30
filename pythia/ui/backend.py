@@ -2014,9 +2014,11 @@ class Backend:
     @_guarded
     def clear_finished_jobs(self):
         with self._lock:
+            previous_count = len(self._jobs)
             self._jobs = [j for j in self._jobs if j["state"] == "running"]
+            cleared = previous_count - len(self._jobs)
         self.jobsChanged.emit(_jsonable(self._jobs))
-        return {"status": "ok"}
+        return {"status": "ok", "cleared": cleared}
 
     @method(returns="answer")
     @_guarded

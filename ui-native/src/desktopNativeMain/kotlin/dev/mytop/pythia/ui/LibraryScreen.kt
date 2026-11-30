@@ -801,7 +801,16 @@ private fun ActivityPage(connection: PythiaConnection) {
                     if (intakeError != null) { intakeError = null; intakeRefresh++ }
                 }) { Text("Retry loading activity") }
             }
-            result?.let { AnswerMessage(it) }
+            result?.let {
+                val cleared = (it as? Answer.Ok)?.fields?.get("cleared")?.text()?.toIntOrNull()
+                val message = when (cleared) {
+                    null -> null
+                    0 -> "There were no finished jobs to clear."
+                    1 -> "Cleared 1 finished job."
+                    else -> "Cleared $cleared finished jobs."
+                }
+                AnswerMessage(it, message)
+            }
         }
         if (answer is Answer.Ok && jobs.isEmpty()) item { Text("No jobs yet.") }
         itemsIndexed(jobs, key = { index, row ->
