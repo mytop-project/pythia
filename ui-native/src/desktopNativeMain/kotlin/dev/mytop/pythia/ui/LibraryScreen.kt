@@ -653,6 +653,9 @@ private fun GamePage(
                         }) { Text("Retry game controls") }
                     }
                     val launch = (play as? Answer.Ok)?.fields?.get("primary") as? JsonObject
+                    launch?.get("folder")?.text()?.takeIf(String::isNotBlank)?.let { folder ->
+                        Text("Selected game folder: $folder", style = MaterialTheme.typography.bodySmall)
+                    }
                     if (launch?.get("fix")?.text() == "wine") {
                         TextButton(enabled = !busy, onClick = { confirmWineSetup = true }) { Text("Set up Windows games…") }
                     }

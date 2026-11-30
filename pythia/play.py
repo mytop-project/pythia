@@ -208,6 +208,8 @@ def state(game_id: str, entries: list[dict] | None = None) -> dict:
             if reason == folder_launch.NO_WINE and wine_setup.supported():
                 primary["fix"] = "wine"
         primary["choose"] = variant is not None
+        if variant is not None:
+            primary["folder"] = variant["path"]
     return {"status": "ok", "primary": primary, "update": update, "store_url": store_page(entries)}
 
 
