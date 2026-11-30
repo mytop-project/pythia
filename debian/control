@@ -43,8 +43,6 @@ Recommends: python3-pyside6.qtcore,
             python3-pyside6.qtwidgets,
             python3-pyside6.qtwebenginewidgets,
             python3-pyside6.qtwebchannel,
-            python3-pyside6.qtqml,
-            python3-pyside6.qtquick,
             python3-evdev,
             python3-protobuf,
             python3-pefile,
@@ -59,5 +57,7 @@ Description: game library manager for your computers and handhelds
  runs, it is this computer's droidtop agent: paired droidtop handhelds sync
  their library and saves with it.
  .
- Its window needs PySide6 (the python3-pyside6.* packages, or pip); without
- it the command line works. Pythia is largely based on Lutris.
+ This source package provides the Python backend and command line. Set
+ PYTHIA_NATIVE_UI to a shared frontend executable and run pythia --ui native,
+ or use pythia --ui web with the optional PySide6 packages. The standalone
+ release installers bundle the supported frontend. Pythia is based on Lutris.
