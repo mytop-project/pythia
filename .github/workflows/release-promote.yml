@@ -19,6 +19,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: pythia-promote-${{ inputs.lane }}
+  cancel-in-progress: false
+
 jobs:
   promote:
     runs-on: ubuntu-24.04

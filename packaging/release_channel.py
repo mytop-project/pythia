@@ -211,8 +211,8 @@ def publish(channel, out):
     title = f"Pythia {channel}"
     notes = notes_for(document, channel)
     release = release_or_none(channel)
-    point_tag(channel, document["commit"])
     if release is None:
+        point_tag(channel, document["commit"])
         flags = ["--prerelease"] if channel == "testing" else []
         gh(
             "release",
@@ -231,14 +231,17 @@ def publish(channel, out):
     for asset in release["assets"]:
         if asset["name"].startswith(STAGED_PREFIX):
             gh("api", "-X", "DELETE", f"repos/{REPO}/releases/assets/{asset['id']}")
-    stage = tempfile.mkdtemp()
-    staged = []
-    for name in names:
-        path = os.path.join(stage, STAGED_PREFIX + name)
-        shutil.copyfile(os.path.join(out, name), path)
-        staged.append(path)
-    gh("release", "upload", channel, *staged)
+    with tempfile.TemporaryDirectory() as stage:
+        staged = []
+        for name in names:
+            path = os.path.join(stage, STAGED_PREFIX + name)
+            shutil.copyfile(os.path.join(out, name), path)
+            staged.append(path)
+        gh("release", "upload", channel, *staged)
     assets = {a["name"]: a["id"] for a in gh_json(f"repos/{REPO}/releases/{release['id']}/assets?per_page=100")}
+    missing = [name for name in names if STAGED_PREFIX + name not in assets]
+    if missing:
+        sys.exit(f"Staged release assets are missing: {', '.join(missing)}")
     # release-info.json is in names last: the updater acts on nothing until it is swapped in.
     for name in names:
         if name in assets:
@@ -249,6 +252,7 @@ def publish(channel, out):
         if not name.startswith(STAGED_PREFIX) and name not in names:
             gh("api", "-X", "DELETE", f"repos/{REPO}/releases/assets/{asset_id}")
     gh("api", "-X", "PATCH", f"repos/{REPO}/releases/{release['id']}", "-f", f"name={title}", "-f", f"body={notes}")
+    point_tag(channel, document["commit"])
     print(f"Updated the {channel} release to {document['commit']}")
 
 
