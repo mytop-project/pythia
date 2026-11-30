@@ -587,11 +587,16 @@ private fun GamePage(
                 return@withLock
             }
             play = connection.call { getPlayState(id) }
-            val active = connection.call { getRunningGames().asAnswer() }
-            runningStatusError = active.takeUnless { it is Answer.Ok }
-            if (active is Answer.Ok) {
-                val runningEntries = active.rows("games").filter { it["game_id"]?.text() == id }
-                runningQuittable = runningEntries.takeIf { it.isNotEmpty() }?.any { it["quittable"]?.text() == "true" }
+            when (val active = connection.runningGames()) {
+                is TypedAnswer.Ok -> {
+                    runningStatusError = null
+                    val runningEntries = active.value.games.filter { it.gameId == id }
+                    runningQuittable = runningEntries.takeIf { it.isNotEmpty() }?.any { it.quittable }
+                }
+                is TypedAnswer.Other -> {
+                    runningQuittable = null
+                    runningStatusError = active.answer
+                }
             }
         } finally {
             refreshingControls = false

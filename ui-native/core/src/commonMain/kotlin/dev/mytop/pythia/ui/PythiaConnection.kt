@@ -100,6 +100,9 @@ class PythiaConnection(
     suspend fun gameSystems() = backend?.getGameSystems()
         ?: TypedAnswer.Other(Answer.Unavailable("Pythia is not connected."))
 
+    suspend fun runningGames() = backend?.getRunningGames()
+        ?: TypedAnswer.Other(Answer.Unavailable("Pythia is not connected."))
+
     fun refreshGames() { refresh.trySend(Unit) }
 
     private suspend fun updateGames(current: PythiaBackend) = snapshotLock.withLock {
