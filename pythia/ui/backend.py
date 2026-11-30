@@ -900,12 +900,13 @@ class Backend:
                     self._watch_error = failure
             self._emit_intake()
 
-    @method()
+    @method(returns="answer")
+    @_guarded
     def stop_watch(self):
         with self._lock:
             stop_event = self._watch_stop_event
             if stop_event is None or stop_event.is_set():
-                return
+                return {"status": "ok"}
             watch_job = self._watcher.get("job") if self._watcher else None
             job = next((j for j in self._jobs if j["id"] == watch_job and j["state"] == "running"), None)
             if job is not None:
@@ -914,15 +915,18 @@ class Backend:
         if job is not None:
             self.jobsChanged.emit(self.get_jobs()["jobs"])
         self._emit_intake()
+        return {"status": "ok"}
 
-    @method("string")
+    @method("string", returns="answer")
+    @_guarded
     def forget_detected(self, path: str):
         with self._lock:
             remaining = [d for d in self._detected if d["path"] != path]
             if len(remaining) == len(self._detected):
-                return
+                return {"status": "ok"}
             self._detected = remaining
         self._emit_intake()
+        return {"status": "ok"}
 
     # ---- reconciliation ---------------------------------------------------------
     @method()

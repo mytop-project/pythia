@@ -1045,7 +1045,7 @@
           "type": "string"
         }
       ],
-      "returns": "none"
+      "returns": "answer"
     },
     {
       "name": "forget_game",
@@ -2144,7 +2144,7 @@
     {
       "name": "stop_watch",
       "params": [],
-      "returns": "none"
+      "returns": "answer"
     },
     {
       "name": "sync_account",
