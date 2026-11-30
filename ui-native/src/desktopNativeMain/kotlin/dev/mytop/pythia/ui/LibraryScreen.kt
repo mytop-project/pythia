@@ -61,6 +61,7 @@ fun LibraryScreen(connection: PythiaConnection) {
     var sort by remember { mutableStateOf(LibrarySort.Title) }
     var sortMenu by remember { mutableStateOf(false) }
     val libraryScroll = rememberLazyListState()
+    val searchFocus = remember { FocusRequester() }
     var returnFocus by remember { mutableStateOf<String?>(null) }
     var saveSearch by remember { mutableStateOf("") }
     var saveKeys by remember { mutableStateOf(emptySet<String>()) }
@@ -109,7 +110,7 @@ fun LibraryScreen(connection: PythiaConnection) {
                     })
                 } else {
                     OutlinedTextField(value = query, onValueChange = { query = it }, label = { Text("Search games") },
-                        singleLine = true, modifier = Modifier.fillMaxWidth())
+                        singleLine = true, modifier = Modifier.fillMaxWidth().focusRequester(searchFocus))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(installed, { installed = !installed }, label = { Text("Installed") })
                         FilterChip(favourites, { favourites = !favourites }, label = { Text("Favourites") })
@@ -188,6 +189,7 @@ fun LibraryScreen(connection: PythiaConnection) {
                                 val index = games.indexOfFirst { it.id == target }
                                 if (index < 0) {
                                     returnFocus = null
+                                    searchFocus.requestFocus()
                                 } else if (libraryScroll.layoutInfo.visibleItemsInfo.none { it.key == target }) {
                                     libraryScroll.scrollToItem(index)
                                 }
