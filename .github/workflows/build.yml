@@ -218,7 +218,18 @@ jobs:
           fi
       - name: Install the rpm on Fedora and run it
         run: |
-          docker run --rm -v "$PWD/dist:/dist:ro" fedora:41 sh -c "dnf install -y /dist/pythia-*.rpm && pythia --version && HOME=/tmp pythia --list-games"
+          docker run --rm -e PYTHIA_QT_FREE -v "$PWD/dist:/dist:ro" fedora:41 sh -ec '
+            dnf install -y /dist/pythia-*.rpm
+            pythia --version
+            HOME=/tmp pythia --list-games
+            if [ "$PYTHIA_QT_FREE" = 1 ]; then
+              libraries=$(ldd /opt/pythia/native-ui/pythia-ui)
+              printf "%s\n" "$libraries"
+              if printf "%s\n" "$libraries" | grep -q "not found"; then
+                exit 1
+              fi
+            fi
+          '
       - uses: actions/upload-artifact@v4
         with:
           name: pythia-linux-packages
