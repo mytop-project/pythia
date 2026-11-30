@@ -478,6 +478,7 @@ private fun GamePage(
     var showHistory by remember(id) { mutableStateOf(false) }
     var confirmWineSetup by remember(id) { mutableStateOf(false) }
     var choosingManager by remember(id) { mutableStateOf(false) }
+    var showingCompatibility by remember(id) { mutableStateOf(false) }
     var editingCollections by remember(id) { mutableStateOf(false) }
     var notesDraft by remember(id) { mutableStateOf<String?>(null) }
     var notesResult by remember(id) { mutableStateOf<Answer?>(null) }
@@ -622,6 +623,7 @@ private fun GamePage(
                     }
                     gameActionResult?.let { (answer, message) -> AnswerMessage(answer, message) }
                     TextButton(enabled = !busy, onClick = { choosingManager = true }) { Text("Open in game manager…") }
+                    TextButton(enabled = !busy, onClick = { showingCompatibility = true }) { Text("Engine compatibility…") }
                 }
                 item {
                     TextButton(enabled = !busy, onClick = {
@@ -819,6 +821,9 @@ private fun GamePage(
     if (choosingManager) {
         GameManagerDialog(connection, id, onClose = { choosingManager = false })
     }
+    if (showingCompatibility) {
+        EngineCompatibilityDialog(connection, id, onClose = { showingCompatibility = false })
+    }
     if (confirmWineSetup) {
         AlertDialog(
             onDismissRequest = { confirmWineSetup = false },
@@ -974,6 +979,56 @@ private fun GamePage(
             dismissButton = { TextButton(enabled = !savingNotes, onClick = { notesDraft = null }) { Text("Cancel") } },
         )
     }
+}
+
+@Composable
+private fun EngineCompatibilityDialog(connection: PythiaConnection, gameId: String, onClose: () -> Unit) {
+    var report by remember(connection, gameId) { mutableStateOf<Answer?>(null) }
+    var retry by remember(connection, gameId) { mutableIntStateOf(0) }
+    LaunchedEffect(connection, gameId, retry) {
+        report = connection.call { getPlatformStatus(gameId) }
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Engine compatibility") },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                when (val loaded = report) {
+                    null -> item { LoadingStatus("Checking engine compatibility…") }
+                    is Answer.Ok -> {
+                        val engine = loaded.fields["engine"]?.text()
+                        val platforms = loaded.fields["platforms"] as? JsonObject
+                        item {
+                            Text(when {
+                                loaded.fields["installed"]?.text() == "false" -> "This game has no install on this computer."
+                                engine.isNullOrBlank() -> "No engine plugin matched this install."
+                                platforms.isNullOrEmpty() -> "$engine does not provide a platform report."
+                                else -> engine
+                            })
+                        }
+                        items(platforms?.entries.orEmpty().toList(), key = { it.key }) { (platform, entry) ->
+                            val status = entry as? JsonObject ?: return@items
+                            val requirements = (status["requires"] as? JsonArray).orEmpty().mapNotNull { it.text() }
+                            Column {
+                                Text(platform, style = MaterialTheme.typography.titleSmall)
+                                Text(when {
+                                    status["supported"]?.text() == "true" && status["native"]?.text() == "true" -> "Runs natively"
+                                    status["supported"]?.text() == "true" -> "Supported"
+                                    requirements.isNotEmpty() -> requirements.joinToString(", ")
+                                    else -> "Unavailable for this install"
+                                })
+                            }
+                        }
+                    }
+                    else -> item {
+                        AnswerMessage(loaded)
+                        TextButton(onClick = { report = null; retry++ }) { Text("Try again") }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
+    )
 }
 
 @Composable
