@@ -834,6 +834,7 @@ private fun ActivityPage(connection: PythiaConnection) {
     var intake by remember { mutableStateOf<Answer?>(null) }
     var review by remember { mutableStateOf<JsonObject?>(null) }
     var inspectedJob by remember(connection) { mutableStateOf<String?>(null) }
+    var jobQuery by remember(connection) { mutableStateOf("") }
     var answer by remember { mutableStateOf<Answer?>(null) }
     var result by remember { mutableStateOf<Answer?>(null) }
     var working by remember(connection) { mutableStateOf<String?>(null) }
@@ -855,6 +856,12 @@ private fun ActivityPage(connection: PythiaConnection) {
         if (snapshot is Answer.Ok) intake = snapshot
     }
     val jobs = answer.rows("jobs")
+    val query = jobQuery.trim()
+    val visibleJobs = if (query.isEmpty()) jobs else jobs.filter { job ->
+        listOf("title", "detail", "summary", "state").any { field ->
+            job[field]?.text()?.contains(query, ignoreCase = true) == true
+        }
+    }
     fun runJobAction(message: String, action: suspend () -> Answer) {
         if (working != null) return
         working = message
@@ -891,7 +898,7 @@ private fun ActivityPage(connection: PythiaConnection) {
         }
         item { TextButton(enabled = !busy && jobs.any { it["state"]?.text() in listOf("done", "failed") }, onClick = {
             runJobAction("Clearing finished jobs…") { connection.call { clearFinishedJobs() } }
-        }) { Text("Clear finished jobs") } }
+        }) { Text("Clear all finished jobs") } }
         item {
             working?.let { LoadingStatus(it) }
             if ((answer == null && jobsError == null) || (intake == null && intakeError == null)) {
@@ -919,8 +926,16 @@ private fun ActivityPage(connection: PythiaConnection) {
                 AnswerMessage(it, message)
             }
         }
-        if (answer is Answer.Ok && jobs.isEmpty()) item { Text("No jobs yet.") }
-        itemsIndexed(jobs, key = { index, row ->
+        if (jobs.isNotEmpty()) item {
+            OutlinedTextField(
+                value = jobQuery, onValueChange = { jobQuery = it }, singleLine = true,
+                label = { Text("Search jobs") }, modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (answer is Answer.Ok && visibleJobs.isEmpty()) {
+            item { Text(if (jobs.isEmpty()) "No jobs yet." else "No jobs match your search.") }
+        }
+        itemsIndexed(visibleJobs, key = { index, row ->
             row["id"]?.text()?.takeIf { it.isNotBlank() }?.let { "job:$it" } ?: "unidentified-job:$index"
         }) { _, row ->
             val id = row["id"]?.text().orEmpty()
