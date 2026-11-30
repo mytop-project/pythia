@@ -7,7 +7,9 @@ import plistlib
 import shlex
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
+from xml.parsers.expat import ExpatError
 
 from pythia.util import selfcmd
 
@@ -38,7 +40,18 @@ def enabled() -> bool:
         except OSError:
             return False
     if sys.platform == "darwin":
-        return _AGENT.is_file()
+        try:
+            with _AGENT.open("rb") as agent:
+                config = plistlib.load(agent)
+        except (OSError, plistlib.InvalidFileException, ExpatError):
+            return False
+        if not isinstance(config, dict) or config.get("RunAtLoad") is not True:
+            return False
+        args = config.get("ProgramArguments")
+        if not isinstance(args, list) or len(args) < 2 or not all(isinstance(arg, str) for arg in args):
+            return False
+        program = Path(args[0])
+        return args[-1] == "--tray" and program.is_absolute() and program.is_file() and os.access(program, os.X_OK)
     return _DESKTOP.is_file()
 
 
@@ -62,14 +75,17 @@ def set_enabled(on: bool) -> None:
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     if sys.platform == "darwin":
-        path.write_bytes(plistlib.dumps({
+        content = plistlib.dumps({
             "Label": "net.pythia.Pythia",
             "ProgramArguments": _command(),
             "RunAtLoad": True,
-        }))
-        return
-    path.write_text(
-        "[Desktop Entry]\nType=Application\nName=Pythia\nIcon=net.pythia.Pythia\n"
-        f"Exec={shlex.join(_command())}\nX-GNOME-Autostart-enabled=true\n",
-        encoding="utf-8",
-    )
+        })
+    else:
+        content = (
+            "[Desktop Entry]\nType=Application\nName=Pythia\nIcon=net.pythia.Pythia\n"
+            f"Exec={shlex.join(_command())}\nX-GNOME-Autostart-enabled=true\n"
+        ).encode("utf-8")
+    with tempfile.TemporaryDirectory(prefix=".pythia-autostart-", dir=path.parent) as staging:
+        staged = Path(staging) / path.name
+        staged.write_bytes(content)
+        staged.replace(path)
