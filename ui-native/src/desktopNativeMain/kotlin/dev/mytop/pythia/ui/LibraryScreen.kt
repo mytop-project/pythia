@@ -451,8 +451,9 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
         it.name == "gamesChanged" || it.name == "gameStarted" || it.name == "gameStopped"
     }?.number
     LaunchedEffect(connection, id, detailChange, detailRetry) { reload() }
+    val backFocus = remember(id) { FocusRequester() }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { TextButton(onClick = onBack) { Text("Back to library") } }
+        item { TextButton(onClick = onBack, modifier = Modifier.focusRequester(backFocus)) { Text("Back to library") } }
         when (val d = detail) {
             null -> item { ShellLoading() }
             is TypedAnswer.Other -> item {
@@ -662,6 +663,7 @@ private fun GamePage(connection: PythiaConnection, id: String, onBack: () -> Uni
             }
         }
     }
+    LaunchedEffect(id) { backFocus.requestFocus() }
     storeDraft?.let { draft ->
         AlertDialog(
             onDismissRequest = { if (!savingStore) { storeResult = null; storeDraft = null } },
