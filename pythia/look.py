@@ -171,30 +171,48 @@ def add(rows: list[dict], should_cancel=None) -> dict:
     from pythia.database import games as games_db  # noqa: PLC0415
 
     added, folders_added, failures = 0, 0, []
+    pending = []
     cancelled = False
-    for row in rows:
+    for index, row in enumerate(rows):
         if should_cancel is not None and should_cancel():
             cancelled = True
+            pending.extend(item for item in rows[index:] if item.get("keep", True))
             break
         if not row.get("keep", True):
             continue
         game_id = row.get("link_to") or None
-        base_versions = {f["version"] for f in row["folders"] if f.get("kind", "game") == "game" and f.get("version")}
         ok_paths = []
+        failed_folders = []
         for f in row["folders"]:
             decision = {"action": "link", "game_id": game_id} if game_id else {"action": "new"}
             result = onboarding.onboard(f["path"], decision=decision)
             if result.get("status") != "ok":
-                failures.append({"name": row["name"], "path": f["path"], "message": result.get("message", "")})
+                message = result.get("message") or "Pythia could not add this folder."
+                failures.append({"name": row["name"], "path": f["path"], "message": message})
+                failed_folders.append({**f, "import_error": message})
                 continue
             game_id = game_id or result.get("game_id")
             ok_paths.append(f)
+        if failed_folders:
+            retry = {**row, "folders": failed_folders}
+            if game_id:
+                retry["link_to"] = game_id
+                retry["match"] = {"game_id": game_id, "name": (row.get("match") or {}).get("name") or row["name"]}
+            pending.append(retry)
         if not ok_paths or not game_id:
             continue
         found = _own_entry(game_id)
         if found is None:
             continue
         _path, entry = found
+        base_versions = {f["version"] for f in ok_paths if f.get("kind", "game") == "game" and f.get("version")}
+        base_versions.update(
+            group["version"]
+            for group in entry.get("versions") or []
+            if group.get("version") and any(
+                variant.get("kind", "game") == "game" for variant in group.get("variants") or []
+            )
+        )
         for f in ok_paths:
             for group_ in entry.get("versions") or []:
                 for variant in group_.get("variants") or []:
@@ -215,7 +233,10 @@ def add(rows: list[dict], should_cancel=None) -> dict:
         added += 1
         folders_added += len(ok_paths)
         logger.info("Added %s (%d folders) from a reviewed scan", row["name"], len(ok_paths))
-    return {"status": "ok", "games": added, "folders": folders_added, "failures": failures, "cancelled": cancelled}
+    return {
+        "status": "ok", "games": added, "folders": folders_added, "failures": failures,
+        "cancelled": cancelled, "pending": pending,
+    }
 
 
 class LookSlot:
@@ -239,6 +260,10 @@ class LookSlot:
         with self._lock:
             self._state = state
         return dict(state)
+
+    def is_current(self, job: str) -> bool:
+        with self._lock:
+            return self._current(job)
 
     def _current(self, job: str) -> bool:
         return self._state is not None and self._state.get("job") == job

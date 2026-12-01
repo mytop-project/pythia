@@ -113,8 +113,12 @@ def info(artifacts, out, code_and_commit=None):
         found = glob.glob(os.path.join(artifacts, pattern))
         if len(found) != 1:
             sys.exit(f"Expected one {pattern} under {artifacts}, found {found}")
-        shutil.copyfile(found[0], os.path.join(out, name))
-        assets[kind] = {"name": name, "sha256": sha256(os.path.join(out, name)), "size": os.path.getsize(found[0])}
+        source = found[0]
+        if not os.path.isfile(source) or os.path.getsize(source) == 0:
+            sys.exit(f"Installer is missing or empty: {source}")
+        destination = os.path.join(out, name)
+        shutil.copyfile(source, destination)
+        assets[kind] = {"name": name, "sha256": sha256(destination), "size": os.path.getsize(destination)}
     version = base_version()
     document = {
         "formatVersion": 1,
@@ -132,9 +136,16 @@ def info(artifacts, out, code_and_commit=None):
 def read_info(out):
     with open(os.path.join(out, INFO), encoding="utf-8") as f:
         document = json.load(f)
-    for asset in document["assets"].values():
-        if sha256(os.path.join(out, asset["name"])) != asset["sha256"]:
-            sys.exit(f"{asset['name']} does not match {INFO}; refusing to publish")
+    assets = document.get("assets")
+    if not isinstance(assets, dict) or set(assets) != {kind for _, kind, _ in ASSETS}:
+        sys.exit(f"{INFO} must list every supported installer; refusing to publish")
+    for name, kind, _ in ASSETS:
+        asset = assets[kind]
+        path = os.path.join(out, name)
+        if not isinstance(asset, dict) or asset.get("name") != name:
+            sys.exit(f"{INFO} must name {name} for {kind}; refusing to publish")
+        if not os.path.isfile(path) or os.path.getsize(path) != asset.get("size") or sha256(path) != asset.get("sha256"):
+            sys.exit(f"{name} does not match {INFO}; refusing to publish")
     return document
 
 
@@ -145,7 +156,7 @@ def files_of(document):
 def notes_for(document, lane):
     return (
         f"Pythia {document['versionName']} ({lane}), built from commit {document['commit']}. "
-        "Standalone installers, each with its own Python and Qt:\n\n"
+        "Standalone installers, each with its own Python runtime and desktop frontend:\n\n"
         "- Windows: pythia-windows-setup.exe\n"
         "- macOS: pythia-macos-arm64.dmg (Apple silicon) or pythia-macos-x86_64.dmg (Intel)\n"
         "- Linux: pythia-linux-amd64.deb (Debian, Ubuntu) or pythia-linux-x86_64.rpm (Fedora and others)\n\n"
@@ -200,8 +211,8 @@ def publish(channel, out):
     title = f"Pythia {channel}"
     notes = notes_for(document, channel)
     release = release_or_none(channel)
-    point_tag(channel, document["commit"])
     if release is None:
+        point_tag(channel, document["commit"])
         flags = ["--prerelease"] if channel == "testing" else []
         gh(
             "release",
@@ -220,14 +231,17 @@ def publish(channel, out):
     for asset in release["assets"]:
         if asset["name"].startswith(STAGED_PREFIX):
             gh("api", "-X", "DELETE", f"repos/{REPO}/releases/assets/{asset['id']}")
-    stage = tempfile.mkdtemp()
-    staged = []
-    for name in names:
-        path = os.path.join(stage, STAGED_PREFIX + name)
-        shutil.copyfile(os.path.join(out, name), path)
-        staged.append(path)
-    gh("release", "upload", channel, *staged)
+    with tempfile.TemporaryDirectory() as stage:
+        staged = []
+        for name in names:
+            path = os.path.join(stage, STAGED_PREFIX + name)
+            shutil.copyfile(os.path.join(out, name), path)
+            staged.append(path)
+        gh("release", "upload", channel, *staged)
     assets = {a["name"]: a["id"] for a in gh_json(f"repos/{REPO}/releases/{release['id']}/assets?per_page=100")}
+    missing = [name for name in names if STAGED_PREFIX + name not in assets]
+    if missing:
+        sys.exit(f"Staged release assets are missing: {', '.join(missing)}")
     # release-info.json is in names last: the updater acts on nothing until it is swapped in.
     for name in names:
         if name in assets:
@@ -238,6 +252,7 @@ def publish(channel, out):
         if not name.startswith(STAGED_PREFIX) and name not in names:
             gh("api", "-X", "DELETE", f"repos/{REPO}/releases/assets/{asset_id}")
     gh("api", "-X", "PATCH", f"repos/{REPO}/releases/{release['id']}", "-f", f"name={title}", "-f", f"body={notes}")
+    point_tag(channel, document["commit"])
     print(f"Updated the {channel} release to {document['commit']}")
 
 

@@ -1,37 +1,12 @@
-"""
-Decide which UI mode to start in, and own the lazy PySide6 import boundary: nothing
-in `pythia.cli`'s subcommands (scan/onboard/list/renpy-patch) ever imports this module
-or PySide6, so they keep working on a bare stdlib install. Only `python -m pythia`
-with no subcommand reaches here.
-
-Precedence: an explicit --ui hint > a saved choice of Big Picture (local.db, via
-identity.get_setting -- not synced) > the web UI.
-
-The web UI (pythia/ui/webview/app.py) is what Pythia starts in (UI review
-2026-10-23, U1 and U3, mytop-project/tracker#538): it holds both the desktop and the
-handheld shell and picks between them itself, by the device and the person's
-"Start in" setting (pythia.start_shell). The QtWidgets "desktop" front end is
-still a placeholder and Big Picture is the older handheld UI; each starts only
-when asked for, by --ui or a saved choice of Big Picture.
-"""
+"""Start the HTML test frontend and own its PySide6 import boundary."""
 
 import sys
-
-from pythia.identity import get_setting
-
-
-def resolve_mode(app, hint: str | None) -> str:
-    if hint in ("desktop", "bigpicture", "web"):
-        return hint
-    if get_setting("ui_mode") == "bigpicture":
-        return "bigpicture"
-    return "web"
 
 
 def _become_the_running_pythia(app, tray_only: bool) -> bool:
     """This process becomes the one running Pythia (pythia.instance): it answers requests (show, quit, the
     droidtop commands), puts its icon in the tray and keeps running there when its window closes (docs/SPEC.md,
-    decision 12). False when another Pythia already runs; that one is asked to show its window instead."""
+    decision 12). False when another Pythia already owns the instance."""
     import os  # noqa: PLC0415
 
     from pythia import instance  # noqa: PLC0415
@@ -50,9 +25,14 @@ def _become_the_running_pythia(app, tray_only: bool) -> bool:
         on_qt.run.emit(app.quit)
         return 0
 
-    running = instance.Instance({"show": show, "quit": quit_app, **commands.HANDLERS})
+    def check_web(_args, _say):
+        return 0
+
+    running = instance.Instance({
+        "show": show, "show_web": show, "check_web_frontend": check_web,
+        "quit": quit_app, **commands.HANDLERS,
+    })
     if not running.start():
-        instance.request("show")
         return False
     app.aboutToQuit.connect(running.stop)
     icon = tray.install(app, os.path.join(datapath.get(), "media", "logo.png"))
@@ -66,39 +46,51 @@ def _become_the_running_pythia(app, tray_only: bool) -> bool:
     return True
 
 
-def launch(hint: str | None = None, error_console: bool = False, tray_only: bool = False):
-    try:
-        from PySide6.QtWidgets import QApplication
-    except ImportError:
-        print(
-            "Pythia's UI needs PySide6, which isn't installed.\n"
-            "Install it with:  pip install pyside6\n"
-            "(CLI commands -- scan/onboard/list/renpy-patch -- don't need it.)",
-            file=sys.stderr,
-        )
-        sys.exit(1)
+def launch(error_console: bool = False, tray_only: bool = False, web_only: bool = False) -> int:
+    from pythia.ui.startup_error import report_startup_error, request_existing_window
 
-    # QApplication (a QGuiApplication subclass) works for both the QML big-picture
-    # front end and the QtWidgets desktop one -- one Application instance is created
-    # here, up front, and handed to whichever front end resolve_mode() picks.
+    try:
+        from PySide6.QtWidgets import QApplication, QFileDialog
+
+        from pythia.ui.webview.app import run
+    except ImportError:
+        report_startup_error(
+            "The HTML test UI needs PySide6 with Qt WebEngine and Qt WebChannel. "
+            'For a source install, install the optional dependencies with pip install ".[legacy-qt]", '
+            "or set PYTHIA_NATIVE_UI and launch with --ui native.",
+            background=tray_only,
+        )
+        return 1
+
     app = QApplication.instance() or QApplication(sys.argv)
     if not _become_the_running_pythia(app, tray_only):
-        return
-    mode = resolve_mode(app, hint)
+        result = request_existing_window(web_only=web_only, background=tray_only)
+        if result is None:
+            report_startup_error("Pythia could not reach the other instance. Try opening it again.", background=tray_only)
+            return 1
+        return result
 
+    from pythia.pad import PadReader
     from pythia.ui.backend import Backend
 
-    backend = Backend(error_console=error_console)
+    def choose_path(title: str, directory: bool) -> str:
+        if directory:
+            return QFileDialog.getExistingDirectory(None, title)
+        path, _ = QFileDialog.getOpenFileName(None, title)
+        return path
+
+    backend = Backend(error_console=error_console, on_quit=app.quit, choose_path=choose_path, pad_reader=PadReader)
+    from pythia.ui.tray import MainThread
+
+    clipboard = app.clipboard()
+    if clipboard is not None:
+        desktop_dispatch = MainThread()
+        backend.attach_desktop_events(
+            clipboard.text, clipboard.setText, clipboard.dataChanged.connect, app.beep, desktop_dispatch.run.emit
+        )
     # The same slots, for a second front end in another process (docs/SPEC.md, decision 15).
     from pythia.ipc import qt as ipc
 
     ipc.attach(app, backend)
 
-    if mode == "bigpicture":
-        from pythia.ui.bigpicture.app import run
-    elif mode == "web":
-        from pythia.ui.webview.app import run
-    else:
-        from pythia.ui.desktop.app import run
-
-    sys.exit(run(app, backend))
+    return run(app, backend)

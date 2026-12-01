@@ -4,21 +4,22 @@ import dev.droidtop.lib.ui.contract.Answer
 import kotlinx.serialization.json.*
 
 /** A successful read does not mean Play is enabled: the primary action carries its own availability. */
-data class PrimaryAction(val label: String, val enabled: Boolean, val reason: String?)
+data class PrimaryAction(val label: String, val enabled: Boolean, val reason: String?, val retryable: Boolean = false)
 
 fun primaryAction(answer: Answer?): PrimaryAction {
     if (answer !is Answer.Ok) return PrimaryAction("Play", false, when (answer) {
         is Answer.Error -> answer.message
         is Answer.Unavailable -> answer.message
         else -> null
-    })
+    }, retryable = answer != null)
     val primary = answer.fields["primary"] as? JsonObject
-        ?: return PrimaryAction("Play", false, "Pythia did not report how this game starts.")
+        ?: return PrimaryAction("Play", false, "Pythia did not report how this game starts.", retryable = true)
     val action = (primary["action"] as? JsonPrimitive)?.contentOrNull
     val label = when (action) { "play" -> "Play"; "install" -> "Install"; "update" -> "Update"; else -> null }
-    return PrimaryAction(label ?: "Play", label != null && (primary["enabled"] as? JsonPrimitive)?.booleanOrNull == true,
-        (primary["reason"] as? JsonPrimitive)?.contentOrNull
-            ?: if (label == null) "Pythia reported an unknown launch action." else null)
+    if (label == null) return PrimaryAction("Play", false, "Pythia reported an unknown launch action.", retryable = true)
+    val enabled = (primary["enabled"] as? JsonPrimitive)?.booleanOrNull
+        ?: return PrimaryAction(label, false, "Pythia did not report whether this action is available.", retryable = true)
+    return PrimaryAction(label, enabled, (primary["reason"] as? JsonPrimitive)?.contentOrNull)
 }
 
 data class LaunchOption(val exe: String, val via: String)

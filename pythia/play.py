@@ -42,6 +42,7 @@ INSTALL_LINKS = {
 }
 NO_UPDATE = "Pythia records updates but does not download them yet."
 NO_RUNNER = "Nothing starts it here yet: choose how it runs."
+NO_AVAILABLE_FOLDER = "The recorded game folders are unavailable. Reconnect their storage or add the game from its current folder."
 NO_EPIC = "Epic's games start in Epic's launcher: More > Open in Epic Games Store."
 
 
@@ -96,8 +97,8 @@ def _runner_check(game_id: str) -> str | None:
 
 
 def folder_variant(own: dict | None) -> dict | None:
-    """The folder Play starts for a folder game: the Current version's, else
-    the one added last whose folder is still there."""
+    """Pick an available base game folder before considering standalone add-ons.
+    Within either group, use the preferred version or the most recently detected folder."""
     if not own:
         return None
     current = own.get("current_version")
@@ -107,7 +108,12 @@ def folder_variant(own: dict | None) -> dict | None:
             path = variant.get("path")
             if not path or not os.path.isdir(path):
                 continue
-            rank = (group.get("version") == current and current is not None, variant.get("detected_at") or "")
+            kind = variant.get("kind")
+            rank = (
+                kind not in ("mod", "patch", "translation"),
+                current is not None and group.get("version") == current,
+                variant.get("detected_at") or "",
+            )
             if best is None or rank > best[0]:
                 best = (rank, variant)
     return best[1] if best else None
@@ -188,14 +194,15 @@ def state(game_id: str, entries: list[dict] | None = None) -> dict:
         if _ids(entries, "egs"):
             # Epic's games check for its launcher; started from their folder they mostly quit at once.
             primary = {"action": "play", "enabled": False, "via": None, "reason": NO_EPIC}
-        elif launch:
+        elif launch and (launch.get("via") != "wine" or folder_launch.wine()):
             primary = {"action": "play", "enabled": True, "via": "folder", "reason": None, "launch": launch}
         else:
-            reason = (
-                folder_launch.why_not(variant["path"], (own or {}).get("canonical_name") or "")
-                if variant
-                else NO_RUNNER
-            )
+            if launch:
+                reason = folder_launch.NO_WINE
+            elif variant:
+                reason = folder_launch.why_not(variant["path"], (own or {}).get("canonical_name") or "")
+            else:
+                reason = NO_AVAILABLE_FOLDER
             primary = {"action": "play", "enabled": False, "via": None, "reason": reason}
             # Without Wine, the fix is one button (mytop-project/tracker#629): Pythia sets it up.
             from pythia import wine_setup  # noqa: PLC0415
@@ -203,6 +210,14 @@ def state(game_id: str, entries: list[dict] | None = None) -> dict:
             if reason == folder_launch.NO_WINE and wine_setup.supported():
                 primary["fix"] = "wine"
         primary["choose"] = variant is not None
+        if variant is not None:
+            primary["folder"] = variant["path"]
+            preferred = (own or {}).get("current_version")
+            if preferred and not any(
+                group.get("version") == preferred and any(item is variant for item in group.get("variants") or [])
+                for group in (own or {}).get("versions") or []
+            ):
+                primary["fallback_from_version"] = preferred
     return {"status": "ok", "primary": primary, "update": update, "store_url": store_page(entries)}
 
 
@@ -247,7 +262,9 @@ def _play_folder(game_id: str, name: str) -> dict:
 
     own = _own(game_id)
     variant, launch = launch_of(own)
-    if own is None or not variant or not launch:
+    if variant is None:
+        return {"status": "error", "message": NO_AVAILABLE_FOLDER}
+    if own is None or not launch:
         return {"status": "error", "message": NO_RUNNER}
     try:
         proc = folder_launch.start(variant["path"], launch, game_id)

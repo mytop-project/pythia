@@ -184,7 +184,11 @@ def answer_problems(answer: dict, tp: type) -> list[str]:
 # ---- the fields of each answer -------------------------------------------------------------------------------------
 
 
-class Card(TypedDict):
+class OptionalCardFields(TypedDict, total=False):
+    unidentified: bool
+
+
+class Card(OptionalCardFields):
     id: str
     title: str
     sort_name: str
@@ -265,7 +269,20 @@ class _GameFields(TypedDict):
     added: str | None
 
 
+class LocalGameFolder(TypedDict):
+    path: str
+    kind: str
+    language: str | None
+    version: str | None
+    base_version: str | None
+
+
 class GameFields(_GameFields, total=False):
+    local_folders: list[LocalGameFolder]
+    save_keys: list[str]
+    local_store_links: list[StoreId]
+    local_store_folders: dict[str, list[StoreId]]
+    timeline_events: list[dict[str, str]]
     # What Pythia records of these, when it has them (the others are under ``missing``).
     genre: Any
     developer: Any
@@ -287,7 +304,7 @@ class GetGameArtResult(TypedDict):
     size: int
 
 
-class GetGameArtDataResult(TypedDict):
+class _GetGameArtDataResult(TypedDict):
     role: str
     mime: str
     size: int
@@ -295,6 +312,11 @@ class GetGameArtDataResult(TypedDict):
     length: int
     eof: bool
     data: str
+
+
+class GetGameArtDataResult(_GetGameArtDataResult, total=False):
+    revision: str
+    uri: str
 
 
 class ArtFile(TypedDict):

@@ -51,11 +51,13 @@ def what_syncs(device: dict, settings: dict) -> list[dict]:
             "Game saves, where their location is known. When both changed, nothing is overwritten: the handheld "
             "asks which copy to keep, and the copy it replaces is kept on the Save backups page."
         )
+    can_launch = bool(device.get("launch"))
     launch = {
         "what": "Starting games here",
-        "syncs": bool(device.get("launch")),
+        "syncs": can_launch,
+        "status": "Allowed" if can_launch else "Blocked",
         "detail": "It may start games on this computer, to stream them."
-        if device.get("launch")
+        if can_launch
         else "It may not start games on this computer. Allow it on the Devices page.",
     }
     if kind == "computer":

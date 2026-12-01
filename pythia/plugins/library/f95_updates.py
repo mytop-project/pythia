@@ -175,13 +175,20 @@ def run_update_check(log=None, should_cancel=None) -> dict:
     from pythia import versions
 
     targets_by_thread: dict[int, list[tuple[dict, str | None, str | None]]] = {}
+    errors = []
+
+    def linked_thread(links, entry):
+        raw = next((p.get("id") for p in links if p.get("platform") == "f95"), None)
+        thread = _thread_number(raw)
+        if raw is not None and thread is None:
+            message = f"{entry.get('canonical_name') or 'A library game'} has an invalid F95Zone thread link."
+            errors.append(message)
+        return thread
+
     for entry in datadir.list_all_entries():
         if entry.get("system_uuid") != uuid:
             continue
-        thread_id = next(
-            (p.get("id") for p in entry.get("platform_ids", []) if p.get("platform") == "f95"),
-            None,
-        )
+        thread_id = linked_thread(entry.get("platform_ids") or [], entry)
         if thread_id is not None:
             imported = next(
                 (
@@ -192,26 +199,25 @@ def run_update_check(log=None, should_cancel=None) -> dict:
                 ),
                 None,
             )
-            targets_by_thread.setdefault(int(thread_id), []).append((entry, imported or versions.in_use(entry), None))
+            targets_by_thread.setdefault(thread_id, []).append((entry, imported or versions.in_use(entry), None))
         for group in entry.get("versions", []):
             for variant in group.get("variants", []):
-                own = next((p.get("id") for p in variant.get("platform_ids", []) if p.get("platform") == "f95"), None)
+                own = linked_thread(variant.get("platform_ids") or [], entry)
                 if own is not None:
                     target = (entry, group.get("version"), variant.get("path"))
-                    targets_by_thread.setdefault(int(own), []).append(target)
+                    targets_by_thread.setdefault(own, []).append(target)
 
     if not targets_by_thread:
-        return {"checked": 0, "updated": 0, "errors": []}
+        return {"checked": 0, "updated": 0, "errors": errors}
 
     thread_ids = list(targets_by_thread.keys())
-    errors = []
     checked = 0
     updated = 0
 
     try:
         last_changes = fast_check(thread_ids)
     except (F95ApiError, OSError) as exc:
-        return {"checked": 0, "updated": 0, "errors": [f"fast_check failed: {exc}"]}
+        return {"checked": 0, "updated": 0, "errors": [*errors, f"fast_check failed: {exc}"]}
 
     cancelled = False
     for thread_id, targets in targets_by_thread.items():
@@ -223,7 +229,22 @@ def run_update_check(log=None, should_cancel=None) -> dict:
             continue
         # One thread's last full check is kept per entry and per folder ("f95_checked").
         if all(last_changed <= _last_check(entry, thread_id) for entry, _v, _p in targets):
-            continue  # nothing new since our last full check
+            for entry, installed_version, scope in targets:
+                if not installed_version:
+                    continue
+                saved = entry.get("available_updates") or []
+                remaining = [
+                    update for update in saved
+                    if (
+                        update.get("source") != "f95checker" or update.get("for") != scope
+                        or update.get("thread_id") not in (None, thread_id)
+                        or _has_version_update(installed_version, update.get("version"))
+                    )
+                ]
+                if len(remaining) != len(saved):
+                    entry["available_updates"] = remaining
+                    save_entry_and_sync_cache(entry)
+            continue  # no remote change, but an installed version may have changed
 
         checked += 1
         log(f"Checking F95zone thread {thread_id} ({targets[0][0].get('canonical_name')})...")
@@ -244,11 +265,13 @@ def run_update_check(log=None, should_cancel=None) -> dict:
                 for u in entry.get("available_updates", [])
                 if not (u.get("source") == "f95checker" and u.get("for") == scope)
             ]
-            if installed_version and result["version"] and result["version"] != installed_version:
+            reported_version = result["version"]
+            if _has_version_update(installed_version, reported_version):
                 update = {
                     "platform": "unknown",
-                    "version": result["version"],
+                    "version": reported_version,
                     "source": "f95checker",
+                    "thread_id": thread_id,
                     "detected_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
                 }
                 if scope:
@@ -266,6 +289,26 @@ def run_update_check(log=None, should_cancel=None) -> dict:
     return {"checked": checked, "updated": updated, "errors": errors, "cancelled": cancelled}
 
 
+def _has_version_update(installed: str | None, reported: str | None) -> bool:
+    from pythia import versions
+
+    if not installed or not reported or reported == installed:
+        return False
+    if versions.orderable(installed) and versions.orderable(reported):
+        return versions.compare_loose(reported.strip(), installed.strip()) > 0
+    return True
+
+
+def _thread_number(value) -> int | None:
+    if isinstance(value, bool) or not isinstance(value, (str, int)):
+        return None
+    try:
+        number = int(value)
+    except ValueError:
+        return None
+    return number if number > 0 else None
+
+
 def _last_check(entry: dict, thread_id: int) -> int:
     """When ``thread_id`` was last fully checked for ``entry``. The older
     ``f95_last_full_check`` counts for the game's own thread."""
@@ -273,13 +316,13 @@ def _last_check(entry: dict, thread_id: int) -> int:
     if str(thread_id) in by_thread:
         return by_thread[str(thread_id)]
     own = next((p.get("id") for p in entry.get("platform_ids", []) if p.get("platform") == "f95"), None)
-    return (entry.get("f95_last_full_check") or 0) if own is not None and int(own) == thread_id else 0
+    return (entry.get("f95_last_full_check") or 0) if _thread_number(own) == thread_id else 0
 
 
 def _set_last_check(entry: dict, thread_id: int, when: int) -> None:
     entry.setdefault("f95_checked", {})[str(thread_id)] = when
     own = next((p.get("id") for p in entry.get("platform_ids", []) if p.get("platform") == "f95"), None)
-    if own is not None and int(own) == thread_id:
+    if _thread_number(own) == thread_id:
         entry["f95_last_full_check"] = when
 
 

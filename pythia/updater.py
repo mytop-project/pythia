@@ -5,7 +5,7 @@ installer's build, size and SHA-256.
 - The lane starts as the one this build was installed from (owner, 2026-11-21: "The updater should default to
   whatever stream is installed"). Promotion publishes a build without rebuilding it, so an installer cannot
   carry its lane: the first check asks which lane has this very build, Stable first, then Testing, else
-  Unstable, and keeps the answer. The person can change it from the tray.
+  Unstable, and keeps the answer. The person can change it in shared Settings or from the legacy tray.
 - Only a release build updates itself (a standalone build CI stamped, pythia._build.CODE above 0). A copy run
   from the repository, or Pythia from a distribution's or the Launchpad package, is updated the way it was
   installed, and the updater says so.
@@ -14,7 +14,7 @@ installer's build, size and SHA-256.
   this one once Pythia has quit, and opens; on Linux the deb or rpm goes in through the system's administrator
   prompt (pkexec), then Pythia starts again. Pythia quits so its files can be replaced.
 
-Network and disk work: never on the Qt thread.
+Network and disk work run off the UI thread.
 """
 
 import hashlib
@@ -22,21 +22,31 @@ import json
 import os
 import platform
 import re
+import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import urllib.error
 import urllib.request
 
 from pythia import _build
-from pythia.util.log import logger
+from pythia.util.log import LOG_FILENAME, logger
 
 REPO = "mytop-project/pythia"
 LANES = ("stable", "testing", "unstable")
 LANE_NAMES = {"stable": "Stable", "testing": "Testing", "unstable": "Unstable"}
 SETTING = "update_lane"
+_lane_lock = threading.Lock()
 BUILD_TAG = re.compile(r"^v[0-9][0-9.]*-dev\.(\d+)$")
+INSTALLER_NAMES = {
+    "windows-installer": "pythia-windows-setup.exe",
+    "macos-dmg-arm64": "pythia-macos-arm64.dmg",
+    "macos-dmg-x86_64": "pythia-macos-x86_64.dmg",
+    "linux-deb": "pythia-linux-amd64.deb",
+    "linux-rpm": "pythia-linux-x86_64.rpm",
+}
 TIMEOUT = 30
 
 
@@ -60,6 +70,8 @@ def asset_kind() -> str | None:
     if sys.platform == "darwin":
         return "macos-dmg-arm64" if platform.machine() == "arm64" else "macos-dmg-x86_64"
     if sys.platform.startswith("linux"):
+        if platform.machine().lower() not in ("x86_64", "amd64"):
+            return None
         if shutil.which("dpkg") and _quiet(["dpkg", "-s", "pythia"]):
             return "linux-deb"
         if shutil.which("rpm") and _quiet(["rpm", "-q", "pythia"]):
@@ -69,8 +81,8 @@ def asset_kind() -> str | None:
 
 def _quiet(command: list[str]) -> bool:
     try:
-        return subprocess.run(command, capture_output=True, timeout=TIMEOUT, check=False).returncode == 0
-    except OSError:
+        return subprocess.run(command, capture_output=True, timeout=5, check=False).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
         return False
 
 
@@ -98,7 +110,7 @@ def release_info(lane: str) -> dict | None:
     return json.loads(_get(asset["browser_download_url"])) if asset else None
 
 
-def lane() -> str:
+def lane() -> str | None:
     """The lane this Pythia follows: the person's choice, else the one its build was installed from."""
     from pythia import settings  # noqa: PLC0415
 
@@ -106,9 +118,12 @@ def lane() -> str:
     if chosen in LANES:
         return chosen
     found = installed_lane()
-    if found is None:
-        return "unstable"
-    settings.write_setting(SETTING, found)
+    with _lane_lock:
+        chosen = settings.read_setting(SETTING)
+        if chosen in LANES:
+            return chosen
+        if found is not None:
+            settings.write_setting(SETTING, found)
     return found
 
 
@@ -118,7 +133,7 @@ def installed_lane() -> str | None:
     try:
         for candidate in ("stable", "testing"):
             info = release_info(candidate)
-            if info and info.get("versionCode") == build:
+            if info is not None and _release_build(info) == build:
                 return candidate
     except (OSError, ValueError) as error:
         logger.info("Could not tell which lane this build came from: %s", error)
@@ -131,7 +146,17 @@ def set_lane(value: str) -> None:
 
     if value not in LANES:
         raise ValueError(f"no lane {value}")
-    settings.write_setting(SETTING, value)
+    with _lane_lock:
+        settings.write_setting(SETTING, value)
+
+
+def _release_build(info: object) -> int:
+    if isinstance(info, dict):
+        code = info.get("versionCode")
+        tag = BUILD_TAG.fullmatch(f"v{info.get('versionName', '')}")
+        if type(code) is int and code > 0 and tag and int(tag.group(1)) == code:
+            return code
+    raise ValueError("The release has invalid version information.")
 
 
 def check() -> dict:
@@ -141,41 +166,70 @@ def check() -> dict:
     if reason:
         return {"state": "unavailable", "line": reason}
     current = lane()
+    if current is None:
+        return {"state": "error", "line": "Could not detect your update channel. Try again or choose a channel in Settings."}
     try:
         info = release_info(current)
+        build = _release_build(info) if info is not None else None
     except (OSError, ValueError) as error:
-        return {"state": "error", "line": f"Couldn't check for updates: {error}"}
-    if info is None:
-        return {"state": "none", "line": f"Nothing is published on {LANE_NAMES[current]} yet"}
-    if int(info.get("versionCode", 0)) <= installed_build():
-        return {"state": "current", "line": f"Pythia is up to date ({LANE_NAMES[current]})", "info": info}
-    return {"state": "newer", "line": f"Pythia {info.get('versionName')} is available", "info": info}
+        return {"state": "error", "line": f"Couldn't check for updates: {error}", "channel": current}
+    if info is None or build is None:
+        return {"state": "none", "line": f"Nothing is published on {LANE_NAMES[current]} yet", "channel": current}
+    if build <= installed_build():
+        return {"state": "current", "line": f"Pythia is up to date ({LANE_NAMES[current]})", "info": info, "channel": current}
+    return {"state": "newer", "line": f"Pythia {info.get('versionName')} is available", "info": info, "channel": current}
 
 
-def download(info: dict, progress=None) -> str:
+class UpdateCancelled(Exception):
+    """The user stopped the download before installer handoff."""
+
+
+def download(info: dict, progress=None, *, cancelled=None) -> str:
     """Downloads this system's installer from [info] and checks it; returns its path."""
     kind = asset_kind()
-    asset = (info.get("assets") or {}).get(kind or "")
-    if not asset:
+    assets = info.get("assets")
+    asset = assets.get(kind or "") if isinstance(assets, dict) else None
+    if not isinstance(asset, dict) or not asset:
         raise ValueError("This release has no installer for this system")
-    tag = "v" + info["versionName"]
-    url = f"https://github.com/{REPO}/releases/download/{tag}/{asset['name']}"
-    folder = tempfile.mkdtemp(prefix="pythia-update-")
-    path = os.path.join(folder, asset["name"])
-    digest = hashlib.sha256()
+    tag = f"v{info.get('versionName', '')}"
+    name = INSTALLER_NAMES.get(kind or "")
+    checksum = asset.get("sha256")
+    size = asset.get("size")
+    if (
+        not BUILD_TAG.fullmatch(tag)
+        or name is None
+        or asset.get("name") != name
+        or not isinstance(checksum, str)
+        or not re.fullmatch(r"[0-9a-fA-F]{64}", checksum)
+        or (size is not None and (type(size) is not int or size <= 0))
+    ):
+        raise ValueError("The release has invalid installer information. Check for updates again.")
+    url = f"https://github.com/{REPO}/releases/download/{tag}/{name}"
     request = urllib.request.Request(url, headers={"User-Agent": "Pythia-updater"})
-    with urllib.request.urlopen(request, timeout=TIMEOUT) as response, open(path, "wb") as out:  # noqa: S310
-        total = int(asset.get("size") or response.headers.get("Content-Length") or 0)
-        done = 0
-        for block in iter(lambda: response.read(1 << 20), b""):
-            out.write(block)
-            digest.update(block)
-            done += len(block)
-            if progress and total:
-                progress(done / total)
-    if digest.hexdigest().upper() != asset["sha256"].upper():
+    folder = tempfile.mkdtemp(prefix="pythia-update-")
+    path = os.path.join(folder, name)
+    digest = hashlib.sha256()
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as response, open(path, "wb") as out:  # noqa: S310
+            total = size or int(response.headers.get("Content-Length") or 0)
+            done = 0
+            for block in iter(lambda: response.read(1 << 20), b""):
+                if cancelled is not None and cancelled():
+                    raise UpdateCancelled
+                done += len(block)
+                if size is not None and done > size:
+                    raise ValueError("The download exceeds its release size; nothing was installed")
+                out.write(block)
+                digest.update(block)
+                if progress and total:
+                    progress(min(done / total, 1.0))
+        if cancelled is not None and cancelled():
+            raise UpdateCancelled
+        if (size is not None and done != size) or digest.hexdigest() != checksum.lower():
+            raise ValueError("The download does not match its release; nothing was installed")
+    except BaseException:
         shutil.rmtree(folder, ignore_errors=True)
-        raise ValueError("The download does not match its release; nothing was installed")
+        raise
     return path
 
 
@@ -194,27 +248,67 @@ def apply(path: str) -> None:
         return
     if kind and kind.startswith("macos-dmg"):
         bundle = os.path.abspath(os.path.join(os.path.dirname(sys.executable), "..", ".."))
+        current = shlex.quote(bundle)
+        stage_template = shlex.quote(os.path.join(os.path.dirname(bundle), ".pythia-update.XXXXXX"))
         _after_quit(
+            "set -e\n"
             "mnt=$(mktemp -d)\n"
-            f'hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "{path}" >/dev/null\n'
-            f'rm -rf "{bundle}.old" && mv "{bundle}" "{bundle}.old" && ditto "$mnt/Pythia.app" "{bundle}" '
-            f'&& rm -rf "{bundle}.old" || mv "{bundle}.old" "{bundle}"\n'
-            'hdiutil detach "$mnt" >/dev/null\n'
-            f'open "{bundle}"\n'
+            "trap 'hdiutil detach \"$mnt\" >/dev/null 2>&1 || true; rmdir \"$mnt\" 2>/dev/null || true' EXIT\n"
+            f'if ! hdiutil attach -nobrowse -readonly -mountpoint "$mnt" {shlex.quote(path)} >/dev/null; then\n'
+            f"    open {current}\n"
+            "    exit 1\n"
+            "fi\n"
+            f"if ! stage=$(mktemp -d {stage_template}); then\n"
+            f"    open {current}\n"
+            "    exit 1\n"
+            "fi\n"
+            'if ! ditto "$mnt/Pythia.app" "$stage/Pythia.app" || '
+            '[ ! -x "$stage/Pythia.app/Contents/MacOS/pythia" ]; then\n'
+            '    rm -rf "$stage"\n'
+            f"    open {current}\n"
+            "    exit 1\n"
+            "fi\n"
+            f'if ! mv {current} "$stage/previous.app"; then\n'
+            '    rm -rf "$stage"\n'
+            f"    open {current}\n"
+            "    exit 1\n"
+            "fi\n"
+            f'if ! mv "$stage/Pythia.app" {current}; then\n'
+            f'    mv "$stage/previous.app" {current}\n'
+            '    rm -rf "$stage"\n'
+            f"    open {current}\n"
+            "    exit 1\n"
+            "fi\n"
+            'rm -rf "$stage"\n'
+            f"open {current}\n"
         )
         return
     if kind in ("linux-deb", "linux-rpm"):
-        install = (
-            f'pkexec apt-get install -y --allow-downgrades "{path}"'
-            if kind == "linux-deb"
-            else f'pkexec rpm -U --oldpackage "{path}"'
+        manager = "apt-get" if kind == "linux-deb" else "rpm"
+        pkexec = shutil.which("pkexec")
+        if pkexec is None or shutil.which(manager) is None:
+            raise ValueError(f"Pythia needs pkexec and {manager} to install this update.")
+        options = ["install", "-y", "--allow-downgrades"] if kind == "linux-deb" else ["-U", "--oldpackage"]
+        install = shlex.join([pkexec, manager, *options, path])
+        _after_quit(
+            f'{install} || printf "Pythia update installer exited with status %s\\n" "$?" >&2\n'
+            "pythia >/dev/null 2>&1 &\n"
         )
-        _after_quit(f"{install}\npythia &\n")
         return
     raise ValueError("No Pythia release is made for this system")
 
 
 def _after_quit(script: str) -> None:
     """Runs [script] once this process has ended, detached from it."""
+    from pythia.ui.startup_error import desktop_process_environment
+
     wrapper = f"while kill -0 {os.getpid()} 2>/dev/null; do sleep 0.5; done\n{script}"
-    subprocess.Popen(["/bin/sh", "-c", wrapper], start_new_session=True, close_fds=True)  # noqa: S603
+    with open(LOG_FILENAME, "ab") as log:
+        subprocess.Popen(  # noqa: S603
+            ["/bin/sh", "-c", wrapper],
+            env=desktop_process_environment(),
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+            close_fds=True,
+        )

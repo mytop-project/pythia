@@ -12,22 +12,22 @@ default or deleting the current front ends.
 
 | Surface | Native source path | Remaining before replacement |
 |---|---|---|
-| Library | `LibraryScreen.kt` | Artwork, system browsing, sorting, collections, large-library performance review |
-| Search and filters | `LibraryScreen.kt` | Platform/store/runner facets, keyboard/pad focus review |
-| Game details and running | `LibraryScreen.kt`, `GameActions.kt` | Version choice, saves, history, store links, update actions |
-| How it runs | `LibraryScreen.kt`, `GameActions.kt` | Current choice marking, runner setup and full launch-path parity |
-| Library folders | `LibraryScreen.kt` | Folder picker, scan cadence, watching and Look/Add workflows |
-| Review queue | Not yet wired | Resolve scan decisions, Look proposals, duplicate clusters and merging |
+| Library | `LibraryScreen.kt`, `GameCover.kt`, `GameCollections.kt` | Browse by system, sort, filter, view covers, and manage collections. Large-library performance and native image rendering need verification. |
+| Search and filters | `LibraryScreen.kt` | Keyboard and controller focus verification for search and platform, store, and runner filters |
+| Game details and running | `LibraryScreen.kt`, `GameActions.kt` | Choose a version, find backups, inspect recent history, and edit local game-level store links. Per-folder store-link editing and automatic game update installation remain open. |
+| How it runs | `LibraryScreen.kt`, `GameActions.kt` | Launch choices sit beside Play and identify the executable and launch method. Runner setup and full launch-path parity still need review. |
+| Library folders | `LibraryScreen.kt`, `LibraryReview.kt`, `DownloadsPage.kt` | Choose folders, scan and review detected games, and watch for downloads. The backend currently offers no scan cadence settings. |
+| Review queue | `LibraryReview.kt`, `DuplicateReview.kt`, Activity in `LibraryScreen.kt` | Review folder scan proposals, resolve ambiguous matches, and combine duplicate records into a chosen entry. Similar names are shown as pairs only. |
 | Activity | `LibraryScreen.kt` | Job detail/log/progress, per-job busy state and event replay review |
 | Accounts | `IntegrationsPages.kt` | Disconnect/clear credential route where the backend supports it; sign-in feedback and capability review |
-| Plugins | `IntegrationsPages.kt` | Capability pages, repositories, installed tooling, input/mode integrations |
-| Devices and pairing | `DevicesPage.kt` | Source review of expiry/reconnect and comparison races; remote library, launch and sync |
+| Plugins | `IntegrationsPages.kt` | Inspect reported account, launcher, engine tooling, and downloader status. Repositories and input/mode integrations remain open. |
+| Devices and pairing | `DevicesPage.kt`, `DeviceLibrary.kt` | Pair, browse and copy shared games, request remote launches, and see what syncs. Transfer, streaming, expiry, and reconnect need verification. |
 | Saves and backups | `DevicesPage.kt` | Per-game save locations, backup outcomes and complete history review |
-| Settings and modes | `SettingsPage.kt` | Agent takeover/sync controls, startup, library/data location and remaining UI options |
+| Settings and modes | `SettingsPage.kt` | Sync consent, agent handover, and actual serving status are wired. Verify handover and startup, and review library/data location controls. |
 | Error console | Diagnostics place | Semantic event/log presentation, bounded text, copy/export diagnostics |
 | Tray and single instance | Existing Python owner | Native window show/hide/close lifecycle, flags still reaching the running process |
 | Updater and packaging | Existing Python packages | Bundle native executable, preserve update lanes and auto-start; macOS window support |
-| Input and accessibility | Shared components + Compose controls | Initial focus, fallback when an opened game disappears, pad actions, touch target/contrast/text size review |
+| Input and accessibility | Shared components + Compose controls | Initial detail focus and fallback when the game disappears are wired. Verify controller actions, touch targets, contrast, and text size. |
 
 The native window now gives Library, Activity and Devices primary tabs. Folders,
 Accounts, Plugins, Save backups and Diagnostics live in More, with the current

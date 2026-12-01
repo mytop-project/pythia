@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The native front end against Pythia's real Backend, served headless by serve_backend.py (the Python environment with
-# pythia and PySide6 is active). Usage: integration.sh BINARY [--window]
+# The native front end against Pythia's real Backend, served headless by serve_backend.py.
+# Activate the Python environment with Pythia installed, then run integration.sh BINARY [--window].
 #   1. no Pythia ever ran here: --probe says why and exits 2
 #   2. the real Backend: --probe gets hello and get_system_info ok, and the typed get_games and get_running_games read as the
 #      schema's types; with the Backend gone it says so and exits 2
@@ -15,12 +15,12 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 TMP=${RUNNER_TEMP:-/tmp}
 OUT=${OUT:-$PWD/integration-out}
 mkdir -p "$OUT"
-export PYTHONPATH="$ROOT"
 server_pid=""
 
 start_server() { # DATA_DIR LOG
   mkdir -p "$1"
-  PYTHIA_DATA_DIR="$1" python "$ROOT/ui-native/ci/serve_backend.py" >"$2" 2>&1 &
+  # Use the installed package, which contains the compiled agent.
+  PYTHIA_DATA_DIR="$1" python -I "$ROOT/ui-native/ci/serve_backend.py" >"$2" 2>&1 &
   server_pid=$!
   for _ in $(seq 1 120); do
     grep -q '^ready' "$2" && return 0

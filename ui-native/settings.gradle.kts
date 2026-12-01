@@ -8,6 +8,14 @@ include(":core")
 pluginManagement {
     val patchedRepo: String? = System.getenv("CN_REPO")
     val patchedVersion: String? = System.getenv("CN_VERSION")
+    require((patchedRepo == null) == (patchedVersion == null)) {
+        "Set CN_REPO and CN_VERSION together to use the patched Compose Native repository."
+    }
+    if (patchedRepo != null) {
+        require(patchedRepo.isNotBlank() && java.io.File(patchedRepo).isDirectory && !patchedVersion.isNullOrBlank()) {
+            "CN_REPO must name the unpacked Compose Native repository, and CN_VERSION must name its published version."
+        }
+    }
     repositories {
         if (patchedRepo != null) {
             maven {

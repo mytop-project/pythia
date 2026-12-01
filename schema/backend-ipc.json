@@ -142,6 +142,10 @@
         "title": {
           "type": "string"
         },
+        "unidentified": {
+          "type": "boolean",
+          "optional": true
+        },
         "year": {
           "type": {
             "oneOf": [
@@ -334,6 +338,32 @@
             ]
           }
         },
+        "local_folders": {
+          "type": {
+            "array": {
+              "object": "LocalGameFolder"
+            }
+          },
+          "optional": true
+        },
+        "local_store_folders": {
+          "type": {
+            "map": {
+              "array": {
+                "object": "StoreId"
+              }
+            }
+          },
+          "optional": true
+        },
+        "local_store_links": {
+          "type": {
+            "array": {
+              "object": "StoreId"
+            }
+          },
+          "optional": true
+        },
         "notes": {
           "type": "string"
         },
@@ -366,6 +396,12 @@
             "array": "string"
           }
         },
+        "save_keys": {
+          "type": {
+            "array": "string"
+          },
+          "optional": true
+        },
         "sort_name": {
           "type": "string"
         },
@@ -380,6 +416,14 @@
               "object": "StoreId"
             }
           }
+        },
+        "timeline_events": {
+          "type": {
+            "array": {
+              "map": "string"
+            }
+          },
+          "optional": true
         },
         "title": {
           "type": "string"
@@ -469,11 +513,19 @@
         "offset": {
           "type": "integer"
         },
+        "revision": {
+          "type": "string",
+          "optional": true
+        },
         "role": {
           "type": "string"
         },
         "size": {
           "type": "integer"
+        },
+        "uri": {
+          "type": "string",
+          "optional": true
         }
       }
     },
@@ -582,6 +634,40 @@
         },
         "scope": {
           "type": "string"
+        }
+      }
+    },
+    "LocalGameFolder": {
+      "fields": {
+        "base_version": {
+          "type": {
+            "oneOf": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "kind": {
+          "type": "string"
+        },
+        "language": {
+          "type": {
+            "oneOf": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "path": {
+          "type": "string"
+        },
+        "version": {
+          "type": {
+            "oneOf": [
+              "string",
+              "null"
+            ]
+          }
         }
       }
     },
@@ -840,6 +926,16 @@
       "returns": "answer"
     },
     {
+      "name": "back_up_game_saves",
+      "params": [
+        {
+          "name": "game_id",
+          "type": "string"
+        }
+      ],
+      "returns": "answer"
+    },
+    {
       "name": "back_up_saves_now",
       "params": [],
       "returns": "answer"
@@ -878,11 +974,31 @@
     {
       "name": "check_updates",
       "params": [],
-      "returns": "none"
+      "returns": "answer"
     },
     {
       "name": "clear_finished_jobs",
       "params": [],
+      "returns": "answer"
+    },
+    {
+      "name": "clear_local_account_credentials",
+      "params": [
+        {
+          "name": "plugin_id",
+          "type": "string"
+        }
+      ],
+      "returns": "answer"
+    },
+    {
+      "name": "clear_selected_finished_jobs",
+      "params": [
+        {
+          "name": "job_ids",
+          "type": "any"
+        }
+      ],
       "returns": "answer"
     },
     {
@@ -947,12 +1063,34 @@
           "type": "string"
         }
       ],
-      "returns": "answer"
+      "returns": "answer",
+      "async": true
     },
     {
       "name": "discard_look",
       "params": [],
       "returns": "none"
+    },
+    {
+      "name": "discard_look_review",
+      "params": [
+        {
+          "name": "review_job",
+          "type": "string"
+        }
+      ],
+      "returns": "answer"
+    },
+    {
+      "name": "dismiss_merge_group",
+      "params": [
+        {
+          "name": "game_ids",
+          "type": "any"
+        }
+      ],
+      "returns": "answer",
+      "async": true
     },
     {
       "name": "enable_platform",
@@ -964,6 +1102,11 @@
         {
           "name": "platform",
           "type": "string"
+        },
+        {
+          "name": "expected_path",
+          "type": "string",
+          "optional": true
         }
       ],
       "returns": "none"
@@ -987,7 +1130,8 @@
           "type": "string"
         }
       ],
-      "returns": "answer"
+      "returns": "answer",
+      "async": true
     },
     {
       "name": "find_computers",
@@ -1029,7 +1173,7 @@
           "type": "string"
         }
       ],
-      "returns": "none"
+      "returns": "answer"
     },
     {
       "name": "forget_game",
@@ -1187,6 +1331,17 @@
       "result": "GetGameSystemsResult"
     },
     {
+      "name": "get_game_thumbnail",
+      "params": [
+        {
+          "name": "game_id",
+          "type": "string"
+        }
+      ],
+      "returns": "answer",
+      "async": true
+    },
+    {
       "name": "get_games",
       "params": [
         {
@@ -1244,6 +1399,46 @@
     {
       "name": "get_look",
       "params": [],
+      "returns": "answer"
+    },
+    {
+      "name": "get_merge_candidates",
+      "params": [],
+      "returns": "answer",
+      "async": true
+    },
+    {
+      "name": "get_app_update",
+      "params": [
+        {
+          "name": "check",
+          "type": "boolean"
+        }
+      ],
+      "returns": "answer"
+    },
+    {
+      "name": "set_app_update_channel",
+      "params": [
+        {
+          "name": "channel",
+          "type": "string"
+        }
+      ],
+      "returns": "answer"
+    },
+    {
+      "name": "install_app_update",
+      "params": [
+        {
+          "name": "version",
+          "type": "string"
+        },
+        {
+          "name": "channel",
+          "type": "string"
+        }
+      ],
       "returns": "answer"
     },
     {
@@ -1390,7 +1585,7 @@
           "type": "any"
         }
       ],
-      "returns": "none"
+      "returns": "answer"
     },
     {
       "name": "merge_games",
@@ -1404,7 +1599,7 @@
           "type": "string"
         }
       ],
-      "returns": "none"
+      "returns": "answer"
     },
     {
       "name": "move_app_data",
@@ -1438,7 +1633,8 @@
           "type": "string"
         }
       ],
-      "returns": "none"
+      "returns": "answer",
+      "async": true
     },
     {
       "name": "open_path",
@@ -1636,6 +1832,11 @@
         {
           "name": "path_str",
           "type": "string"
+        },
+        {
+          "name": "kind",
+          "type": "string",
+          "optional": true
         }
       ],
       "returns": "answer"
@@ -1723,7 +1924,13 @@
           "type": "any"
         }
       ],
-      "returns": "none"
+      "returns": "answer"
+    },
+    {
+      "name": "restore_dismissed_merge_groups",
+      "params": [],
+      "returns": "answer",
+      "async": true
     },
     {
       "name": "restore_save_copy",
@@ -1943,6 +2150,16 @@
       "async": true
     },
     {
+      "name": "set_start_at_sign_in",
+      "params": [
+        {
+          "name": "enabled",
+          "type": "boolean"
+        }
+      ],
+      "returns": "answer"
+    },
+    {
       "name": "set_start_in",
       "params": [
         {
@@ -1993,7 +2210,7 @@
     {
       "name": "set_up_windows_games",
       "params": [],
-      "returns": "none"
+      "returns": "answer"
     },
     {
       "name": "set_variant_details",
@@ -2041,7 +2258,7 @@
           "type": "string"
         }
       ],
-      "returns": "none"
+      "returns": "answer"
     },
     {
       "name": "start_pad",
@@ -2062,7 +2279,7 @@
           "type": "string"
         }
       ],
-      "returns": "none"
+      "returns": "answer"
     },
     {
       "name": "start_store_scan",
@@ -2086,7 +2303,7 @@
           "optional": true
         }
       ],
-      "returns": "none"
+      "returns": "answer"
     },
     {
       "name": "start_watch_for",
@@ -2104,7 +2321,7 @@
           "type": "string"
         }
       ],
-      "returns": "none"
+      "returns": "answer"
     },
     {
       "name": "stop_pair_offer",
@@ -2115,7 +2332,17 @@
     {
       "name": "stop_watch",
       "params": [],
-      "returns": "none"
+      "returns": "answer"
+    },
+    {
+      "name": "stop_watch_if_current",
+      "params": [
+        {
+          "name": "watch_id",
+          "type": "string"
+        }
+      ],
+      "returns": "answer"
     },
     {
       "name": "sync_account",
@@ -2125,12 +2352,13 @@
           "type": "string"
         }
       ],
-      "returns": "none"
+      "returns": "answer"
     },
     {
       "name": "sync_all_accounts",
       "params": [],
-      "returns": "answer"
+      "returns": "answer",
+      "async": true
     },
     {
       "name": "turn_agent_back_on",

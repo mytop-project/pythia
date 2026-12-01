@@ -5,16 +5,18 @@ name: Native front end
 # (cross-linked on x64: the Kotlin/Native compiler does not run on an arm64 Linux host) and mingwX64, and runs the
 # binary's --probe against Pythia's real Backend, served headless by ui-native/ci/serve_backend.py.
 on:
-  push:
-    branches: [unstable, testing, stable]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      qt_free:
+        type: boolean
+        default: false
+      require_macos_window:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
 
 env:
   DEBIAN_FRONTEND: noninteractive
@@ -33,7 +35,7 @@ jobs:
   linux-x64:
     if: github.ref_name != 'develop'
     name: linuxX64 (build, test)
-    runs-on: ubuntu-24.04
+    runs-on: ${{ inputs.qt_free && 'ubuntu-22.04' || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -64,7 +66,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: /opt/sdl3
-          key: sdl3-${{ env.SDL_TAG }}-x64-v1
+          key: sdl3-${{ env.SDL_TAG }}-x64-${{ inputs.qt_free && 'ubuntu22' || 'ubuntu24' }}-v2
       - name: Build SDL3 (Ubuntu 24.04 has no libsdl3)
         if: steps.sdl-cache.outputs.cache-hit != 'true'
         run: |
@@ -102,6 +104,22 @@ jobs:
           name: pythia-ui-linuxX64
           path: ui-native/out/pythia-ui
           retention-days: 7
+      - name: Assemble relocatable Linux native UI
+        if: inputs.qt_free
+        run: |
+          sudo apt-get install -y patchelf
+          mkdir -p out/native-ui/lib
+          cp ui-native/out/pythia-ui out/native-ui/
+          cp -a /usr/local/lib/libSDL3.so* out/native-ui/lib/
+          patchelf --set-rpath '$ORIGIN/lib' out/native-ui/pythia-ui
+          ldd out/native-ui/pythia-ui | tee out/native-ui/linked-libraries.txt
+          ! grep -q 'not found' out/native-ui/linked-libraries.txt
+      - uses: actions/upload-artifact@v4
+        if: inputs.qt_free
+        with:
+          name: pythia-native-distribution-linux
+          path: out/native-ui/
+          if-no-files-found: error
 
   integration:
     if: github.ref_name != 'develop'
@@ -136,12 +154,11 @@ jobs:
           . .venv/bin/activate
           make req-python
           make dev
-          pip install PySide6
       - uses: actions/download-artifact@v4
         with:
           name: pythia-ui-linuxX64
           path: bin
-      - name: Probe, reconnect and the window against the real Backend
+      - name: Probe, reconnect and the window against the Qt-free Backend
         env:
           OUT: ${{ github.workspace }}/integration-out
         run: |
@@ -278,10 +295,22 @@ jobs:
 
   macos:
     if: github.ref_name != 'develop'
-    name: macOS (core build, test, integration)
-    # The compose-native fork (CN_VERSION) publishes no macOS artifacts, so the window is not built here; the window-less
-    # client (core's pythia-probe) is, and runs the same probe and reconnect checks against the real Backend.
-    runs-on: macos-latest
+    name: macOS ${{ matrix.target }} (build, test, integration)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            target: macosArm64
+            link-task: linkReleaseExecutableMacosArm64
+            bundle-task: prepareMacosArm64ReleaseAppBundle
+            arch: arm64
+          - runner: macos-15-intel
+            target: macosX64
+            link-task: linkReleaseExecutableMacosX64
+            bundle-task: prepareMacosX64ReleaseAppBundle
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -302,18 +331,65 @@ jobs:
           echo "$CN_SHA256  $temp/cn-maven.tar.gz" | shasum -a 256 --check
           tar -xzf "$temp/cn-maven.tar.gz" -C "$temp/cn-maven"
           echo "CN_REPO=$temp/cn-maven" >> "$GITHUB_ENV"
+      - name: Check for the macOS window artifacts
+        id: window
+        env:
+          TARGET: ${{ matrix.target }}
+          REQUIRE_MACOS_WINDOW: ${{ inputs.require_macos_window && '1' || '0' }}
+        run: |
+          set -euo pipefail
+          target="$(printf '%s' "$TARGET" | tr '[:upper:]' '[:lower:]')"
+          module="desktop-native-$target"
+          publication="$CN_REPO/dev/brahmkshatriya/compose/desktop/$module/$CN_VERSION"
+          if [ -d "$publication" ]; then
+            for extension in module pom klib; do
+              file="$publication/$module-$CN_VERSION.$extension"
+              if [ ! -s "$file" ]; then
+                echo "::error::Incomplete $TARGET Compose Native publication. Missing $module-$CN_VERSION.$extension."
+                exit 1
+              fi
+            done
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          elif [ "$REQUIRE_MACOS_WINDOW" = 1 ]; then
+            echo "::error::The pinned Compose Native repository has no $TARGET desktop publication."
+            exit 1
+          else
+            echo "The pinned Compose Native repository has no $TARGET window. Running the IPC probe only."
+          fi
       - name: Unit tests and the window-less client
         working-directory: ui-native
-        run: ./gradlew --no-daemon --stacktrace :core:macosArm64Test :core:linkReleaseExecutableMacosArm64
+        run: ./gradlew --no-daemon --stacktrace :core:${{ matrix.target }}Test :core:${{ matrix.link-task }}
+      - name: Package the macOS frontend app
+        if: steps.window.outputs.available == 'true'
+        working-directory: ui-native
+        env:
+          ARCH: ${{ matrix.arch }}
+          BUNDLE_TASK: ${{ matrix.bundle-task }}
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --stacktrace "$BUNDLE_TASK"
+          app="$(find build -type d -name "Pythia-*-macos-$ARCH.app" -print -quit)"
+          test -n "$app"
+          lipo -verify_arch "$ARCH" "$app/Contents/MacOS/pythia-ui"
+          codesign --verify --deep --strict "$app"
+          mkdir -p out
+          cp -R "$app" out/PythiaUI.app
+          tar -czf out/pythia-native-macos.tar.gz -C out PythiaUI.app
+      - uses: actions/upload-artifact@v4
+        if: steps.window.outputs.available == 'true'
+        with:
+          name: pythia-native-distribution-${{ matrix.target }}
+          path: ui-native/out/pythia-native-macos.tar.gz
+          if-no-files-found: error
       - name: Size
         working-directory: ui-native
         run: |
-          bin=$(find core/build/bin/macosArm64/releaseExecutable -maxdepth 1 -type f -name '*.kexe' | head -n1)
+          bin=$(find core/build/bin/${{ matrix.target }}/releaseExecutable -maxdepth 1 -type f -name '*.kexe' | head -n1)
           echo "binary: $bin"
           mkdir -p out
           cp "$bin" out/pythia-probe
           {
-            echo "### macosArm64 pythia-probe"
+            echo "### ${{ matrix.target }} pythia-probe"
             echo "$(stat -f %z out/pythia-probe) bytes"
             otool -L out/pythia-probe
           } | tee -a "$GITHUB_STEP_SUMMARY"
@@ -325,17 +401,19 @@ jobs:
           python -m pip install --upgrade pip
           python -m venv .venv
           . .venv/bin/activate
-          pip install . PySide6
-      - name: Probe and reconnect against the real Backend
+          pip install .
+      - name: Probe and reconnect against the Qt-free Backend
         env:
           OUT: ${{ github.workspace }}/integration-out
         run: |
           . .venv/bin/activate
-          ui-native/ci/integration.sh ui-native/out/pythia-probe
+          client=ui-native/out/PythiaUI.app/Contents/MacOS/pythia-ui
+          if [ ! -x "$client" ]; then client=ui-native/out/pythia-probe; fi
+          ui-native/ci/integration.sh "$client"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pythia-probe-macosArm64
+          name: pythia-probe-${{ matrix.target }}
           path: |
             ui-native/out/pythia-probe
             integration-out
@@ -387,8 +465,8 @@ jobs:
       - name: Python dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install . PySide6
-      - name: Probe, reconnect and the window against the real Backend (named pipe)
+          python -m pip install .
+      - name: Probe, reconnect and the window against the Qt-free Backend (named pipe)
         shell: pwsh
         run: |
           $exe = Join-Path $env:PYTHIA_DIST "pythia-ui.exe"
@@ -402,3 +480,15 @@ jobs:
             ${{ env.PYTHIA_DIST }}
             integration-out
           retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/ci/native-preview'
+        with:
+          name: pythia-native-preview-windows
+          path: ${{ env.PYTHIA_DIST }}/*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: inputs.qt_free
+        with:
+          name: pythia-native-distribution-windows
+          path: ${{ env.PYTHIA_DIST }}/*
+          if-no-files-found: error
