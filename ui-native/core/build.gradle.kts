@@ -199,9 +199,9 @@ abstract class GenerateBackendClient : DefaultTask() {
             out.appendLine()
             out.appendLine("    suspend fun ${camel(name)}($signature): $returns =")
             if (params.isEmpty()) {
-                out.appendLine("        channel.call(\"$name\", buildJsonObject { }, timeoutMs = timeoutMs)$finish")
+                out.appendLine("        this.channel.call(\"$name\", buildJsonObject { }, timeoutMs = timeoutMs)$finish")
             } else {
-                out.appendLine("        channel.call(")
+                out.appendLine("        this.channel.call(")
                 out.appendLine("            \"$name\",")
                 out.appendLine("            buildJsonObject {")
                 for (p in params) {
