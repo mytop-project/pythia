@@ -116,6 +116,7 @@ import dev.droidtop.shell.gamepad.HelpRowOwner
 import dev.droidtop.shell.gamepad.gamingLaunchInput
 import dev.droidtop.shell.gamepad.GamingLaunchPresentation
 import dev.droidtop.shell.gamepad.GamingLaunchFeedback
+import dev.droidtop.shell.gamepad.gamingThemeGround
 import dev.droidtop.shell.gamepad.GamingSection
 import dev.droidtop.shell.gamepad.ShellBackStack
 import dev.droidtop.shell.gamepad.ShellPlace
@@ -2419,7 +2420,7 @@ private fun GamePage(
     GamingGamePageLayout(
         pageState = detailPageState,
         pageTabs = detailTabs,
-        modifier = Modifier.onPad(preview = true) { press ->
+        modifier = Modifier.gamingThemeGround().onPad(preview = true) { press ->
             if (menuOrDialogOpen || editingNotes) return@onPad false
             val actions = pageActions ?: return@onPad false
             val handled = actions.shortcut(
