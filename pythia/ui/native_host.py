@@ -21,17 +21,23 @@ def _frontend_environment(executable: Path | None = None) -> dict[str, str]:
     environment = desktop_process_environment()
     if sys.platform.startswith("linux"):
         environment.setdefault("SDL_APP_ID", "net.pythia.Pythia")
-    if executable is not None and not environment.get("PYTHIA_BUNDLED_GAMING_THEME"):
-        theme = Path("decaffe-es-de/theme.xml")
+    if executable is not None:
         source_themes = (
             Path(__file__).resolve().parents[2]
             / "ui-native/vendor/mytop-ui/gaming-ui/src/main/assets/themes"
         )
-        for directory in (executable.parent / "themes", source_themes):
-            candidate = directory / theme
-            if candidate.is_file():
-                environment["PYTHIA_BUNDLED_GAMING_THEME"] = str(candidate.resolve())
-                break
+        directories = (executable.parent / "themes", source_themes)
+        for variable, theme in (
+            ("PYTHIA_BUNDLED_GAMING_THEME", "decaffe-es-de"),
+            ("PYTHIA_BUNDLED_PORTRAIT_THEME", "slate-es-de"),
+        ):
+            if environment.get(variable):
+                continue
+            for directory in directories:
+                candidate = directory / theme / "theme.xml"
+                if candidate.is_file():
+                    environment[variable] = str(candidate.resolve())
+                    break
     return environment
 
 

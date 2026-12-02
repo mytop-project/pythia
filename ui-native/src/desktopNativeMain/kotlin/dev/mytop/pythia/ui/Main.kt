@@ -76,6 +76,7 @@ fun main(args: Array<String>) {
         environmentVariable("PYTHIA_GAMING_THEME")?.takeIf(String::isNotBlank)
     }
     val bundledThemeFile = environmentVariable("PYTHIA_BUNDLED_GAMING_THEME")?.takeIf(String::isNotBlank)
+    val portraitThemeFile = environmentVariable("PYTHIA_BUNDLED_PORTRAIT_THEME")?.takeIf(String::isNotBlank)
     val smoke = "--smoke" in args
     var smokePassed = false
     application {
@@ -134,7 +135,8 @@ fun main(args: Array<String>) {
                             }
                         }
                     }
-                    val effectiveThemeFile = themeFile ?: bundledThemeFile
+                    val bundledDefault = if (maxHeight > maxWidth) portraitThemeFile ?: bundledThemeFile else bundledThemeFile
+                    val effectiveThemeFile = themeFile ?: bundledDefault
                     LaunchedEffect(effectiveThemeFile, ratio) {
                         val path = effectiveThemeFile
                         if (path == null) loadedTheme = null
