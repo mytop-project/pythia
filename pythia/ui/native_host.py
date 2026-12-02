@@ -9,7 +9,7 @@ import time
 from contextlib import suppress
 from pathlib import Path
 
-from pythia import instance
+from pythia import instance, settings
 from pythia.droidtop import commands
 from pythia.ipc import host
 from pythia.ui.backend import Backend
@@ -165,7 +165,11 @@ def run(
             frontend = None
             frontend_log = None
             command = [str(executable)]
-            if error_console or args.get("error_console") is True:
+            if (
+                error_console
+                or args.get("error_console") is True
+                or settings.sio.read_bool_setting("error_console", False)
+            ):
                 command.append("--error-console")
             try:
                 frontend = subprocess.Popen(
