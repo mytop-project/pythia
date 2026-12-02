@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -113,6 +114,7 @@ internal fun PythiaThemedHome(
     val initialIndex = systemsWithAllGames.indexOf(currentSystem).coerceAtLeast(0)
     val fade = rememberEsDeSystemFade(initialIndex, systemTransition)
     val camera = remember { mutableFloatStateOf(initialIndex.toFloat()) }
+    val cameraMoving by remember(camera) { derivedStateOf { EsDeSystemSlide.animating(camera.floatValue) } }
     val onFocus: (Int) -> Unit = { index ->
         if (primary.type != "carousel") camera.floatValue = index.toFloat()
         onFocusSystem(systemsWithAllGames.getOrNull(index))
@@ -147,16 +149,17 @@ internal fun PythiaThemedHome(
         val fadeAbovePrimary = primary.boolOrNull("fadeAbovePrimary") == true
         val drawPass: @Composable (EsDeViewLayer) -> Unit = { pass ->
             val slide = systemTransition == EsDeTransitionAnimation.SLIDE
+            val splitStationary = slide && cameraMoving
             val systemSlide = EsDeTransitionContext(
                 EsDeViewTransition.SYSTEM_TO_SYSTEM, systemTransition,
-                running = slide, outgoing = false, displacement = 0f,
+                running = splitStationary, outgoing = false, displacement = 0f,
             )
             val drawSystem: @Composable (Int, Boolean, () -> Float) -> Unit = { index, stationaryPass, displacement ->
                 val system = systemsWithAllGames[index]
                 val layers = assets.systems[system]?.layers ?: rootLayers
-                val passLayers = remember(layers, pass, slide, stationaryPass) {
+                val passLayers = remember(layers, pass, splitStationary, stationaryPass) {
                     layers.filter { layer ->
-                        layer.pass == pass && (!slide ||
+                        layer.pass == pass && (!splitStationary ||
                             (layer.element.motionIn(systemSlide) == EsDeLayerMotion.STATIONARY) == stationaryPass)
                     }
                 }
@@ -179,7 +182,7 @@ internal fun PythiaThemedHome(
                 EsDeSystemLayer(camera, items.size) { index, displacement ->
                     drawSystem(index, false, displacement)
                 }
-                drawSystem(initialIndex, true) { 0f }
+                if (splitStationary) drawSystem(initialIndex, true) { 0f }
             } else {
                 drawSystem(fade.elementIndex.coerceIn(items.indices), false) { 0f }
             }
