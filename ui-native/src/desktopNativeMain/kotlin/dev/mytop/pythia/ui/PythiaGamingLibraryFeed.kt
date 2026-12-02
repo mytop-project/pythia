@@ -25,7 +25,6 @@ internal class PythiaGamingLibraryFeed(
 
     override suspend fun observeApps(rescan: Boolean) = Unit
 
-    // A host that already collected the connection can project that same snapshot synchronously.
-    fun cards(state: PythiaState): List<Card>? =
+    private fun cards(state: PythiaState): List<Card>? =
         ((state as? PythiaState.Ready)?.games as? TypedAnswer.Ok)?.value?.games
 }

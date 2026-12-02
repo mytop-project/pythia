@@ -156,9 +156,12 @@ internal fun LibraryScreen(
     val state by connection.state.collectAsState()
     val libraryScope = rememberCoroutineScope()
     val libraryFeed = remember(connection, libraryScope) { PythiaGamingLibraryFeed(connection, libraryScope) }
-    val libraryCards = libraryFeed.cards(state)
+    val feedCards by libraryFeed.games.collectAsState()
     val readyGames = (state as? PythiaState.Ready)?.games
-    val gamesVersion = (readyGames as? TypedAnswer.Ok)?.value?.version
+    val readyLibrary = (readyGames as? TypedAnswer.Ok)?.value
+    // The connection and its mapped feed publish independently. Wait for the matching snapshot.
+    val libraryCards = feedCards?.takeIf { it == readyLibrary?.games }
+    val gamesVersion = readyLibrary?.version
     val hasSystems = remember(libraryCards) { libraryCards.orEmpty().any { it.systems.isNotEmpty() } }
     var systemNames by remember(connection) { mutableStateOf(emptyMap<String, String>()) }
     var systemNamesFailed by remember(connection) { mutableStateOf(false) }
@@ -859,8 +862,10 @@ internal fun LibraryScreen(
                                 when (val answer = s.games) {
                                     null -> LoadingStatus("Reading your library…")
                                     is TypedAnswer.Other -> AnswerMessage(answer.answer)
-                                    is TypedAnswer.Ok -> {
-                                        val cards = libraryCards.orEmpty()
+                                    is TypedAnswer.Ok -> if (libraryCards == null) {
+                                        LoadingStatus("Reading your library…")
+                                    } else {
+                                        val cards = libraryCards
                                         LaunchedEffect(answer.value.version) {
                                             uiLog("ui: rendered library games=${cards.size}")
                                             onLibraryRendered()
