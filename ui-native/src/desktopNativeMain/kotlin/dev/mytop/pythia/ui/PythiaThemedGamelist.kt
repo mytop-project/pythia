@@ -25,6 +25,8 @@ import dev.droidtop.library.theme.strOrNull
 import dev.droidtop.shell.gamepad.requestFocusWhenAttached
 import dev.droidtop.shell.gamepad.input.GamepadAction
 import dev.droidtop.shell.gamepad.input.PadCadence
+import dev.droidtop.shell.gamepad.input.PadModality
+import dev.droidtop.shell.gamepad.theme.UiSound
 import dev.droidtop.shell.gamepad.input.onPad
 import dev.droidtop.shell.gamepad.theme.EsDeHeadlessGameList
 import dev.droidtop.shell.gamepad.theme.EsDePrimaryEntry
@@ -98,6 +100,7 @@ internal fun PythiaThemedGamelist(
             onSelect = { onOpenGame(game.id) },
         )
     }
+    val cue = LocalPythiaThemeCue.current
     val ids = remember(games) { games.map { it.id } }
     // A confirmed search can select the first result even if the result IDs did not change.
     key(element, ids, focusRevision) {
@@ -120,6 +123,7 @@ internal fun PythiaThemedGamelist(
                 onFocusGame(if (hasFocus) ids.getOrNull(cursor) else null)
             }
             val onCursorChanged: (Int) -> Unit = { index ->
+                if (index != cursor && PadModality.showsFocus) cue(UiSound.MOVE)
                 cursor = index
                 if (hasFocus) onFocusGame(ids.getOrNull(index))
             }

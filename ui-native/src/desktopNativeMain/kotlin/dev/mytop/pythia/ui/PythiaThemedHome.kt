@@ -11,6 +11,8 @@ import dev.droidtop.library.theme.EsDeThemeElement
 import dev.droidtop.library.theme.EsDeTransitionAnimation
 import dev.droidtop.library.theme.systemLogoPaths
 import dev.droidtop.library.theme.pathOrNull
+import dev.droidtop.shell.gamepad.input.PadModality
+import dev.droidtop.shell.gamepad.theme.UiSound
 import dev.droidtop.shell.gamepad.theme.EsDeSystemBrowser
 import dev.droidtop.shell.gamepad.theme.EsDePrimaryEntry
 import dev.droidtop.shell.gamepad.theme.EsDeSystemContext
@@ -111,13 +113,18 @@ internal fun PythiaThemedHome(
             )
         }
     }
+    val cue = LocalPythiaThemeCue.current
     EsDeSystemBrowser(
         primary = primary,
         items = items,
         focusedIndex = systemsWithAllGames.indexOf(currentSystem),
         animation = systemTransition,
         fontFamily = assets.fontFamily,
-        onFocus = { onFocusSystem(systemsWithAllGames.getOrNull(it)) },
+        onFocus = { index ->
+            val system = systemsWithAllGames[index]
+            if (system != currentSystem && PadModality.showsFocus) cue(UiSound.SYSTEM)
+            onFocusSystem(system)
+        },
         image = { request ->
             assets.bitmaps[request.path]?.let { PythiaThemePrimaryImage(it, request) }
         },

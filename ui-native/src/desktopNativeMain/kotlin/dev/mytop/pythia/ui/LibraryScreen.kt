@@ -40,6 +40,8 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -432,6 +434,7 @@ internal fun LibraryScreen(
         gamingNav.rememberFocus(id)
         gamingNav.openDetail(id)
     }
+    val browseCue = LocalPythiaThemeCue.current
     var favoriteBusy by remember(connection) { mutableStateOf(false) }
     var favoriteResult by remember(connection) { mutableStateOf<Answer?>(null) }
     fun themedGameAction(action: GamepadAction, game: Card): Boolean =
@@ -445,8 +448,10 @@ internal fun LibraryScreen(
                 libraryScope.launch {
                     try {
                         val answer = connection.call { setFavourite(game.id, !game.favourite) }
-                        if (answer is Answer.Ok) connection.refreshGames()
-                        else favoriteResult = answer
+                        if (answer is Answer.Ok) {
+                            browseCue(UiSound.FAVORITE)
+                            connection.refreshGames()
+                        } else favoriteResult = answer
                     } finally {
                         favoriteBusy = false
                     }
@@ -682,6 +687,7 @@ internal fun LibraryScreen(
         returnFocus = gamingNav.focusHere
         focusedLibraryGame = null
         focusedLibraryCoordinates = null
+        browseCue(UiSound.TAB)
         return true
     }
     val themeGroup = gamingNav.groupKey?.takeIf { hasHomeGroup() }
@@ -793,13 +799,16 @@ internal fun LibraryScreen(
     var shellOrigin by remember { mutableStateOf(Offset.Zero) }
     Box(Modifier.fillMaxSize().onGloballyPositioned { shellOrigin = it.positionInRoot() }
         .blockGamingPageInput(systemViewTransitionRunning).onPreviewKeyEvent {
+        if (it.type == KeyEventType.KeyDown && it.gamingAction() != null) PadModality.padDriving()
         if (screensaverMode != ScreensaverMode.OFF) idleTimer.noteInput()
         false
     }.then(
-        if (screensaverMode != ScreensaverMode.OFF) Modifier.pointerInput(Unit) {
+        Modifier.pointerInput(Unit) {
             awaitPointerEventScope {
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
+                    if (event.type == PointerEventType.Press) PadModality.touched()
+                    if (screensaverMode == ScreensaverMode.OFF) continue
                     if (screensaverShowing && event.type == PointerEventType.Move &&
                         event.changes.any { it.position != it.previousPosition }
                     ) {
@@ -810,7 +819,7 @@ internal fun LibraryScreen(
                     }
                 }
             }
-        } else Modifier,
+        },
     ).gamingLaunchInput(
         showing = launchPresentation != null,
         isBack = { event ->
