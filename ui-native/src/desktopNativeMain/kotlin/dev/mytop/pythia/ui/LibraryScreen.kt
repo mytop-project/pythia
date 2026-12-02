@@ -742,7 +742,7 @@ internal fun LibraryScreen(
                 themeTransitions[EsDeViewTransition.GAMELIST_TO_SYSTEM] == EsDeTransitionAnimation.SLIDE)
         )
     val slideSurface = if (captureSystemView) with(systemViewSlide) { Modifier.slideSurface(captureLayer) } else Modifier
-    Box(Modifier.fillMaxSize().then(slideSurface).blockGamingPageInput(systemViewTransitionRunning).onPreviewKeyEvent {
+    Box(Modifier.fillMaxSize().blockGamingPageInput(systemViewTransitionRunning).onPreviewKeyEvent {
         if (screensaverMode != ScreensaverMode.OFF) idleTimer.noteInput()
         false
     }.then(
@@ -853,696 +853,698 @@ internal fun LibraryScreen(
         val backdrop = ThemedBackdropSnapshot(themeLayers, themeGames, themeSystemContext, themeMetadata)
         val animateLibraryBackdrop = page == "Library" && selected == null && libraryTheme != null
         val backdropGroup = gamingNav.groupKey.orEmpty()
-        if (!themedHome) {
-            PythiaLibraryBackdropPass(
-                backdrop, EsDeViewLayer.BELOW_PRIMARY, backdropGroup, animateLibraryBackdrop,
-                themeTransitions, themeGeometry, connection, shellMenuOpen,
-            )
-        }
-        Column(
-            Modifier.fillMaxSize().focusRequester(pageFocus).focusGroup().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            PythiaGamingNavigationButton(page, ::openLeftMenu, Modifier.focusRequester(menuButtonFocus)) {
-                if (connected && page != "Home" && (page != "Library" || libraryTheme == null)) {
-                    PythiaGamingStatus(rememberPythiaActiveJobs(connection), ::openQuickMenu, ::openQuickDownloads)
-                }
+        Box(Modifier.fillMaxSize().then(slideSurface)) {
+            if (!themedHome) {
+                PythiaLibraryBackdropPass(
+                    backdrop, EsDeViewLayer.BELOW_PRIMARY, backdropGroup, animateLibraryBackdrop,
+                    themeTransitions, themeGeometry, connection, shellMenuOpen,
+                )
             }
-            val updateVersion = automaticUpdate?.fields?.get("version")?.text()
-            if (connected && page != "Settings" && updateVersion != null && updateVersion != dismissedUpdate) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Pythia $updateVersion is available.",
-                        modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
-                    )
-                    TextButton(onClick = {
-                        dismissedUpdate = updateVersion
-                        gamingNav.back()
-                        page = "Settings"
-                    }) { Text("Review update") }
-                    TextButton(onClick = { dismissedUpdate = updateVersion }) { Text("Dismiss") }
-                }
-            }
-            val window = LocalShellWindow.current
-            val helpTheme = when {
-                page == "Library" -> libraryTheme
-                themedHome -> themeViews["system"]
-                else -> null
-            }
-            val helpClaim = when {
-                helpTheme != null -> HelpRowClaim.THEME
-                page == "Home" -> HelpRowClaim.SCREEN
-                else -> HelpRowClaim.NONE
-            }
-            val focusedCard = focusedLibraryGame
-                ?.takeIf { page == "Library" && selected == null }
-                ?.let { id -> libraryCards?.firstOrNull { it.id == id } }
-            val hints = buildList {
-                if (focusedCard != null) add(GamepadAction.A to "Open")
-                if (focusedCard != null && libraryTheme != null) {
-                    add(GamepadAction.Y to "Info")
-                    add(GamepadAction.X to "Favorite")
-                } else if (focusedCard?.installed == true) add(GamepadAction.X to "Play now")
-                if (page == "Library" && selected == null && libraryTheme == null) add(GamepadAction.Y to "Sort")
-                if (page == "Library" && selected == null) add(GamepadAction.SELECT to "Filter")
-                add(GamepadAction.R2 to "Quick Menu")
-                if (selected != null || (page == "Library" && hasHomeGroup())) add(GamepadAction.B to "Back")
-            }
-            val pressHint: (GamepadAction) -> Unit = { action ->
-                when (action) {
-                    GamepadAction.A -> if (focusedCard != null) {
-                        openLibraryGame(focusedCard.id, focusedLibraryCoordinates.visibleBoundsInRoot(), playNow = false)
+            Column(
+                Modifier.fillMaxSize().focusRequester(pageFocus).focusGroup().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                PythiaGamingNavigationButton(page, ::openLeftMenu, Modifier.focusRequester(menuButtonFocus)) {
+                    if (connected && page != "Home" && (page != "Library" || libraryTheme == null)) {
+                        PythiaGamingStatus(rememberPythiaActiveJobs(connection), ::openQuickMenu, ::openQuickDownloads)
                     }
-                    GamepadAction.Y -> {
-                        if (libraryTheme == null && page == "Library" && selected == null) sortingLibrary = true
-                        else if (focusedCard != null && libraryTheme != null) themedGameAction(action, focusedCard)
+                }
+                val updateVersion = automaticUpdate?.fields?.get("version")?.text()
+                if (connected && page != "Settings" && updateVersion != null && updateVersion != dismissedUpdate) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "Pythia $updateVersion is available.",
+                            modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                        )
+                        TextButton(onClick = {
+                            dismissedUpdate = updateVersion
+                            gamingNav.back()
+                            page = "Settings"
+                        }) { Text("Review update") }
+                        TextButton(onClick = { dismissedUpdate = updateVersion }) { Text("Dismiss") }
                     }
-                    GamepadAction.X -> if (focusedCard != null) {
-                        if (libraryTheme != null) themedGameAction(action, focusedCard)
-                        else if (focusedCard.installed) {
-                            openLibraryGame(focusedCard.id, focusedLibraryCoordinates.visibleBoundsInRoot(), playNow = true)
+                }
+                val window = LocalShellWindow.current
+                val helpTheme = when {
+                    page == "Library" -> libraryTheme
+                    themedHome -> themeViews["system"]
+                    else -> null
+                }
+                val helpClaim = when {
+                    helpTheme != null -> HelpRowClaim.THEME
+                    page == "Home" -> HelpRowClaim.SCREEN
+                    else -> HelpRowClaim.NONE
+                }
+                val focusedCard = focusedLibraryGame
+                    ?.takeIf { page == "Library" && selected == null }
+                    ?.let { id -> libraryCards?.firstOrNull { it.id == id } }
+                val hints = buildList {
+                    if (focusedCard != null) add(GamepadAction.A to "Open")
+                    if (focusedCard != null && libraryTheme != null) {
+                        add(GamepadAction.Y to "Info")
+                        add(GamepadAction.X to "Favorite")
+                    } else if (focusedCard?.installed == true) add(GamepadAction.X to "Play now")
+                    if (page == "Library" && selected == null && libraryTheme == null) add(GamepadAction.Y to "Sort")
+                    if (page == "Library" && selected == null) add(GamepadAction.SELECT to "Filter")
+                    add(GamepadAction.R2 to "Quick Menu")
+                    if (selected != null || (page == "Library" && hasHomeGroup())) add(GamepadAction.B to "Back")
+                }
+                val pressHint: (GamepadAction) -> Unit = { action ->
+                    when (action) {
+                        GamepadAction.A -> if (focusedCard != null) {
+                            openLibraryGame(focusedCard.id, focusedLibraryCoordinates.visibleBoundsInRoot(), playNow = false)
                         }
-                    }
-                    GamepadAction.SELECT -> filteringLibrary = true
-                    GamepadAction.R2 -> openQuickMenu()
-                    GamepadAction.B -> { goBackFromLibrary() }
-                    else -> Unit
-                }
-            }
-            GamingShellFrame(
-                screenKey = page,
-                focusAnchor = shellFocusAnchor,
-                helpOwner = when {
-                    !connected -> HelpRowOwner.NONE
-                    helpTheme != null -> HelpRowOwner.THEME
-                    else -> esDeHelpRowOwner(showHints = true, touchFirst = window.touchFirst, claim = helpClaim)
-                },
-                helpClaim = helpClaim,
-                helpSlot = helpTheme?.helpRowSlot(vertical = window.portrait, dimmed = shellMenuOpen)
-                    ?: EsDeHelpRowSlot.esDeDefault(window.portrait),
-                helpRow = { background -> GamingHintBar(hints = hints, press = pressHint, background = background) },
-                themedHelpRow = if (helpTheme == null) null else {
-                    { PythiaThemedHelp(helpTheme, shellMenuOpen, hints, pressHint) }
-                },
-                status = {},
-                // Home and Library share unkeyed selection state. Their detail transition already animates navigation.
-                animateScreenChanges = false,
-                menus = shellMenus,
-                shoulderStrips = shoulderStrips,
-            ) { screenKey ->
-                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    when (val s = state) {
-                        PythiaState.Connecting -> LoadingStatus("Connecting to Pythia…")
-                        is PythiaState.Unavailable -> {
-                            Text("Pythia is disconnected", style = MaterialTheme.typography.titleMedium)
-                            Text(s.reason, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                            Text("Pythia reconnects automatically.")
-                            Button(onClick = connection::retryNow) { Text("Try again") }
+                        GamepadAction.Y -> {
+                            if (libraryTheme == null && page == "Library" && selected == null) sortingLibrary = true
+                            else if (focusedCard != null && libraryTheme != null) themedGameAction(action, focusedCard)
                         }
-                        is PythiaState.Ready -> when (screenKey) {
-                            "Home" -> {
-                                val games = s.games
-                                if (games is TypedAnswer.Other) {
-                                    AnswerMessage(games.answer)
-                                    TextButton(onClick = connection::refreshGames) { Text("Retry loading games") }
-                                } else if (homePrimary != null && libraryCards != null) {
-                                    key(homeSystems) {
-                                        PythiaThemedHome(
-                                            primary = homePrimary,
-                                            connection = connection,
-                                            cards = libraryCards,
-                                            rootLayers = themeLayers,
-                                            rootSelectors = themeViews["system"]?.gameSelectorSpecs().orEmpty(),
-                                            menuOpen = shellMenuOpen,
-                                            systems = homeSystems,
-                                            systemNames = systemNames,
-                                            themeSource = themeSource,
-                                            systemTransition = themeTransitions[EsDeViewTransition.SYSTEM_TO_SYSTEM]
-                                                ?: EsDeTransitionAnimation.INSTANT,
-                                            currentSystem = gamingNav.focusIn(homePlace)?.takeIf { it.startsWith("system:") }
-                                                ?.removePrefix("system:"),
-                                            onFocusSystem = {
-                                                if (page == "Home" && gamingNav.place == homePlace) {
-                                                    gamingNav.rememberFocus(systemGroup(it))
-                                                }
-                                            },
-                                            onInitialSystemFocus = { system ->
-                                                if (keyboardSmoke != null) {
-                                                    val group = systemGroup(system)
-                                                    uiLog("ui: focused Home system=$group")
-                                                    if (keyboardSystemReturnTarget == group) libraryScope.launch {
-                                                        snapshotFlow { systemViewFade.running || systemViewSlide.running }.first { !it }
-                                                        if (page == "Home" && keyboardSystemReturnTarget == group) {
-                                                            keyboardSystemReturnTarget = null
-                                                            uiLog("ui: restored Home system focus=$group")
-                                                            keyboardSmoke.report(GamingSmokeStep.SYSTEM_FOCUS)
+                        GamepadAction.X -> if (focusedCard != null) {
+                            if (libraryTheme != null) themedGameAction(action, focusedCard)
+                            else if (focusedCard.installed) {
+                                openLibraryGame(focusedCard.id, focusedLibraryCoordinates.visibleBoundsInRoot(), playNow = true)
+                            }
+                        }
+                        GamepadAction.SELECT -> filteringLibrary = true
+                        GamepadAction.R2 -> openQuickMenu()
+                        GamepadAction.B -> { goBackFromLibrary() }
+                        else -> Unit
+                    }
+                }
+                GamingShellFrame(
+                    screenKey = page,
+                    focusAnchor = shellFocusAnchor,
+                    helpOwner = when {
+                        !connected -> HelpRowOwner.NONE
+                        helpTheme != null -> HelpRowOwner.THEME
+                        else -> esDeHelpRowOwner(showHints = true, touchFirst = window.touchFirst, claim = helpClaim)
+                    },
+                    helpClaim = helpClaim,
+                    helpSlot = helpTheme?.helpRowSlot(vertical = window.portrait, dimmed = shellMenuOpen)
+                        ?: EsDeHelpRowSlot.esDeDefault(window.portrait),
+                    helpRow = { background -> GamingHintBar(hints = hints, press = pressHint, background = background) },
+                    themedHelpRow = if (helpTheme == null) null else {
+                        { PythiaThemedHelp(helpTheme, shellMenuOpen, hints, pressHint) }
+                    },
+                    status = {},
+                    // Home and Library share unkeyed selection state. Their detail transition already animates navigation.
+                    animateScreenChanges = false,
+                    menus = shellMenus,
+                    shoulderStrips = shoulderStrips,
+                ) { screenKey ->
+                    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        when (val s = state) {
+                            PythiaState.Connecting -> LoadingStatus("Connecting to Pythia…")
+                            is PythiaState.Unavailable -> {
+                                Text("Pythia is disconnected", style = MaterialTheme.typography.titleMedium)
+                                Text(s.reason, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                                Text("Pythia reconnects automatically.")
+                                Button(onClick = connection::retryNow) { Text("Try again") }
+                            }
+                            is PythiaState.Ready -> when (screenKey) {
+                                "Home" -> {
+                                    val games = s.games
+                                    if (games is TypedAnswer.Other) {
+                                        AnswerMessage(games.answer)
+                                        TextButton(onClick = connection::refreshGames) { Text("Retry loading games") }
+                                    } else if (homePrimary != null && libraryCards != null) {
+                                        key(homeSystems) {
+                                            PythiaThemedHome(
+                                                primary = homePrimary,
+                                                connection = connection,
+                                                cards = libraryCards,
+                                                rootLayers = themeLayers,
+                                                rootSelectors = themeViews["system"]?.gameSelectorSpecs().orEmpty(),
+                                                menuOpen = shellMenuOpen,
+                                                systems = homeSystems,
+                                                systemNames = systemNames,
+                                                themeSource = themeSource,
+                                                systemTransition = themeTransitions[EsDeViewTransition.SYSTEM_TO_SYSTEM]
+                                                    ?: EsDeTransitionAnimation.INSTANT,
+                                                currentSystem = gamingNav.focusIn(homePlace)?.takeIf { it.startsWith("system:") }
+                                                    ?.removePrefix("system:"),
+                                                onFocusSystem = {
+                                                    if (page == "Home" && gamingNav.place == homePlace) {
+                                                        gamingNav.rememberFocus(systemGroup(it))
+                                                    }
+                                                },
+                                                onInitialSystemFocus = { system ->
+                                                    if (keyboardSmoke != null) {
+                                                        val group = systemGroup(system)
+                                                        uiLog("ui: focused Home system=$group")
+                                                        if (keyboardSystemReturnTarget == group) libraryScope.launch {
+                                                            snapshotFlow { systemViewFade.running || systemViewSlide.running }.first { !it }
+                                                            if (page == "Home" && keyboardSystemReturnTarget == group) {
+                                                                keyboardSystemReturnTarget = null
+                                                                uiLog("ui: restored Home system focus=$group")
+                                                                keyboardSmoke.report(GamingSmokeStep.SYSTEM_FOCUS)
+                                                            }
                                                         }
                                                     }
-                                                }
+                                                },
+                                                onOpenSystem = { system ->
+                                                    switchSystemView(EsDeViewTransition.SYSTEM_TO_GAMELIST) {
+                                                        clearLibraryFilters()
+                                                        gamingNav.openSection(GamingSection.HOME)
+                                                        gamingNav.openGroup(systemGroup(system))
+                                                        returnFocus = gamingNav.focusHere
+                                                        page = "Library"
+                                                    }
+                                                },
+                                            )
+                                        }
+                                    } else {
+                                        PythiaGamingHome(
+                                            connection, libraryCards, cardSize, namesUnderImages,
+                                            shelfState = homeShelves,
+                                            restoreFocus = gamingNav.focusHere?.takeUnless(::isHomeSystemGroup),
+                                            restoreShelfId = homeFocusShelfId,
+                                            onFocusRestored = { gamingNav.rememberFocus(null) },
+                                            onOpenGame = { gameId, shelfId, origin, playNow ->
+                                                pendingPlayId = gameId.takeIf { playNow }
+                                                detailOrigin = origin
+                                                leavingDetail = false
+                                                homeFocusShelfId = shelfId
+                                                gamingNav.openSection(GamingSection.HOME)
+                                                gamingNav.rememberFocus(gameId)
+                                                gamingNav.openDetail(gameId)
+                                                page = "Library"
                                             },
-                                            onOpenSystem = { system ->
-                                                switchSystemView(EsDeViewTransition.SYSTEM_TO_GAMELIST) {
-                                                    clearLibraryFilters()
-                                                    gamingNav.openSection(GamingSection.HOME)
-                                                    gamingNav.openGroup(systemGroup(system))
-                                                    returnFocus = gamingNav.focusHere
-                                                    page = "Library"
-                                                }
+                                            onOpenQuickMenu = ::openQuickMenu,
+                                            onOpenQuickDownloads = ::openQuickDownloads,
+                                            onOpenDownloads = ::openDownloads,
+                                            onOpenLibrary = {
+                                                gamingNav.openSection(GamingSection.PC_GAMES)
+                                                page = "Library"
                                             },
                                         )
+                                    }
+                                }
+                                "Library" -> if (selected != null) key(selected) {
+                                    val gameId = selected
+                                    val artworkRoles = remember(libraryCards, gameId) {
+                                        libraryCards?.firstOrNull { it.id == gameId }?.art.orEmpty()
+                                    }
+                                    GamingDetailSurface(
+                                        from = detailOrigin,
+                                        leaving = leavingDetail,
+                                        onLeft = ::closeGame,
+                                        screenOrigin = { it.positionInRoot() },
+                                    ) {
+                                        GamePage(connection, gameId, artworkRoles,
+                                            keyboardSmoke = keyboardSmoke,
+                                            observedRunning = gameId in runningIds,
+                                            playOnOpen = pendingPlayId == gameId && !leavingDetail,
+                                            playOnOpenOrigin = detailOrigin,
+                                            onPlayOnOpenHandled = { pendingPlayId = null },
+                                            onLaunching = {
+                                                if (it != null) launchFeedbackStarted = true
+                                                launchPresentation = it
+                                            }, onBack = ::requestDetailBack, backLabel = if (gamingNav.section == GamingSection.HOME && !hasHomeGroup()) "Back to Home" else "Back to library", onRemoved = {
+                                            returnFocus = null
+                                            focusSearchOnReturn = true
+                                            closeGame()
+                                        }, onActivity = { gamingNav.back(); page = "Activity" }, onFindBackups = { title, keys ->
+                                            saveSearch = title
+                                            saveKeys = keys
+                                            page = "Save backups"
+                                        })
                                     }
                                 } else {
-                                    PythiaGamingHome(
-                                        connection, libraryCards, cardSize, namesUnderImages,
-                                        shelfState = homeShelves,
-                                        restoreFocus = gamingNav.focusHere?.takeUnless(::isHomeSystemGroup),
-                                        restoreShelfId = homeFocusShelfId,
-                                        onFocusRestored = { gamingNav.rememberFocus(null) },
-                                        onOpenGame = { gameId, shelfId, origin, playNow ->
-                                            pendingPlayId = gameId.takeIf { playNow }
-                                            detailOrigin = origin
-                                            leavingDetail = false
-                                            homeFocusShelfId = shelfId
-                                            gamingNav.openSection(GamingSection.HOME)
-                                            gamingNav.rememberFocus(gameId)
-                                            gamingNav.openDetail(gameId)
-                                            page = "Library"
+                                    favoriteResult?.let { AnswerMessage(it) }
+                                    GamingSearchField(
+                                        value = query,
+                                        onValueChange = {
+                                            if (it.text != query.text) {
+                                                gridFollow.typed(it.text.trim(), searchClock.elapsedNow().inWholeMilliseconds)
+                                            }
+                                            query = it
                                         },
-                                        onOpenQuickMenu = ::openQuickMenu,
-                                        onOpenQuickDownloads = ::openQuickDownloads,
-                                        onOpenDownloads = ::openDownloads,
-                                        onOpenLibrary = {
-                                            gamingNav.openSection(GamingSection.PC_GAMES)
-                                            page = "Library"
-                                        },
+                                        placeholder = "Search games",
+                                        modifier = Modifier
+                                            .focusRequester(searchFocus)
+                                            .onFocusChanged {
+                                                if (!it.isFocused) gridFollow.flush()?.let { pending -> search = pending }
+                                            }
+                                            .onPad(preview = true) { press ->
+                                                if (press.action != GamepadAction.A) return@onPad false
+                                                gridFollow.flush()?.let { search = it }
+                                                searchSubmitted = true
+                                                true
+                                            },
                                     )
-                                }
-                            }
-                            "Library" -> if (selected != null) key(selected) {
-                                val gameId = selected
-                                val artworkRoles = remember(libraryCards, gameId) {
-                                    libraryCards?.firstOrNull { it.id == gameId }?.art.orEmpty()
-                                }
-                                GamingDetailSurface(
-                                    from = detailOrigin,
-                                    leaving = leavingDetail,
-                                    onLeft = ::closeGame,
-                                    screenOrigin = { it.positionInRoot() },
-                                ) {
-                                    GamePage(connection, gameId, artworkRoles,
-                                        keyboardSmoke = keyboardSmoke,
-                                        observedRunning = gameId in runningIds,
-                                        playOnOpen = pendingPlayId == gameId && !leavingDetail,
-                                        playOnOpenOrigin = detailOrigin,
-                                        onPlayOnOpenHandled = { pendingPlayId = null },
-                                        onLaunching = {
-                                            if (it != null) launchFeedbackStarted = true
-                                            launchPresentation = it
-                                        }, onBack = ::requestDetailBack, backLabel = if (gamingNav.section == GamingSection.HOME && !hasHomeGroup()) "Back to Home" else "Back to library", onRemoved = {
-                                        returnFocus = null
-                                        focusSearchOnReturn = true
-                                        closeGame()
-                                    }, onActivity = { gamingNav.back(); page = "Activity" }, onFindBackups = { title, keys ->
-                                        saveSearch = title
-                                        saveKeys = keys
-                                        page = "Save backups"
-                                    })
-                                }
-                            } else {
-                                favoriteResult?.let { AnswerMessage(it) }
-                                GamingSearchField(
-                                    value = query,
-                                    onValueChange = {
-                                        if (it.text != query.text) {
-                                            gridFollow.typed(it.text.trim(), searchClock.elapsedNow().inWholeMilliseconds)
+                                    LaunchedEffect(focusSearchOnReturn) {
+                                        if (focusSearchOnReturn) {
+                                            searchFocus.requestFocus()
+                                            focusSearchOnReturn = false
                                         }
-                                        query = it
-                                    },
-                                    placeholder = "Search games",
-                                    modifier = Modifier
-                                        .focusRequester(searchFocus)
-                                        .onFocusChanged {
-                                            if (!it.isFocused) gridFollow.flush()?.let { pending -> search = pending }
-                                        }
-                                        .onPad(preview = true) { press ->
-                                            if (press.action != GamepadAction.A) return@onPad false
-                                            gridFollow.flush()?.let { search = it }
-                                            searchSubmitted = true
-                                            true
-                                        },
-                                )
-                                LaunchedEffect(focusSearchOnReturn) {
-                                    if (focusSearchOnReturn) {
-                                        searchFocus.requestFocus()
-                                        focusSearchOnReturn = false
                                     }
-                                }
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    val filterCount = listOf(installed, favourites, updatesOnly, unidentifiedOnly).count { it } +
-                                        listOfNotNull(platformFilter, systemFilter, storeFilter, runnerFilter, collectionFilter).size
-                                    ShellChip(
-                                        if (filterCount == 0) "Filter" else "Filter · $filterCount",
-                                        on = filterCount > 0,
-                                        modifier = Modifier.focusRequester(filterFocus)
-                                            .onFocusChanged { filterFocused = it.isFocused },
-                                        onClick = { filteringLibrary = true },
-                                    )
-                                    ShellChip(
-                                        "Sort by ${sort.label}",
-                                        modifier = Modifier.focusRequester(sortFocus),
-                                        onClick = { sortingLibrary = true },
-                                    )
-                                    ShellChip(
-                                        "Show names under images",
-                                        on = namesUnderImages,
-                                        enabled = startupConfigRead && !savingDisplayPreference,
-                                        onClick = {
-                                            val next = !namesUnderImages
-                                            changeDisplayPreference(
-                                                savesNamesUnderImages,
-                                                save = { connection.call { setLibraryNamesUnderImages(next) } },
-                                            ) { namesUnderImages = next }
-                                        },
-                                    )
-                                    ShellChip(
-                                        "Card size · ${cardSize.label}",
-                                        enabled = startupConfigRead && !savingDisplayPreference,
-                                        onClick = {
-                                            val next = cardSize.next()
-                                            changeDisplayPreference(
-                                                savesCardSize,
-                                                save = { connection.call { setLibraryCardSize(next.name) } },
-                                            ) { cardSize = next }
-                                        },
-                                    )
-                                    ShellChip(
-                                        label = when {
-                                            s.refreshingGames -> "Refreshing…"
-                                            s.games is TypedAnswer.Other -> "Retry loading games"
-                                            s.gamesRefreshError != null -> "Retry refresh"
-                                            else -> "Refresh"
-                                        },
-                                        enabled = !s.refreshingGames,
-                                        onClick = { libraryScope.launch { libraryFeed.observeGames(rescan = true) } },
-                                    )
-                                    if (!libraryCards.isNullOrEmpty()) {
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        val filterCount = listOf(installed, favourites, updatesOnly, unidentifiedOnly).count { it } +
+                                            listOfNotNull(platformFilter, systemFilter, storeFilter, runnerFilter, collectionFilter).size
                                         ShellChip(
-                                            storeDiscoveryLabel,
-                                            enabled = !startingStoreDiscovery,
-                                            onClick = ::discoverStoreGames,
+                                            if (filterCount == 0) "Filter" else "Filter · $filterCount",
+                                            on = filterCount > 0,
+                                            modifier = Modifier.focusRequester(filterFocus)
+                                                .onFocusChanged { filterFocused = it.isFocused },
+                                            onClick = { filteringLibrary = true },
                                         )
+                                        ShellChip(
+                                            "Sort by ${sort.label}",
+                                            modifier = Modifier.focusRequester(sortFocus),
+                                            onClick = { sortingLibrary = true },
+                                        )
+                                        ShellChip(
+                                            "Show names under images",
+                                            on = namesUnderImages,
+                                            enabled = startupConfigRead && !savingDisplayPreference,
+                                            onClick = {
+                                                val next = !namesUnderImages
+                                                changeDisplayPreference(
+                                                    savesNamesUnderImages,
+                                                    save = { connection.call { setLibraryNamesUnderImages(next) } },
+                                                ) { namesUnderImages = next }
+                                            },
+                                        )
+                                        ShellChip(
+                                            "Card size · ${cardSize.label}",
+                                            enabled = startupConfigRead && !savingDisplayPreference,
+                                            onClick = {
+                                                val next = cardSize.next()
+                                                changeDisplayPreference(
+                                                    savesCardSize,
+                                                    save = { connection.call { setLibraryCardSize(next.name) } },
+                                                ) { cardSize = next }
+                                            },
+                                        )
+                                        ShellChip(
+                                            label = when {
+                                                s.refreshingGames -> "Refreshing…"
+                                                s.games is TypedAnswer.Other -> "Retry loading games"
+                                                s.gamesRefreshError != null -> "Retry refresh"
+                                                else -> "Refresh"
+                                            },
+                                            enabled = !s.refreshingGames,
+                                            onClick = { libraryScope.launch { libraryFeed.observeGames(rescan = true) } },
+                                        )
+                                        if (!libraryCards.isNullOrEmpty()) {
+                                            ShellChip(
+                                                storeDiscoveryLabel,
+                                                enabled = !startingStoreDiscovery,
+                                                onClick = ::discoverStoreGames,
+                                            )
+                                        }
                                     }
-                                }
-                                if (!libraryCards.isNullOrEmpty()) storeDiscoveryError?.let { AnswerMessage(it) }
-                                s.gamesRefreshError?.let {
-                                    Text(
-                                        if (s.refreshingGames) "Retrying refresh. Showing the last loaded library."
-                                        else "Could not refresh. Showing the last loaded library.",
-                                        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                                    )
-                                    AnswerMessage(it)
-                                }
-                                when (val answer = s.games) {
-                                    null -> LoadingStatus("Reading your library…")
-                                    is TypedAnswer.Other -> AnswerMessage(answer.answer)
-                                    is TypedAnswer.Ok -> if (libraryCards == null) {
-                                        LoadingStatus("Reading your library…")
-                                    } else {
-                                        val cards = libraryCards
-                                        LaunchedEffect(answer.value.version, systemViewTransitionRunning) {
-                                            if (systemViewTransitionRunning) return@LaunchedEffect
-                                            uiLog("ui: rendered library games=${cards.size}")
-                                            if (keyboardSmoke != null) {
-                                                if (hasHomeGroup()) uiLog("ui: opened Home system list=${gamingNav.groupKey}")
-                                                else uiLog("ui: rendered ungrouped library")
-                                            }
-                                            gamingSmoke?.report(GamingSmokeStep.LIBRARY)
-                                        }
-                                        val platforms = remember(systemCards) { libraryFilterOptions(systemCards.flatMap { it.platforms }) }
-                                        val systems = remember(systemCards) { libraryFilterOptions(systemCards.flatMap { it.systems }) }
-                                        val stores = remember(systemCards) { libraryFilterOptions(systemCards.flatMap { it.stores }) }
-                                        val runners = remember(systemCards) { libraryFilterOptions(systemCards.flatMap { it.runners }) }
-                                        val collectionNames = remember(collections) {
-                                            collections.mapNotNull { row ->
-                                                val id = row["id"]?.text()?.takeIf(String::isNotBlank) ?: return@mapNotNull null
-                                                id to row["name"]?.text().orEmpty().ifBlank { id }
-                                            }.toMap()
-                                        }
-                                        val collectionMembers = remember(collections, collectionFilter) {
-                                            collections.firstOrNull { it["id"]?.text() == collectionFilter }?.let { row ->
-                                                (row["game_ids"] as? JsonArray).orEmpty().map { it.text() }.toSet()
-                                            }
-                                        }
-                                        TextButton(onClick = { managingCollections = true }) { Text("Manage collections…") }
-                                        if (filteringLibrary) {
-                                            if (keyboardSmoke != null) LaunchedEffect(Unit) {
-                                                uiLog("ui: reached Library filters")
-                                                keyboardSmoke?.report(GamingSmokeStep.FILTERS)
-                                            }
-                                            PythiaLibraryFilters(
-                                                facets = listOf(
-                                                    PythiaLibraryFacet(
-                                                        "System", orderGamingSystems(systems) { systemNames.systemDisplayName(it) },
-                                                        systemFilter, label = { systemNames.systemDisplayName(it) },
-                                                    ) { systemFilter = it },
-                                                    PythiaLibraryFacet("Platform", platforms, platformFilter) { platformFilter = it },
-                                                    PythiaLibraryFacet("Store", stores, storeFilter) { storeFilter = it },
-                                                    PythiaLibraryFacet("Runner", runners, runnerFilter) { runnerFilter = it },
-                                                    PythiaLibraryFacet(
-                                                        "Collection", collectionNames.keys.toList(), collectionFilter,
-                                                        label = { collectionNames[it] ?: it },
-                                                    ) { collectionFilter = it },
-                                                ),
-                                                toggles = listOf(
-                                                    Triple("Installed", installed) { installed = !installed },
-                                                    Triple("Favourites", favourites) { favourites = !favourites },
-                                                    Triple("Updates available", updatesOnly) { updatesOnly = !updatesOnly },
-                                                    Triple("Not identified", unidentifiedOnly) { unidentifiedOnly = !unidentifiedOnly },
-                                                ),
-                                                onClear = clearLibraryFilters,
-                                                onDismiss = {
-                                                    filteringLibrary = false
-                                                    restoreFilterFocus = true
-                                                },
-                                            )
-                                        }
-                                        if (systemNamesFailed) {
-                                            TextButton(onClick = {
-                                                systemNamesFailed = false
-                                                systemNamesRetry++
-                                            }) {
-                                                Text("Retry loading system names")
-                                            }
-                                        }
-                                        displayPreferenceError?.let { AnswerMessage(it) }
-                                        collectionError?.takeUnless { loadingCollections }?.let {
-                                            AnswerMessage(it)
-                                            TextButton(onClick = refreshCollections) { Text("Retry loading collections") }
-                                        }
-                                        val games = remember(systemCards, search, installed, favourites, updatesOnly, unidentifiedOnly, sort, sortReversed, systemFilter, platformFilter, storeFilter, runnerFilter, collectionMembers) {
-                                            val byTitle = compareBy<Card> { it.sortName.lowercase() }.thenBy { it.id }
-                                            val textFilter = GamingSearch(search, normalize = ::normalizeSearchText)
-                                            val filtered = systemCards.filter { game ->
-                                                textFilter.matches(game.title) &&
-                                                    (!installed || game.installed) && (!favourites || game.favourite) &&
-                                                    (!updatesOnly || game.hasUpdate) &&
-                                                    (!unidentifiedOnly || game.unidentified == true) &&
-                                                    systemFilter?.let { it in game.systems } != false &&
-                                                    platformFilter?.let { it in game.platforms } != false &&
-                                                    storeFilter?.let { it in game.stores } != false &&
-                                                    runnerFilter?.let { it in game.runners } != false &&
-                                                    (collectionMembers == null || game.id in collectionMembers)
-                                            }
-                                            fun inOrder(order: Comparator<Card>) = if (sortReversed) order.reversed() else order
-                                            filtered.sortedWith(when (sort) {
-                                                LibrarySort.Title -> inOrder(byTitle)
-                                                LibrarySort.RecentlyPlayed -> gamingLibrarySort(
-                                                    byTitle, inOrder(compareByDescending<Card> { it.lastPlayed }),
-                                                ) { it.lastPlayed != null }
-                                                LibrarySort.MostPlayed -> gamingLibrarySort(
-                                                    byTitle, inOrder(compareByDescending<Card> { it.playcount }),
-                                                ) { it.playcount > 0 }
-                                                LibrarySort.Playtime -> gamingLibrarySort(
-                                                    byTitle, inOrder(compareByDescending<Card> { it.playtimeHours }),
-                                                ) { it.playtimeHours.isFinite() && it.playtimeHours > 0 }
-                                            })
-                                        }
-                                        LaunchedEffect(searchSubmitted, games) {
-                                            if (searchSubmitted) {
-                                                val first = games.firstOrNull()
-                                                if (first != null) {
-                                                    returnFocus = first.id
-                                                    searchFocusRevision++
-                                                } else {
-                                                    requestFocusWhenAttached(emptyLibraryActionFocus, "Library search empty state")
+                                    if (!libraryCards.isNullOrEmpty()) storeDiscoveryError?.let { AnswerMessage(it) }
+                                    s.gamesRefreshError?.let {
+                                        Text(
+                                            if (s.refreshingGames) "Retrying refresh. Showing the last loaded library."
+                                            else "Could not refresh. Showing the last loaded library.",
+                                            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                        )
+                                        AnswerMessage(it)
+                                    }
+                                    when (val answer = s.games) {
+                                        null -> LoadingStatus("Reading your library…")
+                                        is TypedAnswer.Other -> AnswerMessage(answer.answer)
+                                        is TypedAnswer.Ok -> if (libraryCards == null) {
+                                            LoadingStatus("Reading your library…")
+                                        } else {
+                                            val cards = libraryCards
+                                            LaunchedEffect(answer.value.version, systemViewTransitionRunning) {
+                                                if (systemViewTransitionRunning) return@LaunchedEffect
+                                                uiLog("ui: rendered library games=${cards.size}")
+                                                if (keyboardSmoke != null) {
+                                                    if (hasHomeGroup()) uiLog("ui: opened Home system list=${gamingNav.groupKey}")
+                                                    else uiLog("ui: rendered ungrouped library")
                                                 }
-                                                searchSubmitted = false
+                                                gamingSmoke?.report(GamingSmokeStep.LIBRARY)
                                             }
-                                        }
-                                        val gameIndices = remember(games) { games.withIndex().associate { (index, game) -> game.id to index } }
-                                        val removedFocus = focusedLibraryGame?.takeIf { returnFocus == null && it !in gameIndices }
-                                        LaunchedEffect(removedFocus) {
-                                            if (removedFocus != null && (focusedLibraryGame == null || focusedLibraryGame == removedFocus)) {
-                                                val target = if (games.isEmpty()) emptyLibraryActionFocus else searchFocus
-                                                requestFocusWhenAttached(target, "Library after game removal")
-                                                if (focusedLibraryGame == removedFocus) {
-                                                    focusedLibraryGame = null
-                                                    focusedLibraryCoordinates = null
+                                            val platforms = remember(systemCards) { libraryFilterOptions(systemCards.flatMap { it.platforms }) }
+                                            val systems = remember(systemCards) { libraryFilterOptions(systemCards.flatMap { it.systems }) }
+                                            val stores = remember(systemCards) { libraryFilterOptions(systemCards.flatMap { it.stores }) }
+                                            val runners = remember(systemCards) { libraryFilterOptions(systemCards.flatMap { it.runners }) }
+                                            val collectionNames = remember(collections) {
+                                                collections.mapNotNull { row ->
+                                                    val id = row["id"]?.text()?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+                                                    id to row["name"]?.text().orEmpty().ifBlank { id }
+                                                }.toMap()
+                                            }
+                                            val collectionMembers = remember(collections, collectionFilter) {
+                                                collections.firstOrNull { it["id"]?.text() == collectionFilter }?.let { row ->
+                                                    (row["game_ids"] as? JsonArray).orEmpty().map { it.text() }.toSet()
                                                 }
                                             }
-                                        }
-                                        LaunchedEffect(games, returnFocus) {
-                                            val target = returnFocus ?: return@LaunchedEffect
-                                            val index = gameIndices[target] ?: -1
-                                            if (index < 0) {
-                                                returnFocus = null
-                                                searchFocus.requestFocus()
-                                            } else if (libraryTheme == null && libraryScroll.layoutInfo.visibleItemsInfo.none { it.key == target }) {
-                                                libraryScroll.scrollToItem(index)
+                                            TextButton(onClick = { managingCollections = true }) { Text("Manage collections…") }
+                                            if (filteringLibrary) {
+                                                if (keyboardSmoke != null) LaunchedEffect(Unit) {
+                                                    uiLog("ui: reached Library filters")
+                                                    keyboardSmoke?.report(GamingSmokeStep.FILTERS)
+                                                }
+                                                PythiaLibraryFilters(
+                                                    facets = listOf(
+                                                        PythiaLibraryFacet(
+                                                            "System", orderGamingSystems(systems) { systemNames.systemDisplayName(it) },
+                                                            systemFilter, label = { systemNames.systemDisplayName(it) },
+                                                        ) { systemFilter = it },
+                                                        PythiaLibraryFacet("Platform", platforms, platformFilter) { platformFilter = it },
+                                                        PythiaLibraryFacet("Store", stores, storeFilter) { storeFilter = it },
+                                                        PythiaLibraryFacet("Runner", runners, runnerFilter) { runnerFilter = it },
+                                                        PythiaLibraryFacet(
+                                                            "Collection", collectionNames.keys.toList(), collectionFilter,
+                                                            label = { collectionNames[it] ?: it },
+                                                        ) { collectionFilter = it },
+                                                    ),
+                                                    toggles = listOf(
+                                                        Triple("Installed", installed) { installed = !installed },
+                                                        Triple("Favourites", favourites) { favourites = !favourites },
+                                                        Triple("Updates available", updatesOnly) { updatesOnly = !updatesOnly },
+                                                        Triple("Not identified", unidentifiedOnly) { unidentifiedOnly = !unidentifiedOnly },
+                                                    ),
+                                                    onClear = clearLibraryFilters,
+                                                    onDismiss = {
+                                                        filteringLibrary = false
+                                                        restoreFilterFocus = true
+                                                    },
+                                                )
                                             }
-                                        }
-                                        val count = ValueFormat.count(games.size.toLong())
-                                        Text(if (games.size == 1) "$count game" else "$count games")
-                                        if (cards.isEmpty()) {
-                                            GamingLibraryEmptyState(
-                                                message = "Your library is empty.",
-                                                actionLabel = storeDiscoveryLabel,
-                                                actionModifier = Modifier.focusRequester(emptyLibraryActionFocus),
-                                                actionEnabled = !startingStoreDiscovery,
-                                                onAction = ::discoverStoreGames,
-                                                extra = {
-                                                    ShellChip("Add a folder", onClick = { page = "Folders" })
-                                                    storeDiscoveryError?.let { AnswerMessage(it) }
-                                                },
-                                            )
-                                        } else if (libraryTheme != null) {
-                                            val activeGroup = gamingNav.groupKey.orEmpty()
-                                            val currentList = ThemedGameListSnapshot(
-                                                libraryPrimary, games, focusedLibraryGame, searchFocusRevision,
-                                            )
-                                            EsDeAnimatedViews(
-                                                group = activeGroup,
-                                                animations = themeTransitions,
-                                                modifier = Modifier.weight(1f).fillMaxWidth(),
-                                            ) { shownGroup, transition ->
-                                                val list = rememberEsDeViewSnapshot(currentList, transition.outgoing)
-                                                val restoreTarget = returnFocus.takeUnless { transition.outgoing }
-                                                fun ownsLibraryFocus() = !transition.outgoing && page == "Library" &&
-                                                    gamingNav.detailId == null && gamingNav.groupKey.orEmpty() == shownGroup
-                                                if (list.games.isEmpty()) {
-                                                    val actionFocus = if (transition.outgoing) Modifier
-                                                        else Modifier.focusRequester(emptyLibraryActionFocus)
-                                                    Box(Modifier.fillMaxSize().blockGamingPageInput(transition.outgoing)) {
-                                                        GamingLibraryEmptyState(
-                                                            message = "No games match this view",
-                                                            actionLabel = "Clear search and filters",
-                                                            actionModifier = actionFocus.onPad(preview = true) { press ->
-                                                                if (!ownsLibraryFocus()) return@onPad false
-                                                                when (press.action) {
-                                                                    GamepadAction.LEFT -> stepSystem(-1)
-                                                                    GamepadAction.RIGHT -> stepSystem(1)
-                                                                    else -> false
-                                                                }
+                                            if (systemNamesFailed) {
+                                                TextButton(onClick = {
+                                                    systemNamesFailed = false
+                                                    systemNamesRetry++
+                                                }) {
+                                                    Text("Retry loading system names")
+                                                }
+                                            }
+                                            displayPreferenceError?.let { AnswerMessage(it) }
+                                            collectionError?.takeUnless { loadingCollections }?.let {
+                                                AnswerMessage(it)
+                                                TextButton(onClick = refreshCollections) { Text("Retry loading collections") }
+                                            }
+                                            val games = remember(systemCards, search, installed, favourites, updatesOnly, unidentifiedOnly, sort, sortReversed, systemFilter, platformFilter, storeFilter, runnerFilter, collectionMembers) {
+                                                val byTitle = compareBy<Card> { it.sortName.lowercase() }.thenBy { it.id }
+                                                val textFilter = GamingSearch(search, normalize = ::normalizeSearchText)
+                                                val filtered = systemCards.filter { game ->
+                                                    textFilter.matches(game.title) &&
+                                                        (!installed || game.installed) && (!favourites || game.favourite) &&
+                                                        (!updatesOnly || game.hasUpdate) &&
+                                                        (!unidentifiedOnly || game.unidentified == true) &&
+                                                        systemFilter?.let { it in game.systems } != false &&
+                                                        platformFilter?.let { it in game.platforms } != false &&
+                                                        storeFilter?.let { it in game.stores } != false &&
+                                                        runnerFilter?.let { it in game.runners } != false &&
+                                                        (collectionMembers == null || game.id in collectionMembers)
+                                                }
+                                                fun inOrder(order: Comparator<Card>) = if (sortReversed) order.reversed() else order
+                                                filtered.sortedWith(when (sort) {
+                                                    LibrarySort.Title -> inOrder(byTitle)
+                                                    LibrarySort.RecentlyPlayed -> gamingLibrarySort(
+                                                        byTitle, inOrder(compareByDescending<Card> { it.lastPlayed }),
+                                                    ) { it.lastPlayed != null }
+                                                    LibrarySort.MostPlayed -> gamingLibrarySort(
+                                                        byTitle, inOrder(compareByDescending<Card> { it.playcount }),
+                                                    ) { it.playcount > 0 }
+                                                    LibrarySort.Playtime -> gamingLibrarySort(
+                                                        byTitle, inOrder(compareByDescending<Card> { it.playtimeHours }),
+                                                    ) { it.playtimeHours.isFinite() && it.playtimeHours > 0 }
+                                                })
+                                            }
+                                            LaunchedEffect(searchSubmitted, games) {
+                                                if (searchSubmitted) {
+                                                    val first = games.firstOrNull()
+                                                    if (first != null) {
+                                                        returnFocus = first.id
+                                                        searchFocusRevision++
+                                                    } else {
+                                                        requestFocusWhenAttached(emptyLibraryActionFocus, "Library search empty state")
+                                                    }
+                                                    searchSubmitted = false
+                                                }
+                                            }
+                                            val gameIndices = remember(games) { games.withIndex().associate { (index, game) -> game.id to index } }
+                                            val removedFocus = focusedLibraryGame?.takeIf { returnFocus == null && it !in gameIndices }
+                                            LaunchedEffect(removedFocus) {
+                                                if (removedFocus != null && (focusedLibraryGame == null || focusedLibraryGame == removedFocus)) {
+                                                    val target = if (games.isEmpty()) emptyLibraryActionFocus else searchFocus
+                                                    requestFocusWhenAttached(target, "Library after game removal")
+                                                    if (focusedLibraryGame == removedFocus) {
+                                                        focusedLibraryGame = null
+                                                        focusedLibraryCoordinates = null
+                                                    }
+                                                }
+                                            }
+                                            LaunchedEffect(games, returnFocus) {
+                                                val target = returnFocus ?: return@LaunchedEffect
+                                                val index = gameIndices[target] ?: -1
+                                                if (index < 0) {
+                                                    returnFocus = null
+                                                    searchFocus.requestFocus()
+                                                } else if (libraryTheme == null && libraryScroll.layoutInfo.visibleItemsInfo.none { it.key == target }) {
+                                                    libraryScroll.scrollToItem(index)
+                                                }
+                                            }
+                                            val count = ValueFormat.count(games.size.toLong())
+                                            Text(if (games.size == 1) "$count game" else "$count games")
+                                            if (cards.isEmpty()) {
+                                                GamingLibraryEmptyState(
+                                                    message = "Your library is empty.",
+                                                    actionLabel = storeDiscoveryLabel,
+                                                    actionModifier = Modifier.focusRequester(emptyLibraryActionFocus),
+                                                    actionEnabled = !startingStoreDiscovery,
+                                                    onAction = ::discoverStoreGames,
+                                                    extra = {
+                                                        ShellChip("Add a folder", onClick = { page = "Folders" })
+                                                        storeDiscoveryError?.let { AnswerMessage(it) }
+                                                    },
+                                                )
+                                            } else if (libraryTheme != null) {
+                                                val activeGroup = gamingNav.groupKey.orEmpty()
+                                                val currentList = ThemedGameListSnapshot(
+                                                    libraryPrimary, games, focusedLibraryGame, searchFocusRevision,
+                                                )
+                                                EsDeAnimatedViews(
+                                                    group = activeGroup,
+                                                    animations = themeTransitions,
+                                                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                                                ) { shownGroup, transition ->
+                                                    val list = rememberEsDeViewSnapshot(currentList, transition.outgoing)
+                                                    val restoreTarget = returnFocus.takeUnless { transition.outgoing }
+                                                    fun ownsLibraryFocus() = !transition.outgoing && page == "Library" &&
+                                                        gamingNav.detailId == null && gamingNav.groupKey.orEmpty() == shownGroup
+                                                    if (list.games.isEmpty()) {
+                                                        val actionFocus = if (transition.outgoing) Modifier
+                                                            else Modifier.focusRequester(emptyLibraryActionFocus)
+                                                        Box(Modifier.fillMaxSize().blockGamingPageInput(transition.outgoing)) {
+                                                            GamingLibraryEmptyState(
+                                                                message = "No games match this view",
+                                                                actionLabel = "Clear search and filters",
+                                                                actionModifier = actionFocus.onPad(preview = true) { press ->
+                                                                    if (!ownsLibraryFocus()) return@onPad false
+                                                                    when (press.action) {
+                                                                        GamepadAction.LEFT -> stepSystem(-1)
+                                                                        GamepadAction.RIGHT -> stepSystem(1)
+                                                                        else -> false
+                                                                    }
+                                                                },
+                                                                onAction = {
+                                                                    if (ownsLibraryFocus()) {
+                                                                        searchFocus.requestFocus()
+                                                                        clearLibraryFilters()
+                                                                    }
+                                                                },
+                                                            )
+                                                        }
+                                                    } else {
+                                                        PythiaThemedGamelist(
+                                                            element = list.element,
+                                                            connection = connection,
+                                                            games = list.games,
+                                                            initialGame = list.focusedGame,
+                                                            restoreFocus = restoreTarget,
+                                                            onFocusRestored = {
+                                                                if (ownsLibraryFocus()) acknowledgeLibraryFocus(restoreTarget)
                                                             },
-                                                            onAction = {
+                                                            onFocusGame = {
                                                                 if (ownsLibraryFocus()) {
-                                                                    searchFocus.requestFocus()
-                                                                    clearLibraryFilters()
+                                                                    focusedLibraryGame = it
+                                                                    focusedLibraryCoordinates = null
+                                                                    if (it != null && hasHomeGroup()) gamingNav.rememberFocus(it)
                                                                 }
                                                             },
+                                                            onOpenGame = {
+                                                                if (ownsLibraryFocus()) openLibraryGame(it, null, playNow = false)
+                                                            },
+                                                            onStepSystem = { ownsLibraryFocus() && stepSystem(it) },
+                                                            focusOnOpen = !transition.outgoing && (hasHomeGroup() || list.element == null),
+                                                            focusRevision = list.focusRevision,
+                                                            modifier = Modifier.blockGamingPageInput(transition.outgoing),
                                                         )
                                                     }
-                                                } else {
-                                                    PythiaThemedGamelist(
-                                                        element = list.element,
-                                                        connection = connection,
-                                                        games = list.games,
-                                                        initialGame = list.focusedGame,
-                                                        restoreFocus = restoreTarget,
-                                                        onFocusRestored = {
-                                                            if (ownsLibraryFocus()) acknowledgeLibraryFocus(restoreTarget)
-                                                        },
-                                                        onFocusGame = {
-                                                            if (ownsLibraryFocus()) {
-                                                                focusedLibraryGame = it
+                                                }
+                                            } else if (games.isEmpty()) {
+                                                GamingLibraryEmptyState(
+                                                    message = "No games match this view",
+                                                    actionLabel = "Clear search and filters",
+                                                    actionModifier = Modifier.focusRequester(emptyLibraryActionFocus),
+                                                    onAction = {
+                                                        searchFocus.requestFocus()
+                                                        clearLibraryFilters()
+                                                    },
+                                                )
+                                            } else {
+                                                GamingLibraryGrid(
+                                                    entries = games,
+                                                    state = libraryScroll,
+                                                    cardSize = cardSize,
+                                                    gridTop = Space.Sm,
+                                                    entryKey = { it.id },
+                                                    modifier = Modifier.onPad(preview = true) { press ->
+                                                        val direction = gridDirection(press.action) ?: return@onPad false
+                                                        val focusedId = focusedLibraryGame ?: return@onPad false
+                                                        libraryPad.focused = gameIndices[focusedId] ?: return@onPad false
+                                                        PadModality.padDriving()
+                                                        // Up at the top returns to the filter controls.
+                                                        libraryPad.move(direction) || direction != FocusDirection.Up
+                                                    },
+                                                ) { index, game, width ->
+                                                    LibraryCapsule(
+                                                        connection, game, width, requester = libraryPad.requester(index),
+                                                        namesUnderImages = namesUnderImages,
+                                                        restoreFocus = returnFocus == game.id,
+                                                        restored = { acknowledgeLibraryFocus(game.id) },
+                                                        onFocus = { focused, coordinates ->
+                                                            if (focused) {
+                                                                focusedLibraryGame = game.id
+                                                                focusedLibraryCoordinates = coordinates
+                                                            } else if (focusedLibraryGame == game.id) {
+                                                                focusedLibraryGame = null
                                                                 focusedLibraryCoordinates = null
-                                                                if (it != null && hasHomeGroup()) gamingNav.rememberFocus(it)
                                                             }
                                                         },
-                                                        onOpenGame = {
-                                                            if (ownsLibraryFocus()) openLibraryGame(it, null, playNow = false)
-                                                        },
-                                                        onStepSystem = { ownsLibraryFocus() && stepSystem(it) },
-                                                        focusOnOpen = !transition.outgoing && (hasHomeGroup() || list.element == null),
-                                                        focusRevision = list.focusRevision,
-                                                        modifier = Modifier.blockGamingPageInput(transition.outgoing),
-                                                    )
-                                                }
-                                            }
-                                        } else if (games.isEmpty()) {
-                                            GamingLibraryEmptyState(
-                                                message = "No games match this view",
-                                                actionLabel = "Clear search and filters",
-                                                actionModifier = Modifier.focusRequester(emptyLibraryActionFocus),
-                                                onAction = {
-                                                    searchFocus.requestFocus()
-                                                    clearLibraryFilters()
-                                                },
-                                            )
-                                        } else {
-                                            GamingLibraryGrid(
-                                                entries = games,
-                                                state = libraryScroll,
-                                                cardSize = cardSize,
-                                                gridTop = Space.Sm,
-                                                entryKey = { it.id },
-                                                modifier = Modifier.onPad(preview = true) { press ->
-                                                    val direction = gridDirection(press.action) ?: return@onPad false
-                                                    val focusedId = focusedLibraryGame ?: return@onPad false
-                                                    libraryPad.focused = gameIndices[focusedId] ?: return@onPad false
-                                                    PadModality.padDriving()
-                                                    // Up at the top returns to the filter controls.
-                                                    libraryPad.move(direction) || direction != FocusDirection.Up
-                                                },
-                                            ) { index, game, width ->
-                                                LibraryCapsule(
-                                                    connection, game, width, requester = libraryPad.requester(index),
-                                                    namesUnderImages = namesUnderImages,
-                                                    restoreFocus = returnFocus == game.id,
-                                                    restored = { acknowledgeLibraryFocus(game.id) },
-                                                    onFocus = { focused, coordinates ->
-                                                        if (focused) {
-                                                            focusedLibraryGame = game.id
-                                                            focusedLibraryCoordinates = coordinates
-                                                        } else if (focusedLibraryGame == game.id) {
-                                                            focusedLibraryGame = null
-                                                            focusedLibraryCoordinates = null
-                                                        }
-                                                    },
-                                                ) { origin, playNow ->
-                                                    openLibraryGame(game.id, origin, playNow)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            "Folders" -> FoldersPage(connection, onActivity = { page = "Activity" })
-                            "Downloads" -> DownloadsPage(
-                                connection, folder = downloadFolder, onFolderChange = { downloadFolder = it },
-                                onActivity = { page = "Activity" },
-                            )
-                            "Activity" -> ActivityPage(connection, onViewUpdates = {
-                                clearLibraryFilters()
-                                updatesOnly = true
-                                gamingNav.openSection(GamingSection.PC_GAMES)
-                                returnFocus = null
-                                page = "Library"
-                            })
-                            "Accounts" -> AccountsPage(connection)
-                            "Plugins" -> PluginsPage(connection)
-                            "Devices" -> DevicesPage(
-                                connection,
-                                codePairingRequest = codePairingRequest,
-                                submittingPairingCode = submittingPairingCode,
-                                onSubmitPairingCode = { code ->
-                                    if (!submittingPairingCode) {
-                                        submittingPairingCode = true
-                                        codePairingRequest = null
-                                        pairingScope.launch {
-                                            try {
-                                                codePairingRequest = connection.call { pairWithCode(code) }
-                                            } finally {
-                                                submittingPairingCode = false
-                                            }
-                                        }
-                                    }
-                                },
-                                onActivity = { page = "Activity" },
-                            )
-                            "Save backups" -> key(selected) {
-                                SaveBackupsPage(
-                                    connection, initialQuery = saveSearch, gameKeys = saveKeys, gameId = selected,
-                                    onBack = if (selected != null) ({ page = "Library" }) else null,
-                                    onShowAll = if (selected != null) ({
-                                        gamingNav.back()
-                                        returnFocus = null
-                                        saveSearch = ""
-                                        saveKeys = emptySet()
-                                    }) else null,
-                                )
-                            }
-                            "Settings" -> SettingsPage(
-                                connection,
-                                offeredUpdate = automaticUpdate,
-                                onUpdateChannelChanged = {
-                                    automaticUpdate = null
-                                    dismissedUpdate = null
-                                    updateChannelRevision++
-                                },
-                                onActivity = { page = "Activity" },
-                                appearance = appearance,
-                            )
-                            "Diagnostics" -> Column(
-                                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text("Diagnostics", style = MaterialTheme.typography.titleLarge)
-                                DiagnosticActions(connection)
-                                DiagnosticLog(connection)
-                                var refresh by remember(connection) { mutableIntStateOf(0) }
-                                var refreshedInfo by remember(connection) { mutableStateOf<Answer?>(null) }
-                                var openingFolder by remember(connection) { mutableStateOf(false) }
-                                var folderResult by remember(connection) { mutableStateOf<Answer?>(null) }
-                                val diagnosticsScope = rememberCoroutineScope()
-                                LaunchedEffect(connection, refresh) {
-                                    if (refresh > 0) refreshedInfo = connection.call { getSystemInfo() }
-                                }
-                                val info = if (refresh == 0) s.systemInfo else refreshedInfo
-                                when (info) {
-                                    null -> LoadingStatus("Loading system information…")
-                                    is Answer.Ok -> {
-                                        val folders = listOf("app_data_folder" to "App data folder", "sync_folder" to "Sync folder")
-                                        for ((key, label) in folders) {
-                                            val path = info.fields[key]?.text()?.takeIf(String::isNotBlank) ?: continue
-                                            Text(label, style = MaterialTheme.typography.labelMedium)
-                                            SelectionContainer { Text(path) }
-                                            TextButton(enabled = !openingFolder, onClick = open@{
-                                                if (openingFolder) return@open
-                                                openingFolder = true
-                                                folderResult = null
-                                                diagnosticsScope.launch {
-                                                    try {
-                                                        folderResult = connection.call { openPath(path) }
-                                                    } finally {
-                                                        openingFolder = false
+                                                    ) { origin, playNow ->
+                                                        openLibraryGame(game.id, origin, playNow)
                                                     }
                                                 }
-                                            }) { Text(if (key == "app_data_folder") "Open app data folder" else "Open sync folder") }
+                                            }
                                         }
                                     }
-                                    else -> AnswerMessage(info)
                                 }
-                                TextButton(enabled = info != null && !openingFolder, onClick = {
-                                    refreshedInfo = null
-                                    folderResult = null
-                                    refresh++
-                                }) {
-                                    Text(if (info is Answer.Ok) "Refresh system information" else "Retry loading system information")
+                                "Folders" -> FoldersPage(connection, onActivity = { page = "Activity" })
+                                "Downloads" -> DownloadsPage(
+                                    connection, folder = downloadFolder, onFolderChange = { downloadFolder = it },
+                                    onActivity = { page = "Activity" },
+                                )
+                                "Activity" -> ActivityPage(connection, onViewUpdates = {
+                                    clearLibraryFilters()
+                                    updatesOnly = true
+                                    gamingNav.openSection(GamingSection.PC_GAMES)
+                                    returnFocus = null
+                                    page = "Library"
+                                })
+                                "Accounts" -> AccountsPage(connection)
+                                "Plugins" -> PluginsPage(connection)
+                                "Devices" -> DevicesPage(
+                                    connection,
+                                    codePairingRequest = codePairingRequest,
+                                    submittingPairingCode = submittingPairingCode,
+                                    onSubmitPairingCode = { code ->
+                                        if (!submittingPairingCode) {
+                                            submittingPairingCode = true
+                                            codePairingRequest = null
+                                            pairingScope.launch {
+                                                try {
+                                                    codePairingRequest = connection.call { pairWithCode(code) }
+                                                } finally {
+                                                    submittingPairingCode = false
+                                                }
+                                            }
+                                        }
+                                    },
+                                    onActivity = { page = "Activity" },
+                                )
+                                "Save backups" -> key(selected) {
+                                    SaveBackupsPage(
+                                        connection, initialQuery = saveSearch, gameKeys = saveKeys, gameId = selected,
+                                        onBack = if (selected != null) ({ page = "Library" }) else null,
+                                        onShowAll = if (selected != null) ({
+                                            gamingNav.back()
+                                            returnFocus = null
+                                            saveSearch = ""
+                                            saveKeys = emptySet()
+                                        }) else null,
+                                    )
                                 }
-                                folderResult?.let { AnswerMessage(it) }
+                                "Settings" -> SettingsPage(
+                                    connection,
+                                    offeredUpdate = automaticUpdate,
+                                    onUpdateChannelChanged = {
+                                        automaticUpdate = null
+                                        dismissedUpdate = null
+                                        updateChannelRevision++
+                                    },
+                                    onActivity = { page = "Activity" },
+                                    appearance = appearance,
+                                )
+                                "Diagnostics" -> Column(
+                                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text("Diagnostics", style = MaterialTheme.typography.titleLarge)
+                                    DiagnosticActions(connection)
+                                    DiagnosticLog(connection)
+                                    var refresh by remember(connection) { mutableIntStateOf(0) }
+                                    var refreshedInfo by remember(connection) { mutableStateOf<Answer?>(null) }
+                                    var openingFolder by remember(connection) { mutableStateOf(false) }
+                                    var folderResult by remember(connection) { mutableStateOf<Answer?>(null) }
+                                    val diagnosticsScope = rememberCoroutineScope()
+                                    LaunchedEffect(connection, refresh) {
+                                        if (refresh > 0) refreshedInfo = connection.call { getSystemInfo() }
+                                    }
+                                    val info = if (refresh == 0) s.systemInfo else refreshedInfo
+                                    when (info) {
+                                        null -> LoadingStatus("Loading system information…")
+                                        is Answer.Ok -> {
+                                            val folders = listOf("app_data_folder" to "App data folder", "sync_folder" to "Sync folder")
+                                            for ((key, label) in folders) {
+                                                val path = info.fields[key]?.text()?.takeIf(String::isNotBlank) ?: continue
+                                                Text(label, style = MaterialTheme.typography.labelMedium)
+                                                SelectionContainer { Text(path) }
+                                                TextButton(enabled = !openingFolder, onClick = open@{
+                                                    if (openingFolder) return@open
+                                                    openingFolder = true
+                                                    folderResult = null
+                                                    diagnosticsScope.launch {
+                                                        try {
+                                                            folderResult = connection.call { openPath(path) }
+                                                        } finally {
+                                                            openingFolder = false
+                                                        }
+                                                    }
+                                                }) { Text(if (key == "app_data_folder") "Open app data folder" else "Open sync folder") }
+                                            }
+                                        }
+                                        else -> AnswerMessage(info)
+                                    }
+                                    TextButton(enabled = info != null && !openingFolder, onClick = {
+                                        refreshedInfo = null
+                                        folderResult = null
+                                        refresh++
+                                    }) {
+                                        Text(if (info is Answer.Ok) "Refresh system information" else "Retry loading system information")
+                                    }
+                                    folderResult?.let { AnswerMessage(it) }
+                                }
+                                else -> Unit
                             }
-                            else -> Unit
                         }
                     }
                 }
             }
-        }
-        if (animateLibraryBackdrop) {
-            PythiaLibraryBackdropPass(
-                backdrop, EsDeViewLayer.ABOVE_PRIMARY, backdropGroup, true,
-                themeTransitions, themeGeometry, connection, shellMenuOpen,
-            )
+            if (animateLibraryBackdrop) {
+                PythiaLibraryBackdropPass(
+                    backdrop, EsDeViewLayer.ABOVE_PRIMARY, backdropGroup, true,
+                    themeTransitions, themeGeometry, connection, shellMenuOpen,
+                )
+            }
         }
         val windowLayers = remember(themeLayers) { themeLayers.filter { it.pass == EsDeViewLayer.WINDOW } }
         if (!themedHome && windowLayers.isNotEmpty()) {
