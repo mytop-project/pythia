@@ -43,8 +43,10 @@ def folder_fixture() -> dict:
 
 
 def main() -> None:
-    if sys.argv[1:] == ["--steam-fixture"]:
-        check_steam_fixture()
+    if sys.argv[1:2] == ["--steam-fixture"]:
+        if len(sys.argv) > 3:
+            sys.exit("Usage: check_folder_launch.py --steam-fixture [native-ui]")
+        check_steam_fixture(sys.argv[2] if len(sys.argv) == 3 else None)
         return
     record = folder_fixture()
     if sys.argv[1:] == ["--seed-only"]:
@@ -106,7 +108,7 @@ def check_launch(client: Client, game_id: str) -> None:
     raise AssertionError("The launched game did not clear from the running list and publish both lifecycle events.")
 
 
-def check_steam_fixture() -> None:
+def check_steam_fixture(native_ui: str | None = None) -> None:
     """Mock only the Steam environment and desktop handoff, keeping the observer and IPC live."""
     from pythia import running_external
     from pythia.util import desktop_open
@@ -120,6 +122,7 @@ def check_steam_fixture() -> None:
     apps.mkdir(parents=True)
     registry = steam / "registry.vdf"
     registry.write_text("", encoding="utf-8")
+    running_state = to_vdf({"Registry": {"HKCU": {"Software": {"Valve": {"Steam": {"RunningAppID": "620"}}}}}})
     address = transport.address()
     with (
         patch.object(config, "STEAM_DATA_DIRS", (str(steam),)),
@@ -155,27 +158,45 @@ def check_steam_fixture() -> None:
                 assert [call.args for call in handoff.call_args_list] == [("steam://rungameid/620",)] * 2
                 assert client.call("get_running_games")["games"] == []
 
-                state = {"Registry": {"HKCU": {"Software": {"Valve": {"Steam": {"RunningAppID": "620"}}}}}}
-                registry.write_text(to_vdf(state), encoding="utf-8")
+                registry.write_text(running_state, encoding="utf-8")
                 await_steam_state(client, game_id, running=True)
                 registry.write_text("", encoding="utf-8")
                 await_steam_state(client, game_id, running=False)
                 ready_again = client.call("get_play_state", [game_id])["primary"]
                 assert ready_again["enabled"] and not ready_again.get("starting"), ready_again
+
+                if native_ui is not None:
+                    def start_from_native(uri: str) -> bool:
+                        assert uri == "steam://rungameid/620", uri
+                        registry.write_text(running_state, encoding="utf-8")
+                        return True
+
+                    handoff.side_effect = start_from_native
+                    first_new_event = len(client.events)
+                    try:
+                        subprocess.run([native_ui, "--probe-launch", game_id, "--steam"], check=True, timeout=95)
+                        await_steam_state(client, game_id, running=True, from_event=first_new_event)
+                    finally:
+                        registry.write_text("", encoding="utf-8")
+                    assert handoff.call_count == 3
+                    await_steam_state(client, game_id, running=False, from_event=first_new_event)
         finally:
             running_external.stop()
             server.stop()
     print("Pythia verified the Steam handoff and observed start/stop over its backend channel.")
 
 
-def await_steam_state(client: Client, game_id: str, *, running: bool) -> None:
+def await_steam_state(client: Client, game_id: str, *, running: bool, from_event: int = 0) -> None:
     event_name = "gameStarted" if running else "gameStopped"
     deadline = monotonic() + 12
     while monotonic() < deadline:
         answer = client.call("get_running_games")
         assert answer["status"] == "ok", answer
         games = [game for game in answer["games"] if game["game_id"] == game_id]
-        observed = any(event["event"] == event_name and event["args"][0]["game_id"] == game_id for event in client.events)
+        observed = any(
+            event["event"] == event_name and event["args"][0]["game_id"] == game_id
+            for event in client.events[from_event:]
+        )
         if observed and bool(games) == running:
             if running:
                 assert len(games) == 1 and games[0]["via"] == "steam" and not games[0]["quittable"], games

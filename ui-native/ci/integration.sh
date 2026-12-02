@@ -113,6 +113,15 @@ XML
     export XDG_CACHE_HOME="$launch_data/cache" XDG_STATE_HOME="$launch_data/state"
     python -I "$ROOT/ui-native/ci/check_folder_launch.py" "$BIN" | tee "$OUT/folder-launch.txt"
   )
+  echo "== Steam handoff through the native launch adapter"
+  (
+    steam_data=$(mktemp -d "$TMP/pythia-steam.XXXXXX")
+    trap 'rm -rf -- "$steam_data"' EXIT
+    export PYTHIA_DATA_DIR="$steam_data" PYTHIA_DATADIR_OVERRIDE="$steam_data/datadir"
+    export XDG_CONFIG_HOME="$steam_data/config" XDG_DATA_HOME="$steam_data/data"
+    export XDG_CACHE_HOME="$steam_data/cache" XDG_STATE_HOME="$steam_data/state"
+    python -I "$ROOT/ui-native/ci/check_folder_launch.py" --steam-fixture "$BIN" | tee "$OUT/steam-launch.txt"
+  )
 fi
 
 echo "== 1. no Pythia has run here"
