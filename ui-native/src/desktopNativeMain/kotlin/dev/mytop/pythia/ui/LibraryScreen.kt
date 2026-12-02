@@ -106,6 +106,8 @@ import dev.droidtop.shell.gamepad.GamingScreensaver
 import dev.droidtop.shell.gamepad.GamingScreensaverSettings
 import dev.droidtop.shell.gamepad.GamingScreensaverSlide
 import dev.droidtop.shell.gamepad.GamingShellFrame
+import dev.droidtop.shell.gamepad.GamingLibraryFacet
+import dev.droidtop.shell.gamepad.GamingLibraryFilters
 import dev.droidtop.shell.gamepad.GamingLibrarySortChoices
 import dev.droidtop.shell.gamepad.GamingSortChoice
 import dev.droidtop.shell.gamepad.ShellProgressBar
@@ -1265,16 +1267,16 @@ internal fun LibraryScreen(
                                                     uiLog("ui: reached Library filters")
                                                     keyboardSmoke?.report(GamingSmokeStep.FILTERS)
                                                 }
-                                                PythiaLibraryFilters(
+                                                GamingLibraryFilters(
                                                     facets = listOf(
-                                                        PythiaLibraryFacet(
+                                                        GamingLibraryFacet(
                                                             "System", orderGamingSystems(systems) { systemNames.systemDisplayName(it) },
                                                             systemFilter, label = { systemNames.systemDisplayName(it) },
                                                         ) { systemFilter = it },
-                                                        PythiaLibraryFacet("Platform", platforms, platformFilter) { platformFilter = it },
-                                                        PythiaLibraryFacet("Store", stores, storeFilter) { storeFilter = it },
-                                                        PythiaLibraryFacet("Runner", runners, runnerFilter) { runnerFilter = it },
-                                                        PythiaLibraryFacet(
+                                                        GamingLibraryFacet("Platform", platforms, platformFilter) { platformFilter = it },
+                                                        GamingLibraryFacet("Store", stores, storeFilter) { storeFilter = it },
+                                                        GamingLibraryFacet("Runner", runners, runnerFilter) { runnerFilter = it },
+                                                        GamingLibraryFacet(
                                                             "Collection", collectionNames.keys.toList(), collectionFilter,
                                                             label = { collectionNames[it] ?: it },
                                                         ) { collectionFilter = it },
@@ -1290,6 +1292,7 @@ internal fun LibraryScreen(
                                                         filteringLibrary = false
                                                         if (themedGroupList) restoreGroupedFocus = true else restoreFilterFocus = true
                                                     },
+                                                    dialog = { back, content -> Dialog(onDismissRequest = back) { content() } },
                                                 )
                                             }
                                             if (systemNamesFailed) {
