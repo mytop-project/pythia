@@ -1415,6 +1415,7 @@ internal fun LibraryScreen(
                                                             element = list.element,
                                                             connection = connection,
                                                             games = list.games,
+                                                            inCollection = shownGroup.isEmpty() || shownGroup.startsWith("collection:"),
                                                             initialGame = list.focusedGame,
                                                             restoreFocus = restoreTarget,
                                                             onFocusRestored = {

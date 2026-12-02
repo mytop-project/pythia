@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.text.font.FontFamily
 import dev.droidtop.library.theme.EsDeImageTypes
 import dev.droidtop.library.theme.EsDeThemeElement
+import dev.droidtop.library.theme.esDeGamelistTitles
 import dev.droidtop.library.theme.pathOrNull
 import dev.droidtop.library.theme.strOrNull
 import dev.droidtop.shell.gamepad.requestFocusWhenAttached
@@ -39,6 +40,7 @@ internal fun PythiaThemedGamelist(
     element: EsDeThemeElement?,
     connection: PythiaConnection,
     games: List<Card>,
+    inCollection: Boolean,
     initialGame: String?,
     restoreFocus: String?,
     onFocusRestored: () -> Unit,
@@ -82,10 +84,15 @@ internal fun PythiaThemedGamelist(
         }
     }
     val artworkByKey = remember(artwork) { artwork.entries.associateBy { it.value.key } }
-    val items = games.map { game ->
+    val systems = remember(games) { games.map { game -> game.systems.firstOrNull(String::isNotBlank) } }
+    val labels = remember(element, games, systems, inCollection) {
+        esDeGamelistTitles(element, inCollection, games.map(Card::title), systems)
+    }
+    val items = games.mapIndexed { index, game ->
         EsDePrimaryEntry(
             key = game.id,
-            label = game.title,
+            label = labels[index],
+            sourceSystemName = systems[index].takeIf { inCollection },
             logoPath = artwork[game.id]?.key ?: defaultImage,
             favorite = game.favourite,
             onSelect = { onOpenGame(game.id) },
