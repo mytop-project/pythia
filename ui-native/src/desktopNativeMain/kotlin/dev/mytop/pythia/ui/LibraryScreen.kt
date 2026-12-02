@@ -68,8 +68,6 @@ import dev.droidtop.lib.ui.format.ValueFormat
 import dev.droidtop.shell.gamepad.EsDeHelpRowSlot
 import dev.droidtop.shell.gamepad.esDeHelpRowOwner
 import dev.droidtop.shell.gamepad.GamingDetailSurface
-import dev.droidtop.shell.gamepad.GamingRunningAppAction
-import dev.droidtop.shell.gamepad.GamingRunningAppRow
 import dev.droidtop.shell.gamepad.blockGamingPageInput
 import dev.droidtop.shell.gamepad.Corners
 import dev.droidtop.shell.gamepad.GamingLaunchFailure
@@ -1505,6 +1503,7 @@ internal fun LibraryScreen(
             }
         }
         if (connected && menus.quickOpen) {
+            val runningGameActions = remember(connection) { PythiaRunningGameActions(connection, libraryScope) }
             val activeJobs = rememberPythiaActiveJobs(connection)
             PythiaQuickMenu(
                 onDismiss = { menus.quickOpen = false },
@@ -1529,69 +1528,14 @@ internal fun LibraryScreen(
                     close()
                 }
                 when (section) {
-                    QuickSection.APPS -> {
-                        var stopping by remember { mutableStateOf<String?>(null) }
-                        var result by remember { mutableStateOf<Pair<String, Answer>?>(null) }
-                        fun stop(game: Card) {
-                            if (stopping != null || runningGames[game.id] != true) return
-                            stopping = game.id
-                            result = null
-                            libraryScope.launch {
-                                try {
-                                    val response = connection.call { quitGame(game.id).asAnswer() }
-                                    result = game.id to response
-                                    if (response is Answer.Ok && keyboardSmoke != null) quickQuitAccepted = game.id
-                                } finally {
-                                    stopping = null
-                                }
-                            }
-                        }
-                        Column(
-                            modifier = Modifier.verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(Space.Sm),
-                        ) {
-                            if (runningCards.isEmpty()) Text("Nothing running")
-                            for (game in runningCards) {
-                                if (keyboardSmoke != null) LaunchedEffect(game.id) {
-                                    uiLog("ui: Quick Menu running game id=${game.id}")
-                                    keyboardSmoke?.report(GamingSmokeStep.RUNNING_GAME)
-                                }
-                                GamingRunningAppRow(
-                                    title = game.title,
-                                    subtitle = if (runningGames[game.id] == true) "Running" else "Quit from the game or its launcher",
-                                    leading = {
-                                        val artwork = Modifier.padding(start = 12.dp).size(36.dp)
-                                        if ("cover" in game.art) GameCover(connection, game.id, thumbnail = true, imageModifier = artwork)
-                                        else QuickGlyphIcon(QuickGlyph.GAMEPAD, MenuTokens.OnSurfaceMuted, artwork)
-                                    },
-                                    modifier = Modifier.onPad(preview = true) { press ->
-                                        if (press.action != GamepadAction.X || runningGames[game.id] != true) return@onPad false
-                                        stop(game)
-                                        true
-                                    }.onFocusChanged { focus ->
-                                        if (focus.isFocused && keyboardSmoke != null) {
-                                            uiLog("ui: Quick Menu focused running game id=${game.id}")
-                                        }
-                                    },
-                                    onOpen = {
-                                        openRunningGame(game)
-                                        close()
-                                    },
-                                ) {
-                                    if (runningGames[game.id] == true) {
-                                        GamingRunningAppAction(
-                                            if (stopping == game.id) "Closing…" else "Quit",
-                                            enabled = stopping == null,
-                                            onClick = { stop(game) },
-                                        )
-                                    }
-                                }
-                            }
-                            result?.let { (gameId, answer) ->
-                                AnswerMessage(answer, if (gameId in runningGames) "Quit requested." else "Game closed.")
-                            }
-                        }
-                    }
+                    QuickSection.APPS -> PythiaRunningGamesPane(
+                        connection, runningCards, runningGames, runningGameActions, keyboardSmoke,
+                        onQuitAccepted = { if (keyboardSmoke != null) quickQuitAccepted = it },
+                        onOpen = { game ->
+                            openRunningGame(game)
+                            close()
+                        },
+                    )
                     QuickSection.DOWNLOADS -> DownloadsPage(
                         connection, folder = downloadFolder, onFolderChange = { downloadFolder = it },
                         onActivity = openActivity,
