@@ -226,17 +226,17 @@ def run(
             return 1
         return check_frontend(args, say) or show(args, say)
 
-    running = instance.Instance(
-        {
-            "show": show,
-            "show_native": show,
-            "show_native_preview": show_preview,
-            "check_native_frontend": check_frontend,
-            "quit": quit_app,
-            **commands.HANDLERS,
-        }
-    )
     try:
+        running = instance.Instance(
+            {
+                "show": show,
+                "show_native": show,
+                "show_native_preview": show_preview,
+                "check_native_frontend": check_frontend,
+                "quit": quit_app,
+                **commands.HANDLERS,
+            }
+        )
         listening = running.start()
     except (OSError, RuntimeError):
         logger.exception("Could not start the Pythia command listener")
@@ -252,7 +252,13 @@ def run(
             background=background,
             error_console=error_console,
         )
-        return result if result is not None else 1
+        if result is not None:
+            return result
+        report_startup_error(
+            f"Could not contact the running Pythia. Quit it and try again. Log file: {LOG_FILENAME}",
+            background=background,
+        )
+        return 1
 
     server = None
     try:
