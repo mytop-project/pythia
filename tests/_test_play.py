@@ -1,11 +1,12 @@
 """The game page's primary slot (pythia.play; UX review A12 and the owner's
 decisions 1 and 2 in docs/SPEC.md)."""
 
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase, mock
 
-from pythia import play
+from pythia import play, running_external
 from pythia.ui.backend import Backend
 from pythia.util import desktop_open
 
@@ -154,3 +155,53 @@ class InstallTest(TestCase):
             self.assertEqual((primary["enabled"], primary["reason"]), (False, play.NO_INSTALL_LINUX))
             primary = play.install_state(self.entries(ids=[("gog", "1"), ("steam", "440")], owned=["gog"]))
             self.assertEqual((primary["enabled"], primary["via"]), (True, "steam"))
+
+
+REGISTRY = """"Registry"
+{
+\t"HKCU"
+\t{
+\t\t"Software"
+\t\t{
+\t\t\t"Valve"
+\t\t\t{
+\t\t\t\t"Steam"
+\t\t\t\t{
+\t\t\t\t\t"RunningAppID"\t\t"620"
+\t\t\t\t\t"Apps"
+\t\t\t\t\t{
+\t\t\t\t\t\t"620"
+\t\t\t\t\t\t{
+\t\t\t\t\t\t\t"Running"\t\t"1"
+\t\t\t\t\t\t}
+\t\t\t\t\t\t"730"
+\t\t\t\t\t\t{
+\t\t\t\t\t\t\t"Running"\t\t"0"
+\t\t\t\t\t\t}
+\t\t\t\t\t\t"440"
+\t\t\t\t\t\t{
+\t\t\t\t\t\t\t"Running"\t\t"1"
+\t\t\t\t\t\t}
+\t\t\t\t\t}
+\t\t\t\t}
+\t\t\t}
+\t\t}
+\t}
+}
+"""
+
+
+class SteamRunningTest(TestCase):
+    def test_flatpak_registry_tracks_the_games_while_they_are_running(self):
+        with (
+            TemporaryDirectory() as folder,
+            mock.patch.dict(os.environ, {"HOME": folder}),
+            mock.patch.object(running_external.sys, "platform", "linux"),
+        ):
+            steam = Path(folder) / ".var/app/com.valvesoftware.Steam/.local/share/Steam"
+            steam.mkdir(parents=True)
+            registry = steam / "registry.vdf"
+            registry.write_text(REGISTRY, encoding="utf-8")
+            self.assertEqual(running_external.steam_running_apps(), {"620", "440"})
+            registry.write_text("", encoding="utf-8")
+            self.assertEqual(running_external.steam_running_apps(), set())

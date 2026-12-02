@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from pythia.util.log import logger
+from pythia.util.steam.locations import unix_steam_data_dirs
 
 POLL_SECONDS = 4.0
 # A folder shorter than this is not one game's (a drive, /usr, a home folder): nothing inside it is claimed.
@@ -39,13 +40,7 @@ Process = tuple[int, str, list[str]]  # pid, executable path, command-line argum
 
 
 def _steam_registry_files() -> list[Path]:
-    home = Path.home()
-    return [
-        home / ".steam" / "registry.vdf",
-        home / ".local" / "share" / "Steam" / "registry.vdf",
-        home / ".var" / "app" / "com.valvesoftware.Steam" / ".steam" / "registry.vdf",
-        home / "Library" / "Application Support" / "Steam" / "registry.vdf",
-    ]
+    return [Path(directory).expanduser() / "registry.vdf" for directory in unix_steam_data_dirs()]
 
 
 def _walk(tree: Any, *names: str) -> dict:
