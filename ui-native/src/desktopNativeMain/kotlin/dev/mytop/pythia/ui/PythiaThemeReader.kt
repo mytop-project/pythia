@@ -1,5 +1,6 @@
 package dev.mytop.pythia.ui
 
+import dev.droidtop.library.theme.videoPosterArea
 import dev.droidtop.library.theme.EsDeThemeView
 import dev.droidtop.library.theme.EsDeCollectionKind
 import dev.droidtop.library.theme.systemLogoPaths
@@ -169,7 +170,7 @@ internal fun loadPythiaThemeLayers(
         .filter { (_, element) ->
             when (element.type) {
                 "image" -> element.boolOrNull("tile") != true || esDeImageGradient(element) != null
-                "clock", "systemstatus", "gamelistinfo", "rating", "badges" -> true
+                "clock", "systemstatus", "gamelistinfo", "rating", "badges", "video" -> true
                 "datetime" -> element.strOrNull("metadata") in listOf("lastplayed", "releasedate")
                 "text" -> element.strOrNull("metadata") in listOf(null, "name", "favorite", "playtime", "description", "developer", "publisher", "genre") ||
                     element.strOrNull("systemdata") != null
@@ -186,6 +187,18 @@ internal fun loadPythiaThemeLayers(
             if (element.type in setOf("text", "clock", "systemstatus", "gamelistinfo", "datetime")) {
                 val font = element.pathOrNull("fontPath")?.let(fontForPath)
                 return@mapNotNull ThemeBackdropLayer(element, font = font, pass = pass)
+            }
+            if (element.type == "video") {
+                val mediaTypes = EsDeImageTypes.forVideoElement(element.strOrNull("imageType"))
+                val selectorEntry = element.uintOrNull("gameselectorEntry")
+                val defaults = listOfNotNull(element.pathOrNull("default"), element.pathOrNull("defaultImage"))
+                val bitmap = when {
+                    mediaTypes.isNotEmpty() -> defaults.firstNotNullOfOrNull(bitmapForPath)
+                    selectorEntry != null -> null
+                    else -> (defaults + listOfNotNull(element.pathOrNull("path"))).firstNotNullOfOrNull(bitmapForPath)
+                }
+                val roles = if (mediaTypes.isEmpty() && selectorEntry != null) listOf("cover") else mediaTypes
+                return@mapNotNull ThemeBackdropLayer(element, bitmap, roles, pass = pass)
             }
             val gradient = esDeImageGradient(element)
             val mediaTypes = EsDeImageTypes.forImageElement(element.strOrNull("imageType")).takeIf { gradient == null }.orEmpty()
@@ -375,11 +388,14 @@ internal fun PythiaThemeBackdrop(
                 EsDeThemeText(element, width, height, text, fontFamily = font, resetKey = game?.id ?: system?.name)
                 return@forEach
             }
-            val gradient = esDeImageGradient(element)
-            val area = esDeImageArea(
-                element.pairOrNull("size"), element.pairOrNull("maxSize"), element.pairOrNull("cropSize"),
-                width.value, height.value,
-            )
+            val videoPoster = element.type == "video"
+            val gradient = if (videoPoster) null else esDeImageGradient(element)
+            val area = if (videoPoster) element.videoPosterArea(width.value, height.value) else {
+                esDeImageArea(
+                    element.pairOrNull("size"), element.pairOrNull("maxSize"), element.pairOrNull("cropSize"),
+                    width.value, height.value,
+                )
+            }
             val opacity = (element.floatOrNull("opacity") ?: 1f).coerceIn(0f, 1f)
             if (gradient != null) {
                 val (x, y) = positionOf(element, width, height, area.width.dp, area.height.dp)
