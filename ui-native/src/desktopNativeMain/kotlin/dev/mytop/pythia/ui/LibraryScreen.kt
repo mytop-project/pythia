@@ -1233,24 +1233,6 @@ internal fun LibraryScreen(
                                                     storeDiscoveryError?.let { AnswerMessage(it) }
                                                 },
                                             )
-                                        } else if (games.isEmpty()) {
-                                            GamingLibraryEmptyState(
-                                                message = "No games match this view",
-                                                actionLabel = "Clear search and filters",
-                                                actionModifier = Modifier.focusRequester(emptyLibraryActionFocus)
-                                                    .onPad(preview = true) { press ->
-                                                        if (libraryTheme == null) return@onPad false
-                                                        when (press.action) {
-                                                            GamepadAction.LEFT -> stepSystem(-1)
-                                                            GamepadAction.RIGHT -> stepSystem(1)
-                                                            else -> false
-                                                        }
-                                                    },
-                                                onAction = {
-                                                    searchFocus.requestFocus()
-                                                    clearLibraryFilters()
-                                                },
-                                            )
                                         } else if (libraryTheme != null) {
                                             val activeGroup = gamingNav.groupKey.orEmpty()
                                             val currentList = ThemedGameListSnapshot(
@@ -1265,31 +1247,66 @@ internal fun LibraryScreen(
                                                 val restoreTarget = returnFocus.takeUnless { transition.outgoing }
                                                 fun ownsLibraryFocus() = !transition.outgoing && page == "Library" &&
                                                     gamingNav.detailId == null && gamingNav.groupKey.orEmpty() == shownGroup
-                                                PythiaThemedGamelist(
-                                                    element = list.element,
-                                                    connection = connection,
-                                                    games = list.games,
-                                                    initialGame = list.focusedGame,
-                                                    restoreFocus = restoreTarget,
-                                                    onFocusRestored = {
-                                                        if (ownsLibraryFocus()) acknowledgeLibraryFocus(restoreTarget)
-                                                    },
-                                                    onFocusGame = {
-                                                        if (ownsLibraryFocus()) {
-                                                            focusedLibraryGame = it
-                                                            focusedLibraryCoordinates = null
-                                                            if (it != null && hasHomeGroup()) gamingNav.rememberFocus(it)
-                                                        }
-                                                    },
-                                                    onOpenGame = {
-                                                        if (ownsLibraryFocus()) openLibraryGame(it, null, playNow = false)
-                                                    },
-                                                    onStepSystem = { ownsLibraryFocus() && stepSystem(it) },
-                                                    focusOnOpen = !transition.outgoing && (hasHomeGroup() || list.element == null),
-                                                    focusRevision = list.focusRevision,
-                                                    modifier = Modifier.blockGamingPageInput(transition.outgoing),
-                                                )
+                                                if (list.games.isEmpty()) {
+                                                    val actionFocus = if (transition.outgoing) Modifier
+                                                        else Modifier.focusRequester(emptyLibraryActionFocus)
+                                                    Box(Modifier.fillMaxSize().blockGamingPageInput(transition.outgoing)) {
+                                                        GamingLibraryEmptyState(
+                                                            message = "No games match this view",
+                                                            actionLabel = "Clear search and filters",
+                                                            actionModifier = actionFocus.onPad(preview = true) { press ->
+                                                                if (!ownsLibraryFocus()) return@onPad false
+                                                                when (press.action) {
+                                                                    GamepadAction.LEFT -> stepSystem(-1)
+                                                                    GamepadAction.RIGHT -> stepSystem(1)
+                                                                    else -> false
+                                                                }
+                                                            },
+                                                            onAction = {
+                                                                if (ownsLibraryFocus()) {
+                                                                    searchFocus.requestFocus()
+                                                                    clearLibraryFilters()
+                                                                }
+                                                            },
+                                                        )
+                                                    }
+                                                } else {
+                                                    PythiaThemedGamelist(
+                                                        element = list.element,
+                                                        connection = connection,
+                                                        games = list.games,
+                                                        initialGame = list.focusedGame,
+                                                        restoreFocus = restoreTarget,
+                                                        onFocusRestored = {
+                                                            if (ownsLibraryFocus()) acknowledgeLibraryFocus(restoreTarget)
+                                                        },
+                                                        onFocusGame = {
+                                                            if (ownsLibraryFocus()) {
+                                                                focusedLibraryGame = it
+                                                                focusedLibraryCoordinates = null
+                                                                if (it != null && hasHomeGroup()) gamingNav.rememberFocus(it)
+                                                            }
+                                                        },
+                                                        onOpenGame = {
+                                                            if (ownsLibraryFocus()) openLibraryGame(it, null, playNow = false)
+                                                        },
+                                                        onStepSystem = { ownsLibraryFocus() && stepSystem(it) },
+                                                        focusOnOpen = !transition.outgoing && (hasHomeGroup() || list.element == null),
+                                                        focusRevision = list.focusRevision,
+                                                        modifier = Modifier.blockGamingPageInput(transition.outgoing),
+                                                    )
+                                                }
                                             }
+                                        } else if (games.isEmpty()) {
+                                            GamingLibraryEmptyState(
+                                                message = "No games match this view",
+                                                actionLabel = "Clear search and filters",
+                                                actionModifier = Modifier.focusRequester(emptyLibraryActionFocus),
+                                                onAction = {
+                                                    searchFocus.requestFocus()
+                                                    clearLibraryFilters()
+                                                },
+                                            )
                                         } else {
                                             GamingLibraryGrid(
                                                 entries = games,
