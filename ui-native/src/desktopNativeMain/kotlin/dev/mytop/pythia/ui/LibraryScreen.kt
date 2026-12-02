@@ -1562,6 +1562,12 @@ internal fun LibraryScreen(
                                 }
                                 GamingRunningAppRow(
                                     title = game.title,
+                                    subtitle = if (runningGames[game.id] == true) "Running" else "Quit from the game or its launcher",
+                                    leading = {
+                                        val artwork = Modifier.padding(start = 12.dp).size(36.dp)
+                                        if ("cover" in game.art) GameCover(connection, game.id, thumbnail = true, imageModifier = artwork)
+                                        else QuickGlyphIcon(QuickGlyph.GAMEPAD, MenuTokens.OnSurfaceMuted, artwork)
+                                    },
                                     modifier = Modifier.onPad(preview = true) { press ->
                                         if (press.action != GamepadAction.X || runningGames[game.id] != true) return@onPad false
                                         stop(game)
