@@ -70,6 +70,7 @@ if [ "$(uname -s)" = Linux ]; then
     </image>
     <text name="label"><zIndex>60</zIndex><text>${system.fullName}</text><fontPath>theme-font.ttf</fontPath></text>
     <clock name="time"><format>%H:%M</format><fontPath>theme-font.ttf</fontPath></clock>
+    <systemstatus name="battery"><entries>battery</entries><fontPath>theme-font.ttf</fontPath></systemstatus>
   </view>
   <view name="gamelist">
     <textlist name="games"><fontPath>theme-font.ttf</fontPath></textlist>

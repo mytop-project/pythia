@@ -1059,7 +1059,7 @@ internal fun LibraryScreen(
         }
         val windowLayers = remember(themeLayers) { themeLayers.filter { it.pass == EsDeViewLayer.WINDOW } }
         if (!themedHome && windowLayers.isNotEmpty()) {
-            PythiaThemeClocks(windowLayers, themeGeometry.widthDp.dp, themeGeometry.heightDp.dp, shellMenuOpen)
+            PythiaThemeWindow(windowLayers, themeGeometry.widthDp.dp, themeGeometry.heightDp.dp, shellMenuOpen)
         }
         if (navigationOpen) {
             val runningCard = if (connected) {

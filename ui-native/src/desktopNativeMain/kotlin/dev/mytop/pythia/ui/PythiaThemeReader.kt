@@ -161,14 +161,14 @@ internal fun loadPythiaThemeLayers(
         .filter { (_, element) ->
             when (element.type) {
                 "image" -> element.boolOrNull("tile") != true || esDeImageGradient(element) != null
-                "clock" -> true
+                "clock", "systemstatus" -> true
                 "text" -> element.strOrNull("metadata") in listOf(null, "name", "favorite", "playtime") ||
                     element.strOrNull("systemdata") != null
                 else -> false
             }
         }
         .mapNotNull { (pass, element) ->
-            if (element.type == "text" || element.type == "clock") {
+            if (element.type in setOf("text", "clock", "systemstatus")) {
                 val font = element.pathOrNull("fontPath")?.let(fontForPath)
                 return@mapNotNull ThemeBackdropLayer(element, font = font, pass = pass)
             }
@@ -246,7 +246,7 @@ internal fun PythiaThemeBackdrop(
 ) {
     Box(modifier.fillMaxSize().clipToBounds()) {
         layers.forEach { (element, bitmap, mediaTypes, font) ->
-            if (element.type == "clock" || !esDeScopeAllows(element, menuOpen)) return@forEach
+            if (element.type == "clock" || element.type == "systemstatus" || !esDeScopeAllows(element, menuOpen)) return@forEach
             val index = element.uintOrNull("gameselectorEntry") ?: 0L
             val selection = games.forElement(element)
             val game = index.takeIf { it in 0L until selection.size.toLong() }?.let { selection[it.toInt()] }
@@ -413,6 +413,9 @@ internal fun probeGamingTheme(path: String, expectAssets: Boolean = false): Int 
         check(layers.any { it.element.type == "text" && it.font != null }) { "No backdrop font was decoded." }
         check(layers.any { it.element.type == "clock" && it.font != null && it.pass == EsDeViewLayer.WINDOW }) {
             "No window clock font was decoded."
+        }
+        check(layers.any { it.element.type == "systemstatus" && it.pass == EsDeViewLayer.WINDOW }) {
+            "No window system status was read."
         }
         check(layers.any { it.element.type == "text" && it.pass == EsDeViewLayer.ABOVE_PRIMARY }) {
             "No foreground text layer was read."

@@ -169,7 +169,7 @@ internal fun PythiaThemedHome(
         drawPass(EsDeViewLayer.ABOVE_PRIMARY)
         val focusedLayers = assets.systems[systemsWithAllGames[initialIndex]]?.layers ?: rootLayers
         val windowLayers = remember(focusedLayers) { focusedLayers.filter { it.pass == EsDeViewLayer.WINDOW } }
-        PythiaThemeClocks(windowLayers, width, height, menuOpen)
+        PythiaThemeWindow(windowLayers, width, height, menuOpen)
         LaunchedEffect(focus) { requestFocusWhenAttached(focus, "Themed Home system list") }
     }
 }
