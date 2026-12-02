@@ -6,6 +6,9 @@ import time
 
 
 def main(keys: list[str]) -> None:
+    keep_focus = keys[:1] == ["--keep-focus"]
+    if keep_focus:
+        keys = keys[1:]
     x11 = c.CDLL("libX11.so.6")
     xtest = c.CDLL("libXtst.so.6")
     display_type = c.c_void_p
@@ -55,8 +58,9 @@ def main(keys: list[str]) -> None:
         window = find_window(x11.XDefaultRootWindow(display))
         if window is None:
             raise RuntimeError("Could not find the Pythia window.")
-        x11.XSetInputFocus(display, window, 2, 0)
-        x11.XSync(display, 0)
+        if not keep_focus:
+            x11.XSetInputFocus(display, window, 2, 0)
+            x11.XSync(display, 0)
         for key in keys:
             code = x11.XKeysymToKeycode(display, x11.XStringToKeysym(key.encode("ascii")))
             if not code or not all(xtest.XTestFakeKeyEvent(display, code, edge, 0) for edge in (1, 0)):

@@ -166,6 +166,7 @@ internal fun LibraryScreen(
     onLibraryRendered: () -> Unit = {},
     onQuickDownloadsRendered: (() -> Unit)? = null,
     onLibraryFiltersRendered: (() -> Unit)? = null,
+    onLibraryFilterFocusRestored: (() -> Unit)? = null,
     themeBackdrops: Map<String, List<ThemeBackdropLayer>> = emptyMap(),
     themeViews: Map<String, EsDeThemeView> = emptyMap(),
     themeSource: PythiaThemeSource? = null,
@@ -300,10 +301,15 @@ internal fun LibraryScreen(
     var sortReversed by remember { mutableStateOf(false) }
     var filteringLibrary by remember { mutableStateOf(false) }
     val filterFocus = remember { FocusRequester() }
+    var filterFocused by remember { mutableStateOf(false) }
     var restoreFilterFocus by remember { mutableStateOf(false) }
     LaunchedEffect(restoreFilterFocus) {
         if (restoreFilterFocus) {
             requestFocusWhenAttached(filterFocus, "Library filters")
+            if (filterFocused && onLibraryFilterFocusRestored != null) {
+                uiLog("ui: restored Library filter focus")
+                onLibraryFilterFocusRestored()
+            }
             restoreFilterFocus = false
         }
     }
@@ -966,7 +972,8 @@ internal fun LibraryScreen(
                                     ShellChip(
                                         if (filterCount == 0) "Filter" else "Filter · $filterCount",
                                         on = filterCount > 0,
-                                        modifier = Modifier.focusRequester(filterFocus),
+                                        modifier = Modifier.focusRequester(filterFocus)
+                                            .onFocusChanged { filterFocused = it.isFocused },
                                         onClick = { filteringLibrary = true },
                                     )
                                     ShellChip(

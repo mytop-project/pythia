@@ -197,7 +197,10 @@ if [ "$WINDOW" = "--window" ]; then
         drive_keyboard F2 Page_Down
         if wait_for_ui "^ui: reached Quick Menu Downloads$"; then
           drive_keyboard Escape F6
-          wait_for_ui "^ui: reached Library filters$"
+          if wait_for_ui "^ui: reached Library filters$"; then
+            drive_keyboard --keep-focus Escape
+            wait_for_ui "^ui: restored Library filter focus$"
+          fi
         fi
       fi
     fi
@@ -212,6 +215,7 @@ if [ "$WINDOW" = "--window" ]; then
   grep -q '^ui: loaded bundled Gaming Mode theme$' "$OUT/ui.log"
   grep -q '^ui: reached Quick Menu Downloads$' "$OUT/ui.log"
   grep -q '^ui: reached Library filters$' "$OUT/ui.log"
+  grep -q '^ui: restored Library filter focus$' "$OUT/ui.log"
   grep -q '^smoke: ok' "$OUT/ui.log"
   # The patched compose-native ends the window cleanly (the stock one raised BadWindow on teardown, exit 1).
   grep -q '^exit=0' "$OUT/ui.exit"
