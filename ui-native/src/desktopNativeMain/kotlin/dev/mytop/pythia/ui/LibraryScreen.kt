@@ -2273,13 +2273,18 @@ private fun GamePage(
             reloadLock.withLock {
                 if (launchStatusChecks > 0) {
                     refreshRunningStatus()
-                    if (launchStatusChecks > 0 && --launchStatusChecks == 0) {
-                        val message = if (runningStatusError != null) null else {
-                            val via = pendingLaunch?.answer?.fields?.get("via")?.text()
-                            if (via == "steam") "Launch requested in Steam. The game hasn’t appeared yet."
-                            else "Launch requested. The game hasn’t appeared yet."
+                    if (launchStatusChecks == 1) {
+                        // Read the current Play state before removing the local pending guard.
+                        play = connection.call { getPlayState(id) }
+                        val via = pendingLaunch?.answer?.fields?.get("via")?.text()
+                        val message = when {
+                            runningStatusError != null -> "Launch requested. Pythia couldn’t verify whether the game started."
+                            via == "steam" -> "Launch requested in Steam. The game hasn’t appeared yet."
+                            else -> "Launch requested. The game hasn’t appeared yet."
                         }
                         finishLaunchCheck(message)
+                    } else if (launchStatusChecks > 1) {
+                        launchStatusChecks--
                     }
                 }
             }
@@ -2448,7 +2453,10 @@ private fun GamePage(
         while (primaryAction(play).starting) {
             delay(2_000)
             reloadLock.withLock {
-                if (primaryAction(play).starting) play = connection.call { getPlayState(id) }
+                if (primaryAction(play).starting) {
+                    refreshRunningStatus()
+                    play = connection.call { getPlayState(id) }
+                }
             }
         }
     }
@@ -2513,8 +2521,9 @@ private fun GamePage(
                         launchStatusChecks = if (launchFields?.get("via")?.text() == "steam") 30 else 5
                     }
                     connection.refreshGames()
-                    reload()
                 }
+                // A rejected or interrupted request may reflect backend state that changed since Play was enabled.
+                reload()
             } finally {
                 if (feedbackAttempt != null && pendingLaunch == null) launchFeedback.dismiss(feedbackAttempt)
                 busy = false
