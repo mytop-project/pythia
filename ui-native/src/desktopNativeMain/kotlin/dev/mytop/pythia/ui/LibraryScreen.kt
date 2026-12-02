@@ -68,6 +68,7 @@ import dev.droidtop.lib.ui.format.ValueFormat
 import dev.droidtop.shell.gamepad.EsDeHelpRowSlot
 import dev.droidtop.shell.gamepad.esDeHelpRowOwner
 import dev.droidtop.shell.gamepad.GamingDetailSurface
+import dev.droidtop.shell.gamepad.GamingRunningAppRow
 import dev.droidtop.shell.gamepad.blockGamingPageInput
 import dev.droidtop.shell.gamepad.Corners
 import dev.droidtop.shell.gamepad.GamingLaunchFailure
@@ -1558,23 +1559,22 @@ internal fun LibraryScreen(
                                     uiLog("ui: Quick Menu running game id=${game.id}")
                                     onQuickRunningGameRendered()
                                 }
-                                Row(horizontalArrangement = Arrangement.spacedBy(Space.Sm)) {
-                                    ShellChip(
-                                        game.title,
-                                        modifier = Modifier.weight(1f).onPad(preview = true) { press ->
-                                            if (press.action != GamepadAction.X || runningGames[game.id] != true) return@onPad false
-                                            stop(game)
-                                            true
-                                        }.onFocusChanged { focus ->
-                                            if (focus.isFocused && onQuickGameStopped != null) {
-                                                uiLog("ui: Quick Menu focused running game id=${game.id}")
-                                            }
-                                        },
-                                        onClick = {
-                                            openRunningGame(game)
-                                            close()
-                                        },
-                                    )
+                                GamingRunningAppRow(
+                                    title = game.title,
+                                    modifier = Modifier.onPad(preview = true) { press ->
+                                        if (press.action != GamepadAction.X || runningGames[game.id] != true) return@onPad false
+                                        stop(game)
+                                        true
+                                    }.onFocusChanged { focus ->
+                                        if (focus.isFocused && onQuickGameStopped != null) {
+                                            uiLog("ui: Quick Menu focused running game id=${game.id}")
+                                        }
+                                    },
+                                    onOpen = {
+                                        openRunningGame(game)
+                                        close()
+                                    },
+                                ) {
                                     if (runningGames[game.id] == true) {
                                         ShellChip(
                                             if (stopping == game.id) "Closing…" else "Quit",
