@@ -300,8 +300,7 @@ internal fun AccountsPage(connection: PythiaConnection, backendGeneration: Long?
         if (inventoryCurrent && rows.isEmpty()) item { Text("No installed source provides an account.") }
         items(rows, key = { it.first }) { (id, row) ->
             AccountRow(
-                connection, id, row, syncing = id in activeSyncs,
-                backendGeneration = backendGeneration,
+                connection, backendGeneration, id, row, syncing = id in activeSyncs,
                 syncStatusStale = jobsError != null,
                 accountStale = accountError != null || refreshingAccounts,
                 reload = { refresh++ },
