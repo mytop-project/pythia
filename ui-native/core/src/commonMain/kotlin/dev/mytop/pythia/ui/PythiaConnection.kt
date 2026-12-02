@@ -89,7 +89,9 @@ class PythiaConnection(
     private val retry = Channel<Unit>(Channel.CONFLATED)
     private var counter = 0L
     private var generation = 0L
-    private data class ActiveBackend(val backend: PythiaBackend, val generation: Long)
+    private class ActiveBackend(val backend: PythiaBackend, val generation: Long) {
+        val refresh = Channel<Unit>(Channel.CONFLATED)
+    }
 
     private val active = MutableStateFlow<ActiveBackend?>(null)
     private val backend: PythiaBackend? get() = active.value?.backend
@@ -98,7 +100,6 @@ class PythiaConnection(
             current.generation to PythiaSession(current.backend) { active.value === current }
         }
     }
-    private val refresh = Channel<Unit>(Channel.CONFLATED)
     private val snapshotLock = Mutex()
 
     /** Calls always use the current connection; a disconnected action has an honest answer. */
@@ -155,7 +156,9 @@ class PythiaConnection(
         )
     }
 
-    fun refreshGames() { refresh.trySend(Unit) }
+    fun refreshGames() {
+        active.value?.refresh?.trySend(Unit)
+    }
 
     private suspend fun updateGames(current: PythiaBackend) = snapshotLock.withLock {
         if (backend !== current) return@withLock
@@ -217,7 +220,7 @@ class PythiaConnection(
                             }
                             if (e.name in setOf("gamesChanged", "gameStarted", "gameStopped")) {
                                 _libraryRevision.value = event.number
-                                refresh.trySend(Unit)
+                                session.refresh.trySend(Unit)
                             }
                         }
                     }
@@ -229,7 +232,7 @@ class PythiaConnection(
                         retry.tryReceive()
                         refreshing = launch {
                             updateGames(current)
-                            for (ignored in refresh) updateGames(current)
+                            for (ignored in session.refresh) updateGames(current)
                         }
                         readingInfo = launch {
                             val info = current.getSystemInfo()
@@ -245,6 +248,7 @@ class PythiaConnection(
                             active.value = null
                             _state.value = PythiaState.Unavailable("The Pythia connection stopped.")
                         }
+                        session.refresh.close()
                         opened.channel.close()
                         collecting.cancel()
                         refreshing?.cancel()
