@@ -150,6 +150,7 @@ import dev.droidtop.shell.gamepad.pc.GamingPageActions
 import dev.droidtop.shell.gamepad.pc.gamePageHints
 import dev.droidtop.shell.gamepad.input.activeHintPairs
 import dev.droidtop.shell.gamepad.input.SystemBrowserHints
+import dev.droidtop.shell.gamepad.input.themedGameListHints
 import dev.droidtop.shell.gamepad.pc.PageTab
 import dev.droidtop.shell.gamepad.pc.rememberGamingPageTabsState
 import dev.droidtop.shell.gamepad.pc.pageButtons
@@ -923,17 +924,26 @@ internal fun LibraryScreen(
                 }
                 val focusedHomeSystem = gamingNav.focusIn(homePlace)?.takeIf { it.startsWith("system:") }
                     ?.removePrefix("system:")
-                val hints = if (themedHome) activeHintPairs(SystemBrowserHints) else buildList {
-                    if (selected != null) addAll(detailHints.filter { it.first != GamepadAction.B })
-                    if (focusedCard != null) add(GamepadAction.A to "Open")
-                    if (focusedCard != null && libraryTheme != null) {
-                        add(GamepadAction.Y to "Info")
-                        add(GamepadAction.X to "Favorite")
-                    } else if (focusedCard?.installed == true) add(GamepadAction.X to "Play now")
-                    if (page == "Library" && selected == null && libraryTheme == null) add(GamepadAction.Y to "Sort")
-                    if (page == "Library" && selected == null) add(GamepadAction.SELECT to "Filter")
-                    add(GamepadAction.R2 to "Quick Menu")
-                    if (selected != null || (page == "Library" && hasHomeGroup())) add(GamepadAction.B to "Back")
+                val hints = when {
+                    themedHome -> activeHintPairs(SystemBrowserHints)
+                    page == "Library" && selected == null && libraryTheme != null ->
+                        activeHintPairs(themedGameListHints(
+                            gameUnderCursor = { focusedCard != null },
+                            confirmLabel = "Open",
+                            listOptionsLabel = "Filter",
+                            backAvailable = { hasHomeGroup() },
+                        ))
+                    else -> buildList {
+                        if (selected != null) addAll(detailHints.filter { it.first != GamepadAction.B })
+                        if (focusedCard != null) add(GamepadAction.A to "Open")
+                        if (focusedCard?.installed == true) add(GamepadAction.X to "Play now")
+                        if (page == "Library" && selected == null) {
+                            add(GamepadAction.Y to "Sort")
+                            add(GamepadAction.SELECT to "Filter")
+                        }
+                        add(GamepadAction.R2 to "Quick Menu")
+                        if (selected != null || (page == "Library" && hasHomeGroup())) add(GamepadAction.B to "Back")
+                    }
                 }
                 val pressHint: (GamepadAction) -> Unit = { action ->
                     when (action) {
