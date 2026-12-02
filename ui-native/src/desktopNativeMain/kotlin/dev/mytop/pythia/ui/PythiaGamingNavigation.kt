@@ -13,14 +13,27 @@ import dev.droidtop.shell.gamepad.GamingHintBar
 import dev.droidtop.shell.gamepad.GamingMainMenu
 import dev.droidtop.shell.gamepad.LocalShellWindow
 import dev.droidtop.shell.gamepad.MenuTokens
+import dev.droidtop.shell.gamepad.QuickGlyph
+import dev.droidtop.shell.gamepad.QuickGlyphIcon
 import dev.droidtop.shell.gamepad.ShellChip
 import dev.droidtop.shell.gamepad.Space
 import dev.droidtop.shell.gamepad.TypeRole
 import dev.droidtop.shell.gamepad.input.PadModality
 
+private data class PythiaDestination(val page: String, val glyph: QuickGlyph)
+
 private val destinations = listOf(
-    "Home", "Library", "Activity", "Devices", "Folders", "Downloads",
-    "Accounts", "Plugins", "Save backups", "Settings", "Diagnostics",
+    PythiaDestination("Home", QuickGlyph.HOME),
+    PythiaDestination("Library", QuickGlyph.GAMEPAD),
+    PythiaDestination("Activity", QuickGlyph.TIMER),
+    PythiaDestination("Devices", QuickGlyph.DISPLAY),
+    PythiaDestination("Folders", QuickGlyph.APPS),
+    PythiaDestination("Downloads", QuickGlyph.DOWNLOAD),
+    PythiaDestination("Accounts", QuickGlyph.PROFILE),
+    PythiaDestination("Plugins", QuickGlyph.PLUGIN),
+    PythiaDestination("Save backups", QuickGlyph.UPDATE),
+    PythiaDestination("Settings", QuickGlyph.SETTINGS),
+    PythiaDestination("Diagnostics", QuickGlyph.GAUGE),
 )
 
 @Composable
@@ -50,14 +63,14 @@ internal fun PythiaGamingNavigation(
     GamingMainMenu(
         window = LocalShellWindow.current,
         destinations = destinations,
-        initialDestination = destinations.indexOf(page).coerceAtLeast(0),
+        initialDestination = destinations.indexOfFirst { it.page == page }.coerceAtLeast(0),
         runningTitle = runningTitle,
         runningLabel = "Running",
-        destinationKey = { it },
-        destinationLabel = { it },
-        isCurrent = { it == page },
+        destinationKey = PythiaDestination::page,
+        destinationLabel = PythiaDestination::page,
+        isCurrent = { it.page == page },
         onRunningGame = openRunningGame,
-        onDestination = navigate,
+        onDestination = { navigate(it.page) },
         onOpenQuickMenu = openQuickMenu,
         onDismiss = dismiss,
         dialog = { _, panel -> panel() },
@@ -66,5 +79,6 @@ internal fun PythiaGamingNavigation(
         },
         closeOnActivation = true,
         onPadInput = { PadModality.padDriving() },
+        icon = { destination, tint, modifier -> QuickGlyphIcon(destination.glyph, tint, modifier) },
     )
 }
