@@ -2611,8 +2611,6 @@ private fun GamePage(
                     val listed = (answer as? Answer.Ok)?.fields?.get("roles") as? JsonObject
                     value = listed?.filterValues { it is JsonObject }?.keys ?: artworkRoles.toSet()
                 }
-                var unavailable by remember(id, roles) { mutableStateOf(emptySet<String>()) }
-                val available = roles - unavailable
                 val statuses = buildList {
                     if (play is Answer.Ok && !refreshingControls && runningStatusError == null) {
                         val readiness = gamingPageReadiness(
@@ -2629,13 +2627,13 @@ private fun GamePage(
                 }
                 GamingPageHero(
                     title = game.title,
-                    hero = wideGameArtworkRoles.firstOrNull { it in available },
-                    cover = "cover".takeIf { it in available },
-                    logo = "logo".takeIf { it in available },
+                    heroCandidates = wideGameArtworkRoles.filter { it in roles },
+                    cover = "cover".takeIf { it in roles },
+                    logo = "logo".takeIf { it in roles },
                     status = { modifier ->
                         if (statuses.isNotEmpty()) GamingPageStatusRow(statuses, modifier)
                     },
-                ) { role, label, scale, alignment, modifier, onWidth ->
+                ) { role, label, scale, alignment, modifier, onWidth, onUnavailable ->
                     GameCover(
                         connection, id,
                         role = role,
@@ -2644,7 +2642,7 @@ private fun GamePage(
                         contentScale = scale,
                         alignment = alignment,
                         onImageWidth = onWidth,
-                        onImageUnavailable = { unavailable = unavailable + role },
+                        onImageUnavailable = onUnavailable,
                     )
                 }
             }
