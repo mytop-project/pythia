@@ -56,6 +56,7 @@ import dev.droidtop.library.theme.floatOrNull
 import dev.droidtop.library.theme.pairOrNull
 import dev.droidtop.library.theme.pathOrNull
 import dev.droidtop.library.theme.primaryListElement
+import dev.droidtop.library.theme.uintOrNull
 import dev.droidtop.library.theme.strOrNull
 import dev.droidtop.library.theme.EsDeThemeReader
 import dev.droidtop.library.theme.EsDeThemeValue
@@ -157,8 +158,7 @@ internal fun loadPythiaThemeLayers(
     return listOf(EsDeViewLayer.BELOW_PRIMARY, EsDeViewLayer.ABOVE_PRIMARY, EsDeViewLayer.WINDOW)
         .flatMap { pass -> layers.elements(pass).map { element -> pass to element } }
         .filter { (_, element) ->
-            val entry = element.valueOrNull<EsDeThemeValue.UInt>("gameselectorEntry")?.value ?: 0L
-            entry == 0L && when (element.type) {
+            when (element.type) {
                 "image" -> element.boolOrNull("tile") != true || esDeImageGradient(element) != null
                 "clock" -> true
                 "text" -> element.strOrNull("metadata") in listOf(null, "name", "favorite", "playtime") ||
@@ -222,7 +222,7 @@ internal fun PythiaThemeBackdrop(
     width: Dp,
     height: Dp,
     connection: PythiaConnection,
-    game: Card?,
+    games: List<Card>,
     menuOpen: Boolean,
     system: EsDeSystemContext?,
     modifier: Modifier = Modifier,
@@ -230,6 +230,8 @@ internal fun PythiaThemeBackdrop(
     Box(modifier.fillMaxSize().clipToBounds()) {
         layers.forEach { (element, bitmap, mediaTypes, font) ->
             if (element.type == "clock" || !esDeScopeAllows(element, menuOpen)) return@forEach
+            val index = element.uintOrNull("gameselectorEntry") ?: 0L
+            val game = index.takeIf { it in 0L until games.size.toLong() }?.let { games[it.toInt()] }
             if (element.type == "text") {
                 val value = when (element.strOrNull("metadata")) {
                     "name" -> game?.title

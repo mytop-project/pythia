@@ -3,6 +3,7 @@ package dev.mytop.pythia.ui
 import dev.droidtop.library.theme.EsDeThemeView
 import dev.droidtop.library.theme.primaryListElement
 import dev.droidtop.shell.gamepad.theme.helpRowSlot
+import dev.droidtop.shell.gamepad.theme.gameSelectorSpec
 import dev.droidtop.shell.gamepad.theme.EsDeViewLayer
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -400,7 +401,7 @@ internal fun LibraryScreen(
         if (!themedHome && background.isNotEmpty()) {
             PythiaThemeBackdrop(
                 background, themeGeometry.widthDp.dp, themeGeometry.heightDp.dp,
-                connection, themeGame, shellMenuOpen, null,
+                connection, listOfNotNull(themeGame), shellMenuOpen, null,
             )
         }
         Column(
@@ -505,6 +506,7 @@ internal fun LibraryScreen(
                                             connection = connection,
                                             cards = libraryCards,
                                             rootLayers = themeLayers,
+                                            rootSelector = themeViews["system"]?.gameSelectorSpec(),
                                             menuOpen = shellMenuOpen,
                                             systems = systems,
                                             systemNames = systemNames,
@@ -970,7 +972,7 @@ internal fun LibraryScreen(
             if (foreground.isNotEmpty()) {
                 PythiaThemeBackdrop(
                     foreground, themeGeometry.widthDp.dp, themeGeometry.heightDp.dp,
-                    connection, themeGame, shellMenuOpen, null,
+                    connection, listOfNotNull(themeGame), shellMenuOpen, null,
                 )
             }
         }
