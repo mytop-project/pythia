@@ -59,9 +59,16 @@ def launch_for_handheld(key: str, title: str = "") -> dict | None:
             _, launch = play.launch_of(entry)
             if launch:
                 outcome = play.play(entry["game_id"], [entry])
-                if outcome.get("status") == "ok":
-                    return {"result": "started"}
-                return {"result": "failed", "message": outcome.get("message", "")}
+                if outcome.get("status") != "ok":
+                    return {"result": "failed", "message": outcome.get("message", "")}
+                if outcome.get("install"):
+                    return {"result": "failed", "message": f"Install {name} on this computer before starting it remotely"}
+                if outcome.get("url"):
+                    return {
+                        "result": "failed",
+                        "message": f"Select the Steam entry for {name} on your handheld to start it through Steam",
+                    }
+                return {"result": "started"}
         return {
             "result": "failed",
             "message": f"{name} cannot start here yet: choose how it runs on its page in Pythia, "
