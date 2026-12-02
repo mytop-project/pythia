@@ -95,7 +95,7 @@ import dev.droidtop.shell.gamepad.input.ShellMenus
 import dev.droidtop.shell.gamepad.GamingHintBar
 import dev.droidtop.shell.gamepad.GamingSearchPanel
 import dev.droidtop.shell.gamepad.gamingSearchMove
-import dev.droidtop.shell.gamepad.GamingLibraryChoiceRow
+import dev.droidtop.shell.gamepad.GamingSearchResultRow
 import dev.droidtop.shell.gamepad.GamingSearchField
 import dev.droidtop.shell.gamepad.QuickSection
 import dev.droidtop.shell.gamepad.GamingScreenshotGallery
@@ -1857,7 +1857,10 @@ internal fun LibraryScreen(
                     Text("No games match your search", color = MenuTokens.OnSurfaceMuted)
                 }
                 matches.forEachIndexed { index, game ->
-                    GamingLibraryChoiceRow(game.title, null, result == index) { applySearch(game) }
+                    GamingSearchResultRow(
+                        action = ActionRow(game.title, onSelect = { applySearch(game) }),
+                        selected = result == index,
+                    )
                 }
             }
             LaunchedEffect(focus) { requestFocusWhenAttached(focus, "Themed game search") }
