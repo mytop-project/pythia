@@ -24,20 +24,26 @@ def main() -> None:
     executable.write_text("#!/bin/sh\nsleep 30\n", encoding="utf-8")
     executable.chmod(0o700)
     game_id = "launch-fixture"
-    save_entry_and_sync_cache(
-        {
-            "game_id": game_id,
-            "system_uuid": get_system_uuid(),
-            "canonical_name": "Launch fixture",
-            "versions": [{"version": "1", "variants": [{"id": "launch-fixture-variant", "path": str(game_dir)}]}],
-        }
-    )
+    record = {
+        "game_id": game_id,
+        "system_uuid": get_system_uuid(),
+        "canonical_name": "Launch fixture",
+        "versions": [{"version": "1", "variants": [{"id": "launch-fixture-variant", "path": str(game_dir)}]}],
+    }
     address = transport.address()
     backend = Backend()
     server = host.start(backend, where=address)
     assert server is not None, "Pythia did not start its backend channel"
     try:
         with Client(instance.channel_key(), where=address) as client:
+            assert client.hello["status"] == "ok", client.hello
+            initial = client.call("get_games")
+            assert initial["status"] == "ok" and initial["games"] == [], initial
+            save_entry_and_sync_cache(record)
+            cached = client.call("get_games")
+            assert cached["status"] == "ok" and cached["games"] == [], cached
+            refreshed = client.call("reload_games")
+            assert refreshed["status"] == "ok" and [card["id"] for card in refreshed["games"]] == [game_id], refreshed
             check_launch(client, game_id)
         if len(sys.argv) > 1:
             try:
@@ -46,11 +52,10 @@ def main() -> None:
                 backend.quit_game(game_id)
     finally:
         server.stop()
-    print("Pythia discovered, launched, tracked and stopped the Linux folder fixture over its backend channel.")
+    print("Pythia refreshed, launched, tracked and stopped the Linux folder fixture over its backend channel.")
 
 
 def check_launch(client: Client, game_id: str) -> None:
-    assert client.hello["status"] == "ok", client.hello
     games = client.call("get_games")
     assert [card["id"] for card in games["games"]] == [game_id], games
     ready = client.call("get_play_state", [game_id])
