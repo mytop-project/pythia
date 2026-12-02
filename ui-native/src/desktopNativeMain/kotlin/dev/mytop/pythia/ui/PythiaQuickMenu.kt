@@ -3,7 +3,6 @@ package dev.mytop.pythia.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import dev.droidtop.shell.gamepad.GamingHintBar
 import dev.droidtop.shell.gamepad.GamingQuickMenuContents
@@ -48,10 +47,9 @@ internal fun PythiaQuickMenu(
             onBack = close,
             capturePanelFocus = true,
             useHostHintLabels = true,
-        ) { section, paneWidthDp ->
-            val pane = window.pane(paneWidthDp)
-            CompositionLocalProvider(LocalShellWindow provides pane) {
-                Box(Modifier.weight(1f).padding(horizontal = pane.edgePadding)) { content(section, close) }
+        ) { section ->
+            Box(Modifier.weight(1f).padding(horizontal = LocalShellWindow.current.edgePadding)) {
+                content(section, close)
             }
         }
     }
