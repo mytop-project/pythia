@@ -50,8 +50,8 @@ internal fun DevicesPage(
     var forgetting by remember(connection, backendGeneration) { mutableStateOf<JsonObject?>(null) }
     var browsingDevice by remember(connection, backendGeneration) { mutableStateOf<Pair<String, String>?>(null) }
     var inspectingSync by remember(connection, backendGeneration) { mutableStateOf<Pair<String, String>?>(null) }
-    var networkRequest by remember { mutableStateOf<PairingRequest?>(null) }
-    var networkResult by remember { mutableStateOf<Answer?>(null) }
+    var networkRequest by remember(connection, backendGeneration) { mutableStateOf<PairingRequest?>(null) }
+    var networkResult by remember(connection, backendGeneration) { mutableStateOf<Answer?>(null) }
     var checkingNetwork by remember { mutableStateOf(false) }
     var findingComputers by remember { mutableStateOf(false) }
     var pickingComputer by remember(connection) { mutableStateOf<String?>(null) }
@@ -82,6 +82,8 @@ internal fun DevicesPage(
         if (codePairingRequest is Answer.Ok) code = ""
     }
     fun startPairing(request: PairingRequest) {
+        if (backendGeneration == null ||
+            (connection.state.value as? PythiaState.Ready)?.generation != backendGeneration) return
         if (request.mode == "typed") {
             onSubmitPairingCode(request.code)
         } else {
@@ -99,7 +101,7 @@ internal fun DevicesPage(
         checkingNetwork = true
         scope.launch {
             try {
-                when (val decision = pairingNetworkDecision(connection.call { pairingNetworkExplained() })) {
+                when (val decision = pairingNetworkDecision(connection.callForGeneration(backendGeneration) { pairingNetworkExplained() })) {
                     PairingNetworkDecision.Ready -> startPairing(request)
                     PairingNetworkDecision.Explain -> { networkResult = null; networkRequest = request }
                     is PairingNetworkDecision.Blocked -> result = decision.answer
@@ -470,7 +472,7 @@ internal fun DevicesPage(
                     networkResult = null
                     scope.launch {
                         try {
-                            val answer = connection.call { markPairingNetworkExplained() }
+                            val answer = connection.callForGeneration(backendGeneration) { markPairingNetworkExplained() }
                             if (answer is Answer.Ok) { networkRequest = null; startPairing(request) }
                             else networkResult = answer
                         } finally { busy = false }
