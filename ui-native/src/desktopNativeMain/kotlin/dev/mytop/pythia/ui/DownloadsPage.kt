@@ -49,6 +49,8 @@ internal fun DownloadsPage(
     var loadingDownloaders by remember(connection) { mutableStateOf(true) }
     var program by remember(connection) { mutableStateOf("") }
     val revisions by connection.viewRevisions.collectAsState()
+    val connectionState by connection.state.collectAsState()
+    val connected = connectionState is PythiaState.Ready
     val scope = key(connection) { rememberCoroutineScope() }
     suspend fun reload() {
         val generation = ++loadGeneration
@@ -72,8 +74,8 @@ internal fun DownloadsPage(
             try { action() } finally { busy = false }
         }
     }
-    LaunchedEffect(connection, retry, revisions["intakeChanged"]) { reload() }
-    LaunchedEffect(connection, downloaderRetry) {
+    LaunchedEffect(connection, connected, retry, revisions["intakeChanged"]) { reload() }
+    LaunchedEffect(connection, connected, downloaderRetry) {
         loadingDownloaders = true
         downloaders = connection.call { getDownloaderPlugins() }
         loadingDownloaders = false
