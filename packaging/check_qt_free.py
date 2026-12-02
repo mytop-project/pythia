@@ -128,6 +128,16 @@ def main() -> None:
                     raise AssertionError("installed native launcher did not serve authenticated IPC")
                 key = instance.key_path()
                 assert key.is_file(), "installed launcher did not create its command-channel key"
+                if sys.platform.startswith("linux"):
+                    # The installed desktop action must reuse the live native host.
+                    subprocess.run(
+                        [str(launcher), "--ui", "native"],
+                        env=launcher_env,
+                        stdout=log,
+                        stderr=log,
+                        check=True,
+                        timeout=30,
+                    )
                 assert application.poll() is None, "installed native launcher exited before quit"
                 # Keep connection and authentication exceptions visible in CI. The ordinary
                 # CLI treats both as "no running instance" and attempts to start one.
