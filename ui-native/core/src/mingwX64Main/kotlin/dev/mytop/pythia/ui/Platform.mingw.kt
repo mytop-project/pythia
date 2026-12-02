@@ -93,9 +93,6 @@ private fun windowsError(code: Int): String = when (code) {
  * for Pythia would block the write that Pythia is waiting for. Each read and write waits on an event of its own.
  */
 private class PipeStream(private val handle: COpaquePointer) : Stream {
-    private val readEvent = CreateEventA(null, 1, 0, null)
-    private val writeEvent = CreateEventA(null, 1, 0, null)
-
     /** Waits for the operation just started on [ov]; the bytes it moved, or -1 when the pipe has ended. */
     private fun finish(started: Int, ov: OVERLAPPED, moved: DWORDVar): Int {
         if (started == 0) {
@@ -115,34 +112,46 @@ private class PipeStream(private val handle: COpaquePointer) : Stream {
     }
 
     override fun read(buffer: ByteArray): Int {
-        memScoped {
-            val ov = alloc<OVERLAPPED>()
-            val moved = alloc<DWORDVar>()
-            while (true) {
-                memset(ov.ptr, 0, sizeOf<OVERLAPPED>().convert())
-                ov.hEvent = readEvent
-                val started = buffer.usePinned { ReadFile(handle, it.addressOf(0), buffer.size.convert(), null, ov.ptr) }
-                val n = finish(started, ov, moved)
-                if (n != 0) return n
+        val event = CreateEventA(null, 1, 0, null)
+            ?: throw StreamException(windowsError(GetLastError().toInt()))
+        try {
+            memScoped {
+                val ov = alloc<OVERLAPPED>()
+                val moved = alloc<DWORDVar>()
+                while (true) {
+                    memset(ov.ptr, 0, sizeOf<OVERLAPPED>().convert())
+                    ov.hEvent = event
+                    val started = buffer.usePinned { ReadFile(handle, it.addressOf(0), buffer.size.convert(), null, ov.ptr) }
+                    val n = finish(started, ov, moved)
+                    if (n != 0) return n
+                }
             }
+        } finally {
+            CloseHandle(event)
         }
     }
 
     override fun write(data: ByteArray) {
-        memScoped {
-            val ov = alloc<OVERLAPPED>()
-            val moved = alloc<DWORDVar>()
-            var sent = 0
-            while (sent < data.size) {
-                memset(ov.ptr, 0, sizeOf<OVERLAPPED>().convert())
-                ov.hEvent = writeEvent
-                val started = data.usePinned {
-                    WriteFile(handle, it.addressOf(sent), (data.size - sent).convert(), null, ov.ptr)
+        val event = CreateEventA(null, 1, 0, null)
+            ?: throw StreamException(windowsError(GetLastError().toInt()))
+        try {
+            memScoped {
+                val ov = alloc<OVERLAPPED>()
+                val moved = alloc<DWORDVar>()
+                var sent = 0
+                while (sent < data.size) {
+                    memset(ov.ptr, 0, sizeOf<OVERLAPPED>().convert())
+                    ov.hEvent = event
+                    val started = data.usePinned {
+                        WriteFile(handle, it.addressOf(sent), (data.size - sent).convert(), null, ov.ptr)
+                    }
+                    val n = finish(started, ov, moved)
+                    if (n < 0) throw StreamException("Pythia closed the connection.")
+                    sent += n
                 }
-                val n = finish(started, ov, moved)
-                if (n < 0) throw StreamException("Pythia closed the connection.")
-                sent += n
             }
+        } finally {
+            CloseHandle(event)
         }
     }
 
