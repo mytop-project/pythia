@@ -14,7 +14,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -39,10 +38,10 @@ import dev.droidtop.shell.gamepad.pc.CardSize
 import dev.droidtop.shell.gamepad.pc.GamingHomeBand
 import dev.droidtop.shell.gamepad.pc.GamingHomeShelf
 import dev.droidtop.shell.gamepad.pc.GamingHomeStrip
+import dev.droidtop.shell.gamepad.pc.GamingHomeStripCursor
 import dev.droidtop.shell.gamepad.pc.GamingHomeStripCard
 import dev.droidtop.shell.gamepad.pc.GamingHomeStripTab
 import dev.droidtop.shell.gamepad.keepInView
-import dev.droidtop.shell.gamepad.input.menuStep
 import dev.droidtop.shell.gamepad.pc.recentGamesShelf
 import dev.droidtop.shell.gamepad.pc.mostPlayedHomeShelf
 import dev.droidtop.shell.gamepad.pc.GamingShelves
@@ -63,8 +62,7 @@ private typealias PythiaShelf = GamingHomeShelf<Card>
 internal class PythiaHomeShelfState {
     val column = LazyListState()
     val strip = LazyListState()
-    var stripTab by mutableIntStateOf(0)
-    var stripIndex by mutableIntStateOf(0)
+    val activityCursor = GamingHomeStripCursor()
     val rememberedItems = mutableStateMapOf<String, ShelfItemFocus>()
     private val rows = mutableMapOf<String, LazyListState>()
 
@@ -134,8 +132,8 @@ internal fun PythiaGamingHome(
     val restoringStrip = restoreShelfId == "home-strip" && restoreFocus != null
     LaunchedEffect(restoringStrip, restoreFocus) {
         if (restoringStrip) {
-            shelfState.stripTab = 0
-            shelfState.stripIndex = tabs.first().cards.indexOfFirst { it.id == restoreFocus }.coerceAtLeast(0)
+            shelfState.activityCursor.selectTab(0, tabs.size)
+            shelfState.activityCursor.card = tabs.first().cards.indexOfFirst { it.id == restoreFocus }.coerceAtLeast(0)
             stripPending = true
         }
     }
@@ -148,18 +146,17 @@ internal fun PythiaGamingHome(
             if (restoringStrip) onFocusRestored()
         }
     }
-    val stripCards = tabs[shelfState.stripTab].cards
-    val stripIndex = shelfState.stripIndex.coerceIn(0, stripCards.lastIndex.coerceAtLeast(0))
-    LaunchedEffect(shelfState.stripTab, stripIndex, stripCards.size) {
+    val stripCards = tabs[shelfState.activityCursor.tab].cards
+    val stripIndex = shelfState.activityCursor.card.coerceIn(0, stripCards.lastIndex.coerceAtLeast(0))
+    LaunchedEffect(shelfState.activityCursor.tab, stripIndex, stripCards.size) {
         if (stripCards.isNotEmpty()) shelfState.strip.keepInView(stripIndex)
     }
     fun selectStripTab(index: Int) {
-        shelfState.stripTab = index.coerceIn(0, tabs.lastIndex)
-        shelfState.stripIndex = 0
+        shelfState.activityCursor.selectTab(index, tabs.size)
     }
     fun openStripCard(index: Int) {
-        val card = tabs[shelfState.stripTab].cards.getOrNull(index) ?: return
-        if (shelfState.stripTab == 0) onOpenGame(card.id, "home-strip", null, false)
+        val card = tabs[shelfState.activityCursor.tab].cards.getOrNull(index) ?: return
+        if (shelfState.activityCursor.tab == 0) onOpenGame(card.id, "home-strip", null, false)
         else onOpenDownloads()
     }
     fun rememberedIndex(row: PythiaShelf): Int? = rememberedItems[row.id]?.resolve(row.games, Card::id)
@@ -219,7 +216,7 @@ internal fun PythiaGamingHome(
                         homeBand = homeBand,
                         homeStrip = {
                             GamingHomeStrip(
-                                tabs, shelfState.stripTab, stripIndex.takeIf { stripFocused }, shelfState.strip,
+                                tabs, shelfState.activityCursor.tab, stripIndex.takeIf { stripFocused }, shelfState.strip,
                                 onTab = ::selectStripTab,
                                 onTapCard = ::openStripCard,
                                 modifier = Modifier.focusRequester(stripFocus)
@@ -229,10 +226,10 @@ internal fun PythiaGamingHome(
                                         when (press.action) {
                                             GamepadAction.LEFT, GamepadAction.RIGHT -> {
                                                 val step = if (press.action == GamepadAction.LEFT) -1 else 1
-                                                shelfState.stripIndex = menuStep(stripIndex, stripCards.size, step)
+                                                shelfState.activityCursor.stepCard(step, stripCards.size)
                                             }
-                                            GamepadAction.L -> selectStripTab(shelfState.stripTab - 1)
-                                            GamepadAction.R -> selectStripTab(shelfState.stripTab + 1)
+                                            GamepadAction.L -> selectStripTab(shelfState.activityCursor.tab - 1)
+                                            GamepadAction.R -> selectStripTab(shelfState.activityCursor.tab + 1)
                                             GamepadAction.A -> openStripCard(stripIndex)
                                             GamepadAction.UP, GamepadAction.DOWN -> {
                                                 val shelf = shown.getOrNull(if (press.action == GamepadAction.UP) 0 else 1)
@@ -350,8 +347,8 @@ internal fun PythiaGamingHome(
                                         onOpenGame(gameId, shelfId, positions[target].visibleBoundsInRoot(), action == GamepadAction.X)
                                     }
                                 }
-                                GamepadAction.L -> if (stripFocused) selectStripTab(shelfState.stripTab - 1)
-                                GamepadAction.R -> if (stripFocused) selectStripTab(shelfState.stripTab + 1)
+                                GamepadAction.L -> if (stripFocused) selectStripTab(shelfState.activityCursor.tab - 1)
+                                GamepadAction.R -> if (stripFocused) selectStripTab(shelfState.activityCursor.tab + 1)
                                 GamepadAction.R2 -> onOpenQuickMenu()
                                 else -> Unit
                             }
