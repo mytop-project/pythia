@@ -2420,9 +2420,6 @@ private fun GamePage(
     val configuredRunners = (detail as? TypedAnswer.Ok)?.value?.fields?.runners.orEmpty()
     val primary = primaryAction(play, configuredRunners)
     val alreadyRunning = observedRunning || runningQuittable != null
-    LaunchedEffect(play, primary.canChooseLaunch) {
-        if (play is Answer.Ok && !primary.canChooseLaunch && showChoices) showChoices = false
-    }
     fun canLaunch() = !busy && !refreshingControls && runningStatusError == null && !alreadyRunning && launchStatusChecks == 0 && primary.enabled
     val menuOrDialogOpen = showChoices || gameOptionsOpen || choosingManager ||
         showingCompatibility || removeTitle != null || launchFailure != null
@@ -2432,9 +2429,16 @@ private fun GamePage(
         id, detailPageState, pagePositions,
         pageReady = detail is TypedAnswer.Ok,
         primaryAvailable = playAvailable,
+        runWithAvailable = primary.canChooseLaunch,
         preferPrimary = readyToFocusPlay,
         restoreAllowed = !menuOrDialogOpen && !busy && !refreshingControls,
     )
+    LaunchedEffect(play, primary.canChooseLaunch) {
+        if (play is Answer.Ok && !primary.canChooseLaunch && showChoices) {
+            showChoices = false
+            pageFocus.restoreTo(PageButton.RUN_WITH)
+        }
+    }
     val cue = LocalPythiaThemeCue.current
     fun launchGame(game: GameFields, shortcutOrigin: Rect? = null) {
         if (!canLaunch()) return
