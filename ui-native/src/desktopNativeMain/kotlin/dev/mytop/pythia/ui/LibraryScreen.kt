@@ -1356,6 +1356,7 @@ internal fun LibraryScreen(
                                                     returnFocus = target.id
                                                     searchFocusRevision++
                                                 } else {
+                                                    returnFocus = null
                                                     requestFocusWhenAttached(emptyLibraryActionFocus, "Library search empty state")
                                                 }
                                                 searchSubmitted = false
@@ -1363,7 +1364,8 @@ internal fun LibraryScreen(
                                             }
                                             val gameIndices = remember(games) { games.withIndex().associate { (index, game) -> game.id to index } }
                                             val removedFocus = focusedLibraryGame?.takeIf { returnFocus == null && it !in gameIndices }
-                                            LaunchedEffect(removedFocus) {
+                                            LaunchedEffect(removedFocus, searchSubmitted, restoreGroupedFocus) {
+                                                if (searchSubmitted || restoreGroupedFocus) return@LaunchedEffect
                                                 if (removedFocus != null && (focusedLibraryGame == null || focusedLibraryGame == removedFocus)) {
                                                     if (themedGroupList) searchSubmitted = true
                                                     else {
@@ -1376,7 +1378,8 @@ internal fun LibraryScreen(
                                                     }
                                                 }
                                             }
-                                            LaunchedEffect(games, returnFocus) {
+                                            LaunchedEffect(games, returnFocus, searchSubmitted, restoreGroupedFocus) {
+                                                if (searchSubmitted || restoreGroupedFocus) return@LaunchedEffect
                                                 val target = returnFocus ?: return@LaunchedEffect
                                                 val index = gameIndices[target] ?: -1
                                                 if (index < 0) {
