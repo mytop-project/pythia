@@ -24,6 +24,7 @@ def main(keys: list[str]) -> None:
     x11.XFetchName.argtypes = [display_type, window_type, c.POINTER(c.c_char_p)]
     x11.XFree.argtypes = [c.c_void_p]
     x11.XSetInputFocus.argtypes = [display_type, window_type, c.c_int, c.c_ulong]
+    x11.XGetInputFocus.argtypes = [display_type, c.POINTER(window_type), c.POINTER(c.c_int)]
     x11.XStringToKeysym.argtypes = [c.c_char_p]
     x11.XStringToKeysym.restype = c.c_ulong
     x11.XKeysymToKeycode.argtypes = [display_type, c.c_ulong]
@@ -61,6 +62,12 @@ def main(keys: list[str]) -> None:
         if not keep_focus:
             x11.XSetInputFocus(display, window, 2, 0)
             x11.XSync(display, 0)
+        else:
+            focused = window_type()
+            revert = c.c_int()
+            x11.XGetInputFocus(display, c.byref(focused), c.byref(revert))
+            if focused.value in (0, 1, x11.XDefaultRootWindow(display)):
+                raise RuntimeError("No application window has keyboard focus.")
         for key in keys:
             code = x11.XKeysymToKeycode(display, x11.XStringToKeysym(key.encode("ascii")))
             if not code or not all(xtest.XTestFakeKeyEvent(display, code, edge, 0) for edge in (1, 0)):

@@ -1769,8 +1769,15 @@ internal fun LibraryScreen(
     }
     if (connected && libraryOptionsOpen && page == "Library" && selected == null && libraryTheme != null) {
         val dismiss = { libraryOptionsOpen = false }
-        if (keyboardSmoke != null) LaunchedEffect(Unit) { uiLog("ui: reached Library list options") }
         Dialog(onDismissRequest = dismiss) {
+            if (keyboardSmoke != null) {
+                val dialogWindow = LocalWindowInfo.current
+                LaunchedEffect(dialogWindow) {
+                    snapshotFlow { dialogWindow.isWindowFocused }.first { it }
+                    withFrameNanos { }
+                    uiLog("ui: reached Library list options")
+                }
+            }
             GamingActionSheet(
                 title = "List options",
                 actions = listOf(
