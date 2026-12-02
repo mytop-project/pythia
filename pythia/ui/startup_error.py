@@ -60,10 +60,12 @@ def request_existing_window(
     if web_only and result == 2 and messages == [f"This Pythia does not know '{operation}'."]:
         messages = ["Quit the running Pythia instance before opening the HTML test UI with --ui web."]
     if result not in (None, 0):
-        report_startup_error(
-            "\n".join(messages) or "The running Pythia instance could not open its window.",
-            background=background,
+        fallback = (
+            "Could not verify the running Pythia frontend."
+            if background
+            else "The running Pythia instance could not open its window."
         )
+        report_startup_error("\n".join(messages) or fallback, background=background)
     return result
 
 
