@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from threading import Event, Lock
 from unittest import TestCase, mock
 
-from pythia import play, running_external
+from pythia import play, running, running_external
 from pythia.ui.backend import Backend
 from pythia.util import desktop_open
 
@@ -109,7 +109,9 @@ class PlayTest(TestCase):
         backend._record = mock.Mock()
         backend._entries_of = mock.Mock()
         backend._entries_of.return_value = [entry(ids=[("steam", "620")])]
+        tracker = running.Tracker()
         with (
+            mock.patch.object(running, "TRACKER", tracker),
             mock.patch.object(play, "get_system_uuid", return_value="me"),
             mock.patch.object(play, "_steam_here", return_value=True),
             mock.patch.object(desktop_open.sys, "platform", "linux"),
@@ -119,6 +121,14 @@ class PlayTest(TestCase):
             result = Backend.play_game(backend, "g1")
             self.assertEqual((result["status"], result["via"]), ("ok", "steam"))
             run.assert_called_once_with(["xdg-open", "steam://rungameid/620"], check=False, timeout=15)
+
+            self.assertEqual(tracker.games(), [], "A successful handoff is not evidence the game is running.")
+            library = [{"game_id": "g1", "entries": backend._entries_of.return_value}]
+            tracker.set_external(running_external.detect(library, "me", {"620"}, []))
+            self.assertEqual(
+                [(game["game_id"], game["via"], game["quittable"]) for game in tracker.games()],
+                [("g1", "steam", False)],
+            )
 
             run.return_value.returncode = 3
             result = Backend.play_game(backend, "g1")
