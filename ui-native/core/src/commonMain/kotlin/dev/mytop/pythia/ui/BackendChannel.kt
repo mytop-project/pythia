@@ -167,8 +167,13 @@ class BackendChannel internal constructor(
                 ?: return Opened.Down("Pythia has not run on this computer yet: there is no key at $keyFile.")
             val key = parseKey(text) ?: return Opened.Down("The key at $keyFile is not a key.")
             val address = where.address()
+            var openedStream: Stream? = null
             val stream = try {
-                withContext(blockingDispatcher) { openStream(address) }
+                withContext(blockingDispatcher) { openStream(address).also { openedStream = it } }
+            } catch (e: CancellationException) {
+                // The dispatcher can discard a successful result if the caller was cancelled.
+                runCatching { openedStream?.close() }
+                throw e
             } catch (e: StreamException) {
                 return Opened.Down("Pythia is not running: ${e.message} ($address).")
             }
