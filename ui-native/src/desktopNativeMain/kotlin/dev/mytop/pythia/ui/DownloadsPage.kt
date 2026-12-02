@@ -90,7 +90,7 @@ internal fun DownloadsPage(
     val detected = intake.rows("detected")
         .mapNotNull { it["path"]?.text()?.takeIf(String::isNotBlank) }
         .distinct()
-    fun hasCurrentIntake() = intake is Answer.Ok && loadError == null && !loadingIntake
+    fun hasCurrentIntake() = connected && intake is Answer.Ok && loadError == null && !loadingIntake
     val intakeCurrent = hasCurrentIntake()
 
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -105,7 +105,7 @@ internal fun DownloadsPage(
                 AnswerMessage(it)
             }
             if (snapshot != null || loadError != null) {
-                TextButton(enabled = !busy && !loadingIntake && !loadingDownloaders, onClick = {
+                TextButton(enabled = connected && !busy && !loadingIntake && !loadingDownloaders, onClick = {
                     loadingIntake = true
                     loadingDownloaders = true
                     retry++
