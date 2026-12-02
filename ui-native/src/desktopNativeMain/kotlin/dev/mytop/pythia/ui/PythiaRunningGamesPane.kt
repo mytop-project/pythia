@@ -11,6 +11,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
@@ -63,40 +65,42 @@ internal fun PythiaRunningGamesPane(
     onQuitAccepted: (String) -> Unit,
     onOpen: (Card) -> Unit,
 ) {
+    val cardsById = remember(runningCards) { runningCards.associateBy(Card::id) }
     Column(
         modifier = Modifier.verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(Space.Sm),
     ) {
-        if (runningCards.isEmpty()) Text("Nothing running")
-        for (game in runningCards) {
-            if (keyboardSmoke != null) LaunchedEffect(game.id) {
-                uiLog("ui: Quick Menu running game id=${game.id}")
-                keyboardSmoke?.report(GamingSmokeStep.RUNNING_GAME)
+        if (runningGames.isEmpty()) Text("Nothing running")
+        for ((gameId, quittable) in runningGames) key(gameId) {
+            val game = cardsById[gameId]
+            if (keyboardSmoke != null) LaunchedEffect(gameId) {
+                uiLog("ui: Quick Menu running game id=$gameId")
+                keyboardSmoke.report(GamingSmokeStep.RUNNING_GAME)
             }
             GamingRunningAppRow(
-                title = game.title,
-                subtitle = if (runningGames[game.id] == true) "Running" else "Quit from the game or its launcher",
+                title = game?.title ?: "Game missing from library",
+                subtitle = if (quittable) "Running" else "Quit from the game or its launcher",
                 leading = {
                     val artwork = Modifier.padding(start = 12.dp).size(36.dp)
-                    if ("cover" in game.art) GameCover(connection, game.id, thumbnail = true, imageModifier = artwork)
+                    if (game != null && "cover" in game.art) GameCover(connection, gameId, thumbnail = true, imageModifier = artwork)
                     else QuickGlyphIcon(QuickGlyph.GAMEPAD, MenuTokens.OnSurfaceMuted, artwork)
                 },
                 modifier = Modifier.onPad(preview = true) { press ->
-                    if (press.action != GamepadAction.X || runningGames[game.id] != true) return@onPad false
-                    actions.stop(game.id, onQuitAccepted)
+                    if (press.action != GamepadAction.X || !quittable) return@onPad false
+                    actions.stop(gameId, onQuitAccepted)
                     true
                 }.onFocusChanged { focus ->
                     if (focus.isFocused && keyboardSmoke != null) {
-                        uiLog("ui: Quick Menu focused running game id=${game.id}")
+                        uiLog("ui: Quick Menu focused running game id=$gameId")
                     }
                 },
-                onOpen = { onOpen(game) },
+                onOpen = if (game == null) null else ({ onOpen(game) }),
             ) {
-                if (runningGames[game.id] == true) {
+                if (quittable) {
                     GamingRunningAppAction(
-                        if (actions.stopping == game.id) "Closing…" else "Quit",
+                        if (actions.stopping == gameId) "Closing…" else "Quit",
                         enabled = actions.stopping == null,
-                        onClick = { actions.stop(game.id, onQuitAccepted) },
+                        onClick = { actions.stop(gameId, onQuitAccepted) },
                     )
                 }
             }
