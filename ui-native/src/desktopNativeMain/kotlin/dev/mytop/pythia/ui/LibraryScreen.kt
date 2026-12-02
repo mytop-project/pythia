@@ -891,7 +891,11 @@ internal fun LibraryScreen(
                                                 ?: EsDeTransitionAnimation.INSTANT,
                                             currentSystem = gamingNav.focusIn(homePlace)?.takeIf { it.startsWith("system:") }
                                                 ?.removePrefix("system:"),
-                                            onFocusSystem = { gamingNav.rememberFocus(systemGroup(it)) },
+                                            onFocusSystem = {
+                                                if (page == "Home" && gamingNav.place == homePlace) {
+                                                    gamingNav.rememberFocus(systemGroup(it))
+                                                }
+                                            },
                                             onOpenSystem = { system ->
                                                 clearLibraryFilters()
                                                 systemFilter = system
@@ -1215,18 +1219,26 @@ internal fun LibraryScreen(
                                                 },
                                             )
                                         } else if (libraryTheme != null) {
-                                            key(gamingNav.groupKey) {
+                                            val shownGroup = gamingNav.groupKey
+                                            val restoreTarget = returnFocus
+                                            fun ownsLibraryFocus() = page == "Library" && gamingNav.detailId == null &&
+                                                gamingNav.groupKey == shownGroup
+                                            key(shownGroup) {
                                                 PythiaThemedGamelist(
                                                     element = libraryPrimary,
                                                     connection = connection,
                                                     games = games,
                                                     initialGame = focusedLibraryGame,
-                                                    restoreFocus = returnFocus,
-                                                    onFocusRestored = { returnFocus = null },
+                                                    restoreFocus = restoreTarget,
+                                                    onFocusRestored = {
+                                                        if (ownsLibraryFocus() && returnFocus == restoreTarget) returnFocus = null
+                                                    },
                                                     onFocusGame = {
-                                                        focusedLibraryGame = it
-                                                        focusedLibraryCoordinates = null
-                                                        if (it != null && hasHomeGroup()) gamingNav.rememberFocus(it)
+                                                        if (ownsLibraryFocus()) {
+                                                            focusedLibraryGame = it
+                                                            focusedLibraryCoordinates = null
+                                                            if (it != null && hasHomeGroup()) gamingNav.rememberFocus(it)
+                                                        }
                                                     },
                                                     onOpenGame = { openLibraryGame(it, null, playNow = false) },
                                                     onStepSystem = ::stepSystem,
