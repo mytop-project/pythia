@@ -3,6 +3,7 @@ package dev.mytop.pythia.ui
 import dev.droidtop.library.theme.EsDeThemeView
 import dev.droidtop.library.theme.primaryListElement
 import dev.droidtop.shell.gamepad.theme.helpRowSlot
+import dev.droidtop.shell.gamepad.theme.handleEsDeGameListFaceAction
 import dev.droidtop.shell.gamepad.theme.gameSelectorSpecs
 import dev.droidtop.shell.gamepad.theme.EsDeGameSelections
 import dev.droidtop.shell.gamepad.theme.EsDeSystemContext
@@ -240,6 +241,27 @@ internal fun LibraryScreen(
         gamingNav.rememberFocus(id)
         gamingNav.openDetail(id)
     }
+    var favoriteBusy by remember(connection) { mutableStateOf(false) }
+    var favoriteResult by remember(connection) { mutableStateOf<Answer?>(null) }
+    fun themedGameAction(action: GamepadAction, game: Card): Boolean =
+        handleEsDeGameListFaceAction(
+            action,
+            showInfo = { openLibraryGame(game.id, null, playNow = false) },
+            toggleFavorite = toggle@{
+                if (favoriteBusy) return@toggle
+                favoriteBusy = true
+                favoriteResult = null
+                libraryScope.launch {
+                    try {
+                        val answer = connection.call { setFavourite(game.id, !game.favourite) }
+                        if (answer is Answer.Ok) connection.refreshGames()
+                        else favoriteResult = answer
+                    } finally {
+                        favoriteBusy = false
+                    }
+                }
+            },
+        )
     var focusSearchOnReturn by remember { mutableStateOf(false) }
     var saveSearch by remember { mutableStateOf("") }
     var saveKeys by remember { mutableStateOf(emptySet<String>()) }
@@ -414,11 +436,10 @@ internal fun LibraryScreen(
         when (press.action) {
             GamepadAction.START, GamepadAction.R2 ->
                 return@onPad shellMenus.handle(press.action, quickAvailable = connected)
-            GamepadAction.X -> {
+            GamepadAction.X, GamepadAction.Y -> {
                 if (page != "Library" || selected != null || libraryTheme == null) return@onPad false
-                val game = libraryCards?.firstOrNull { it.id == focusedLibraryGame && it.installed }
-                    ?: return@onPad false
-                openLibraryGame(game.id, null, playNow = true)
+                val game = libraryCards?.firstOrNull { it.id == focusedLibraryGame } ?: return@onPad false
+                return@onPad themedGameAction(press.action, game)
             }
             GamepadAction.B, GamepadAction.BACK -> when {
                 selected != null -> goBackFromDetail()
@@ -522,7 +543,10 @@ internal fun LibraryScreen(
                         ?.let { id -> libraryCards?.firstOrNull { it.id == id } }
                     val hints = buildList {
                         if (focusedCard != null) add(GamepadAction.A to "Open")
-                        if (focusedCard?.installed == true) add(GamepadAction.X to "Play now")
+                        if (focusedCard != null && libraryTheme != null) {
+                            add(GamepadAction.Y to "Info")
+                            add(GamepadAction.X to "Favorite")
+                        } else if (focusedCard?.installed == true) add(GamepadAction.X to "Play now")
                         add(GamepadAction.R2 to "Quick Menu")
                         if (selected != null) add(GamepadAction.B to "Back")
                     }
@@ -530,14 +554,17 @@ internal fun LibraryScreen(
                         hints = hints,
                         press = { action ->
                             when (action) {
-                                GamepadAction.A, GamepadAction.X -> if (focusedCard != null &&
-                                    (action == GamepadAction.A || focusedCard.installed)
-                                ) {
-                                    openLibraryGame(
-                                        focusedCard.id,
-                                        focusedLibraryCoordinates.visibleBoundsInRoot(),
-                                        playNow = action == GamepadAction.X,
-                                    )
+                                GamepadAction.A -> if (focusedCard != null) {
+                                    openLibraryGame(focusedCard.id, focusedLibraryCoordinates.visibleBoundsInRoot(), playNow = false)
+                                }
+                                GamepadAction.Y -> if (focusedCard != null && libraryTheme != null) {
+                                    themedGameAction(action, focusedCard)
+                                }
+                                GamepadAction.X -> if (focusedCard != null) {
+                                    if (libraryTheme != null) themedGameAction(action, focusedCard)
+                                    else if (focusedCard.installed) {
+                                        openLibraryGame(focusedCard.id, focusedLibraryCoordinates.visibleBoundsInRoot(), playNow = true)
+                                    }
                                 }
                                 GamepadAction.R2 -> openQuickMenu()
                                 GamepadAction.B -> goBackFromDetail()
@@ -644,6 +671,7 @@ internal fun LibraryScreen(
                                     })
                                 }
                             } else {
+                                favoriteResult?.let { AnswerMessage(it) }
                                 GamingSearchField(
                                     value = query,
                                     onValueChange = {
