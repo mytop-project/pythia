@@ -155,7 +155,8 @@ internal fun PythiaGamingHome(
     fun selectStripTab(index: Int) {
         shelfState.activityCursor.selectTab(index, tabs.size)
     }
-    OwnShoulders { step -> selectStripTab(shelfState.activityCursor.tab + step) }
+    val stepStripTab: (Int) -> Unit = { step -> shelfState.activityCursor.stepTab(step, tabs.size) }
+    OwnShoulders(stepStripTab)
     fun openStripCard(index: Int) {
         val card = tabs[shelfState.activityCursor.tab].cards.getOrNull(index) ?: return
         if (shelfState.activityCursor.tab == 0) onOpenGame(card.id, "home-strip", null, false)
@@ -347,8 +348,8 @@ internal fun PythiaGamingHome(
                                         onOpenGame(gameId, shelfId, positions[target].visibleBoundsInRoot(), action == GamepadAction.X)
                                     }
                                 }
-                                GamepadAction.L -> if (stripFocused) selectStripTab(shelfState.activityCursor.tab - 1)
-                                GamepadAction.R -> if (stripFocused) selectStripTab(shelfState.activityCursor.tab + 1)
+                                GamepadAction.L -> if (stripFocused) stepStripTab(-1)
+                                GamepadAction.R -> if (stripFocused) stepStripTab(1)
                                 GamepadAction.R2 -> onOpenQuickMenu()
                                 else -> Unit
                             }
