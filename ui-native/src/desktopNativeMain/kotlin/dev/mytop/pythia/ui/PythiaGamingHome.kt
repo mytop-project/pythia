@@ -35,10 +35,10 @@ import dev.droidtop.shell.gamepad.input.PadModality
 import dev.droidtop.shell.gamepad.input.onPad
 import dev.droidtop.shell.gamepad.pc.CardSize
 import dev.droidtop.shell.gamepad.pc.GamingHomeBand
+import dev.droidtop.shell.gamepad.pc.GamingHomeShelf
+import dev.droidtop.shell.gamepad.pc.recentGamesShelf
+import dev.droidtop.shell.gamepad.pc.mostPlayedHomeShelf
 import dev.droidtop.shell.gamepad.pc.GamingShelves
-import dev.droidtop.shell.gamepad.pc.SHELF_LIMIT
-import dev.droidtop.shell.gamepad.pc.SHELF_MOST_PLAYED
-import dev.droidtop.shell.gamepad.pc.SHELF_RECENT_GAMES
 import dev.droidtop.shell.gamepad.pc.rankMostPlayed
 import dev.droidtop.shell.gamepad.pc.rankRecentGames
 import dev.droidtop.shell.gamepad.pc.shelfFocusAfter
@@ -50,7 +50,7 @@ import kotlin.math.roundToLong
 import kotlin.time.Clock
 import kotlin.time.Instant
 
-private data class PythiaShelf(val id: String, val title: String, val games: List<Card>)
+private typealias PythiaShelf = GamingHomeShelf<Card>
 
 internal class PythiaHomeShelfState {
     val column = LazyListState()
@@ -108,7 +108,7 @@ internal fun PythiaGamingHome(
     val (restoreShelf, restoreItem) = remember(shown, restoreFocus, restoreShelfId) {
         if (restoreFocus == null) -1 to -1 else shelfFocusAfter(
             shown, restoreShelfId, restoreFocus, fallbackShelf = 0, fallbackItem = 0,
-            shelfId = PythiaShelf::id, entries = PythiaShelf::games, gameId = Card::id,
+            shelfId = { it.id }, entries = { it.games }, gameId = Card::id,
         )
     }
     val restoreRow = shown.getOrNull(restoreShelf)
@@ -139,9 +139,9 @@ internal fun PythiaGamingHome(
                 Box(Modifier.weight(1f).fillMaxSize()) {
                     GamingShelves(
                         shelves = shown,
-                        shelfId = PythiaShelf::id,
-                        shelfHeading = PythiaShelf::title,
-                        entries = PythiaShelf::games,
+                        shelfId = { it.id },
+                        shelfHeading = { it.title },
+                        entries = { it.games },
                         entryId = Card::id,
                         cardSize = cardSize,
                         cursorShelf = focused?.first,
@@ -262,8 +262,5 @@ private fun homeShelves(cards: List<Card>): List<PythiaShelf> {
         addedAt = { it.added?.let { date -> runCatching { Instant.parse(date).toEpochMilliseconds() }.getOrNull() } },
     )
     val mostPlayed = rankMostPlayed(cards, Card::title, Card::lastPlayed, Card::playcount)
-    return buildList {
-        if (recent.isNotEmpty()) add(PythiaShelf(SHELF_RECENT_GAMES, "Recent games", recent.take(SHELF_LIMIT)))
-        if (mostPlayed.size >= 2) add(PythiaShelf(SHELF_MOST_PLAYED, "Most played", mostPlayed.take(SHELF_LIMIT)))
-    }
+    return listOfNotNull(recentGamesShelf(recent), mostPlayedHomeShelf(mostPlayed))
 }
