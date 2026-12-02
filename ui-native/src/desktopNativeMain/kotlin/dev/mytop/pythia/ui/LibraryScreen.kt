@@ -3,6 +3,7 @@ package dev.mytop.pythia.ui
 import dev.droidtop.library.theme.EsDeThemeView
 import dev.droidtop.library.theme.primaryListElement
 import dev.droidtop.shell.gamepad.theme.helpRowSlot
+import dev.droidtop.shell.gamepad.theme.EsDeSystemContext
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -390,11 +391,23 @@ internal fun LibraryScreen(
         val homePrimary = themeViews["system"]?.primaryListElement()
         val libraryPrimary = themeViews["gamelist"]?.primaryListElement()
         val themedHome = page == "Home" && homePrimary != null && libraryCards != null
+        val systemContext = if (themedHome) remember(libraryCards, focusedHomeSystem, systemNames) {
+            val system = focusedHomeSystem?.takeIf { id -> libraryCards.orEmpty().any { id in it.systems } }
+            val games = libraryCards.orEmpty().filter { system == null || system in it.systems }
+            EsDeSystemContext(
+                name = system?.let { systemNames[it] ?: it } ?: "All games",
+                gameCount = games.size,
+                favoriteCount = games.count { it.favourite },
+                countsOnly = false,
+            )
+        } else null
         themeView?.let(themeBackdrops::get)?.takeIf { it.isNotEmpty() }?.let { layers ->
             val geometry = LocalShellWindow.current
             val gameId = if (themeView == "gamelist") selected ?: focusedLibraryGame else null
             val game = libraryCards?.firstOrNull { it.id == gameId }
-            PythiaThemeBackdrop(layers, geometry.widthDp.dp, geometry.heightDp.dp, connection, game, shellMenuOpen)
+            PythiaThemeBackdrop(
+                layers, geometry.widthDp.dp, geometry.heightDp.dp, connection, game, shellMenuOpen, systemContext,
+            )
         }
         Column(
             Modifier.fillMaxSize().focusRequester(pageFocus).focusGroup().padding(16.dp),

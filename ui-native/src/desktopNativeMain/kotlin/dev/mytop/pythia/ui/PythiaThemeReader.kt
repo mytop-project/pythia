@@ -28,7 +28,9 @@ import dev.droidtop.shell.gamepad.DroidtopTypography
 import dev.droidtop.shell.gamepad.gamingTextureBrush
 import dev.droidtop.shell.gamepad.isCapsOnlyFont
 import dev.droidtop.shell.gamepad.withFamilies
+import dev.droidtop.shell.gamepad.theme.EsDeSystemContext
 import dev.droidtop.shell.gamepad.theme.EsDeThemeText
+import dev.droidtop.shell.gamepad.theme.resolveThemeText
 import dev.droidtop.shell.gamepad.theme.EsDeClockFace
 import dev.droidtop.shell.gamepad.theme.formatEsDeClock
 import dev.droidtop.shell.gamepad.theme.rememberEsDeClockEpochMillis
@@ -136,8 +138,8 @@ internal fun loadPythiaThemeAppearance(path: String, aspectRatio: Float?): Pythi
                 entry == 0L && when (element.type) {
                     "image" -> element.boolOrNull("tile") != true || esDeImageGradient(element) != null
                     "clock" -> true
-                    "text" -> element.strOrNull("metadata") in listOf(null, "name", "favorite", "playtime") &&
-                        element.strOrNull("systemdata") == null
+                    "text" -> element.strOrNull("metadata") in listOf(null, "name", "favorite", "playtime") ||
+                        element.strOrNull("systemdata") != null
                     else -> false
                 }
             }
@@ -208,6 +210,7 @@ internal fun PythiaThemeBackdrop(
     connection: PythiaConnection,
     game: Card?,
     menuOpen: Boolean,
+    system: EsDeSystemContext?,
 ) {
     Box(Modifier.fillMaxSize().clipToBounds()) {
         layers.forEach { (element, bitmap, mediaTypes, font) ->
@@ -221,11 +224,10 @@ internal fun PythiaThemeBackdrop(
                             ?.let { hours -> (hours * 3_600).roundToLong() } ?: 0L
                         playtimeLabel(seconds, it.lastPlayed, it.playcount)
                     }
-                    else -> element.strOrNull("text")
+                    else -> null
                 }
-                val text = (if (element.strOrNull("metadata") == null) value else value ?: element.strOrNull("defaultValue"))
-                    ?: return@forEach
-                EsDeThemeText(element, width, height, text, fontFamily = font, resetKey = game?.id)
+                val text = element.resolveThemeText(value, system) ?: return@forEach
+                EsDeThemeText(element, width, height, text, fontFamily = font, resetKey = game?.id ?: system?.name)
                 return@forEach
             }
             val gradient = esDeImageGradient(element)
