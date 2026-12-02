@@ -55,10 +55,9 @@ internal fun PythiaQuickMenu(
         dialog = { _, panel -> panel() },
         onPanelOpened = { cue(UiSound.PANEL_OPEN) },
         onPanelClosed = { cue(UiSound.PANEL_CLOSE) },
-        onStep = { changed -> if (changed) cue(UiSound.TAB) },
+        onStep = { changed -> cue(if (changed) UiSound.TAB else UiSound.BUMP) },
         onShortcutHandled = { PadModality.padDriving() },
         capturePanelFocus = true,
-        useHostHintLabels = true,
     ) { section, close ->
         Box(Modifier.weight(1f).padding(horizontal = LocalShellWindow.current.edgePadding)) {
             content(section, close)
