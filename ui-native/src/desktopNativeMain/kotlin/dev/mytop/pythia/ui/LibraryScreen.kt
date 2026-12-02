@@ -96,7 +96,6 @@ import dev.droidtop.shell.gamepad.input.onPad
 import dev.droidtop.shell.gamepad.input.ShellMenuState
 import dev.droidtop.shell.gamepad.input.ShellMenus
 import dev.droidtop.shell.gamepad.GamingHintBar
-import dev.droidtop.shell.gamepad.LocalGamingHintLabels
 import dev.droidtop.shell.gamepad.GamingSearchField
 import dev.droidtop.shell.gamepad.QuickSection
 import dev.droidtop.shell.gamepad.GamingFactRow
@@ -139,7 +138,6 @@ import dev.droidtop.shell.gamepad.pc.GridFollow
 import dev.droidtop.shell.gamepad.pc.GRID_FOLLOW_MS
 import dev.droidtop.shell.gamepad.LocalShellWindow
 import dev.droidtop.shell.gamepad.ShellWindow
-import dev.droidtop.shell.gamepad.pc.GamingPageActionBand
 import dev.droidtop.shell.gamepad.pc.GamingPrimaryAction
 import dev.droidtop.shell.gamepad.QuickGlyph
 import dev.droidtop.shell.gamepad.QuickGlyphIcon
@@ -152,13 +150,12 @@ import dev.droidtop.shell.gamepad.pc.PageStatusTone
 import dev.droidtop.shell.gamepad.pc.GamingPageFolderActions
 import dev.droidtop.shell.gamepad.pc.GamingPageFolderControls
 import dev.droidtop.shell.gamepad.pc.GamingDetailMetadata
+import dev.droidtop.shell.gamepad.pc.GamingFocusedGamePage
 import dev.droidtop.shell.gamepad.pc.GamingGameNotes
 import dev.droidtop.shell.gamepad.pc.GamingPagePositions
 import dev.droidtop.shell.gamepad.pc.PageButton
 import dev.droidtop.shell.gamepad.pc.rememberGamingPageFocus
-import dev.droidtop.shell.gamepad.pc.GamingGamePageLayout
 import dev.droidtop.shell.gamepad.pc.GamingPageActions
-import dev.droidtop.shell.gamepad.pc.gamePageHints
 import dev.droidtop.shell.gamepad.pc.gamingSourceLinkFact
 import dev.droidtop.shell.gamepad.pc.gamingExtraFact
 import dev.droidtop.shell.gamepad.pc.gamingActivityFact
@@ -173,7 +170,6 @@ import dev.droidtop.shell.gamepad.input.SystemBrowserHints
 import dev.droidtop.shell.gamepad.input.themedGameListHints
 import dev.droidtop.shell.gamepad.pc.PageTab
 import dev.droidtop.shell.gamepad.pc.rememberGamingPageTabsState
-import dev.droidtop.shell.gamepad.pc.pageButtons
 import dev.droidtop.shell.gamepad.pc.StripFact
 import dev.mytop.pythia.ui.backend.Card
 import dev.mytop.pythia.ui.backend.GetGameDetailResult
@@ -2529,25 +2525,6 @@ private fun GamePage(
             },
         )
     }
-    val detailHints = if (pageActions != null && !menuOrDialogOpen && !editingNotes) {
-        activeHintPairs(gamePageHints(
-            primaryVerb = primary.label,
-            primaryAvailable = { playAvailable },
-            confirmAvailable = { false },
-        ))
-    } else emptyList()
-    val currentHintAction by rememberUpdatedState<(GamepadAction) -> Unit> { action ->
-        if (detailHints.any { it.first == action }) {
-            pageActions?.shortcut(
-                action,
-                onStepTab = { selectTab(detailTabs.index + it) },
-                onOptionsShortcut = { openGameOptions() },
-            )
-        }
-    }
-    val pressHint = remember(id) { { action: GamepadAction -> currentHintAction(action) } }
-    SideEffect { publishHints(detailHints, pressHint) }
-    val tabHintLabels: (GamepadAction) -> String = LocalGamingHintLabels.current ?: { it.name }
     if (keyboardSmoke != null && detail is TypedAnswer.Ok) {
         LaunchedEffect(id, detailTab) {
             uiLog("ui: rendered game detail id=$id tab=${detailTab.name}")
@@ -2560,33 +2537,34 @@ private fun GamePage(
         }
     }
     val game = (detail as? TypedAnswer.Ok)?.value?.fields
-    GamingGamePageLayout(
+    GamingFocusedGamePage(
         pageState = detailPageState,
         pageTabs = detailTabs,
-        modifier = Modifier.gamingThemeGround().onPad(preview = true) { press ->
-            if (menuOrDialogOpen || editingNotes) return@onPad false
-            val actions = pageActions ?: return@onPad false
-            val handled = actions.shortcut(
-                action = press.action,
-                onStepTab = { selectTab(detailTabs.index + it) },
-                onOptionsShortcut = { openGameOptions() },
-            )
-            if (handled) PadModality.padDriving()
-            handled
-        },
-        arrangement = Arrangement.spacedBy(12.dp),
-        ready = game != null,
-        shoulderGlyphs = true,
+        focus = pageFocus,
+        primary = GamingPrimaryAction(
+            verb = when {
+                busy -> "Working…"
+                refreshingControls -> "Checking game status…"
+                runningStatusError != null -> "Game status unavailable"
+                alreadyRunning -> "Running"
+                launchStatusChecks > 0 -> "Starting…"
+                else -> primary.label
+            },
+            detailText = primary.reason.orEmpty(),
+            pressable = playAvailable,
+        ),
+        favourite = game?.favourite == true,
+        hasRunWith = primary.canChooseLaunch,
+        strip = listOfNotNull(primary.runnerName?.let { StripFact("Runs with", it) }),
+        actions = pageActions,
+        secondaryEnabled = !busy,
+        shortcutsEnabled = !menuOrDialogOpen && !editingNotes,
+        backLabel = backLabel,
+        onBack = onBack,
         onSelectTab = ::selectTab,
-        previousLabel = tabHintLabels(GamepadAction.L),
-        nextLabel = tabHintLabels(GamepadAction.R),
-        useComposeFocus = true,
-        leadingControl = {
-            TextButton(
-                onClick = onBack,
-                modifier = pageFocus.backModifier,
-            ) { Text(backLabel) }
-        },
+        onOptionsShortcut = { openGameOptions() },
+        publishHints = publishHints,
+        modifier = Modifier.gamingThemeGround(),
         hero = {
             if (game != null) {
                 val roles by produceState(artworkRoles.toSet(), connection, id, artworkRoles) {
@@ -2632,33 +2610,7 @@ private fun GamePage(
                 }
             }
         },
-        actions = {
-            GamingPageActionBand(
-                primaryAction = GamingPrimaryAction(
-                    verb = when {
-                        busy -> "Working…"
-                        refreshingControls -> "Checking game status…"
-                        runningStatusError != null -> "Game status unavailable"
-                        alreadyRunning -> "Running"
-                        launchStatusChecks > 0 -> "Starting…"
-                        else -> primary.label
-                    },
-                    detailText = primary.reason.orEmpty(),
-                    pressable = playAvailable,
-                ),
-                favourite = game?.favourite == true,
-                buttons = pageButtons(hasEditMetadata = false, hasRunWith = primary.canChooseLaunch),
-                selectedButton = null,
-                useComposeFocus = true,
-                strip = listOfNotNull(primary.runnerName?.let { StripFact("Runs with", it) }),
-                portrait = LocalShellWindow.current.portrait,
-                secondaryEnabled = !busy,
-                primaryModifier = pageFocus.primaryModifier,
-                runWithModifier = pageFocus.runWithModifier,
-                optionsModifier = pageFocus.optionsModifier,
-                onPlayPlaced = pageFocus::placePrimary,
-                onPress = { pageActions?.press(it) },
-            )
+        launchStatus = {
             val playState = play
             when (playState) {
                 null -> LoadingStatus("Reading launch options…")
