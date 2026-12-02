@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.platform.Typeface
 import dev.droidtop.lib.ui.tokens.ThemePalette
@@ -50,6 +51,8 @@ import org.jetbrains.skia.Data
 import org.jetbrains.skia.Font as SkiaFont
 import org.jetbrains.skia.FontMgr
 import org.jetbrains.skia.Image as SkiaImage
+import org.jetbrains.skia.Surface
+import org.jetbrains.skia.svg.SVGDOM
 import dev.droidtop.library.theme.EsDeTheme
 import dev.droidtop.library.theme.EsDeImageTypes
 import dev.droidtop.library.theme.EsDeThemeElement
@@ -74,6 +77,7 @@ import nl.adaptivity.xmlutil.xmlStreaming
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.math.roundToLong
+import kotlin.math.roundToInt
 import kotlin.time.Instant
 
 internal fun readPythiaTheme(
@@ -118,17 +122,8 @@ internal fun loadPythiaThemeAppearance(path: String, aspectRatio: Float?): Pythi
     val palette = mapEsDeGamingPalette(theme, isFile = { asset ->
         assets.getOrPut(asset) { readFileBytes(asset, 4 * 1024 * 1024) }?.isNotEmpty() == true
     })
-    val texture = palette.textureImagePath?.let { assets[it] }?.let { encoded ->
-        runCatching {
-            val image = SkiaImage.makeFromEncoded(encoded)
-            try {
-                if (image.width in 1..1024 && image.height in 1..1024) {
-                    gamingTextureBrush(image.toComposeImageBitmap())
-                } else null
-            } finally {
-                image.close()
-            }
-        }.getOrNull()
+    val texture = palette.textureImagePath?.let { path ->
+        assets[path]?.let { decodeThemeArtwork(path, it, maxSide = 1_024) }?.let(::gamingTextureBrush)
     }
     val body = palette.bodyFontPath?.let { loadThemeFont(it, assets[it], measureCaps = true) }
     val display = if (palette.displayFontPath == palette.bodyFontPath) body
@@ -141,7 +136,7 @@ internal fun loadPythiaThemeAppearance(path: String, aspectRatio: Float?): Pythi
             view,
             bitmapForPath = { asset ->
                 backdropBitmaps.getOrPut(asset) {
-                    assets.getOrPut(asset) { readFileBytes(asset, 4 * 1024 * 1024) }?.let(::decodeBackdrop)
+                    assets.getOrPut(asset) { readFileBytes(asset, 4 * 1024 * 1024) }?.let { decodeThemeArtwork(asset, it) }
                 }
             },
             fontForPath = { asset ->
@@ -234,16 +229,58 @@ internal fun PythiaThemeSource.gamelistAppearance(systemId: String?, label: Stri
 }
 
 internal fun loadThemedHomeImage(path: String): ImageBitmap? =
-    readFileBytes(path, 4 * 1024 * 1024)?.let(::decodeBackdrop)
+    readFileBytes(path, 4 * 1024 * 1024)?.let { decodeThemeArtwork(path, it) }
 
-private fun decodeBackdrop(bytes: ByteArray): ImageBitmap? = runCatching {
+private fun decodeThemeArtwork(path: String, bytes: ByteArray, maxSide: Int = 4_096): ImageBitmap? = runCatching {
+    if (path.endsWith(".svg", ignoreCase = true)) return@runCatching decodeThemeSvg(bytes, maxSide)
     val image = SkiaImage.makeFromEncoded(bytes)
     try {
-        if (image.width in 1..4096 && image.height in 1..4096) image.toComposeImageBitmap() else null
+        if (image.width in 1..maxSide && image.height in 1..maxSide) image.toComposeImageBitmap() else null
     } finally {
         image.close()
     }
 }.getOrNull()
+
+@Suppress("DEPRECATION")
+private fun decodeThemeSvg(bytes: ByteArray, maxSide: Int): ImageBitmap? {
+    val data = Data.makeFromBytes(bytes)
+    try {
+        val document = SVGDOM(data)
+        try {
+            val root = document.root ?: return null
+            val intrinsic = document.containerSize
+            val viewBox = root.viewBox
+            val width = intrinsic.x.takeIf { it.isFinite() && it > 0f }
+                ?: viewBox?.width?.takeIf { it.isFinite() && it > 0f } ?: 300f
+            val height = intrinsic.y.takeIf { it.isFinite() && it > 0f }
+                ?: viewBox?.height?.takeIf { it.isFinite() && it > 0f } ?: 150f
+            val longest = maxOf(width, height)
+            val target = longest.coerceIn(256f, minOf(maxSide, 2_048).toFloat())
+            val scale = target / longest
+            val surface = Surface.makeRasterN32Premul(
+                (width * scale).roundToInt().coerceAtLeast(1),
+                (height * scale).roundToInt().coerceAtLeast(1),
+            )
+            try {
+                document.setContainerSize(width, height)
+                surface.canvas.scale(scale, scale)
+                document.render(surface.canvas)
+                val snapshot = surface.makeImageSnapshot()
+                try {
+                    return snapshot.toComposeImageBitmap()
+                } finally {
+                    snapshot.close()
+                }
+            } finally {
+                surface.close()
+            }
+        } finally {
+            document.close()
+        }
+    } finally {
+        data.close()
+    }
+}
 
 internal data class ThemeGameMetadata(val gameId: String, val values: Map<String, String>, val rating: Float?)
 
@@ -465,9 +502,13 @@ internal fun probeGamingTheme(path: String, expectAssets: Boolean = false): Int 
         check(gamelist.layers.any { it.element.type == "rating" && it.icons.size == 2 }) { "No rating icon pair was decoded." }
         check(gamelist.layers.any { it.element.type == "datetime" && it.font != null }) { "No last-played date layer was read." }
         check(gamelist.layers.any { it.element.type == "badges" && it.icons.isNotEmpty() }) { "No favorite badge icon was decoded." }
-        val logo = systemTheme.systemLogoPaths()
-            .firstOrNull()?.takeIf { it.endsWith("/fixture.png") }
-        check(logo != null && loadThemedHomeImage(logo) != null) { "No system-specific logo was decoded." }
+        val logo = systemTheme.systemLogoPaths().firstOrNull()?.takeIf { it.endsWith("/fixture.svg") }
+        val image = checkNotNull(logo?.let(::loadThemedHomeImage)) { "No system-specific SVG logo was decoded." }
+        check(image.width == image.height * 2) { "The SVG logo's aspect ratio changed." }
+        val pixels = image.toPixelMap()
+        check(pixels[image.width / 2, image.height / 2].red > 0.9f && pixels[0, 0].alpha == 0f) {
+            "The SVG logo did not render its expected fill and transparent margin."
+        }
         val layers = appearance.backdrops["system"].orEmpty()
         check(layers.any { it.element.type == "image" && it.bitmap != null }) { "No backdrop image was decoded." }
         check(layers.any { it.element.type == "text" && it.font != null }) { "No backdrop font was decoded." }

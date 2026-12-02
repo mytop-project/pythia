@@ -58,10 +58,15 @@ if [ "$(uname -s)" = Linux ]; then
     cp "$(dirname "$theme")/assets/images/background.png" "$theme_data/pattern.png"
     cp "$theme_data/pattern.png" "$theme_data/fixture.png"
     cp "$(dirname "$theme")/assets/fonts/bold.ttf" "$theme_data/theme-font.ttf"
+    cat > "$theme_data/fixture.svg" <<'SVG'
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 40">
+  <rect x="10" y="5" width="60" height="30" fill="red"/>
+</svg>
+SVG
     cat > "$theme_data/theme.xml" <<'XML'
 <theme>
   <view name="system">
-    <carousel name="systems"><staticImage>./${system.theme}.png</staticImage><fontPath>theme-font.ttf</fontPath></carousel>
+    <carousel name="systems"><staticImage>./${system.theme}.svg</staticImage><fontPath>theme-font.ttf</fontPath></carousel>
     <image name="background">
       <pos>0 0</pos><size>1 1</size><color>202830</color><tile>true</tile><path>pattern.png</path>
     </image>
