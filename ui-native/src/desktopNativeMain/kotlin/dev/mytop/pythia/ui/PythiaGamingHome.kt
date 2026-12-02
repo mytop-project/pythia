@@ -41,6 +41,7 @@ import dev.droidtop.shell.gamepad.pc.mostPlayedHomeShelf
 import dev.droidtop.shell.gamepad.pc.GamingShelves
 import dev.droidtop.shell.gamepad.pc.rankMostPlayed
 import dev.droidtop.shell.gamepad.pc.rankRecentGames
+import dev.droidtop.shell.gamepad.pc.ShelfItemFocus
 import dev.droidtop.shell.gamepad.pc.shelfFocusAfter
 import dev.mytop.pythia.ui.backend.Card
 import kotlinx.coroutines.Dispatchers
@@ -54,7 +55,7 @@ private typealias PythiaShelf = GamingHomeShelf<Card>
 
 internal class PythiaHomeShelfState {
     val column = LazyListState()
-    val rememberedItems = mutableStateMapOf<String, Pair<String, Int>>()
+    val rememberedItems = mutableStateMapOf<String, ShelfItemFocus>()
     private val rows = mutableMapOf<String, LazyListState>()
 
     fun row(id: String): LazyListState = rows.getOrPut(id) { LazyListState() }
@@ -93,11 +94,7 @@ internal fun PythiaGamingHome(
         LoadingStatus("Loading games…")
         return
     }
-    fun rememberedIndex(row: PythiaShelf): Int? {
-        val (gameId, previousIndex) = rememberedItems[row.id] ?: return null
-        val index = row.games.indexOfFirst { it.id == gameId }
-        return index.takeIf { it >= 0 } ?: previousIndex.coerceIn(0, row.games.lastIndex.coerceAtLeast(0))
-    }
+    fun rememberedIndex(row: PythiaShelf): Int? = rememberedItems[row.id]?.resolve(row.games, Card::id)
     val focused = remember(shown, focusedGame) {
         focusedGame?.let { (shelfId, gameId) ->
             val shelf = shown.indexOfFirst { it.id == shelfId }
@@ -218,7 +215,7 @@ internal fun PythiaGamingHome(
                                         if (it.isFocused) {
                                             focusedGame = key
                                             if (pendingMove == key) pendingMove = null
-                                            rememberedItems[shelfId] = card.id to item
+                                            rememberedItems[shelfId] = ShelfItemFocus(card.id, item)
                                             if (restoreTarget == card.id && restoreShelf == shelf) onFocusRestored()
                                         }
                                     },
