@@ -39,10 +39,10 @@ internal fun DevicesPage(
     var sharingRefresh by remember(connection) { mutableStateOf<Int?>(null) }
     var savingDevice by remember(connection) { mutableStateOf<String?>(null) }
     var deviceChangeResult by remember(connection) { mutableStateOf<Pair<String, Answer>?>(null) }
-    var found by remember { mutableStateOf<Answer?>(null) }
-    var result by remember { mutableStateOf<Answer?>(null) }
-    var status by remember { mutableStateOf<Answer?>(null) }
-    var invitation by remember { mutableStateOf<Answer?>(null) }
+    var found by remember(connection, backendGeneration) { mutableStateOf<Answer?>(null) }
+    var result by remember(connection, backendGeneration) { mutableStateOf<Answer?>(null) }
+    var status by remember(connection, backendGeneration) { mutableStateOf<Answer?>(null) }
+    var invitation by remember(connection, backendGeneration) { mutableStateOf<Answer?>(null) }
     var mode by remember(connection, backendGeneration) { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -133,8 +133,8 @@ internal fun DevicesPage(
     }
     val deviceListCurrent = connected && deviceListGeneration == backendGeneration &&
         devices != null && devicesError == null && !retryingDevices
-    var pairingPollFailed by remember(connection, mode) { mutableStateOf(false) }
-    var offerSession by remember(connection, mode) { mutableStateOf<PythiaSession?>(null) }
+    var pairingPollFailed by remember(connection, backendGeneration, mode) { mutableStateOf(false) }
+    var offerSession by remember(connection, backendGeneration, mode) { mutableStateOf<PythiaSession?>(null) }
     // Serialize withdrawal while this connection survives. A lost IPC client still needs a backend-owned offer lease.
     LaunchedEffect(connection, backendGeneration, mode) {
         val activeMode = mode
@@ -284,7 +284,7 @@ internal fun DevicesPage(
                         scope.launch {
                             try {
                                 val discovered = session.call { findComputers() }
-                                if (mode == "compare") found = discovered
+                                if (mode == "compare" && offerSession === session) found = discovered
                             } finally {
                                 findingComputers = false
                                 busy = false
@@ -309,7 +309,7 @@ internal fun DevicesPage(
                         scope.launch {
                             try {
                                 val picked = session.call { pickComputer(computer) }
-                                if (mode == "compare") result = picked
+                                if (mode == "compare" && offerSession === session) result = picked
                             } finally {
                                 pickingComputer = null
                                 busy = false
