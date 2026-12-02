@@ -68,7 +68,12 @@ fun main(args: Array<String>) {
     }
     if ("--probe" in args) exitProcess(probe())
     if ("--watch" in args) exitProcess(watch())
-    val themeFile = args.indexOf("--theme-file").takeIf { it >= 0 }?.let { args.getOrNull(it + 1) }
+    val themeOption = args.indexOf("--theme-file")
+    val themeFile = if (themeOption >= 0) {
+        args.getOrNull(themeOption + 1)
+    } else {
+        environmentVariable("PYTHIA_GAMING_THEME")?.takeIf(String::isNotBlank)
+    }
     val smoke = "--smoke" in args
     var smokePassed = false
     application {
@@ -119,7 +124,8 @@ fun main(args: Array<String>) {
                         }
                     }
                     val palette = remember(theme, lightAppearance) {
-                        mapEsDeGamingPalette(theme, lightAppearance.takeIf { theme == null })
+                        val themed = theme?.let { mapEsDeGamingPalette(it) }
+                        themed?.takeIf { it.declared } ?: defaultGamingPalette(lightAppearance)
                     }
                     val geometry = ShellWindow(maxWidth.value.toInt(), maxHeight.value.toInt(), padPresent = controllerLabels != null)
                     CompositionLocalProvider(LocalPythiaControllerLabels provides controllerLabels) {
