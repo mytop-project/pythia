@@ -2203,7 +2203,7 @@ class Backend:
 
         result = play.play(game_id, self._entries_of(game_id))
         if result.get("status") == "ok" and result.get("url"):
-            if not desktop_open.open_web(result["url"]):
+            if not desktop_open.open_store_uri(result["url"]):
                 store = {"steam": "Steam", "gog": "GOG Galaxy", "egs": "The Epic Games Launcher"}.get(
                     result.get("via") or "", "Its launcher"
                 )

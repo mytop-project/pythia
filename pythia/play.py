@@ -224,7 +224,7 @@ def state(game_id: str, entries: list[dict] | None = None) -> dict:
 
 def play(game_id: str, entries: list[dict] | None = None) -> dict:
     """Starts the game the way state() says. Steam's start is a ``url`` the
-    front end opens (steam://rungameid/<id>); a runner start runs Pythia's
+    backend hands to the desktop (steam://rungameid/<id>); a runner start runs Pythia's
     own ``pythia:rungameid`` in a process of its own."""
     entries = entries if entries is not None else _entries(game_id)
     current = state(game_id, entries)

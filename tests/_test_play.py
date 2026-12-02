@@ -6,6 +6,8 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase, mock
 
 from pythia import play
+from pythia.ui.backend import Backend
+from pythia.util import desktop_open
 
 
 def entry(system="me", path="/games/Tiny", runner=None, ids=(), updates=()):
@@ -80,6 +82,31 @@ class PlayTest(TestCase):
             ):
                 self.assertEqual(play.play("g1"), {"status": "ok", "via": "runner"})
             run.assert_called_once_with("g1", "Tiny Game")
+
+    def test_linux_backend_passes_steam_launch_to_the_desktop_handler(self):
+        backend = mock.Mock()
+        backend._entries_of.return_value = [entry(ids=[("steam", "620")])]
+        with (
+            mock.patch.object(play, "get_system_uuid", return_value="me"),
+            mock.patch.object(play, "_steam_here", return_value=True),
+            mock.patch.object(desktop_open.sys, "platform", "linux"),
+            mock.patch.object(desktop_open.subprocess, "run") as run,
+        ):
+            run.return_value.returncode = 0
+            result = Backend.play_game(backend, "g1")
+            self.assertEqual((result["status"], result["via"]), ("ok", "steam"))
+            run.assert_called_once_with(["xdg-open", "steam://rungameid/620"], check=False, timeout=15)
+
+            run.return_value.returncode = 3
+            result = Backend.play_game(backend, "g1")
+            self.assertEqual(result, {"status": "error", "message": "Steam did not open. Is it installed?"})
+
+    def test_store_launcher_rejects_other_schemes(self):
+        with mock.patch.object(desktop_open, "_open_desktop_target") as launch:
+            self.assertFalse(desktop_open.open_store_uri("https://store.steampowered.com/app/620"))
+            self.assertFalse(desktop_open.open_store_uri("file:///tmp/game"))
+            self.assertFalse(desktop_open.open_store_uri("steam:///620"))
+            launch.assert_not_called()
 
     def test_a_disabled_slot_does_not_start_anything(self):
         off = {"status": "ok", "primary": {"action": "install", "enabled": False, "reason": play.NO_INSTALL}}
