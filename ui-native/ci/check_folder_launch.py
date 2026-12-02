@@ -1,10 +1,11 @@
-"""Exercise the real Pythia backend's Linux folder launch in an isolated library."""
+"""Exercise Linux folder launch or --steam-fixture over an isolated Pythia backend channel."""
 
 import os
 import subprocess
 import sys
 from pathlib import Path
 from time import monotonic, sleep
+from unittest.mock import patch
 
 from pythia import instance
 from pythia.ipc import host, transport
@@ -33,6 +34,9 @@ def folder_fixture() -> dict:
 
 
 def main() -> None:
+    if sys.argv[1:] == ["--steam-fixture"]:
+        check_steam_fixture()
+        return
     record = folder_fixture()
     if sys.argv[1:] == ["--seed-only"]:
         save_entry_and_sync_cache(record)
@@ -91,6 +95,73 @@ def check_launch(client: Client, game_id: str) -> None:
             return
         sleep(0.1)
     raise AssertionError("The launched game did not clear from the running list and publish both lifecycle events.")
+
+
+def check_steam_fixture() -> None:
+    """Mock only the Steam environment and desktop handoff, keeping the observer and IPC live."""
+    from pythia import running_external
+    from pythia.util import desktop_open
+    from pythia.util.steam import config
+    from pythia.util.steam.vdfutils import to_vdf
+
+    syncdb()
+    game_id = "steam-fixture"
+    steam = Path(os.environ["PYTHIA_DATA_DIR"]) / game_id
+    apps = steam / "steamapps"
+    apps.mkdir(parents=True)
+    registry = steam / "registry.vdf"
+    registry.write_text("", encoding="utf-8")
+    address = transport.address()
+    with (
+        patch.object(config, "STEAM_DATA_DIRS", (str(steam),)),
+        patch.object(running_external, "_steam_registry_files", return_value=[registry]),
+        patch.object(desktop_open, "open_store_uri", return_value=True) as handoff,
+    ):
+        server = host.start(Backend(), where=address)
+        assert server is not None, "Pythia did not start its backend channel"
+        try:
+            with Client(instance.channel_key(), where=address) as client:
+                save_entry_and_sync_cache({
+                    "game_id": game_id,
+                    "system_uuid": get_system_uuid(),
+                    "canonical_name": "Steam IPC fixture",
+                    "platform_ids": [{"platform": "steam", "id": "000620"}],
+                    "versions": [{"version": "1", "variants": [{"id": "steam-variant", "path": str(apps)}]}],
+                })
+                refreshed = client.call("reload_games")
+                assert [card["id"] for card in refreshed["games"]] == [game_id], refreshed
+                ready = client.call("get_play_state", [game_id])
+                assert ready["primary"]["appid"] == "620" and ready["primary"]["enabled"], ready
+                launched = client.call("play_game", [game_id])
+                assert launched["via"] == "steam" and launched["url"] == "steam://rungameid/620", launched
+                handoff.assert_called_once_with("steam://rungameid/620")
+                assert client.call("get_running_games")["games"] == []
+
+                state = {"Registry": {"HKCU": {"Software": {"Valve": {"Steam": {"RunningAppID": "620"}}}}}}
+                registry.write_text(to_vdf(state), encoding="utf-8")
+                await_steam_state(client, game_id, running=True)
+                registry.write_text("", encoding="utf-8")
+                await_steam_state(client, game_id, running=False)
+        finally:
+            running_external.stop()
+            server.stop()
+    print("Pythia verified the Steam handoff and observed start/stop over its backend channel.")
+
+
+def await_steam_state(client: Client, game_id: str, *, running: bool) -> None:
+    event_name = "gameStarted" if running else "gameStopped"
+    deadline = monotonic() + 12
+    while monotonic() < deadline:
+        answer = client.call("get_running_games")
+        assert answer["status"] == "ok", answer
+        games = [game for game in answer["games"] if game["game_id"] == game_id]
+        observed = any(event["event"] == event_name and event["args"][0]["game_id"] == game_id for event in client.events)
+        if observed and bool(games) == running:
+            if running:
+                assert len(games) == 1 and games[0]["via"] == "steam" and not games[0]["quittable"], games
+            return
+        sleep(0.1)
+    raise AssertionError(f"Did not observe {event_name} and the corresponding Steam running state for {game_id}.")
 
 
 if __name__ == "__main__":
