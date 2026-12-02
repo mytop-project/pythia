@@ -412,9 +412,9 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
                     },
                     onActivity = { page = "Activity" },
                 )
-                "Save backups" -> key(selected) {
+                "Save backups" -> key(connection, s.generation, selected) {
                     SaveBackupsPage(
-                        connection, initialQuery = saveSearch, gameKeys = saveKeys, gameId = selected,
+                        connection, s.generation, initialQuery = saveSearch, gameKeys = saveKeys, gameId = selected,
                         onBack = if (selected != null) ({ page = "Library" }) else null,
                         onShowAll = if (selected != null) ({
                             selected = null

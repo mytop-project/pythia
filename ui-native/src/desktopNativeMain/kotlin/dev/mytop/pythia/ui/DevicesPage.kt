@@ -524,6 +524,7 @@ internal fun DevicesPage(
 @Composable
 internal fun SaveBackupsPage(
     connection: PythiaConnection,
+    backendGeneration: Long,
     initialQuery: String = "",
     gameKeys: Set<String> = emptySet(),
     gameId: String? = null,
@@ -543,7 +544,7 @@ internal fun SaveBackupsPage(
     val scope = rememberCoroutineScope()
     suspend fun refreshBackups() {
         if (gameId != null) {
-            when (val detail = connection.gameDetail(gameId)) {
+            when (val detail = connection.gameDetail(gameId, backendGeneration)) {
                 is TypedAnswer.Ok -> {
                     currentGameKeys = detail.value.saveKeys.orEmpty().toSet()
                     gameLookupError = null
@@ -551,7 +552,7 @@ internal fun SaveBackupsPage(
                 is TypedAnswer.Other -> gameLookupError = detail.answer
             }
         }
-        val snapshot = connection.call { getSaveBackups() }
+        val snapshot = connection.callForGeneration(backendGeneration) { getSaveBackups() }
         if (snapshot is Answer.Ok) answer = snapshot
         refreshError = snapshot.takeUnless { it is Answer.Ok }
     }
@@ -580,7 +581,7 @@ internal fun SaveBackupsPage(
                 scope.launch {
                     try {
                         result = null
-                        result = connection.call { if (gameId == null) backUpSavesNow() else backUpGameSaves(gameId) }
+                        result = connection.callForGeneration(backendGeneration) { if (gameId == null) backUpSavesNow() else backUpGameSaves(gameId) }
                         refreshBackups()
                     } finally { working = null }
                 }
@@ -709,7 +710,7 @@ internal fun SaveBackupsPage(
                 working = "Restoring saves…"
                 scope.launch {
                     try {
-                        restoreResult = connection.call { restoreSaveCopy(copyKey, copyPath, copy["title"]?.text().orEmpty()) }
+                        restoreResult = connection.callForGeneration(backendGeneration) { restoreSaveCopy(copyKey, copyPath, copy["title"]?.text().orEmpty()) }
                         refreshBackups()
                     } finally { working = null }
                 }
