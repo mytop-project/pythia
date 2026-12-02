@@ -51,7 +51,7 @@ def check_window(executable: Path) -> None:
 def main() -> None:
     from pythia.ui.startup_error import bundled_frontend
 
-    root = Path(sys.executable).parent
+    root = Path(sys.executable).resolve().parent
     executable = bundled_frontend()
     assert executable.is_file() and os.access(executable, os.X_OK), f"Missing or non-executable shared UI: {executable}"
     if sys.argv[1:] == ["--window-only"]:
