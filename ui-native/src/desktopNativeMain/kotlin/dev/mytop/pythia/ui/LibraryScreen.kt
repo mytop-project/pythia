@@ -159,6 +159,7 @@ import dev.droidtop.shell.gamepad.pc.rememberGamingPageFocus
 import dev.droidtop.shell.gamepad.pc.GamingGamePageLayout
 import dev.droidtop.shell.gamepad.pc.GamingPageActions
 import dev.droidtop.shell.gamepad.pc.gamePageHints
+import dev.droidtop.shell.gamepad.pc.gamingExtraFact
 import dev.droidtop.shell.gamepad.pc.gamingActivityFact
 import dev.droidtop.shell.gamepad.pc.gamingPageActivity
 import dev.droidtop.shell.gamepad.pc.gamingPlayTime
@@ -2831,9 +2832,12 @@ private fun GamePage(
                         )
                     }
                     PageTab.EXTRAS -> {
-                        item {
-                            TextButton(onClick = { showingScreenshots = true }) { Text("Screenshots…") }
-                            TextButton(onClick = { editingCollections = true }) { Text("Edit collections…") }
+                        val extras = listOf(
+                            gamingExtraFact("Screenshots…", onActivate = { showingScreenshots = true }),
+                            gamingExtraFact("Edit collections…", onActivate = { editingCollections = true }),
+                        )
+                        items(extras, key = { "extras:${it.title}" }) { fact ->
+                            GamingDetailFactRow(fact, onSelect = fact.onActivate, useComposeFocus = true)
                         }
                     }
                     PageTab.DETAILS -> {
