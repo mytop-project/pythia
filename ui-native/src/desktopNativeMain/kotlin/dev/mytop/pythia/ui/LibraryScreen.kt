@@ -12,6 +12,7 @@ import dev.droidtop.shell.gamepad.theme.EsDeViewSlide
 import dev.droidtop.shell.gamepad.theme.rememberEsDeViewSnapshot
 import dev.droidtop.shell.gamepad.theme.EsDeTransitionContext
 import dev.droidtop.shell.gamepad.theme.EsDeLayerMotion
+import dev.droidtop.shell.gamepad.theme.esDeStationaryLayer
 import dev.droidtop.shell.gamepad.theme.motionIn
 import dev.droidtop.shell.gamepad.theme.helpRowSlot
 import dev.droidtop.shell.gamepad.theme.handleEsDeGameListFaceAction
@@ -2081,9 +2082,7 @@ private fun PythiaLibraryBackdropPass(
                 layers.forEach { layer ->
                     val motion = layer.element.motionIn(transition)
                     if (motion != EsDeLayerMotion.HIDDEN) {
-                        val position = if (motion == EsDeLayerMotion.STATIONARY && transition != null) {
-                            Modifier.graphicsLayer { translationY = -transition.displacement * size.height }
-                        } else Modifier
+                        val position = Modifier.esDeStationaryLayer(motion, transition)
                         key(layer.element.key) {
                             PythiaThemeBackdrop(
                                 listOf(layer), geometry.widthDp.dp, geometry.heightDp.dp,
