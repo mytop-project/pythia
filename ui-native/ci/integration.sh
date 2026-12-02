@@ -163,7 +163,11 @@ stop_server
 
 if [ "$WINDOW" = "--window" ]; then
   echo "== 4. the window, under Xvfb, against the live Backend"
-  DATA="$TMP/pythia-window"
+  DATA=$(mktemp -d "$TMP/pythia-window.XXXXXX")
+  export XDG_CONFIG_HOME="$DATA/config" XDG_DATA_HOME="$DATA/data"
+  export XDG_CACHE_HOME="$DATA/cache" XDG_STATE_HOME="$DATA/state"
+  export PYTHIA_DATADIR_OVERRIDE="$DATA/datadir"
+  PYTHIA_DATA_DIR="$DATA" python -I "$ROOT/ui-native/ci/check_folder_launch.py" --seed-only
   PYTHIA_SERVE_EMIT=gamesChanged start_server "$DATA" "$OUT/server-window.log"
   export PYTHIA_DATA_DIR="$DATA" LIBGL_ALWAYS_SOFTWARE=1 SDL_VIDEODRIVER=x11
   export OUT BIN ROOT
@@ -211,7 +215,7 @@ if [ "$WINDOW" = "--window" ]; then
   '
   cat "$OUT/ui.log"
   cat "$OUT/ui.exit"
-  grep -q '^ui: rendered library games=[0-9]' "$OUT/ui.log"
+  grep -q '^ui: rendered library games=1$' "$OUT/ui.log"
   grep -q '^ui: loaded bundled Gaming Mode theme$' "$OUT/ui.log"
   grep -q '^ui: reached Quick Menu Downloads$' "$OUT/ui.log"
   grep -q '^ui: reached Library filters$' "$OUT/ui.log"

@@ -16,7 +16,7 @@ from pythia.identity import get_system_uuid
 from pythia.ui.backend import Backend
 
 
-def main() -> None:
+def folder_fixture() -> dict:
     syncdb()
     game_dir = Path(os.environ["PYTHIA_DATA_DIR"]) / "launch-fixture"
     game_dir.mkdir()
@@ -24,12 +24,20 @@ def main() -> None:
     executable.write_text("#!/bin/sh\nsleep 30\n", encoding="utf-8")
     executable.chmod(0o700)
     game_id = "launch-fixture"
-    record = {
+    return {
         "game_id": game_id,
         "system_uuid": get_system_uuid(),
         "canonical_name": "Launch fixture",
         "versions": [{"version": "1", "variants": [{"id": "launch-fixture-variant", "path": str(game_dir)}]}],
     }
+
+
+def main() -> None:
+    record = folder_fixture()
+    if sys.argv[1:] == ["--seed-only"]:
+        save_entry_and_sync_cache(record)
+        return
+    game_id = record["game_id"]
     address = transport.address()
     backend = Backend()
     server = host.start(backend, where=address)
