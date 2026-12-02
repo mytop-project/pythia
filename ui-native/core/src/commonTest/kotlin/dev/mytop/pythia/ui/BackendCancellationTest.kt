@@ -57,6 +57,7 @@ class BackendCancellationTest {
     @Test
     fun aFailedWriteNotifiesOnceAndRejectsTheQueuedRequest() = runTest {
         var writes = 0
+        var streamCloses = 0
         val closures = mutableListOf<String>()
         val stream = object : Stream {
             override fun read(buffer: ByteArray): Int = -1
@@ -64,7 +65,7 @@ class BackendCancellationTest {
                 writes++
                 throw StreamException("The stream disconnected.")
             }
-            override fun close() = Unit
+            override fun close() { streamCloses++ }
         }
         val channel = BackendChannel(
             stream, this, onClosed = { closures.add(it) }, ioDispatcher = StandardTestDispatcher(testScheduler),
@@ -76,6 +77,10 @@ class BackendCancellationTest {
         assertEquals("closed", assertIs<Answer.Error>(first.await()).code)
         assertEquals("closed", assertIs<Answer.Error>(queued.await()).code)
         assertEquals(1, writes)
+        assertEquals(1, streamCloses)
+        assertEquals("The stream disconnected.", channel.closed)
+        channel.close()
+        assertEquals(1, streamCloses)
         assertEquals(listOf("The stream disconnected."), closures)
     }
 
