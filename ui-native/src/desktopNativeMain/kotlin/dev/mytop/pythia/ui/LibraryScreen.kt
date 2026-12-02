@@ -2211,7 +2211,10 @@ private fun GamePage(
                 runningStatusError = null
                 val runningEntries = active.value.games.filter { it.gameId == id }
                 runningQuittable = runningEntries.takeIf { it.isNotEmpty() }?.any { it.quittable }
-                if (runningEntries.isNotEmpty()) finishLaunchCheck("Game is running.")
+                val expectedSteam = pendingLaunch?.fields?.get("via")?.text() == "steam"
+                if (runningEntries.any { !expectedSteam || it.via == "steam" }) {
+                    finishLaunchCheck("Game is running.")
+                }
                 if (runningEntries.isEmpty()) {
                     quitRequest?.let { answer ->
                         if (gameActionResult?.first === answer) gameActionResult = answer to "Game closed."
@@ -2224,10 +2227,6 @@ private fun GamePage(
                 runningStatusError = active.answer
             }
         }
-    }
-    // The shell reads running games independently of the detail page's metadata and launch options.
-    LaunchedEffect(observedRunning, pendingLaunch) {
-        if (observedRunning) finishLaunchCheck("Game is running.")
     }
     // Game start and stop events refresh the details through libraryRevision.
     // Probe only during the handoff to a launcher, before a start is known.
@@ -2467,7 +2466,7 @@ private fun GamePage(
                     if (playing) {
                         pendingLaunch = launched
                         // Steam may be starting its client or preparing the game before it reports an active app.
-                        launchStatusChecks = if (launchFields?.get("via")?.text() == "steam") 15 else 5
+                        launchStatusChecks = if (launchFields?.get("via")?.text() == "steam") 30 else 5
                     }
                     connection.refreshGames()
                     reload()
