@@ -7,6 +7,7 @@ import dev.droidtop.library.theme.EsDeViewTransition
 import dev.droidtop.library.theme.primaryListElement
 import dev.droidtop.library.theme.strOrNull
 import dev.droidtop.shell.gamepad.theme.EsDeAnimatedViews
+import dev.droidtop.shell.gamepad.theme.EsDeViewFade
 import dev.droidtop.shell.gamepad.theme.rememberEsDeViewSnapshot
 import dev.droidtop.shell.gamepad.theme.EsDeTransitionContext
 import dev.droidtop.shell.gamepad.theme.EsDeLayerMotion
@@ -21,6 +22,7 @@ import kotlinx.coroutines.withContext
 import dev.droidtop.shell.gamepad.theme.GameSelector
 import dev.droidtop.shell.gamepad.theme.EsDeViewLayer
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.focusGroup
@@ -47,6 +49,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
@@ -571,15 +574,27 @@ internal fun LibraryScreen(
     fun goBackFromDetail() {
         if (page == "Save backups") page = "Library" else requestDetailBack()
     }
+    val systemViewFade = remember { EsDeViewFade() }
+    fun switchSystemView(transition: EsDeViewTransition, changeView: () -> Unit) {
+        if (systemViewFade.running) return
+        val themed = themeViews["system"]?.primaryListElement() != null && themeViews["gamelist"] != null
+        if (themed && themeTransitions[transition] == EsDeTransitionAnimation.FADE) {
+            libraryScope.launch { systemViewFade.swap(changeView) }
+        } else {
+            changeView()
+        }
+    }
     fun goBackFromLibrary(): Boolean {
         if (gamingNav.detailId != null) {
             goBackFromDetail()
         } else if (page == "Library" && hasHomeGroup()) {
-            if (keyboardSmoke != null) keyboardSystemReturnTarget = gamingNav.groupKey
-            gamingNav.back()
-            systemFilter = null
-            returnFocus = null
-            page = "Home"
+            switchSystemView(EsDeViewTransition.GAMELIST_TO_SYSTEM) {
+                if (keyboardSmoke != null) keyboardSystemReturnTarget = gamingNav.groupKey
+                gamingNav.back()
+                systemFilter = null
+                returnFocus = null
+                page = "Home"
+            }
         } else {
             return false
         }
@@ -686,7 +701,7 @@ internal fun LibraryScreen(
             }
         }
     }
-    Box(Modifier.fillMaxSize().onPreviewKeyEvent {
+    Box(Modifier.fillMaxSize().blockGamingPageInput(systemViewFade.running).onPreviewKeyEvent {
         if (screensaverMode != ScreensaverMode.OFF) idleTimer.noteInput()
         false
     }.then(
@@ -942,11 +957,13 @@ internal fun LibraryScreen(
                                                 }
                                             },
                                             onOpenSystem = { system ->
-                                                clearLibraryFilters()
-                                                gamingNav.openSection(GamingSection.HOME)
-                                                gamingNav.openGroup(systemGroup(system))
-                                                returnFocus = gamingNav.focusHere
-                                                page = "Library"
+                                                switchSystemView(EsDeViewTransition.SYSTEM_TO_GAMELIST) {
+                                                    clearLibraryFilters()
+                                                    gamingNav.openSection(GamingSection.HOME)
+                                                    gamingNav.openGroup(systemGroup(system))
+                                                    returnFocus = gamingNav.focusHere
+                                                    page = "Library"
+                                                }
                                             },
                                         )
                                     }
@@ -1485,6 +1502,9 @@ internal fun LibraryScreen(
         val windowLayers = remember(themeLayers) { themeLayers.filter { it.pass == EsDeViewLayer.WINDOW } }
         if (!themedHome && windowLayers.isNotEmpty()) {
             PythiaThemeWindow(windowLayers, themeGeometry.widthDp.dp, themeGeometry.heightDp.dp, shellMenuOpen)
+        }
+        if (systemViewFade.running) {
+            Box(Modifier.matchParentSize().graphicsLayer { alpha = systemViewFade.opacity }.background(Color.Black))
         }
         val runningCards = remember(connected, runningIds, libraryCards) {
             if (!connected) emptyList() else {
