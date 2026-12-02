@@ -190,7 +190,7 @@ class PythiaConnection(
 
     /** Tries again now rather than at the next interval. */
     fun retryNow() {
-        retry.trySend(Unit)
+        if (_state.value is PythiaState.Unavailable) retry.trySend(Unit)
     }
 
     private suspend fun run(): Unit = coroutineScope {
@@ -225,6 +225,8 @@ class PythiaConnection(
                     var readingInfo: Job? = null
                     try {
                         _state.value = PythiaState.Ready(opened.hello, null, generation = session.generation)
+                        // A retry clicked during an automatic attempt has already succeeded.
+                        retry.tryReceive()
                         refreshing = launch {
                             updateGames(current)
                             for (ignored in refresh) updateGames(current)
