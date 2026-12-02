@@ -49,6 +49,7 @@ from pythia import (
     scanning,
 )
 from pythia.database import games as games_db
+from pythia.gaming_services import GamingServices
 from pythia.identity import get_setting, get_system_uuid, set_setting
 from pythia.ipc import results as ipc_results
 from pythia.ipc.declarations import Event, method
@@ -199,8 +200,10 @@ class Backend:
         on_quit: Callable[[], None] | None = None,
         choose_path: Callable[[str, bool], str] | None = None,
         pad_reader: Callable[[Callable[[str], None]], Any] | None = None,
+        services: GamingServices | None = None,
     ):
         super().__init__()
+        self._gaming = services or GamingServices()
         self._on_quit = on_quit
         self._choose_path = choose_path
         self._pad_reader = pad_reader
@@ -252,7 +255,7 @@ class Backend:
         self._log_handler = _UiLogHandler(self)
         logger.addHandler(self._log_handler)
         self.refresh_games()
-        running.TRACKER.subscribe(self._on_running_game)
+        self._gaming.launcher.subscribe(self._on_running_game)
         # Games running that Pythia did not start (Steam's, or already running when Pythia came up) are read from
         # Steam's own state and the operating system's processes, and told like the ones it started.
         self._running_observer = running_external.watch(self._library_records, get_system_uuid(), running.TRACKER)
@@ -520,8 +523,8 @@ class Backend:
             for gid, entries in sorted(games.items())
         ]
         with self._lock:
-            cards = gaming_api.cards(records, get_system_uuid())
-            version = gaming_api.version(cards)
+            cards = self._gaming.library.cards(records, get_system_uuid())
+            version = self._gaming.library.version(cards)
             self._games = records
             self._games_by_id = {record["game_id"]: record for record in records}
             self._cards = cards
@@ -2077,31 +2080,26 @@ class Backend:
         """``start_in`` (auto, desktop, handheld or last), ``shell`` (the one to
         start in now) and ``device`` (whether this is a handheld, and its
         maker and model)."""
-        from pythia import start_shell
-
-        device = start_shell.detect()
+        shell = self._gaming.shell
+        device = shell.device()
         return {
             "status": "ok",
-            "start_in": start_shell.start_in(),
-            "shell": start_shell.initial_shell(device),
+            "start_in": shell.start_in(),
+            "shell": shell.initial_shell(device),
             "device": device,
         }
 
     @method("string", returns="answer")
     @_guarded
     def set_start_in(self, value: str):
-        from pythia import start_shell
-
-        start_shell.set_start_in(value)
+        self._gaming.shell.set_start_in(value)
         return {"status": "ok", "start_in": value}
 
     @method("string", returns="answer")
     @_guarded
     def remember_shell(self, shell: str):
         """A confirmed, deliberate switch of shell (A4), what "Remember last" starts in."""
-        from pythia import start_shell
-
-        start_shell.remember(shell)
+        self._gaming.shell.remember(shell)
         return {"status": "ok"}
 
     # ---- the game page's primary slot (pythia.play; UX review A12) -------------
@@ -2118,9 +2116,7 @@ class Backend:
     def get_play_state(self, game_id: str):
         """Play, Install or Update for the game page's primary slot, each with
         whether it can run and why not, and the game's store page."""
-        from pythia import play
-
-        return play.state(game_id, self._entries_of(game_id))
+        return self._gaming.launcher.state(game_id, self._entries_of(game_id))
 
     @method(returns="answer")
     @_guarded
@@ -2217,18 +2213,14 @@ class Backend:
     def get_launch_choices(self, game_id: str):
         """What "Choose how it runs" offers for a folder game: the programs in
         its folder, what Play starts now, and the ways it can run here."""
-        from pythia import play
-
-        return play.launch_choices(game_id)
+        return self._gaming.launcher.choices(game_id)
 
     @method("string", "string", "string", returns="answer")
     @_guarded
     def set_launch(self, game_id: str, exe: str, via: str):
         """Keeps what Play starts for a folder game; an empty exe goes back to
         Pythia's own pick."""
-        from pythia import play
-
-        result = play.set_launch(game_id, exe, via)
+        result = self._gaming.launcher.set_choice(game_id, exe, via)
         if result.get("status") == "ok":
             self.refresh_games()
         return result
@@ -2238,9 +2230,7 @@ class Backend:
     def play_game(self, game_id: str):
         """Starts the game: through Steam (its steam:// link), Pythia's runner, or
         a folder game's own program (natively, or through Wine)."""
-        from pythia import play
-
-        result = play.play(game_id, self._entries_of(game_id))
+        result = self._gaming.launcher.play(game_id, self._entries_of(game_id))
         if result.get("status") == "ok" and result.get("url"):
             if not desktop_open.open_web(result["url"]):
                 store = {"steam": "Steam", "gog": "GOG Galaxy", "egs": "The Epic Games Launcher"}.get(
@@ -3919,7 +3909,7 @@ class Backend:
 
         with self._lock:
             version, cards = self._games_version, self._cards
-        return ui_contract.ok("get_game_systems", version=version, systems=gaming_api.systems(cards))
+        return ui_contract.ok("get_game_systems", version=version, systems=self._gaming.library.systems(cards))
 
     @method("string", returns="answer")
     @_guarded
@@ -3929,12 +3919,12 @@ class Backend:
         from base64 import b64encode
 
         game = self._game_of(game_id)
-        path, _ = gaming_api.art_path(game.get("entries") or [], "cover") if game else (None, None)
+        path, _ = self._gaming.library.art_path(game.get("entries") or [], "cover") if game else (None, None)
         if path is None:
             return self._unavailable("get_game_thumbnail", "This game has no cover.")
         try:
             info = path.stat()
-            pixels = gaming_api.cover_thumbnail(path, (info.st_mtime_ns, info.st_ctime_ns, info.st_size))
+            pixels = self._gaming.library.cover_thumbnail(path, (info.st_mtime_ns, info.st_ctime_ns, info.st_size))
         except OSError:
             return self._unavailable("get_game_thumbnail", "This cover could not be read.")
         if pixels is None:
@@ -3962,7 +3952,7 @@ class Backend:
         game = self._game_of(game_id)
         if game is None:
             return ui_contract.error(f"No game {game_id} in the library", slot="get_game_detail", code="no-such-game")
-        return _jsonable(ui_contract.ok("get_game_detail", **gaming_api.detail(game, get_system_uuid())))
+        return _jsonable(ui_contract.ok("get_game_detail", **self._gaming.library.detail(game, get_system_uuid())))
 
     @method("string", "string", returns="answer")
     @_guarded
@@ -3977,7 +3967,7 @@ class Backend:
         game = self._game_of(game_id)
         if game is None:
             return ui_contract.error(f"No game {game_id} in the library", slot="get_game_art", code="no-such-game")
-        return gaming_api.art(game.get("entries") or [], role)
+        return self._gaming.library.art(game.get("entries") or [], role)
 
     @method("string", "string", "integer", "integer", returns="answer")
     @_guarded
@@ -3993,7 +3983,7 @@ class Backend:
         game = self._game_of(game_id)
         if game is None:
             return ui_contract.error(f"No game {game_id} in the library", slot="get_game_art_data", code="no-such-game")
-        return gaming_api.art_bytes(game.get("entries") or [], role, offset, length)
+        return self._gaming.library.art_bytes(game.get("entries") or [], role, offset, length)
 
     @method("string", returns="answer")
     @_guarded
@@ -4009,7 +3999,7 @@ class Backend:
         game = self._game_of(game_id)
         if game is None:
             return ui_contract.error(f"No game {game_id} in the library", slot="get_game_art_list", code="no-such-game")
-        return _jsonable(ui_contract.ok("get_game_art_list", **gaming_api.art_list(game.get("entries") or [])))
+        return _jsonable(ui_contract.ok("get_game_art_list", **self._gaming.library.art_list(game.get("entries") or [])))
 
     @method("any", returns="answer")
     @_guarded
@@ -4150,7 +4140,7 @@ class Backend:
 
         return ui_contract.ok(
             "get_running_games",
-            games=running.TRACKER.games(),
+            games=self._gaming.launcher.running(),
             scope="Games Pythia started, games Steam says it is running, and games found running by their folder",
         )
 
@@ -4163,8 +4153,8 @@ class Backend:
         Steam started (Steam ends it), and for one Pythia has no hold of."""
         from pythia.ipc import ui_contract
 
-        if not running.TRACKER.quit(game_id):
-            return self._unavailable("quit_game", running.TRACKER.why_not(game_id))
+        if not self._gaming.launcher.quit(game_id):
+            return self._unavailable("quit_game", self._gaming.launcher.why_not_quit(game_id))
         self._record("info", "pythia", f"Asked {game_id} to end", "quit_game")
         return ui_contract.ok("quit_game", game_id=game_id, asked=True)
 
