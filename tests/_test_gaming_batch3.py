@@ -495,6 +495,7 @@ class BatchThreeSlotsTest(TestCase):
             return {"status": "ok", "game_id": str(path), "candidates": {"suggested": None}}
 
         with (
+            tempfile.TemporaryDirectory(dir=self.data.name) as scan_root,
             mock.patch.object(scanning, "_discover_roots", return_value=iter(roots(6))),
             mock.patch.object(scanning, "_rom_folders", return_value={}),
             mock.patch.object(scanning, "_launcher_rule", return_value=lambda folder: False),
@@ -502,8 +503,9 @@ class BatchThreeSlotsTest(TestCase):
             mock.patch.object(scanning.library, "enabled_plugins", return_value=[]),
             mock.patch.object(scanning.engine, "enabled_plugins", return_value=[]),
         ):
-            backend.start_scan("/g/games")
-            job = backend._jobs[0]["id"]
+            answer = backend.start_scan(scan_root)
+            self.assertEqual(answer["status"], "ok", answer)
+            job = answer["job"]
             self.assertTrue(self.finished(job))
         self.assertEqual(len(done), 2)
         self.assertTrue(self.job(job)["cancelled"])
