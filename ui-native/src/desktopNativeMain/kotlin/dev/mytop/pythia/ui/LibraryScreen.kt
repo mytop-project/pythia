@@ -666,16 +666,6 @@ internal fun LibraryScreen(
     val runningIds = runningGames.keys
     val launchFeedback = remember(connection, selected) { GamingLaunchFeedbackState<GamingLaunchPresentation>() }
     val launchPresentation = launchFeedback.current
-    if (keyboardSmoke != null) {
-        LaunchedEffect(selected, runningIds, launchPresentation, launchFeedback.attempt) {
-            val gameId = selected
-            if (gameId != null && gameId in runningIds && launchFeedback.attempt > 0 && launchPresentation == null) {
-                uiLog("ui: backend reports running game id=$gameId")
-                uiLog("ui: launch feedback cleared id=$gameId")
-                keyboardSmoke?.report(GamingSmokeStep.LAUNCH)
-            }
-        }
-    }
     val homeSystems = remember(libraryCards, systemNames) {
         val ids = libraryCards.orEmpty().flatMap { it.systems }.filter(String::isNotBlank).distinct()
         orderGamingSystems(ids) { systemNames.systemDisplayName(it) }
@@ -2233,12 +2223,12 @@ private fun GamePage(
     val scope = rememberCoroutineScope()
     val gameLauncher = remember(connection) { PythiaGameLauncher(connection) }
     val reloadLock = remember(connection, id) { Mutex() }
-    fun finishLaunchCheck(message: String? = null) {
+    fun finishLaunchCheck(message: String) {
         val request = pendingLaunch ?: return
         pendingLaunch = null
         launchStatusChecks = 0
         launchFeedback.dismiss(request.feedbackAttempt)
-        if (message != null && gameActionResult?.first === request.answer) gameActionResult = request.answer to message
+        if (gameActionResult?.first === request.answer) gameActionResult = request.answer to message
     }
     suspend fun refreshRunningStatus() {
         when (val active = connection.runningGames()) {
@@ -2246,9 +2236,15 @@ private fun GamePage(
                 runningStatusError = null
                 val runningEntries = active.value.games.filter { it.gameId == id }
                 runningQuittable = runningEntries.takeIf { it.isNotEmpty() }?.any { it.quittable }
-                val expectedSteam = pendingLaunch?.answer?.fields?.get("via")?.text() == "steam"
-                if (runningEntries.any { !expectedSteam || it.via == "steam" }) {
+                val launch = pendingLaunch
+                val expectedSteam = launch?.answer?.fields?.get("via")?.text() == "steam"
+                if (launch != null && active.value.confirmsLaunch(id, expectedSteam)) {
                     finishLaunchCheck("Game is running.")
+                    if (keyboardSmoke != null) {
+                        uiLog("ui: backend reports running game id=$id")
+                        uiLog("ui: launch feedback cleared id=$id")
+                        keyboardSmoke.report(GamingSmokeStep.LAUNCH)
+                    }
                 }
                 if (runningEntries.isEmpty()) {
                     quitRequest?.let { answer ->

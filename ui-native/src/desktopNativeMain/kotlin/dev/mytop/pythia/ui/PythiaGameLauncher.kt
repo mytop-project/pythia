@@ -37,9 +37,7 @@ internal fun probeLaunch(gameId: String, steam: Boolean = false): Int = runBlock
             suspend fun gameRunning(requireSteam: Boolean = false): Boolean {
                 val running = connection.runningGames()
                 check(running is TypedAnswer.Ok) { "Pythia could not read the running games: $running" }
-                return running.value.games.any {
-                    it.gameId == gameId && (!requireSteam || (it.via == "steam" && !it.quittable))
-                }
+                return running.value.confirmsLaunch(gameId, requireSteam)
             }
 
             val appId = if (steam) {

@@ -2,6 +2,7 @@ package dev.mytop.pythia.ui
 
 import dev.droidtop.lib.ui.contract.Answer
 import dev.droidtop.lib.ui.format.GameAction
+import dev.mytop.pythia.ui.backend.GetRunningGamesResult
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.*
 
@@ -20,6 +21,23 @@ class GameActionsTest {
         assertTrue(state.starting)
         assertFalse(state.enabled)
         assertEquals("Starting…", state.label)
+    }
+
+    @Test fun steamConfirmationRequiresItsOwnRunningRecordForTheSelectedGame() {
+        val snapshot = answer("""
+            {"scope":"test","games":[
+                {"game_id":"folder","via":"process","started_at":null,"pid":12,"quittable":true},
+                {"game_id":"quittable","via":"steam","started_at":null,"pid":13,"quittable":true},
+                {"game_id":"steam-game","via":"steam","started_at":null,"pid":null,"quittable":false}
+            ]}
+        """.trimIndent()).typed(GetRunningGamesResult.serializer())
+        val running = assertIs<TypedAnswer.Ok<GetRunningGamesResult>>(snapshot).value
+
+        assertTrue(running.confirmsLaunch("folder", requireSteam = false))
+        assertFalse(running.confirmsLaunch("folder", requireSteam = true))
+        assertFalse(running.confirmsLaunch("quittable", requireSteam = true))
+        assertFalse(running.confirmsLaunch("missing", requireSteam = true))
+        assertTrue(running.confirmsLaunch("steam-game", requireSteam = true))
     }
 
     @Test fun installUsesTheBackendsActionAndUnknownActionsNeverRun() {
