@@ -98,8 +98,6 @@ import dev.droidtop.shell.gamepad.gamingSearchMove
 import dev.droidtop.shell.gamepad.GamingSearchResultRow
 import dev.droidtop.shell.gamepad.GamingSearchField
 import dev.droidtop.shell.gamepad.QuickSection
-import dev.droidtop.shell.gamepad.GamingQuickTile
-import dev.droidtop.shell.gamepad.GamingQuickTileGrid
 import dev.droidtop.shell.gamepad.GamingScreenshotGallery
 import dev.droidtop.shell.gamepad.gamingMetadataFacts
 import dev.droidtop.library.settings.ScreensaverContent
@@ -1751,31 +1749,14 @@ internal fun LibraryScreen(
                         },
                     )
                     QuickSection.PLUGINS -> PluginsPage(connection)
-                    QuickSection.SYSTEM -> Column {
-                        PythiaQuickStatusHeader()
-                        GamingQuickTileGrid(modifier = Modifier.weight(1f)) {
-                            item(key = "settings") {
-                                GamingQuickTile(
-                                    label = "Settings",
-                                    glyph = QuickGlyph.SETTINGS,
-                                    opens = true,
-                                    onClick = {
-                                        gamingNav.back()
-                                        page = "Settings"
-                                        close()
-                                    },
-                                )
-                            }
-                            item(key = "activity") {
-                                GamingQuickTile(
-                                    label = "Activity",
-                                    glyph = QuickGlyph.GAUGE,
-                                    opens = true,
-                                    onClick = openActivity,
-                                )
-                            }
-                        }
-                    }
+                    QuickSection.SYSTEM -> PythiaQuickSystemPane(
+                        onSettings = {
+                            gamingNav.back()
+                            page = "Settings"
+                            close()
+                        },
+                        onActivity = openActivity,
+                    )
                     else -> Unit
                 }
             }
