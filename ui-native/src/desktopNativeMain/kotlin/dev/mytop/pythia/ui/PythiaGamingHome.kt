@@ -95,6 +95,7 @@ internal fun PythiaGamingHome(
     onOpenLibrary: () -> Unit,
     onOpenUpdates: () -> Unit,
     onOpenSystem: (String) -> Unit,
+    onSearch: () -> Unit,
     onOpenQuickMenu: () -> Unit,
     onOpenQuickDownloads: () -> Unit,
     onOpenDownloads: () -> Unit,
@@ -370,6 +371,7 @@ internal fun PythiaGamingHome(
                                 add(GamepadAction.L to "Previous tab")
                                 add(GamepadAction.R to "Next tab")
                             }
+                            if (cards != null) add(GamepadAction.Y to "Search")
                             add(GamepadAction.R2 to "Quick Menu")
                         },
                         press = { action ->
@@ -383,6 +385,7 @@ internal fun PythiaGamingHome(
                                 }
                                 GamepadAction.L -> if (stripFocused) stepStripTab(-1)
                                 GamepadAction.R -> if (stripFocused) stepStripTab(1)
+                                GamepadAction.Y -> onSearch()
                                 GamepadAction.R2 -> onOpenQuickMenu()
                                 else -> Unit
                             }

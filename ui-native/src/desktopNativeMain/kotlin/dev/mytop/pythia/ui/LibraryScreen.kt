@@ -744,7 +744,7 @@ internal fun LibraryScreen(
     val libraryPrimary = libraryTheme?.primaryListElement()
     val themedGroupList = connected && page == "Library" && selected == null &&
         hasHomeGroup() && libraryTheme != null && libraryCards != null
-    var themedSearchOpen by remember(themedGroupList) { mutableStateOf(false) }
+    var gameSearchOpen by remember(page, themedGroupList) { mutableStateOf(false) }
     var restoreGroupedFocus by remember(themedGroupList, gamingNav.groupKey) { mutableStateOf(false) }
     if (keyboardSmoke != null) {
         val group = gamingNav.groupKey?.takeIf { themedGroupList }
@@ -767,8 +767,9 @@ internal fun LibraryScreen(
     }
 
     fun openLibrarySearch() {
-        if (themedGroupList) {
-            themedSearchOpen = true
+        if (page == "Home" || themedGroupList) {
+            saveMenuReturn()
+            gameSearchOpen = true
         } else {
             menuReturn = null
             focusSearchOnReturn = true
@@ -785,7 +786,7 @@ internal fun LibraryScreen(
     } else {
         RestoreGamingFocus(
             menuReturn, focusRoute,
-            ready = !shellMenuOpen && !themedSearchOpen && windowFocused,
+            ready = !shellMenuOpen && !gameSearchOpen && windowFocused,
             group = pageFocus,
             fallback = fallbackFocus,
             label = "Gaming Mode menu",
@@ -808,7 +809,7 @@ internal fun LibraryScreen(
         onConsumed = { screensaverReturn = null },
     )
     val screensaverAllowed = windowFocused && connected && runningIds.isEmpty() && !shellMenuOpen &&
-        launchPresentation == null && selected == null && !filteringLibrary && !sortingLibrary && !libraryOptionsOpen && !themedSearchOpen &&
+        launchPresentation == null && selected == null && !filteringLibrary && !sortingLibrary && !libraryOptionsOpen && !gameSearchOpen &&
         !managingCollections && (page == "Home" || page == "Library")
     GamingIdleScreensaver(
         timer = idleTimer,
@@ -860,6 +861,10 @@ internal fun LibraryScreen(
                 openLibraryOptions()
             }
             GamepadAction.X, GamepadAction.Y -> {
+                if (page == "Home" && press.action == GamepadAction.Y && connected && libraryCards != null) {
+                    openLibrarySearch()
+                    return@onPad true
+                }
                 if (page != "Library" || selected != null) return@onPad false
                 if (libraryTheme == null) {
                     if (press.action != GamepadAction.Y) return@onPad false
@@ -1001,7 +1006,7 @@ internal fun LibraryScreen(
                     ?.removePrefix("system:")
                 val showingDetail = page == "Library" && selected != null
                 val hints = when {
-                    themedHome -> activeHintPairs(SystemBrowserHints)
+                    themedHome -> activeHintPairs(SystemBrowserHints) + (GamepadAction.Y to "Search")
                     page == "Library" && selected == null && libraryTheme != null ->
                         activeHintPairs(themedGameListHints(
                             gameUnderCursor = { focusedCard != null },
@@ -1036,7 +1041,9 @@ internal fun LibraryScreen(
                             themedHome -> openHomeSystem(focusedHomeSystem)
                             else -> activateFocusedCard(action)
                         }
-                        GamepadAction.X, GamepadAction.Y, GamepadAction.L2 -> if (selected != null) {
+                        GamepadAction.X, GamepadAction.Y, GamepadAction.L2 -> if (action == GamepadAction.Y && themedHome) {
+                            openLibrarySearch()
+                        } else if (selected != null) {
                             pressDetailHint?.invoke(action)
                         } else if (action == GamepadAction.Y && libraryTheme == null && page == "Library") {
                             openLibrarySearch()
@@ -1148,6 +1155,7 @@ internal fun LibraryScreen(
                                                 gamingNav.openDetail(gameId)
                                                 auxiliaryPage = null
                                             },
+                                            onSearch = ::openLibrarySearch,
                                             onOpenQuickMenu = ::openQuickMenu,
                                             onOpenQuickDownloads = ::openQuickDownloads,
                                             onOpenDownloads = ::openDownloads,
@@ -1838,27 +1846,33 @@ internal fun LibraryScreen(
             }
         }
     }
-    if (themedSearchOpen && themedGroupList) {
-        var draft by remember { mutableStateOf(query) }
-        val matches = remember(sortedLibraryCards, draft.text) {
+    if (gameSearchOpen && (page == "Home" || themedGroupList)) {
+        val searchingFromHome = page == "Home"
+        val searchCards = if (searchingFromHome) libraryCards.orEmpty() else sortedLibraryCards
+        var draft by remember { mutableStateOf(if (searchingFromHome) TextFieldValue() else query) }
+        val matches = remember(searchCards, draft.text) {
             if (draft.text.isBlank()) emptyList()
             else {
                 val filter = GamingSearch(draft.text.trim(), normalize = ::normalizeSearchText)
-                sortedLibraryCards.asSequence().filter { filter.matches(it.title) }.take(12).toList()
+                searchCards.asSequence().filter { filter.matches(it.title) }.take(12).toList()
             }
         }
         var result by remember(draft.text, matches) { mutableStateOf(-1) }
         fun applySearch(game: Card? = null) {
+            if (searchingFromHome) {
+                clearLibraryFilters()
+                gamingNav.openSection(GamingSection.PC_GAMES)
+            }
             gridFollow.typed(draft.text.trim(), searchClock.elapsedNow().inWholeMilliseconds)
             gridFollow.flush()?.let { search = it }
             query = draft
             menuReturn = null
             searchSubmitted = game == null
-            themedSearchOpen = false
+            gameSearchOpen = false
             if (game != null) openLibraryGame(game.id, origin = null, playNow = false)
         }
         val focus = remember { FocusRequester() }
-        Dialog(onDismissRequest = { themedSearchOpen = false }) {
+        Dialog(onDismissRequest = { gameSearchOpen = false }) {
             GamingSearchPanel(
                 title = "Search",
                 modifier = Modifier.onPad(preview = true) { press ->
@@ -1866,7 +1880,7 @@ internal fun LibraryScreen(
                         GamepadAction.DOWN, GamepadAction.UP ->
                             result = gamingSearchMove(result, matches.size, press.action) ?: return@onPad false
                         GamepadAction.A -> applySearch(matches.getOrNull(result))
-                        GamepadAction.B, GamepadAction.BACK -> themedSearchOpen = false
+                        GamepadAction.B, GamepadAction.BACK -> gameSearchOpen = false
                         else -> return@onPad false
                     }
                     true
@@ -1902,7 +1916,7 @@ internal fun LibraryScreen(
                     )
                 }
             }
-            LaunchedEffect(focus) { requestFocusWhenAttached(focus, "Themed game search") }
+            LaunchedEffect(focus) { requestFocusWhenAttached(focus, "Gaming Mode search") }
         }
     }
     if (connected && sortingLibrary && page == "Library" && selected == null) {
