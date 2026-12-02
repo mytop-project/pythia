@@ -131,6 +131,7 @@ import dev.droidtop.shell.gamepad.requestFocusWhenAttached
 import dev.droidtop.shell.gamepad.pc.CardSize
 import dev.droidtop.shell.gamepad.pc.GamingLibraryEmptyState
 import dev.droidtop.shell.gamepad.pc.GamingLibraryGrid
+import dev.droidtop.shell.gamepad.pc.handleGamingLibraryEntryAction
 import dev.droidtop.shell.gamepad.pc.GridFollow
 import dev.droidtop.shell.gamepad.pc.GRID_FOLLOW_MS
 import dev.droidtop.shell.gamepad.LocalShellWindow
@@ -987,8 +988,8 @@ internal fun LibraryScreen(
                         ))
                     else -> buildList {
                         if (selected != null) addAll(detailHints.filter { it.first != GamepadAction.B })
-                        if (focusedCard != null) add(GamepadAction.A to "Open")
-                        if (focusedCard?.installed == true) add(GamepadAction.X to "Play now")
+                        if (selected == null && focusedCard != null) add(GamepadAction.A to "Open")
+                        if (selected == null && focusedCard?.installed == true) add(GamepadAction.X to "Play now")
                         if (page == "Library" && selected == null) {
                             add(GamepadAction.Y to "Sort")
                             add(GamepadAction.SELECT to "Filter")
@@ -997,23 +998,30 @@ internal fun LibraryScreen(
                         if (selected != null || (page == "Library" && hasHomeGroup())) add(GamepadAction.B to "Back")
                     }
                 }
+                fun activateFocusedCard(action: GamepadAction) {
+                    val card = focusedCard ?: return
+                    val origin = focusedLibraryCoordinates.visibleBoundsInRoot()
+                    handleGamingLibraryEntryAction(
+                        action,
+                        onOpen = { openLibraryGame(card.id, origin, playNow = false) },
+                        onPlay = if (card.installed) ({ openLibraryGame(card.id, origin, playNow = true) }) else null,
+                    )
+                }
                 val pressHint: (GamepadAction) -> Unit = { action ->
                     when (action) {
-                        GamepadAction.A -> if (themedHome) {
-                            openHomeSystem(focusedHomeSystem)
-                        } else if (focusedCard != null) {
-                            openLibraryGame(focusedCard.id, focusedLibraryCoordinates.visibleBoundsInRoot(), playNow = false)
+                        GamepadAction.A -> when {
+                            selected != null -> pressDetailHint?.invoke(action)
+                            themedHome -> openHomeSystem(focusedHomeSystem)
+                            else -> activateFocusedCard(action)
                         }
                         GamepadAction.X, GamepadAction.Y, GamepadAction.L2 -> if (selected != null) {
                             pressDetailHint?.invoke(action)
-                        } else if (action == GamepadAction.Y) {
-                            if (libraryTheme == null && page == "Library" && selected == null) sortingLibrary = true
-                            else if (focusedCard != null && libraryTheme != null) themedGameAction(action, focusedCard)
-                        } else if (action == GamepadAction.X && focusedCard != null) {
-                            if (libraryTheme != null) themedGameAction(action, focusedCard)
-                            else if (focusedCard.installed) {
-                                openLibraryGame(focusedCard.id, focusedLibraryCoordinates.visibleBoundsInRoot(), playNow = true)
-                            }
+                        } else if (action == GamepadAction.Y && libraryTheme == null && page == "Library") {
+                            sortingLibrary = true
+                        } else if (focusedCard != null && libraryTheme != null) {
+                            themedGameAction(action, focusedCard)
+                        } else if (action == GamepadAction.X) {
+                            activateFocusedCard(action)
                         }
                         GamepadAction.SELECT -> openLibraryOptions()
                         GamepadAction.START -> openLeftMenu()
