@@ -141,7 +141,6 @@ import dev.droidtop.shell.gamepad.QuickGlyph
 import dev.droidtop.shell.gamepad.QuickGlyphIcon
 import dev.droidtop.shell.gamepad.pc.GamingPageHero
 import dev.droidtop.shell.gamepad.pc.gamingPageStatus
-import dev.droidtop.shell.gamepad.pc.GamingPageStatusRow
 import dev.droidtop.shell.gamepad.pc.gamingPageReadiness
 import dev.droidtop.shell.gamepad.pc.PageStatusTone
 import dev.droidtop.shell.gamepad.pc.GamingPageFolderActions
@@ -2630,9 +2629,7 @@ private fun GamePage(
                     heroCandidates = wideGameArtworkRoles.filter { it in roles },
                     cover = "cover".takeIf { it in roles },
                     logo = "logo".takeIf { it in roles },
-                    status = { modifier ->
-                        if (statuses.isNotEmpty()) GamingPageStatusRow(statuses, modifier)
-                    },
+                    statuses = statuses,
                 ) { role, label, scale, alignment, modifier, onWidth, onUnavailable ->
                     GameCover(
                         connection, id,
