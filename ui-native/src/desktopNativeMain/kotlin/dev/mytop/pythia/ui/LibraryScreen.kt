@@ -171,6 +171,7 @@ internal fun LibraryScreen(
     onLibraryFilterFocusRestored: (() -> Unit)? = null,
     onGameVersionsRendered: (() -> Unit)? = null,
     onGameLaunchObserved: (() -> Unit)? = null,
+    onGameReturnFocusRestored: (() -> Unit)? = null,
     themeBackdrops: Map<String, List<ThemeBackdropLayer>> = emptyMap(),
     themeViews: Map<String, EsDeThemeView> = emptyMap(),
     themeSource: PythiaThemeSource? = null,
@@ -275,7 +276,9 @@ internal fun LibraryScreen(
     var pendingPlayId by remember { mutableStateOf<String?>(null) }
     var detailOrigin by remember { mutableStateOf<Rect?>(null) }
     var leavingDetail by remember { mutableStateOf(false) }
+    var keyboardReturnTarget by remember { mutableStateOf<String?>(null) }
     fun closeGame() {
+        if (onGameReturnFocusRestored != null) keyboardReturnTarget = gamingNav.detailId
         pendingPlayId = null
         leavingDetail = false
         detailOrigin = null
@@ -391,6 +394,15 @@ internal fun LibraryScreen(
         }
     }
     var focusedLibraryCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    fun acknowledgeLibraryFocus(target: String?) {
+        if (target == null || returnFocus != target) return
+        returnFocus = null
+        if (keyboardReturnTarget == target && onGameReturnFocusRestored != null) {
+            keyboardReturnTarget = null
+            uiLog("ui: restored game focus id=$target")
+            onGameReturnFocusRestored()
+        }
+    }
     fun openLibraryGame(id: String, origin: Rect?, playNow: Boolean) {
         pendingPlayId = id.takeIf { playNow }
         detailOrigin = origin
@@ -1231,7 +1243,7 @@ internal fun LibraryScreen(
                                                     initialGame = focusedLibraryGame,
                                                     restoreFocus = restoreTarget,
                                                     onFocusRestored = {
-                                                        if (ownsLibraryFocus() && returnFocus == restoreTarget) returnFocus = null
+                                                        if (ownsLibraryFocus()) acknowledgeLibraryFocus(restoreTarget)
                                                     },
                                                     onFocusGame = {
                                                         if (ownsLibraryFocus()) {
@@ -1267,7 +1279,7 @@ internal fun LibraryScreen(
                                                     connection, game, width, requester = libraryPad.requester(index),
                                                     namesUnderImages = namesUnderImages,
                                                     restoreFocus = returnFocus == game.id,
-                                                    restored = { returnFocus = null },
+                                                    restored = { acknowledgeLibraryFocus(game.id) },
                                                     onFocus = { focused, coordinates ->
                                                         if (focused) {
                                                             focusedLibraryGame = game.id
@@ -1585,8 +1597,7 @@ private fun LibraryCapsule(
     var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     LaunchedEffect(restoreFocus, requester) {
         if (restoreFocus) {
-            requestFocusWhenAttached(requester, "Library game")
-            restored()
+            if (requestFocusWhenAttached(requester, "Library game")) restored()
         }
     }
     val caption = listOfNotNull(
