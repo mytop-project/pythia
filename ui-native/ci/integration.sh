@@ -212,7 +212,7 @@ if [ "$WINDOW" = "--window" ]; then
                   if wait_for_ui "^ui: rendered game detail id=launch-fixture tab=VERSIONS$" &&
                     wait_for_ui "^ui: game ready to launch id=launch-fixture$"; then
                     drive_keyboard F3
-                    wait_for_ui "^ui: backend reports running game id=launch-fixture$"
+                    wait_for_ui "^ui: launch feedback cleared id=launch-fixture$"
                   fi
                 fi
               fi
@@ -235,6 +235,7 @@ if [ "$WINDOW" = "--window" ]; then
   grep -q '^ui: restored Library filter focus$' "$OUT/ui.log"
   grep -q '^ui: rendered game detail id=launch-fixture tab=VERSIONS$' "$OUT/ui.log"
   grep -q '^ui: backend reports running game id=launch-fixture$' "$OUT/ui.log"
+  grep -q '^ui: launch feedback cleared id=launch-fixture$' "$OUT/ui.log"
   grep -q '^smoke: ok' "$OUT/ui.log"
   # The patched compose-native ends the window cleanly (the stock one raised BadWindow on teardown, exit 1).
   grep -q '^exit=0' "$OUT/ui.exit"

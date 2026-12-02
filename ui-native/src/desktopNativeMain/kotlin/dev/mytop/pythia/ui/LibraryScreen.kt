@@ -576,6 +576,17 @@ internal fun LibraryScreen(
         }
     }
     var launchPresentation by remember(connection, selected) { mutableStateOf<LaunchPresentation?>(null) }
+    var launchFeedbackStarted by remember(connection, selected) { mutableStateOf(false) }
+    if (onGameLaunchObserved != null) {
+        LaunchedEffect(selected, runningIds, launchPresentation, launchFeedbackStarted) {
+            val gameId = selected
+            if (gameId != null && gameId in runningIds && launchFeedbackStarted && launchPresentation == null) {
+                uiLog("ui: backend reports running game id=$gameId")
+                uiLog("ui: launch feedback cleared id=$gameId")
+                onGameLaunchObserved()
+            }
+        }
+    }
     val homeSystems = remember(libraryCards) {
         libraryCards.orEmpty().flatMap { it.systems }
             .filter(String::isNotBlank).distinct().sortedBy(String::lowercase)
@@ -932,12 +943,15 @@ internal fun LibraryScreen(
                                 ) {
                                     GamePage(connection, gameId, artworkRoles,
                                         onVersionsRendered = onGameVersionsRendered,
-                                        onLaunchObserved = onGameLaunchObserved,
+                                        reportKeyboardLaunchReadiness = onGameLaunchObserved != null,
                                         observedRunning = gameId in runningIds,
                                         playOnOpen = pendingPlayId == gameId && !leavingDetail,
                                         playOnOpenOrigin = detailOrigin,
                                         onPlayOnOpenHandled = { pendingPlayId = null },
-                                        onLaunching = { launchPresentation = it }, onBack = ::requestDetailBack, backLabel = if (gamingNav.section == GamingSection.HOME && !hasHomeGroup()) "Back to Home" else "Back to library", onRemoved = {
+                                        onLaunching = {
+                                            if (it != null) launchFeedbackStarted = true
+                                            launchPresentation = it
+                                        }, onBack = ::requestDetailBack, backLabel = if (gamingNav.section == GamingSection.HOME && !hasHomeGroup()) "Back to Home" else "Back to library", onRemoved = {
                                         returnFocus = null
                                         focusSearchOnReturn = true
                                         closeGame()
@@ -1677,7 +1691,7 @@ private fun GamePage(
     artworkRoles: List<String>,
     observedRunning: Boolean,
     onVersionsRendered: (() -> Unit)? = null,
-    onLaunchObserved: (() -> Unit)? = null,
+    reportKeyboardLaunchReadiness: Boolean = false,
     playOnOpen: Boolean,
     playOnOpenOrigin: Rect?,
     onPlayOnOpenHandled: () -> Unit,
@@ -2062,13 +2076,9 @@ private fun GamePage(
             if (detailTab == PageTab.VERSIONS) onVersionsRendered()
         }
     }
-    if (onLaunchObserved != null) {
-        LaunchedEffect(id, readyToFocusPlay, observedRunning) {
+    if (reportKeyboardLaunchReadiness) {
+        LaunchedEffect(id, readyToFocusPlay) {
             if (readyToFocusPlay) uiLog("ui: game ready to launch id=$id")
-            if (observedRunning) {
-                uiLog("ui: backend reports running game id=$id")
-                onLaunchObserved()
-            }
         }
     }
     GamingPageList(
