@@ -44,8 +44,11 @@ import dev.droidtop.shell.gamepad.pc.GamingHomeStripCard
 import dev.droidtop.shell.gamepad.pc.GamingHomeStripTab
 import dev.droidtop.shell.gamepad.pc.HomeTabKind
 import dev.droidtop.shell.gamepad.pc.HOME_NEWS_MORE_ID
+import dev.droidtop.shell.gamepad.pc.HOME_NEWS_CAP
 import dev.droidtop.shell.gamepad.pc.capHomeNews
 import dev.droidtop.shell.gamepad.pc.orderHomeNews
+import dev.droidtop.shell.gamepad.pc.recentHomeAdditions
+import dev.droidtop.lib.ui.format.ValueFormat
 import dev.droidtop.shell.gamepad.pc.homeActivityTabs
 import dev.droidtop.shell.gamepad.keepInView
 import dev.droidtop.shell.gamepad.pc.recentGamesShelf
@@ -81,6 +84,7 @@ internal fun PythiaGamingHome(
     cards: List<Card>?,
     cardSize: CardSize,
     namesUnderImages: Boolean,
+    systemNames: Map<String, String>,
     shelfState: PythiaHomeShelfState,
     restoreFocus: String?,
     restoreShelfId: String?,
@@ -88,12 +92,13 @@ internal fun PythiaGamingHome(
     onOpenGame: (String, String, Rect?, Boolean) -> Unit,
     onOpenLibrary: () -> Unit,
     onOpenUpdates: () -> Unit,
+    onOpenSystem: (String) -> Unit,
     onOpenQuickMenu: () -> Unit,
     onOpenQuickDownloads: () -> Unit,
     onOpenDownloads: () -> Unit,
 ) {
-    val feed by produceState<PythiaHomeFeed?>(null, cards) {
-        value = cards?.let { snapshot -> withContext(Dispatchers.Default) { homeFeed(snapshot) } }
+    val feed by produceState<PythiaHomeFeed?>(null, cards, systemNames) {
+        value = cards?.let { snapshot -> withContext(Dispatchers.Default) { homeFeed(snapshot, systemNames) } }
     }
     val column = shelfState.column
     val rememberedItems = shelfState.rememberedItems
@@ -118,7 +123,7 @@ internal fun PythiaGamingHome(
             when (kind) {
                 HomeTabKind.WHATS_NEW -> GamingHomeStripTab(
                     kind.label(0),
-                    home.news,
+                    home.news.map { it.card },
                     kind.empty,
                 )
                 HomeTabKind.DOWNLOADS -> GamingHomeStripTab(
@@ -139,11 +144,12 @@ internal fun PythiaGamingHome(
     val libraryFocus = remember { FocusRequester() }
     var stripFocused by remember { mutableStateOf(false) }
     var stripPending by remember { mutableStateOf(false) }
-    val restoringStrip = restoreShelfId == "home-strip" && restoreFocus != null
-    LaunchedEffect(restoringStrip, restoreFocus) {
+    val restoreNewsId = restoreShelfId?.takeIf { it.startsWith("home-strip:") }?.removePrefix("home-strip:")
+    val restoringStrip = restoreNewsId != null && restoreFocus != null
+    LaunchedEffect(restoringStrip, restoreNewsId, home.news) {
         if (restoringStrip) {
             shelfState.activityCursor.selectTab(0, tabs.size)
-            shelfState.activityCursor.card = tabs.first().cards.indexOfFirst { it.id == "update:$restoreFocus" }.coerceAtLeast(0)
+            shelfState.activityCursor.card = tabs.first().cards.indexOfFirst { it.id == restoreNewsId }.coerceAtLeast(0)
             stripPending = true
         }
     }
@@ -169,10 +175,16 @@ internal fun PythiaGamingHome(
     OwnShoulders(stepStripTab)
     fun openStripCard(index: Int) {
         val card = tabs.getOrNull(shelfState.activityCursor.tab)?.cards?.getOrNull(index) ?: return
+        if (tabKinds.getOrNull(shelfState.activityCursor.tab) != HomeTabKind.WHATS_NEW) {
+            onOpenDownloads()
+            return
+        }
+        val news = home.news.getOrNull(index)?.takeIf { it.card.id == card.id } ?: return
         when {
-            tabKinds.getOrNull(shelfState.activityCursor.tab) != HomeTabKind.WHATS_NEW -> onOpenDownloads()
-            card.id == HOME_NEWS_MORE_ID -> onOpenUpdates()
-            else -> onOpenGame(card.id.removePrefix("update:"), "home-strip", null, false)
+            news.showUpdates -> onOpenUpdates()
+            news.gameId != null -> onOpenGame(news.gameId, "home-strip:${card.id}", null, false)
+            news.systemId != null -> onOpenSystem(news.systemId)
+            else -> onOpenLibrary()
         }
     }
     fun rememberedIndex(row: PythiaShelf): Int? = rememberedItems[row.id]?.resolve(row.games, Card::id)
@@ -373,24 +385,49 @@ internal fun PythiaGamingHome(
     }
 }
 
-private data class PythiaHomeFeed(val shelves: List<PythiaShelf>, val news: List<GamingHomeStripCard>)
+private data class PythiaHomeFeed(val shelves: List<PythiaShelf>, val news: List<PythiaHomeNews>)
 
-private fun homeFeed(cards: List<Card>): PythiaHomeFeed {
+private data class PythiaHomeNews(
+    val card: GamingHomeStripCard,
+    val gameId: String? = null,
+    val systemId: String? = null,
+    val showUpdates: Boolean = false,
+)
+
+private fun homeFeed(cards: List<Card>, systemNames: Map<String, String>): PythiaHomeFeed {
     fun playedAt(card: Card): Long? =
         card.lastPlayed?.let { Instant.fromEpochSeconds(it).toEpochMilliseconds() }
 
     fun addedAt(card: Card): Long? =
         card.added?.let { date -> runCatching { Instant.parse(date).toEpochMilliseconds() }.getOrNull() }
 
-    val recent = rankRecentGames(
-        cards, cards, Clock.System.now().toEpochMilliseconds(), Card::title,
-        lastPlayed = ::playedAt,
-        addedAt = ::addedAt,
-    )
+    val now = Clock.System.now().toEpochMilliseconds()
+    val recent = rankRecentGames(cards, cards, now, Card::title, lastPlayed = ::playedAt, addedAt = ::addedAt)
     val mostPlayed = rankMostPlayed(cards, Card::title, Card::lastPlayed, Card::playcount)
-    val updates = orderHomeNews(cards.filter { it.hasUpdate }.map { (playedAt(it) ?: addedAt(it)) to it })
-    val news = capHomeNews(updates.map { game ->
-        GamingHomeStripCard("update:${game.id}", game.title, "Update available")
-    }) { hidden -> GamingHomeStripCard(HOME_NEWS_MORE_ID, "+$hidden more", "What's new") }
+    val updates = cards.filter { it.hasUpdate }.map { game ->
+        (playedAt(game) ?: addedAt(game)) to PythiaHomeNews(
+            GamingHomeStripCard("update:${game.id}", game.title, "Update available"),
+            gameId = game.id,
+        )
+    }
+    val additions = recentHomeAdditions(
+        cards, now, placeOf = { it.systems.firstOrNull(String::isNotBlank) }, addedAt = ::addedAt,
+    ).map { group ->
+        val single = group.entries.singleOrNull()
+        val place = group.place?.let { systemNames.systemDisplayName(it) } ?: "PC Games"
+        val title = single?.title ?: "${group.entries.size} games added to $place"
+        val card = GamingHomeStripCard(
+            "added:${group.place.orEmpty()}:${group.day}", title, "Added ${ValueFormat.daysAgo(now, group.newestAt)}",
+        )
+        group.newestAt to PythiaHomeNews(card, gameId = single?.id, systemId = group.place)
+    }
+    val ordered = orderHomeNews(updates + additions)
+    val news = capHomeNews(ordered) { hidden ->
+        val onlyUpdates = ordered.drop(HOME_NEWS_CAP - 1).all { it.card.id.startsWith("update:") }
+        PythiaHomeNews(
+            GamingHomeStripCard(HOME_NEWS_MORE_ID, "+$hidden more", "What's new"),
+            showUpdates = onlyUpdates,
+        )
+    }
     return PythiaHomeFeed(listOfNotNull(recentGamesShelf(recent), mostPlayedHomeShelf(mostPlayed)), news)
 }

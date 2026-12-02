@@ -1124,7 +1124,7 @@ internal fun LibraryScreen(
                                         }
                                     } else {
                                         PythiaGamingHome(
-                                            connection, libraryCards, cardSize, namesUnderImages,
+                                            connection, libraryCards, cardSize, namesUnderImages, systemNames,
                                             shelfState = homeShelves,
                                             restoreFocus = gamingNav.focusHere?.takeUnless(::isHomeSystemGroup),
                                             restoreShelfId = homeFocusShelfId,
@@ -1143,6 +1143,7 @@ internal fun LibraryScreen(
                                             onOpenQuickDownloads = ::openQuickDownloads,
                                             onOpenDownloads = ::openDownloads,
                                             onOpenUpdates = ::openGameUpdates,
+                                            onOpenSystem = ::openHomeSystem,
                                             onOpenLibrary = {
                                                 gamingNav.openSection(GamingSection.PC_GAMES)
                                                 auxiliaryPage = null
