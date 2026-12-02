@@ -297,17 +297,25 @@ def run(
             child_log = frontend_log
         try:
             if child is not None and child.poll() is None:
-                with suppress(ProcessLookupError):
+                try:
                     child.terminate()
+                except ProcessLookupError:
+                    pass
+                except OSError:
+                    logger.exception("Could not terminate the shared Pythia UI")
                 try:
                     child.wait(timeout=5)
                 except subprocess.TimeoutExpired:
-                    with suppress(ProcessLookupError):
+                    try:
                         child.kill()
+                    except ProcessLookupError:
+                        pass
+                    except OSError:
+                        logger.exception("Could not kill the shared Pythia UI")
                     try:
                         child.wait(timeout=5)
                     except subprocess.TimeoutExpired:
-                        logger.error("The shared Pythia UI did not exit after being killed")
+                        logger.error("The shared Pythia UI is still running after shutdown")
         finally:
             if child_log is not None:
                 child_log.join(timeout=0.5)
