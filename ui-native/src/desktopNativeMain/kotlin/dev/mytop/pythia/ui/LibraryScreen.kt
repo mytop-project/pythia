@@ -29,6 +29,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.Alignment
@@ -584,7 +585,24 @@ internal fun LibraryScreen(
     val idleClock = remember { kotlin.time.TimeSource.Monotonic.markNow() }
     var lastShellInput by remember { mutableLongStateOf(0L) }
     var screensaverShowing by remember { mutableStateOf(false) }
+    var screensaverSavedFocus by remember { mutableStateOf(false) }
+    var screensaverRestorePage by remember { mutableStateOf<String?>(null) }
     fun noteShellInput() { lastShellInput = idleClock.elapsedNow().inWholeMilliseconds }
+    fun dismissScreensaver() {
+        screensaverRestorePage = page
+        screensaverShowing = false
+        noteShellInput()
+    }
+    LaunchedEffect(screensaverRestorePage) {
+        val restorePage = screensaverRestorePage ?: return@LaunchedEffect
+        withFrameNanos { }
+        if (page == restorePage && windowFocused && !shellMenuOpen) {
+            if (!(screensaverSavedFocus && pageFocus.restoreFocusedChild())) {
+                requestFocusWhenAttached(menuButtonFocus, "Gaming Mode after screensaver")
+            }
+        }
+        screensaverRestorePage = null
+    }
     val screensaverAllowed = windowFocused && connected && runningIds.isEmpty() && !shellMenuOpen &&
         launchPresentation == null && selected == null && !filteringLibrary && !sortingLibrary &&
         !managingCollections && (page == "Home" || page == "Library")
@@ -595,6 +613,7 @@ internal fun LibraryScreen(
         }
         if (!screensaverShowing) {
             delay(screensaverMode.idleSeconds * 1000L)
+            screensaverSavedFocus = pageFocus.saveFocusedChild()
             screensaverShowing = true
         }
     }
@@ -605,8 +624,15 @@ internal fun LibraryScreen(
         if (screensaverMode != ScreensaverMode.OFF) Modifier.pointerInput(Unit) {
             awaitPointerEventScope {
                 while (true) {
-                    awaitPointerEvent(PointerEventPass.Initial)
-                    noteShellInput()
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    if (screensaverShowing && event.type == PointerEventType.Move &&
+                        event.changes.any { it.position != it.previousPosition }
+                    ) {
+                        event.changes.forEach { it.consume() }
+                        dismissScreensaver()
+                    } else {
+                        noteShellInput()
+                    }
                 }
             }
         } else Modifier,
@@ -1421,10 +1447,7 @@ internal fun LibraryScreen(
                 slides = slides,
                 nowMillis = { kotlin.time.Clock.System.now().toEpochMilliseconds() },
                 formatClock = { formatPythiaEsDeDate(it / 1000L, "%H:%M") },
-                onDismiss = {
-                    screensaverShowing = false
-                    noteShellInput()
-                },
+                onDismiss = ::dismissScreensaver,
             ) { gameId, modifier ->
                 val role = if (content == ScreensaverContent.SCREENSHOTS) "screenshot" else "cover"
                 GameCover(connection, gameId, role = role, imageModifier = modifier)
