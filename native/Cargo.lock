@@ -1191,7 +1191,7 @@ checksum = "75b325c5dbd37f80359721ad39aca5a29fb04c89279657cffdda8736d0c0b9d2"
 [[package]]
 name = "droidtop-agent-python"
 version = "0.1.0"
-source = "git+https://github.com/mytop-project/droidtop-agent?rev=6bb6483f8aa094071e3545b9704ee77772befb46#6bb6483f8aa094071e3545b9704ee77772befb46"
+source = "git+https://github.com/mytop-project/droidtop-agent?rev=757e346fafa0fa2b5db06e033f9911286430999f#757e346fafa0fa2b5db06e033f9911286430999f"
 dependencies = [
  "droidtop-agent-service",
  "games-scan",
@@ -1207,7 +1207,7 @@ dependencies = [
 [[package]]
 name = "droidtop-agent-relay"
 version = "0.1.0"
-source = "git+https://github.com/mytop-project/droidtop-agent?rev=6bb6483f8aa094071e3545b9704ee77772befb46#6bb6483f8aa094071e3545b9704ee77772befb46"
+source = "git+https://github.com/mytop-project/droidtop-agent?rev=757e346fafa0fa2b5db06e033f9911286430999f#757e346fafa0fa2b5db06e033f9911286430999f"
 dependencies = [
  "ed25519-dalek 2.2.0",
  "rand_core 0.6.4",
@@ -1217,7 +1217,7 @@ dependencies = [
 [[package]]
 name = "droidtop-agent-service"
 version = "0.1.0"
-source = "git+https://github.com/mytop-project/droidtop-agent?rev=6bb6483f8aa094071e3545b9704ee77772befb46#6bb6483f8aa094071e3545b9704ee77772befb46"
+source = "git+https://github.com/mytop-project/droidtop-agent?rev=757e346fafa0fa2b5db06e033f9911286430999f#757e346fafa0fa2b5db06e033f9911286430999f"
 dependencies = [
  "dirs",
  "droidtop-agent-relay",
@@ -1242,7 +1242,7 @@ dependencies = [
 [[package]]
 name = "droidtop-agent-stream"
 version = "0.1.0"
-source = "git+https://github.com/mytop-project/droidtop-agent?rev=6bb6483f8aa094071e3545b9704ee77772befb46#6bb6483f8aa094071e3545b9704ee77772befb46"
+source = "git+https://github.com/mytop-project/droidtop-agent?rev=757e346fafa0fa2b5db06e033f9911286430999f#757e346fafa0fa2b5db06e033f9911286430999f"
 dependencies = [
  "bytes",
  "tokio",
