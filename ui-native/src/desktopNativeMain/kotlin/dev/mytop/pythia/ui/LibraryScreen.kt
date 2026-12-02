@@ -86,10 +86,9 @@ import dev.droidtop.shell.gamepad.Corners
 import dev.droidtop.shell.gamepad.GamingLaunchFailure
 import dev.droidtop.shell.gamepad.ActionRow
 import dev.droidtop.shell.gamepad.AnchorRect
-import dev.droidtop.shell.gamepad.GamingAnchoredMenuSize
 import dev.droidtop.shell.gamepad.gamingTitleInitial
 import dev.droidtop.shell.gamepad.GamingActionSheet
-import dev.droidtop.shell.gamepad.GamingGameOptions
+import dev.droidtop.shell.gamepad.GamingGameActionMenu
 import dev.droidtop.shell.gamepad.GamingConfirmation
 import dev.droidtop.shell.gamepad.GamingMenuPanel
 import dev.droidtop.shell.gamepad.MenuTokens
@@ -2040,43 +2039,30 @@ private fun PythiaRunWithMenu(
             if (complete && manual) add(ActionRow("Use automatic choice") { save("", "native") })
         }
     }
-    val window = LocalShellWindow.current
-    val sheet: @Composable (Modifier) -> Unit = { modifier ->
-        GamingActionSheet(
-            title = dev.droidtop.shell.gamepad.pc.RUN_WITH,
-            actions = actions,
-            onDismiss = onDismiss,
-            modifier = modifier,
-        ) {
-            when {
-                busy -> LoadingStatus("Saving launch choice…")
-                choices == null -> LoadingStatus("Reading launch options…")
-                choices !is Answer.Ok -> AnswerMessage(choices)
-                !complete -> Text("Pythia returned incomplete launch options.")
-                options.isEmpty() -> Text("No compatible launch programs were found in this folder.")
-            }
-            if (currentExe.isNotBlank()) {
-                val method = if (currentVia == "wine") "with Wine" else "natively"
-                Text("Play starts $currentExe $method.")
-                Text(if (manual) "Custom choice" else "Automatic choice")
-            }
-            if (options.any { it.via == "wine" } && fields?.get("wine")?.text().isNullOrBlank()) {
-                Text("Wine is required for the Windows programs listed here. Pythia could not find it.")
-            }
-            result?.let { AnswerMessage(it, "Launch choice saved.") }
+    GamingGameActionMenu(
+        title = dev.droidtop.shell.gamepad.pc.RUN_WITH,
+        anchor = anchor,
+        actions = actions,
+        onDismiss = onDismiss,
+        popup = { at, content -> PythiaMenuPopup(onDismiss, at) { content() } },
+        dialog = { content -> Dialog(onDismissRequest = onDismiss) { content() } },
+    ) {
+        when {
+            busy -> LoadingStatus("Saving launch choice…")
+            choices == null -> LoadingStatus("Reading launch options…")
+            choices !is Answer.Ok -> AnswerMessage(choices)
+            !complete -> Text("Pythia returned incomplete launch options.")
+            options.isEmpty() -> Text("No compatible launch programs were found in this folder.")
         }
-    }
-    if (anchor != null) {
-        PythiaMenuPopup(onDismiss, anchor) {
-            sheet(
-                Modifier.width(window.panelWidth(GamingAnchoredMenuSize.width))
-                    .heightIn(max = GamingAnchoredMenuSize.maxHeight(window.pressTarget, MenuTokens.RowSpacing)),
-            )
+        if (currentExe.isNotBlank()) {
+            val method = if (currentVia == "wine") "with Wine" else "natively"
+            Text("Play starts $currentExe $method.")
+            Text(if (manual) "Custom choice" else "Automatic choice")
         }
-    } else {
-        Dialog(onDismissRequest = onDismiss) {
-            sheet(Modifier.width(window.panelWidth(480.dp)))
+        if (options.any { it.via == "wine" } && fields?.get("wine")?.text().isNullOrBlank()) {
+            Text("Wine is required for the Windows programs listed here. Pythia could not find it.")
         }
+        result?.let { AnswerMessage(it, "Launch choice saved.") }
     }
 }
 
@@ -2942,7 +2928,8 @@ private fun GamePage(
                     removeTitle = game.title
                 },
             )
-            GamingGameOptions(
+            GamingGameActionMenu(
+                title = "Game options",
                 anchor = pageFocus.optionsCoordinates.visibleMenuAnchor(),
                 actions = actions,
                 onDismiss = dismiss,
