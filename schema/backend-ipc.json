@@ -1218,6 +1218,17 @@
       "returns": "answer"
     },
     {
+      "name": "get_app_update",
+      "params": [
+        {
+          "name": "check",
+          "type": "boolean"
+        }
+      ],
+      "returns": "answer",
+      "async": true
+    },
+    {
       "name": "get_capabilities",
       "params": [
         {
@@ -1408,40 +1419,6 @@
       "async": true
     },
     {
-      "name": "get_app_update",
-      "params": [
-        {
-          "name": "check",
-          "type": "boolean"
-        }
-      ],
-      "returns": "answer"
-    },
-    {
-      "name": "set_app_update_channel",
-      "params": [
-        {
-          "name": "channel",
-          "type": "string"
-        }
-      ],
-      "returns": "answer"
-    },
-    {
-      "name": "install_app_update",
-      "params": [
-        {
-          "name": "version",
-          "type": "string"
-        },
-        {
-          "name": "channel",
-          "type": "string"
-        }
-      ],
-      "returns": "answer"
-    },
-    {
       "name": "get_modes",
       "params": [],
       "returns": "answer"
@@ -1549,6 +1526,21 @@
         }
       ],
       "returns": "none"
+    },
+    {
+      "name": "install_app_update",
+      "params": [
+        {
+          "name": "version",
+          "type": "string"
+        },
+        {
+          "name": "channel",
+          "type": "string"
+        }
+      ],
+      "returns": "answer",
+      "async": true
     },
     {
       "name": "link_variant_to_version",
@@ -1987,6 +1979,17 @@
         }
       ],
       "returns": "answer"
+    },
+    {
+      "name": "set_app_update_channel",
+      "params": [
+        {
+          "name": "channel",
+          "type": "string"
+        }
+      ],
+      "returns": "answer",
+      "async": true
     },
     {
       "name": "set_current_version",
