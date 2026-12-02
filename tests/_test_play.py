@@ -265,14 +265,20 @@ class SteamRunningTest(TestCase):
         running = running_external.detect(library, "me", {"620"}, [])
         self.assertEqual((running["g1"]["via"], running["g1"]["quittable"]), ("steam", False))
 
-    def test_flatpak_registry_tracks_the_games_while_they_are_running(self):
+    def test_flatpak_steam_install_supports_play_and_running_detection(self):
         with (
             TemporaryDirectory() as folder,
             mock.patch.dict(os.environ, {"HOME": folder}),
             mock.patch.object(running_external.sys, "platform", "linux"),
         ):
             steam = Path(folder) / ".var/app/com.valvesoftware.Steam/.local/share/Steam"
-            steam.mkdir(parents=True)
+            (steam / "steamapps").mkdir(parents=True)
+            with mock.patch.object(play, "get_system_uuid", return_value="me"):
+                state = play.state("g1", [entry(ids=[("steam", "620")])])
+                self.assertEqual(
+                    (state["primary"]["action"], state["primary"]["enabled"], state["primary"]["via"]),
+                    ("play", True, "steam"),
+                )
             registry = steam / "registry.vdf"
             registry.write_text(REGISTRY.replace('"440"', '"00440"'), encoding="utf-8")
             self.assertEqual(running_external.steam_running_apps(), {"620", "440"})

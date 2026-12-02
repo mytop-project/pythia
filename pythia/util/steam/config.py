@@ -5,8 +5,6 @@ import sys
 from collections import OrderedDict
 from typing import Any, Iterable
 
-import requests
-
 from pythia import settings
 from pythia.util import system
 from pythia.util.log import logger
@@ -164,6 +162,8 @@ def get_steam_library(steamid: str) -> list[dict[str, Any]]:
         "?key={}&steamid={}&format=json&include_appinfo=1"
         "&include_played_free_games=1".format(settings.STEAM_API_KEY, steamid)
     )
+    import requests  # noqa: PLC0415
+
     response = requests.get(steam_games_url, timeout=30)
     if response.status_code > 400:
         logger.error("Invalid response from steam: %s", response)
