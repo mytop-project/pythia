@@ -1873,6 +1873,7 @@ internal fun LibraryScreen(
         }
         val focus = remember { FocusRequester() }
         Dialog(onDismissRequest = { gameSearchOpen = false }) {
+            val searchWindow = LocalWindowInfo.current
             GamingSearchPanel(
                 title = "Search",
                 modifier = Modifier.onPad(preview = true) { press ->
@@ -1916,7 +1917,20 @@ internal fun LibraryScreen(
                     )
                 }
             }
-            LaunchedEffect(focus) { requestFocusWhenAttached(focus, "Gaming Mode search") }
+            LaunchedEffect(focus) {
+                if (requestFocusWhenAttached(focus, "Gaming Mode search") && searchingFromHome && keyboardSmoke != null) {
+                    snapshotFlow { searchWindow.isWindowFocused }.first { it }
+                    uiLog("ui: focused Home search")
+                }
+            }
+            if (searchingFromHome && keyboardSmoke != null) {
+                LaunchedEffect(matches) {
+                    if (matches.any { it.id == "launch-fixture" }) {
+                        uiLog("ui: Home search found game id=launch-fixture")
+                        keyboardSmoke.report(GamingSmokeStep.HOME_SEARCH_RESULT)
+                    }
+                }
+            }
         }
     }
     if (connected && sortingLibrary && page == "Library" && selected == null) {

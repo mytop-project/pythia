@@ -218,6 +218,12 @@ if [ "$WINDOW" = "--window" ]; then
         return 1
       }
       if wait_for_ui "^ui: focused Home system=collection:all$"; then
+        drive_keyboard F4
+        if wait_for_ui "^ui: focused Home search$"; then
+          drive_keyboard --keep-focus l a u
+          wait_for_ui "^ui: Home search found game id=launch-fixture$"
+          drive_keyboard --keep-focus Escape
+        fi
         drive_keyboard Return
         if wait_for_ui "^ui: opened Home system list=collection:all$" &&
           wait_for_ui "^ui: focused themed library game=launch-fixture group=collection:all$"; then
@@ -287,6 +293,8 @@ if [ "$WINDOW" = "--window" ]; then
   cat "$OUT/ui.exit"
   grep -q '^ui: rendered library games=1$' "$OUT/ui.log"
   grep -q '^ui: loaded bundled Gaming Mode theme$' "$OUT/ui.log"
+  grep -q '^ui: focused Home search$' "$OUT/ui.log"
+  grep -q '^ui: Home search found game id=launch-fixture$' "$OUT/ui.log"
   grep -q '^ui: reached Quick Menu Downloads$' "$OUT/ui.log"
   grep -q '^ui: reached Library list options$' "$OUT/ui.log"
   grep -q '^ui: reached Library filters$' "$OUT/ui.log"
