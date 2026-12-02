@@ -18,14 +18,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.unit.dp
 import dev.droidtop.lib.ui.contract.Answer
-import dev.droidtop.shell.gamepad.GamingRunningAppAction
 import dev.droidtop.shell.gamepad.GamingRunningAppRow
 import dev.droidtop.shell.gamepad.MenuTokens
 import dev.droidtop.shell.gamepad.QuickGlyph
 import dev.droidtop.shell.gamepad.QuickGlyphIcon
 import dev.droidtop.shell.gamepad.Space
-import dev.droidtop.shell.gamepad.input.GamepadAction
-import dev.droidtop.shell.gamepad.input.onPad
 import dev.mytop.pythia.ui.backend.Card
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -85,25 +82,16 @@ internal fun PythiaRunningGamesPane(
                     if (game != null && "cover" in game.art) GameCover(connection, gameId, thumbnail = true, imageModifier = artwork)
                     else QuickGlyphIcon(QuickGlyph.GAMEPAD, MenuTokens.OnSurfaceMuted, artwork)
                 },
-                modifier = Modifier.onPad(preview = true) { press ->
-                    if (press.action != GamepadAction.X || !quittable) return@onPad false
-                    actions.stop(gameId, onQuitAccepted)
-                    true
-                }.onFocusChanged { focus ->
+                modifier = Modifier.onFocusChanged { focus ->
                     if (focus.isFocused && keyboardSmoke != null) {
                         uiLog("ui: Quick Menu focused running game id=$gameId")
                     }
                 },
                 onOpen = if (game == null) null else ({ onOpen(game) }),
-            ) {
-                if (quittable) {
-                    GamingRunningAppAction(
-                        if (actions.stopping == gameId) "Closing…" else "Quit",
-                        enabled = actions.stopping == null,
-                        onClick = { actions.stop(gameId, onQuitAccepted) },
-                    )
-                }
-            }
+                closeLabel = if (actions.stopping == gameId) "Closing…" else "Quit",
+                closeEnabled = actions.stopping == null,
+                onClose = if (quittable) ({ actions.stop(gameId, onQuitAccepted) }) else null,
+            )
         }
         actions.result?.let { (gameId, answer) ->
             AnswerMessage(answer, if (gameId in runningGames) "Quit requested." else "Game closed.")
