@@ -151,8 +151,9 @@ class CancelLoopsTest(TestCase):
 
         with (
             mock.patch.object(store_installs, "find", return_value=found),
-            mock.patch.object(store_installs, "_tracked_folders", return_value=set()),
+            mock.patch.object(store_installs, "_tracked_folders", return_value={}),
             mock.patch.object(store_installs, "_keep_store_id"),
+            mock.patch.object(store_installs.datadir, "load_entry", return_value={}),
             mock.patch.object(store_installs.onboarding, "onboard", side_effect=onboard),
         ):
             counts = store_installs.record_new(should_cancel=lambda: len(done) >= 1)

@@ -71,7 +71,7 @@ def _tracked_folders() -> dict[str, dict]:
     }
 
 
-def _keep_store_id(entry: dict, key: str) -> None:
+def _keep_store_id(entry: dict, key: str) -> bool:
     """Adds the store's id (``platform_ids``) and the claim to it there
     (``ownership``) to a library entry when it lacks them."""
     from pythia.database import games as games_db  # noqa: PLC0415
@@ -79,7 +79,7 @@ def _keep_store_id(entry: dict, key: str) -> None:
     store, _, store_id = key.partition(":")
     platform = _PLATFORMS.get(store)
     if not platform or not store_id:
-        return
+        return False
     changed = False
     if not any(p.get("platform") == platform for p in entry.setdefault("platform_ids", [])):
         entry["platform_ids"].append({"platform": platform, "id": store_id})
@@ -89,11 +89,12 @@ def _keep_store_id(entry: dict, key: str) -> None:
         changed = True
     if changed:
         games_db.save_entry_and_sync_cache(entry)
+    return changed
 
 
 def record_new(should_cancel=None, on_progress=None) -> dict:
     """Records new store games and fills in missing store links on tracked folders. Returns the
-    counts (``found``, ``recorded``, ``already``, ``failed``) and each
+    counts (``found``, ``recorded``, ``already``, ``linked``, ``failed``) and each
     ``failure``'s folder and message. ``should_cancel``, when it answers True between two games, ends it there
     (``cancelled`` is then true)."""
     found = find()
@@ -102,6 +103,7 @@ def record_new(should_cancel=None, on_progress=None) -> dict:
         "found": len(found),
         "recorded": 0,
         "already": 0,
+        "linked": 0,
         "failed": 0,
         "failures": [],
         "cancelled": False,
@@ -114,7 +116,8 @@ def record_new(should_cancel=None, on_progress=None) -> dict:
             on_progress(index, len(found))
         folder = str(Path(game["folder"]).resolve())
         if folder in tracked:
-            _keep_store_id(tracked[folder], game["key"])
+            if _keep_store_id(tracked[folder], game["key"]):
+                counts["linked"] += 1
             counts["already"] += 1
             continue
         result = onboarding.onboard(game["folder"])

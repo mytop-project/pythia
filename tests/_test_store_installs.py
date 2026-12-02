@@ -65,6 +65,7 @@ class RecordNewTest(TestCase):
             ):
                 counts = store_installs.record_new()
         self.assertEqual((counts["recorded"], counts["already"], counts["failed"]), (1, 1, 0))
+        self.assertEqual(counts["linked"], 1)
         onboard.assert_called_once_with(str(new))
         self.assertEqual(saved[0]["platform_ids"], [{"platform": "egs", "id": "Fortnite"}])
         self.assertEqual(saved[0]["ownership"], [{"platform": "egs"}])

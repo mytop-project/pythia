@@ -894,6 +894,8 @@ class Backend:
             f"{counts['found']} store game{'s' if counts['found'] != 1 else ''} found: {counts['recorded']} recorded, "
             f"{counts['already']} already in the library"
         )
+        if counts["linked"]:
+            summary += f", {counts['linked']} existing store links updated"
         if counts["failed"]:
             summary += f", {counts['failed']} failed"
         if counts["cancelled"]:
