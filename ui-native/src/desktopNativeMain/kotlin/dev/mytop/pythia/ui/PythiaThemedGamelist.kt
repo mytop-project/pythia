@@ -1,0 +1,161 @@
+package dev.mytop.pythia.ui
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.text.font.FontFamily
+import dev.droidtop.library.theme.EsDeImageTypes
+import dev.droidtop.library.theme.EsDeThemeElement
+import dev.droidtop.library.theme.pathOrNull
+import dev.droidtop.library.theme.strOrNull
+import dev.droidtop.shell.gamepad.requestFocusWhenAttached
+import dev.droidtop.shell.gamepad.theme.EsDePrimaryEntry
+import dev.droidtop.shell.gamepad.theme.EsDePrimaryImage
+import dev.droidtop.shell.gamepad.theme.EsDePrimaryList
+import dev.droidtop.shell.gamepad.theme.positionOf
+import dev.droidtop.shell.gamepad.theme.sizeOf
+import dev.mytop.pythia.ui.backend.Card
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+@Composable
+internal fun PythiaThemedGamelist(
+    element: EsDeThemeElement,
+    connection: PythiaConnection,
+    games: List<Card>,
+    initialGame: String?,
+    restoreFocus: String?,
+    onFocusRestored: () -> Unit,
+    onFocusGame: (String?) -> Unit,
+    onOpenGame: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val assets by produceState(GamelistThemeAssets(), element) {
+        value = withContext(Dispatchers.Default) {
+            val images = listOfNotNull(
+                element.pathOrNull("defaultImage"),
+                element.pathOrNull("selectorImagePath"),
+                element.pathOrNull("selectorImage"),
+                element.pathOrNull("backgroundImage"),
+            ).distinct().mapNotNull { path -> loadThemedHomeImage(path)?.let { path to it } }.toMap()
+            GamelistThemeAssets(images, loadPythiaThemeFont(element))
+        }
+    }
+    val defaultImage = element.pathOrNull("defaultImage")?.takeIf { it in assets.images }
+    val roles = remember(element) {
+        if (element.type == "textlist") emptyList() else
+            EsDeImageTypes.forPrimaryElement(element.strOrNull("imageType"))
+                .ifEmpty { listOf("marquee") }.takeWhile { it != "none" }.flatMap(::pythiaArtworkRoles).distinct()
+    }
+    var failedArtwork by remember(element, games) { mutableStateOf(emptySet<String>()) }
+    val artwork = remember(games, roles, failedArtwork) {
+        buildMap {
+            for (game in games) {
+                for (role in roles) {
+                    if (role !in game.art) continue
+                    val imageKey = "game:${game.id}:$role"
+                    if (imageKey !in failedArtwork) {
+                        put(game.id, GamelistArtwork(imageKey, role))
+                        break
+                    }
+                }
+            }
+        }
+    }
+    val artworkByKey = remember(artwork) { artwork.entries.associateBy { it.value.key } }
+    val items = games.map { game ->
+        EsDePrimaryEntry(
+            key = game.id,
+            label = game.title,
+            logoPath = artwork[game.id]?.key ?: defaultImage,
+            favorite = game.favourite,
+            onSelect = { onOpenGame(game.id) },
+        )
+    }
+    val ids = remember(games) { games.map { it.id } }
+    key(element, ids) {
+        val focus = remember { FocusRequester() }
+        // Keep the entry position through the detail round trip and list refreshes.
+        val initialIndex = ids.indexOf(restoreFocus ?: initialGame).coerceAtLeast(0)
+        var cursor by remember { mutableStateOf(initialIndex) }
+        var hasFocus by remember { mutableStateOf(false) }
+        BoxWithConstraints(modifier.fillMaxSize()) {
+            val (width, height) = sizeOf(element, maxWidth, maxHeight)
+            val (x, y) = positionOf(element, maxWidth, maxHeight, width, height)
+            EsDePrimaryList(
+                element = element,
+                items = items,
+                firstItemFocus = focus,
+                modifier = Modifier.absoluteOffset(x = x, y = y).size(width, height).onFocusChanged {
+                    hasFocus = it.hasFocus
+                    onFocusGame(if (hasFocus) ids.getOrNull(cursor) else null)
+                },
+                screenWidth = maxWidth,
+                screenHeight = maxHeight,
+                gamelist = true,
+                initialFocusIndex = initialIndex,
+                fontFamily = assets.font,
+                onFocusedIndexChanged = { index ->
+                    cursor = index
+                    if (hasFocus) onFocusGame(ids.getOrNull(index))
+                },
+            ) { request ->
+                val gameImage = artworkByKey[request.path]
+                if (gameImage != null) {
+                    val (gameId, art) = gameImage
+                    GameCover(
+                        connection, gameId, role = art.role,
+                        imageModifier = request.modifier,
+                        contentScale = request.contentScale,
+                        alignment = request.alignment,
+                        colorFilter = request.colorFilter,
+                        onImageUnavailable = { failedArtwork = failedArtwork + request.path },
+                    )
+                } else {
+                    assets.images[request.path]?.let { PythiaThemePrimaryImage(it, request) }
+                }
+            }
+        }
+        LaunchedEffect(focus, restoreFocus) {
+            if (restoreFocus != null && restoreFocus in ids) {
+                requestFocusWhenAttached(focus, "Themed game list")
+                onFocusRestored()
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PythiaThemePrimaryImage(bitmap: ImageBitmap, request: EsDePrimaryImage) {
+    val painter = remember(bitmap, request.filterQuality) { BitmapPainter(bitmap, filterQuality = request.filterQuality) }
+    Image(
+        painter = painter,
+        contentDescription = null,
+        modifier = request.modifier,
+        alignment = request.alignment,
+        contentScale = request.contentScale,
+        colorFilter = request.colorFilter,
+    )
+}
+
+private data class GamelistArtwork(val key: String, val role: String)
+
+private data class GamelistThemeAssets(
+    val images: Map<String, ImageBitmap> = emptyMap(),
+    val font: FontFamily? = null,
+)

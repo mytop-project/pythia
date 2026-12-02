@@ -318,7 +318,7 @@ internal fun PythiaThemeClocks(layers: List<ThemeBackdropLayer>, width: Dp, heig
     }
 }
 
-private fun pythiaArtworkRoles(type: String): List<String> = when (type) {
+internal fun pythiaArtworkRoles(type: String): List<String> = when (type) {
     "cover" -> listOf("cover")
     "marquee" -> listOf("logo")
     "fanart" -> listOf("background")

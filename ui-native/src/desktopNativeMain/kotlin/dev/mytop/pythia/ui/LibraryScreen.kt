@@ -388,6 +388,7 @@ internal fun LibraryScreen(
             else -> null
         }
         val homePrimary = themeViews["system"]?.primaryListElement()
+        val libraryPrimary = themeViews["gamelist"]?.primaryListElement()
         val themedHome = page == "Home" && homePrimary != null && libraryCards != null
         themeView?.let(themeBackdrops::get)?.takeIf { it.isNotEmpty() }?.let { layers ->
             val geometry = LocalShellWindow.current
@@ -767,7 +768,7 @@ internal fun LibraryScreen(
                                             if (index < 0) {
                                                 returnFocus = null
                                                 searchFocus.requestFocus()
-                                            } else if (libraryScroll.layoutInfo.visibleItemsInfo.none { it.key == target }) {
+                                            } else if (libraryPrimary == null && libraryScroll.layoutInfo.visibleItemsInfo.none { it.key == target }) {
                                                 libraryScroll.scrollToItem(index)
                                             }
                                         }
@@ -789,6 +790,21 @@ internal fun LibraryScreen(
                                                     searchFocus.requestFocus()
                                                     clearLibraryFilters()
                                                 },
+                                            )
+                                        } else if (libraryPrimary != null) {
+                                            PythiaThemedGamelist(
+                                                element = libraryPrimary,
+                                                connection = connection,
+                                                games = games,
+                                                initialGame = focusedLibraryGame,
+                                                restoreFocus = returnFocus,
+                                                onFocusRestored = { returnFocus = null },
+                                                onFocusGame = {
+                                                    focusedLibraryGame = it
+                                                    focusedLibraryCoordinates = null
+                                                },
+                                                onOpenGame = { openLibraryGame(it, null, playNow = false) },
+                                                modifier = Modifier.weight(1f),
                                             )
                                         } else {
                                             GamingLibraryGrid(
