@@ -380,13 +380,15 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
                     connection, folder = downloadFolder, onFolderChange = { downloadFolder = it },
                     onActivity = { page = "Activity" },
                 )
-                "Activity" -> ActivityPage(connection, onViewUpdates = {
-                    clearLibraryFilters()
-                    updatesOnly = true
-                    selected = null
-                    returnFocus = null
-                    page = "Library"
-                })
+                "Activity" -> key(connection, s.generation) {
+                    ActivityPage(connection, s.generation, onViewUpdates = {
+                        clearLibraryFilters()
+                        updatesOnly = true
+                        selected = null
+                        returnFocus = null
+                        page = "Library"
+                    })
+                }
                 "Accounts" -> key(connection, backendGeneration) { AccountsPage(connection, backendGeneration) }
                 "Plugins" -> key(connection, backendGeneration) { PluginsPage(connection, backendGeneration) }
                 "Devices" -> DevicesPage(
@@ -2036,7 +2038,7 @@ internal fun AddGameDialog(
 }
 
 @Composable
-private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit) {
+private fun ActivityPage(connection: PythiaConnection, backendGeneration: Long, onViewUpdates: () -> Unit) {
     var intake by remember(connection) { mutableStateOf<Answer?>(null) }
     var review by remember(connection) { mutableStateOf<JsonObject?>(null) }
     var submittedReview by remember(connection) { mutableStateOf<String?>(null) }
@@ -2063,7 +2065,7 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
             .distinctUntilChanged()
             .conflate()
             .collect {
-                val snapshot = connection.call { getJobs() }
+                val snapshot = connection.callForGeneration(backendGeneration) { getJobs() }
                 jobsError = snapshot.takeUnless { it is Answer.Ok }
                 if (snapshot is Answer.Ok) answer = snapshot
                 retryingJobs = false
@@ -2075,7 +2077,7 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
             .distinctUntilChanged()
             .conflate()
             .collect {
-                val snapshot = connection.call { getIntake() }
+                val snapshot = connection.callForGeneration(backendGeneration) { getIntake() }
                 intakeError = snapshot.takeUnless { it is Answer.Ok }
                 if (snapshot is Answer.Ok) intake = snapshot
                 retryingIntake = false
@@ -2125,14 +2127,14 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
     fun clearJobs(ids: List<String>) {
         if (ids.isEmpty()) return
         val selected = JsonArray(ids.map { JsonPrimitive(it) })
-        runJobAction("Clearing finished jobs…") { connection.call { clearSelectedFinishedJobs(selected) } }
+        runJobAction("Clearing finished jobs…") { connection.callForGeneration(backendGeneration) { clearSelectedFinishedJobs(selected) } }
     }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("Activity", style = MaterialTheme.typography.titleLarge) }
         item {
             val checkingUpdates = jobs.any { it["kind"]?.text() == "updates" && it["state"]?.text() == "running" }
             TextButton(enabled = !busy && !checkingUpdates && answer is Answer.Ok, onClick = {
-                runJobAction("Requesting an update check…") { connection.call { checkUpdates() } }
+                runJobAction("Requesting an update check…") { connection.callForGeneration(backendGeneration) { checkUpdates() } }
             }) { Text(if (checkingUpdates) "Checking F95zone for updates…" else "Check F95zone for updates") }
             TextButton(onClick = onViewUpdates) { Text("View games with updates") }
         }
@@ -2237,7 +2239,7 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
                     SelectionContainer { Text(copiedFolder) }
                     TextButton(enabled = !busy, onClick = {
                         runJobAction("Opening copied folder…", jobId = id) {
-                            connection.call { openPath(copiedFolder) }
+                            connection.callForGeneration(backendGeneration) { openPath(copiedFolder) }
                         }
                     }) { Text("Open copied folder") }
                     if (row["copied_imported"]?.text() == "true") Text("Added to the library later.")
@@ -2251,7 +2253,7 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
                 }
                 if (state == "running" && id.isNotBlank() && row["stopping"]?.text() != "true" && row["cancellable"]?.text() == "true") TextButton(enabled = !busy && jobsError == null && !retryingJobs, onClick = {
                     if (jobsError == null && !retryingJobs) {
-                        runJobAction("Requesting cancellation…", jobId = id) { connection.call { cancelJob(id).asAnswer() } }
+                        runJobAction("Requesting cancellation…", jobId = id) { connection.callForGeneration(backendGeneration) { cancelJob(id).asAnswer() } }
                     }
                 }) { Text("Cancel") }
                 jobFeedback?.takeIf { it.first == id }?.let { (_, answer) ->
@@ -2333,7 +2335,7 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
         val current = path?.let { decisionsByPath[it] }
         val withdrawn = intake is Answer.Ok && current == null
         IntakeDecisionDialog(
-            connection, current ?: decision, withdrawn,
+            connection, backendGeneration, current ?: decision, withdrawn,
             refreshError = intakeError,
             onRefresh = { intakeRefresh++ },
             onClose = { review = null },
@@ -2351,6 +2353,7 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
 @Composable
 private fun IntakeDecisionDialog(
     connection: PythiaConnection,
+    backendGeneration: Long,
     decision: JsonObject,
     withdrawn: Boolean,
     refreshError: Answer?,
@@ -2374,7 +2377,7 @@ private fun IntakeDecisionDialog(
         }
         scope.launch {
             try {
-                val answer = connection.call { resolveDecision(path, choice) }
+                val answer = connection.callForGeneration(backendGeneration) { resolveDecision(path, choice) }
                 if (answer is Answer.Ok) {
                     onResolved()
                 } else {
