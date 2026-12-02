@@ -310,7 +310,9 @@ internal fun PythiaThemeBackdrop(
             val selection = games.forElement(element)
             val game = index.takeIf { it in 0L until selection.size.toLong() }?.let { selection[it.toInt()] }
             if (element.type == "datetime") {
-                val epochSeconds = if (element.strOrNull("metadata") == "lastplayed") (game?.lastPlayed ?: 0L) / 1_000L else 0L
+                val epochSeconds = if (element.strOrNull("metadata") == "lastplayed") {
+                    game?.lastPlayed ?: 0L
+                } else 0L
                 EsDeThemedDateTime(element, width, height, epochSeconds, font, ::formatPythiaEsDeDate)
                 return@forEach
             }
@@ -347,7 +349,7 @@ internal fun PythiaThemeBackdrop(
                     "playtime" -> game?.let {
                         val seconds = it.playtimeHours.takeIf { hours -> hours.isFinite() && hours > 0 }
                             ?.let { hours -> (hours * 3_600).roundToLong() } ?: 0L
-                        playtimeLabel(seconds, it.lastPlayed, it.playcount)
+                        playtimeLabel(seconds, it.lastPlayed?.times(1_000L), it.playcount)
                     }
                     else -> gameMetadata?.takeIf { it.gameId == game?.id }?.let { detail -> metadata?.let(detail.values::get) }
                 }
@@ -371,8 +373,10 @@ internal fun PythiaThemeBackdrop(
                 }
             } else {
                 var failed by remember(game?.id, element.key) { mutableStateOf(emptySet<String>()) }
-                val role = mediaTypes.firstNotNullOfOrNull { type ->
-                    pythiaArtworkRoles(type).firstOrNull { it in game?.art.orEmpty() && it !in failed }
+                val role = game?.let { card ->
+                    mediaTypes.firstNotNullOfOrNull { type ->
+                        pythiaArtworkRoles(type).firstOrNull { card.canRequestThemeArtwork(it) && it !in failed }
+                    }
                 }
                 if (role != null && game != null) {
                     var intrinsic by remember(game.id, role) { mutableStateOf<Pair<Float, Float>?>(null) }
@@ -436,6 +440,9 @@ private fun formatPythiaEsDeDate(epochSeconds: Long, format: String): String {
         }
     }
 }
+
+/** The card snapshot reports cover availability. Other artwork is discovered on demand. */
+internal fun Card.canRequestThemeArtwork(role: String): Boolean = role != "cover" || role in art
 
 internal fun pythiaArtworkRoles(type: String): List<String> = when (type) {
     "cover" -> listOf("cover")

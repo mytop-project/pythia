@@ -70,7 +70,7 @@ internal fun PythiaThemedGamelist(
         buildMap {
             for (game in games) {
                 for (role in roles) {
-                    if (role !in game.art) continue
+                    if (!game.canRequestThemeArtwork(role)) continue
                     val imageKey = "game:${game.id}:$role"
                     if (imageKey !in failedArtwork) {
                         put(game.id, GamelistArtwork(imageKey, role))
