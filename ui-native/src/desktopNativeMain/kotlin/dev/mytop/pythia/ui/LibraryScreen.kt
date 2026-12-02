@@ -122,11 +122,10 @@ import dev.droidtop.shell.gamepad.pc.gamingPageReadiness
 import dev.droidtop.shell.gamepad.pc.PageStatusTone
 import dev.droidtop.shell.gamepad.pc.GamingPageList
 import dev.droidtop.shell.gamepad.pc.gamingPageChrome
-import dev.droidtop.shell.gamepad.pc.handleGamingPageShortcut
+import dev.droidtop.shell.gamepad.pc.GamingPageActions
 import dev.droidtop.shell.gamepad.pc.PageTab
 import dev.droidtop.shell.gamepad.pc.rememberGamingPageTabsState
 import dev.droidtop.shell.gamepad.pc.pageButtons
-import dev.droidtop.shell.gamepad.pc.PageButton
 import dev.droidtop.shell.gamepad.pc.StripFact
 import dev.mytop.pythia.ui.backend.Card
 import dev.mytop.pythia.ui.backend.GetGameDetailResult
@@ -1967,18 +1966,27 @@ private fun GamePage(
         returnToOptionsButton = fromButton
         gameOptionsOpen = true
     }
+    val pageActions = (detail as? TypedAnswer.Ok)?.value?.fields?.let { game ->
+        GamingPageActions(
+            onPrimary = { launchGame(game) },
+            onFavourite = { toggleFavourite(game) },
+            onOptions = { openGameOptions(fromButton = true) },
+            onRunWith = {
+                showChoices = !showChoices
+                if (showChoices) refreshLaunchChoices()
+            },
+        )
+    }
     val tabHintLabels: (GamepadAction) -> String = LocalGamingHintLabels.current ?: { it.name }
     GamingPageList(
         state = detailPageState,
         modifier = Modifier.onPad(preview = true) { press ->
             if (menuOrDialogOpen) return@onPad false
-            val game = (detail as? TypedAnswer.Ok)?.value?.fields ?: return@onPad false
-            val handled = handleGamingPageShortcut(
+            val actions = pageActions ?: return@onPad false
+            val handled = actions.shortcut(
                 action = press.action,
                 onStepTab = { selectTab(detailTabs.index + it) },
-                onPrimary = { launchGame(game) },
-                onFavourite = { toggleFavourite(game) },
-                onOptions = { openGameOptions() },
+                onOptionsShortcut = { openGameOptions() },
             )
             if (handled) PadModality.padDriving()
             handled
@@ -2094,18 +2102,7 @@ private fun GamePage(
                             runWithModifier = Modifier.focusRequester(runWithFocus),
                             optionsModifier = Modifier.focusRequester(optionsFocus),
                             onPlayPlaced = { playCoordinates = it },
-                            onPress = { button ->
-                                when (button) {
-                                    PageButton.PRIMARY -> launchGame(game)
-                                    PageButton.RUN_WITH -> {
-                                        showChoices = !showChoices
-                                        if (showChoices) refreshLaunchChoices()
-                                    }
-                                    PageButton.OPTIONS -> openGameOptions(fromButton = true)
-                                    PageButton.FAVOURITE -> toggleFavourite(game)
-                                    PageButton.EDIT_METADATA -> Unit
-                                }
-                            },
+                            onPress = { pageActions?.press(it) },
                             runWithMenu = {
                                 if (showChoices) {
                                     PythiaRunWithMenu(
