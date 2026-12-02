@@ -42,6 +42,7 @@ import dev.droidtop.shell.gamepad.pc.GamingHomeStrip
 import dev.droidtop.shell.gamepad.pc.GamingHomeStripCursor
 import dev.droidtop.shell.gamepad.pc.GamingHomeStripCard
 import dev.droidtop.shell.gamepad.pc.GamingHomeStripTab
+import dev.droidtop.shell.gamepad.pc.HomeTabKind
 import dev.droidtop.shell.gamepad.keepInView
 import dev.droidtop.shell.gamepad.pc.recentGamesShelf
 import dev.droidtop.shell.gamepad.pc.mostPlayedHomeShelf
@@ -108,21 +109,21 @@ internal fun PythiaGamingHome(
     val tabs = remember(cards, activeJobs) {
         listOf(
             GamingHomeStripTab(
-                "What's new",
+                HomeTabKind.WHATS_NEW.label(0),
                 cards.orEmpty().filter { it.hasUpdate }.take(20).map { game ->
                     GamingHomeStripCard(game.id, game.title, "Update available")
                 },
-                "No game updates",
+                HomeTabKind.WHATS_NEW.empty,
             ),
             GamingHomeStripTab(
-                "Downloads",
+                HomeTabKind.DOWNLOADS.label(activeJobs.size),
                 activeJobs.mapIndexed { index, job ->
                     GamingHomeStripCard(
                         job["id"]?.text()?.takeIf(String::isNotBlank) ?: "job:$index",
                         job.pythiaJobTitle(), "Running job", progress = job.pythiaJobFraction(),
                     )
                 },
-                "No active downloads",
+                HomeTabKind.DOWNLOADS.empty,
             ),
         )
     }
