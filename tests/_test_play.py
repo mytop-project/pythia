@@ -97,7 +97,7 @@ class PlayTest(TestCase):
             self.assertEqual(play.play("g1", entries)["url"], "steam://rungameid/620")
 
     def test_invalid_steam_app_ids_do_not_offer_a_launcher_action(self):
-        entries = [entry(path=None, ids=[("steam", "620/extra"), ("steam", "１２３")])]
+        entries = [entry(path=None, ids=[("steam", "620/extra"), ("steam", "１２３"), ("steam", "000")])]
         with mock.patch.object(play, "get_system_uuid", return_value="me"):
             self.assertFalse(play.state("g1", entries)["primary"]["enabled"])
 
@@ -259,7 +259,7 @@ REGISTRY = """"Registry"
 
 class SteamRunningTest(TestCase):
     def test_running_game_detection_matches_the_local_steam_launch_id(self):
-        entries = [entry(system="other", ids=[("steam", "440")]), entry(ids=[("steam", "620")])]
+        entries = [entry(system="other", ids=[("steam", "440")]), entry(ids=[("steam", "000620")])]
         library = [{"game_id": "g1", "entries": entries}]
         self.assertEqual(running_external.detect(library, "me", {"440"}, []), {})
         running = running_external.detect(library, "me", {"620"}, [])
@@ -274,7 +274,7 @@ class SteamRunningTest(TestCase):
             steam = Path(folder) / ".var/app/com.valvesoftware.Steam/.local/share/Steam"
             steam.mkdir(parents=True)
             registry = steam / "registry.vdf"
-            registry.write_text(REGISTRY, encoding="utf-8")
+            registry.write_text(REGISTRY.replace('"440"', '"00440"'), encoding="utf-8")
             self.assertEqual(running_external.steam_running_apps(), {"620", "440"})
             registry.write_text("", encoding="utf-8")
             self.assertEqual(running_external.steam_running_apps(), set())

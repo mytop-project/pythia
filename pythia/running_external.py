@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from pythia.util.log import logger
-from pythia.util.steam.appid import steam_appid
+from pythia.util.steam.appid import normalize_appid, steam_appid
 from pythia.util.steam.locations import unix_steam_data_dirs
 
 POLL_SECONDS = 4.0
@@ -60,12 +60,14 @@ def running_apps_from_registry(registry: dict) -> set[str]:
     steam = _walk(registry, "Registry", "HKCU", "Software", "Valve", "Steam")
     found: set[str] = set()
     running = next((v for k, v in steam.items() if k.lower() == "runningappid"), "0")
-    if str(running).isdigit() and int(running) > 0:
-        found.add(str(int(running)))
+    running_id = normalize_appid(running)
+    if running_id is not None:
+        found.add(running_id)
     for appid, state in _walk(steam, "Apps").items():
         flag = next((v for k, v in state.items() if k.lower() == "running"), "0") if isinstance(state, dict) else "0"
-        if str(appid).isdigit() and str(flag) == "1":
-            found.add(str(appid))
+        running_id = normalize_appid(appid)
+        if running_id is not None and str(flag) == "1":
+            found.add(running_id)
     return found
 
 
@@ -79,8 +81,9 @@ def _windows_running_apps() -> set[str]:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as steam:
             try:
                 value, _ = winreg.QueryValueEx(steam, "RunningAppID")
-                if int(value) > 0:
-                    found.add(str(int(value)))
+                running_id = normalize_appid(value)
+                if running_id is not None:
+                    found.add(running_id)
             except OSError:
                 pass
             try:
