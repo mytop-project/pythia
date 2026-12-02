@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontFamily
 import dev.droidtop.library.theme.boolOrNull
 import dev.droidtop.library.theme.EsDeThemeElement
 import dev.droidtop.library.theme.EsDeTransitionAnimation
+import dev.droidtop.library.theme.EsDeViewTransition
 import dev.droidtop.library.theme.EsDeSystemSlide
 import dev.droidtop.library.theme.strOrNull
 import dev.droidtop.library.theme.systemLogoPaths
@@ -33,6 +34,9 @@ import dev.droidtop.shell.gamepad.theme.EsDeGameSelectorSpec
 import dev.droidtop.shell.gamepad.theme.GameSelector
 import dev.droidtop.shell.gamepad.theme.gameSelectorSpecs
 import dev.droidtop.shell.gamepad.theme.EsDeSystemLayer
+import dev.droidtop.shell.gamepad.theme.EsDeLayerMotion
+import dev.droidtop.shell.gamepad.theme.EsDeTransitionContext
+import dev.droidtop.shell.gamepad.theme.motionIn
 import dev.droidtop.shell.gamepad.theme.EsDeViewLayer
 import dev.droidtop.shell.gamepad.theme.rememberEsDeSystemFade
 import dev.mytop.pythia.ui.backend.Card
@@ -142,10 +146,20 @@ internal fun PythiaThemedHome(
         val height = maxHeight
         val fadeAbovePrimary = primary.boolOrNull("fadeAbovePrimary") == true
         val drawPass: @Composable (EsDeViewLayer) -> Unit = { pass ->
-            val drawSystem: @Composable (Int, () -> Float) -> Unit = { index, displacement ->
+            val slide = systemTransition == EsDeTransitionAnimation.SLIDE
+            val systemSlide = EsDeTransitionContext(
+                EsDeViewTransition.SYSTEM_TO_SYSTEM, systemTransition,
+                running = slide, outgoing = false, displacement = 0f,
+            )
+            val drawSystem: @Composable (Int, Boolean, () -> Float) -> Unit = { index, stationaryPass, displacement ->
                 val system = systemsWithAllGames[index]
                 val layers = assets.systems[system]?.layers ?: rootLayers
-                val passLayers = remember(layers, pass) { layers.filter { it.pass == pass } }
+                val passLayers = remember(layers, pass, slide, stationaryPass) {
+                    layers.filter { layer ->
+                        layer.pass == pass && (!slide ||
+                            (layer.element.motionIn(systemSlide) == EsDeLayerMotion.STATIONARY) == stationaryPass)
+                    }
+                }
                 if (passLayers.isNotEmpty()) {
                     val games = if (system == null) cards else cardsBySystem[system].orEmpty()
                     val context = remember(system, labels, games) {
@@ -161,10 +175,13 @@ internal fun PythiaThemedHome(
                     )
                 }
             }
-            if (systemTransition == EsDeTransitionAnimation.SLIDE) {
-                EsDeSystemLayer(camera, items.size, render = drawSystem)
+            if (slide) {
+                EsDeSystemLayer(camera, items.size) { index, displacement ->
+                    drawSystem(index, false, displacement)
+                }
+                drawSystem(initialIndex, true) { 0f }
             } else {
-                drawSystem(fade.elementIndex.coerceIn(items.indices)) { 0f }
+                drawSystem(fade.elementIndex.coerceIn(items.indices), false) { 0f }
             }
         }
         drawPass(EsDeViewLayer.BELOW_PRIMARY)
