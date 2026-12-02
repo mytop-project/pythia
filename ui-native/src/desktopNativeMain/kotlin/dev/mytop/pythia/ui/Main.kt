@@ -89,7 +89,7 @@ fun main(args: Array<String>) {
         var smokeGameVersionsReady by remember { mutableStateOf(false) }
         var smokeFilterFocusRestored by remember { mutableStateOf(false) }
         var smokeFiltersReady by remember { mutableStateOf(false) }
-        var smokeThemeReady by remember { mutableStateOf(bundledThemeFile == null) }
+        var smokeThemeReady by remember { mutableStateOf(bundledThemeFile == null && portraitThemeFile == null) }
         val connection = remember { PythiaConnection(scope) }
         LaunchedEffect(connection) { connection.start() }
         if (smoke) {
@@ -160,7 +160,11 @@ fun main(args: Array<String>) {
                             }
                         }
                     }
-                    val bundledDefault = if (maxHeight > maxWidth) portraitThemeFile ?: bundledThemeFile else bundledThemeFile
+                    val bundledDefault = if (maxHeight > maxWidth) {
+                        portraitThemeFile ?: bundledThemeFile
+                    } else {
+                        bundledThemeFile ?: portraitThemeFile
+                    }
                     val effectiveThemeFile = themeFile ?: bundledDefault
                     LaunchedEffect(effectiveThemeFile, ratio) {
                         val path = effectiveThemeFile
@@ -170,9 +174,9 @@ fun main(args: Array<String>) {
                         }
                     }
                     val theme = loadedTheme?.takeIf { it.path == effectiveThemeFile }?.appearance
-                    if (smoke && bundledThemeFile != null) {
+                    if (smoke && bundledDefault != null) {
                         LaunchedEffect(theme, effectiveThemeFile) {
-                            if (effectiveThemeFile == bundledThemeFile &&
+                            if (effectiveThemeFile == bundledDefault &&
                                 theme?.views?.keys?.containsAll(listOf("system", "gamelist")) == true
                             ) {
                                 uiLog("ui: loaded bundled Gaming Mode theme")

@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from queue import Queue
+from tempfile import TemporaryDirectory
 from threading import Event, Thread
 from unittest import TestCase, mock
 
@@ -9,6 +10,19 @@ from pythia.ui import native_host
 
 
 class NativeHostTest(TestCase):
+    def test_packaged_gaming_themes_override_the_checkout_for_both_orientations(self):
+        with TemporaryDirectory() as directory:
+            executable = Path(directory) / "pythia-ui"
+            landscape = executable.parent / "themes" / "decaffe-es-de" / "theme.xml"
+            portrait = executable.parent / "themes" / "slate-es-de" / "theme.xml"
+            for theme in (landscape, portrait):
+                theme.parent.mkdir(parents=True)
+                theme.write_text("<theme/>", encoding="utf-8")
+            with mock.patch.object(native_host, "desktop_process_environment", return_value={}):
+                environment = native_host._frontend_environment(executable)
+            self.assertEqual(environment["PYTHIA_BUNDLED_GAMING_THEME"], str(landscape.resolve()))
+            self.assertEqual(environment["PYTHIA_BUNDLED_PORTRAIT_THEME"], str(portrait.resolve()))
+
     def test_opening_native_twice_requests_activation_without_spawning_another_frontend(self):
         executable = Path("/temporary/pythia-ui")
         backend = native_host.Backend.__new__(native_host.Backend)
