@@ -1,31 +1,37 @@
 package dev.mytop.pythia.ui
 
 import dev.droidtop.lib.ui.contract.Answer
+import dev.droidtop.lib.ui.format.GameAction
 import kotlinx.serialization.json.*
 
 /** A successful read does not mean Play is enabled: the primary action carries its own availability. */
 data class PrimaryAction(
-    val label: String,
+    val action: GameAction,
     val enabled: Boolean,
     val reason: String?,
     val retryable: Boolean = false,
     val runnerName: String? = null,
-)
+) {
+    val label: String get() = action.label
+}
 
 fun primaryAction(answer: Answer?): PrimaryAction {
-    if (answer !is Answer.Ok) return PrimaryAction("Play", false, when (answer) {
+    if (answer !is Answer.Ok) return PrimaryAction(GameAction.PLAY, false, when (answer) {
         is Answer.Error -> answer.message
         is Answer.Unavailable -> answer.message
         else -> null
     }, retryable = answer != null)
     val primary = answer.fields["primary"] as? JsonObject
-        ?: return PrimaryAction("Play", false, "Pythia did not report how this game starts.", retryable = true)
-    val action = (primary["action"] as? JsonPrimitive)?.contentOrNull
-    val label = when (action) { "play" -> "Play"; "install" -> "Install"; "update" -> "Update"; else -> null }
-    if (label == null) return PrimaryAction("Play", false, "Pythia reported an unknown launch action.", retryable = true)
+        ?: return PrimaryAction(GameAction.PLAY, false, "Pythia did not report how this game starts.", retryable = true)
+    val action = when ((primary["action"] as? JsonPrimitive)?.contentOrNull) {
+        "play" -> GameAction.PLAY
+        "install" -> GameAction.INSTALL
+        "update" -> GameAction.UPDATE
+        else -> return PrimaryAction(GameAction.PLAY, false, "Pythia reported an unknown launch action.", retryable = true)
+    }
     val enabled = (primary["enabled"] as? JsonPrimitive)?.booleanOrNull
-        ?: return PrimaryAction(label, false, "Pythia did not report whether this action is available.", retryable = true)
-    val runnerName = if (action == "play" && enabled) {
+        ?: return PrimaryAction(action, false, "Pythia did not report whether this action is available.", retryable = true)
+    val runnerName = if (action == GameAction.PLAY && enabled) {
         when ((primary["via"] as? JsonPrimitive)?.contentOrNull) {
             "steam" -> "Steam"
             "folder" -> {
@@ -35,7 +41,7 @@ fun primaryAction(answer: Answer?): PrimaryAction {
             else -> null
         }
     } else null
-    return PrimaryAction(label, enabled, (primary["reason"] as? JsonPrimitive)?.contentOrNull, runnerName = runnerName)
+    return PrimaryAction(action, enabled, (primary["reason"] as? JsonPrimitive)?.contentOrNull, runnerName = runnerName)
 }
 
 data class LaunchOption(val exe: String, val via: String)

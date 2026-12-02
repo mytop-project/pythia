@@ -34,6 +34,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import dev.droidtop.lib.ui.contract.Answer
+import dev.droidtop.lib.ui.format.GameAction
 import dev.droidtop.lib.ui.format.GamingSearch
 import dev.droidtop.lib.ui.format.gamingLibrarySort
 import dev.droidtop.lib.ui.format.ValueFormat
@@ -1318,7 +1319,7 @@ private fun GamePage(
         if (!canLaunch()) return
         busy = true
         gameActionResult = null
-        val playing = primary.label == "Play"
+        val playing = primary.action == GameAction.PLAY
         if (playing) {
             val origin = shortcutOrigin ?: playCoordinates.visibleBoundsInRoot()
             onLaunching(LaunchPresentation(game.title, origin, primary.runnerName))
@@ -1354,15 +1355,15 @@ private fun GamePage(
         if (!playOnOpen || refreshingControls || detail == null || busy) return@LaunchedEffect
         onPlayOnOpenHandled()
         val game = (detail as? TypedAnswer.Ok)?.value?.fields ?: return@LaunchedEffect
-        if (primary.label == "Play" && canLaunch()) {
+        if (primary.action == GameAction.PLAY && canLaunch()) {
             launchGame(game, shortcutOrigin = playOnOpenOrigin)
         } else {
             launchFailure = when {
                 runningStatusError != null -> "Could not check whether the game is running."
                 alreadyRunning -> "This game is already running."
                 !primary.reason.isNullOrBlank() -> primary.reason
-                primary.label == "Install" -> "Install this game before playing."
-                primary.label == "Update" -> "Update this game before playing."
+                primary.action == GameAction.INSTALL -> "Install this game before playing."
+                primary.action == GameAction.UPDATE -> "Update this game before playing."
                 else -> "This game is not ready to play."
             }
         }
@@ -1404,7 +1405,7 @@ private fun GamePage(
     var backFocused by remember(id) { mutableStateOf(false) }
     var backWasFocused by remember(id) { mutableStateOf(false) }
     var initialFocusResolved by remember(id) { mutableStateOf(false) }
-    val readyToFocusPlay = detail is TypedAnswer.Ok && primary.label == "Play" && playAvailable
+    val readyToFocusPlay = detail is TypedAnswer.Ok && primary.action == GameAction.PLAY && playAvailable
     LaunchedEffect(id, readyToFocusPlay, backWasFocused, backFocused) {
         if (readyToFocusPlay && backWasFocused && !initialFocusResolved) {
             initialFocusResolved = true
@@ -1484,7 +1485,7 @@ private fun GamePage(
                             if (play is Answer.Ok && !refreshingControls && runningStatusError == null) {
                                 val primary = primaryAction(play)
                                 val playing = runningQuittable != null
-                                val ready = primary.enabled && primary.label == "Play"
+                                val ready = primary.enabled && primary.action == GameAction.PLAY
                                 val label = when {
                                     playing -> "Running"
                                     ready -> primary.runnerName?.let { "Ready to play with $it" } ?: "Ready to play"

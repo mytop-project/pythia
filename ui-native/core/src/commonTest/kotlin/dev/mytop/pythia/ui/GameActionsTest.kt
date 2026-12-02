@@ -1,6 +1,7 @@
 package dev.mytop.pythia.ui
 
 import dev.droidtop.lib.ui.contract.Answer
+import dev.droidtop.lib.ui.format.GameAction
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.*
 
@@ -15,7 +16,7 @@ class GameActionsTest {
     }
 
     @Test fun installUsesTheBackendsActionAndUnknownActionsNeverRun() {
-        assertEquals(PrimaryAction("Install", true, null), primaryAction(answer("""{"primary":{"action":"install","enabled":true}}""")))
+        assertEquals(PrimaryAction(GameAction.INSTALL, true, null), primaryAction(answer("""{"primary":{"action":"install","enabled":true}}""")))
         assertFalse(primaryAction(answer("""{"primary":{"action":"erase","enabled":true}}""")).enabled)
         assertFalse(primaryAction(answer("{}" )).enabled)
         assertEquals("Disconnected", primaryAction(Answer.Unavailable("Disconnected")).reason)
