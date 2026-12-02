@@ -166,7 +166,7 @@ if [ "$WINDOW" = "--window" ]; then
   DATA="$TMP/pythia-window"
   PYTHIA_SERVE_EMIT=gamesChanged start_server "$DATA" "$OUT/server-window.log"
   export PYTHIA_DATA_DIR="$DATA" LIBGL_ALWAYS_SOFTWARE=1 SDL_VIDEODRIVER=x11
-  export OUT BIN
+  export OUT BIN ROOT
   export PYTHIA_BUNDLED_GAMING_THEME="$ROOT/ui-native/vendor/mytop-ui/gaming-ui/src/main/assets/themes/decaffe-es-de/theme.xml"
   xvfb-run -a -s "-screen 0 1280x800x24" bash -c '
     "$BIN" --smoke >"$OUT/ui.log" 2>&1 &
@@ -176,6 +176,14 @@ if [ "$WINDOW" = "--window" ]; then
       kill -0 "$app" 2>/dev/null || break
       sleep 1
     done
+    if grep -q "^smoke: ready" "$OUT/ui.log"; then
+      python -I "$ROOT/ui-native/ci/select_library.py"
+      for _ in $(seq 1 30); do
+        grep -q "^ui: rendered library games=" "$OUT/ui.log" && break
+        kill -0 "$app" 2>/dev/null || break
+        sleep 0.1
+      done
+    fi
     import -window root "$OUT/screen.png" || true
     set +e
     wait "$app"

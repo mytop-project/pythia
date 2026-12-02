@@ -1,0 +1,70 @@
+"""Drive the real native window with keyboard events in the isolated Xvfb session."""
+
+import ctypes as c
+import time
+
+
+def main() -> None:
+    x11 = c.CDLL("libX11.so.6")
+    xtest = c.CDLL("libXtst.so.6")
+    display_type = c.c_void_p
+    window_type = c.c_ulong
+    x11.XOpenDisplay.argtypes = [c.c_char_p]
+    x11.XOpenDisplay.restype = display_type
+    x11.XDefaultRootWindow.argtypes = [display_type]
+    x11.XDefaultRootWindow.restype = window_type
+    x11.XQueryTree.argtypes = [
+        display_type, window_type, c.POINTER(window_type), c.POINTER(window_type),
+        c.POINTER(c.POINTER(window_type)), c.POINTER(c.c_uint),
+    ]
+    x11.XFetchName.argtypes = [display_type, window_type, c.POINTER(c.c_char_p)]
+    x11.XFree.argtypes = [c.c_void_p]
+    x11.XSetInputFocus.argtypes = [display_type, window_type, c.c_int, c.c_ulong]
+    x11.XStringToKeysym.argtypes = [c.c_char_p]
+    x11.XStringToKeysym.restype = c.c_ulong
+    x11.XKeysymToKeycode.argtypes = [display_type, c.c_ulong]
+    x11.XKeysymToKeycode.restype = c.c_uint
+    x11.XSync.argtypes = [display_type, c.c_int]
+    x11.XCloseDisplay.argtypes = [display_type]
+    xtest.XTestFakeKeyEvent.argtypes = [display_type, c.c_uint, c.c_int, c.c_ulong]
+
+    display = x11.XOpenDisplay(None)
+    if not display:
+        raise RuntimeError("Could not open the Xvfb display.")
+
+    def find_window(parent: int) -> int | None:
+        name = c.c_char_p()
+        if x11.XFetchName(display, parent, c.byref(name)):
+            try:
+                if name.value == b"Pythia":
+                    return parent
+            finally:
+                x11.XFree(name)
+        root, owner, count = window_type(), window_type(), c.c_uint()
+        children = c.POINTER(window_type)()
+        if x11.XQueryTree(display, parent, c.byref(root), c.byref(owner), c.byref(children), c.byref(count)):
+            try:
+                return next((found for index in range(count.value) if (found := find_window(children[index]))), None)
+            finally:
+                if children:
+                    x11.XFree(children)
+        return None
+
+    try:
+        window = find_window(x11.XDefaultRootWindow(display))
+        if window is None:
+            raise RuntimeError("Could not find the Pythia window.")
+        x11.XSetInputFocus(display, window, 2, 0)
+        x11.XSync(display, 0)
+        for key in (b"F1", b"Down", b"Return"):
+            code = x11.XKeysymToKeycode(display, x11.XStringToKeysym(key))
+            if not code or not all(xtest.XTestFakeKeyEvent(display, code, edge, 0) for edge in (1, 0)):
+                raise RuntimeError(f"Could not send {key.decode()} to Pythia.")
+            x11.XSync(display, 0)
+            time.sleep(0.3)
+    finally:
+        x11.XCloseDisplay(display)
+
+
+if __name__ == "__main__":
+    main()
