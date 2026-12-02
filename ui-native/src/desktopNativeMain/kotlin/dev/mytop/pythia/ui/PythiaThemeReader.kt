@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -32,6 +31,8 @@ import dev.droidtop.shell.gamepad.isCapsOnlyFont
 import dev.droidtop.shell.gamepad.withFamilies
 import dev.droidtop.shell.gamepad.theme.EsDeAlignedTextBlock
 import dev.droidtop.shell.gamepad.theme.EsDeClockFace
+import dev.droidtop.shell.gamepad.theme.formatEsDeClock
+import dev.droidtop.shell.gamepad.theme.rememberEsDeClockEpochMillis
 import dev.droidtop.shell.gamepad.theme.EsDeGradientImage
 import dev.droidtop.shell.gamepad.theme.backgroundMarginsBoxOf
 import dev.droidtop.shell.gamepad.theme.colorOf
@@ -69,11 +70,10 @@ import dev.droidtop.library.theme.mapEsDeGamingPalette
 import dev.mytop.pythia.ui.backend.Card
 import nl.adaptivity.xmlutil.EventType
 import nl.adaptivity.xmlutil.xmlStreaming
-import kotlinx.coroutines.delay
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.math.roundToLong
-import kotlin.time.Clock
+import kotlin.time.Instant
 
 internal fun readPythiaTheme(
     path: String,
@@ -293,25 +293,28 @@ internal fun PythiaThemeBackdrop(
 internal fun PythiaThemeClocks(layers: List<ThemeBackdropLayer>, width: Dp, height: Dp, menuOpen: Boolean) {
     val clocks = layers.filter { it.element.type == "clock" && esDeScopeAllows(it.element, menuOpen) }
     if (clocks.isEmpty()) return
-    val now by produceState(Clock.System.now()) {
-        while (true) {
-            delay(1_000)
-            value = Clock.System.now()
-        }
-    }
-    val time = now.toLocalDateTime(TimeZone.currentSystemDefault())
+    val nowMillis by rememberEsDeClockEpochMillis()
+    val time = Instant.fromEpochMilliseconds(nowMillis).toLocalDateTime(TimeZone.currentSystemDefault())
     fun two(value: Int) = value.toString().padStart(2, '0')
+    fun displayName(name: String) = name.lowercase().replaceFirstChar { it.uppercaseChar() }
     for ((element, _, _, font) in clocks) {
         val format = element.strOrNull("format") ?: "%H:%M"
-        val formatted = Regex("%[HIMSpY%]").replace(format) { token ->
-            when (token.value) {
-                "%H" -> two(time.hour)
-                "%I" -> two((time.hour + 11) % 12 + 1)
-                "%M" -> two(time.minute)
-                "%S" -> two(time.second)
-                "%p" -> if (time.hour < 12) "AM" else "PM"
-                "%Y" -> time.year.toString()
-                else -> "%"
+        val formatted = formatEsDeClock(format) { token ->
+            when (token) {
+                'H' -> two(time.hour)
+                'I' -> two((time.hour + 11) % 12 + 1)
+                'M' -> two(time.minute)
+                'S' -> two(time.second)
+                'p' -> if (time.hour < 12) "AM" else "PM"
+                'Y' -> time.year.toString()
+                'y' -> two(time.year % 100)
+                'm' -> two(time.month.ordinal + 1)
+                'd' -> two(time.day)
+                'A' -> displayName(time.dayOfWeek.name)
+                'a' -> displayName(time.dayOfWeek.name).take(3)
+                'B' -> displayName(time.month.name)
+                'b' -> displayName(time.month.name).take(3)
+                else -> null
             }
         }
         EsDeClockFace(element, width, height, formatted, font)
