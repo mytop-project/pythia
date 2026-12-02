@@ -64,6 +64,7 @@ import dev.droidtop.shell.gamepad.GamingDetailSurface
 import dev.droidtop.shell.gamepad.Corners
 import dev.droidtop.shell.gamepad.GamingLaunchFailure
 import dev.droidtop.shell.gamepad.AnchorRect
+import dev.droidtop.shell.gamepad.GamingAnchoredMenuSize
 import dev.droidtop.shell.gamepad.GamingActionSheet
 import dev.droidtop.shell.gamepad.GamingConfirmation
 import dev.droidtop.shell.gamepad.GamingMenuPanel
@@ -2543,19 +2544,28 @@ private fun GamePage(
                 ?.takeIf { it.width > 0f && it.height > 0f }?.let {
                     AnchorRect(it.left.roundToInt(), it.top.roundToInt(), it.right.roundToInt(), it.bottom.roundToInt())
                 }
+            val window = LocalShellWindow.current
+            val selectAndDismiss = actions.map { (label, action) ->
+                label to {
+                    dismiss()
+                    action()
+                }
+            }
             if (anchor != null) {
-                PythiaAnchoredMenu("Game options", dismiss, actions, anchor = anchor)
+                PythiaMenuPopup(onDismiss = dismiss, anchor = anchor) {
+                    GamingActionSheet(
+                        title = "Game options",
+                        actions = selectAndDismiss,
+                        onDismiss = dismiss,
+                        modifier = Modifier.width(window.panelWidth(GamingAnchoredMenuSize.width))
+                            .heightIn(max = GamingAnchoredMenuSize.maxHeight(window.pressTarget, MenuTokens.RowSpacing)),
+                    )
+                }
             } else {
-                val window = LocalShellWindow.current
                 Dialog(onDismissRequest = dismiss) {
                     GamingActionSheet(
                         title = "Game options",
-                        actions = actions.map { (label, action) ->
-                            label to {
-                                dismiss()
-                                action()
-                            }
-                        },
+                        actions = selectAndDismiss,
                         onDismiss = dismiss,
                         modifier = Modifier.width(window.panelWidth(480.dp)),
                     )

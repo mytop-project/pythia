@@ -40,31 +40,9 @@ internal fun PythiaAnchoredMenu(
     actions: List<Pair<String, () -> Unit>>,
     dismissOnSelect: Boolean = true,
     currentAction: Int? = null,
-    anchor: AnchorRect? = null,
     summary: @Composable () -> Unit = {},
 ) {
     val window = LocalShellWindow.current
-    val margin = with(LocalDensity.current) { window.edgePadding.roundToPx() }
-    val gap = with(LocalDensity.current) { GamingAnchoredMenuSize.gap.roundToPx() }
-    val placement = remember(margin, gap, anchor) {
-        object : PopupPositionProvider {
-            override fun calculatePosition(
-                anchorBounds: IntRect,
-                windowSize: IntSize,
-                layoutDirection: LayoutDirection,
-                popupContentSize: IntSize,
-            ): IntOffset = anchoredMenuPosition(
-                anchor ?: AnchorRect(anchorBounds.left, anchorBounds.top, anchorBounds.right, anchorBounds.bottom),
-                popupContentSize.width,
-                popupContentSize.height,
-                windowSize.width,
-                windowSize.height,
-                margin,
-                gap,
-                rtl = layoutDirection == LayoutDirection.Rtl,
-            )
-        }
-    }
     val labels = actions.map { it.first }
     val keys = remember(labels) {
         val occurrences = mutableMapOf<String, Int>()
@@ -88,7 +66,7 @@ internal fun PythiaAnchoredMenu(
         if (dismissOnSelect) onDismiss()
         action()
     }
-    Popup(placement, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
+    PythiaMenuPopup(onDismiss = onDismiss) {
         Surface(
             modifier = Modifier.width(window.panelWidth(GamingAnchoredMenuSize.width))
                 .heightIn(max = GamingAnchoredMenuSize.maxHeight(window.pressTarget, MenuTokens.RowSpacing)),
@@ -121,5 +99,39 @@ internal fun PythiaAnchoredMenu(
                 }
             }
         }
+    }
+}
+
+/** Hosts shared menu content in a focusable popup in the desktop window. */
+@Composable
+internal fun PythiaMenuPopup(
+    onDismiss: () -> Unit,
+    anchor: AnchorRect? = null,
+    content: @Composable () -> Unit,
+) {
+    val window = LocalShellWindow.current
+    val margin = with(LocalDensity.current) { window.edgePadding.roundToPx() }
+    val gap = with(LocalDensity.current) { GamingAnchoredMenuSize.gap.roundToPx() }
+    val placement = remember(margin, gap, anchor) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize,
+            ): IntOffset = anchoredMenuPosition(
+                anchor ?: AnchorRect(anchorBounds.left, anchorBounds.top, anchorBounds.right, anchorBounds.bottom),
+                popupContentSize.width,
+                popupContentSize.height,
+                windowSize.width,
+                windowSize.height,
+                margin,
+                gap,
+                rtl = layoutDirection == LayoutDirection.Rtl,
+            )
+        }
+    }
+    Popup(placement, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
+        content()
     }
 }
