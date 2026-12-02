@@ -142,7 +142,7 @@ import dev.droidtop.shell.gamepad.QuickGlyph
 import dev.droidtop.shell.gamepad.QuickGlyphIcon
 import dev.droidtop.shell.gamepad.pc.GamingPageHero
 import dev.droidtop.shell.gamepad.pc.GamingEmptyPageTab
-import dev.droidtop.shell.gamepad.pc.GamingPageStatus
+import dev.droidtop.shell.gamepad.pc.gamingPageStatus
 import dev.droidtop.shell.gamepad.pc.GamingPageStatusRow
 import dev.droidtop.shell.gamepad.pc.gamingPageReadiness
 import dev.droidtop.shell.gamepad.pc.PageStatusTone
@@ -2465,14 +2465,10 @@ private fun GamePage(
                             reason = primary.reason,
                             running = alreadyRunning,
                         )
-                        add(GamingPageStatus(readiness.label, readiness.tone) { tint, size ->
-                            QuickGlyphIcon(QuickGlyph.GAMEPAD, tint, Modifier.size(size))
-                        })
+                        add(gamingPageStatus(readiness.label, readiness.tone, QuickGlyph.GAMEPAD))
                     }
                     if (game.availableUpdates.isNotEmpty()) {
-                        add(GamingPageStatus("Update available", PageStatusTone.GOOD) { tint, size ->
-                            QuickGlyphIcon(QuickGlyph.UPDATE, tint, Modifier.size(size))
-                        })
+                        add(gamingPageStatus("Update available", PageStatusTone.GOOD, QuickGlyph.UPDATE))
                     }
                 }
                 GamingPageHero(
