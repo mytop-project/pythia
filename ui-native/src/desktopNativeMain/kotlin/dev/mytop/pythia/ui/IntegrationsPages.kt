@@ -31,7 +31,7 @@ private fun categoryLabels(row: JsonObject): List<String> =
     (row["categories"] as? JsonArray).orEmpty().map { categories[it.text()] ?: "Other" }
 
 @Composable
-internal fun PluginsPage(connection: PythiaConnection) {
+internal fun PluginsPage(connection: PythiaConnection, backendGeneration: Long?) {
     var answer by remember(connection) { mutableStateOf<Answer.Ok?>(null) }
     var loadError by remember(connection) { mutableStateOf<Answer?>(null) }
     var result by remember(connection) { mutableStateOf<Pair<String, Answer>?>(null) }
@@ -44,7 +44,7 @@ internal fun PluginsPage(connection: PythiaConnection) {
     val scope = rememberCoroutineScope()
     suspend fun reloadPlugins() {
         val generation = ++loadGeneration
-        val snapshot = connection.call { getAllPlugins() }
+        val snapshot = connection.callForGeneration(backendGeneration) { getAllPlugins() }
         if (generation != loadGeneration) return
         if (snapshot is Answer.Ok) answer = snapshot
         loadError = snapshot.takeUnless { it is Answer.Ok }
@@ -92,7 +92,7 @@ internal fun PluginsPage(connection: PythiaConnection) {
                     result = null
                     scope.launch {
                         try {
-                            val updated = connection.call { setPluginEnabled(id, !enabled) }
+                            val updated = connection.callForGeneration(backendGeneration) { setPluginEnabled(id, !enabled) }
                             result = id to updated
                             if (updated is Answer.Ok) reloadPlugins()
                         } finally { busy = null }
@@ -107,7 +107,7 @@ internal fun PluginsPage(connection: PythiaConnection) {
         val plugin = all.firstOrNull { it.first == id }?.second
         if (plugin != null) {
             key(id, plugin["version"], plugin["origin"]) {
-                PluginDetailsDialog(connection, id, plugin) { details = null }
+                PluginDetailsDialog(connection, backendGeneration, id, plugin) { details = null }
             }
         } else {
             AlertDialog(
@@ -121,7 +121,13 @@ internal fun PluginsPage(connection: PythiaConnection) {
 }
 
 @Composable
-private fun PluginDetailsDialog(connection: PythiaConnection, id: String, plugin: JsonObject, onClose: () -> Unit) {
+private fun PluginDetailsDialog(
+    connection: PythiaConnection,
+    backendGeneration: Long?,
+    id: String,
+    plugin: JsonObject,
+    onClose: () -> Unit,
+) {
     val supported = (plugin["categories"] as? JsonArray).orEmpty().map { it.text() }
         .filter { it in setOf("library", "manager", "engine", "downloader") }.distinct()
     var states by remember(connection, id, supported) { mutableStateOf(emptyMap<String, Answer.Ok>()) }
@@ -131,7 +137,7 @@ private fun PluginDetailsDialog(connection: PythiaConnection, id: String, plugin
     LaunchedEffect(connection, id, supported, refresh) {
         errors = emptyMap()
         for (category in supported) {
-            val answer = connection.call { getCapabilities(category) }
+            val answer = connection.callForGeneration(backendGeneration) { getCapabilities(category) }
             if (answer is Answer.Ok) states = states + (category to answer)
             else errors = errors + (category to answer)
         }
@@ -194,7 +200,7 @@ private fun capabilityStatus(state: JsonObject?, key: String, yes: String, no: S
     }
 
 @Composable
-internal fun AccountsPage(connection: PythiaConnection) {
+internal fun AccountsPage(connection: PythiaConnection, backendGeneration: Long?) {
     var answer by remember(connection) { mutableStateOf<Answer.Ok?>(null) }
     var accountError by remember(connection) { mutableStateOf<Answer?>(null) }
     var refreshingAccounts by remember(connection) { mutableStateOf(false) }
@@ -208,7 +214,7 @@ internal fun AccountsPage(connection: PythiaConnection) {
     val scope = rememberCoroutineScope()
     LaunchedEffect(connection, refresh, revisions["accountSyncComplete"]) {
         refreshingAccounts = true
-        val snapshot = connection.call { getAccountPlugins() }
+        val snapshot = connection.callForGeneration(backendGeneration) { getAccountPlugins() }
         if (snapshot is Answer.Ok) answer = snapshot
         accountError = snapshot.takeUnless { it is Answer.Ok }
         refreshingAccounts = false
@@ -219,7 +225,7 @@ internal fun AccountsPage(connection: PythiaConnection) {
             .distinctUntilChanged()
             .conflate()
             .collect {
-                val snapshot = connection.call { getJobs() }
+                val snapshot = connection.callForGeneration(backendGeneration) { getJobs() }
                 jobsError = snapshot.takeUnless { it is Answer.Ok }
                 if (snapshot is Answer.Ok) {
                     activeSyncs = snapshot.rows("jobs")
@@ -244,7 +250,7 @@ internal fun AccountsPage(connection: PythiaConnection) {
                 result = null
                 scope.launch {
                     try {
-                        result = connection.call { syncAllAccounts() }
+                        result = connection.callForGeneration(backendGeneration) { syncAllAccounts() }
                         jobsRefresh++
                     } finally { busy = false }
                 }
@@ -295,6 +301,7 @@ internal fun AccountsPage(connection: PythiaConnection) {
         items(rows, key = { it.first }) { (id, row) ->
             AccountRow(
                 connection, id, row, syncing = id in activeSyncs,
+                backendGeneration = backendGeneration,
                 syncStatusStale = jobsError != null,
                 accountStale = accountError != null || refreshingAccounts,
                 reload = { refresh++ },
@@ -307,6 +314,7 @@ internal fun AccountsPage(connection: PythiaConnection) {
 @Composable
 private fun AccountRow(
     connection: PythiaConnection,
+    backendGeneration: Long?,
     id: String,
     row: JsonObject,
     syncing: Boolean,
@@ -345,12 +353,12 @@ private fun AccountRow(
         }
         if (browser != null && browser.isNotEmpty()) {
             TextButton(enabled = !busy && !accountStale, onClick = { runAction("Continue signing in in your browser.") {
-                result = connection.call { openAccountLogin(id) }
+                result = connection.callForGeneration(backendGeneration) { openAccountLogin(id) }
             } }) { Text("Sign in with your browser") }
             OutlinedTextField(pasted, { pasted = it }, label = { Text(browser["paste"]?.text() ?: "Paste the sign-in response") },
                 modifier = Modifier.fillMaxWidth(), visualTransformation = PasswordVisualTransformation(), singleLine = true, enabled = !busy && !accountStale)
             Button(enabled = !busy && !accountStale && pasted.isNotBlank(), onClick = { runAction("Sign-in completed.") {
-                result = connection.call { finishAccountConnect(id, pasted.trim()) }
+                result = connection.callForGeneration(backendGeneration) { finishAccountConnect(id, pasted.trim()) }
                 if (result is Answer.Ok) { pasted = ""; reload() }
             } }) { Text("Finish sign-in") }
         }
@@ -362,12 +370,12 @@ private fun AccountRow(
                 modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !busy && !accountStale,
                 visualTransformation = if (spec["secret"]?.text() == "true") PasswordVisualTransformation() else VisualTransformation.None)
             TextButton(enabled = !busy && !accountStale && value.isNotBlank(), onClick = { runAction("Credential saved on this computer.") {
-                result = connection.call { setAccountCredential(id, key, value) }
+                result = connection.callForGeneration(backendGeneration) { setAccountCredential(id, key, value) }
                 if (result is Answer.Ok) { value = ""; reload() }
             } }) { Text("Save ${spec["label"]?.text() ?: "account value"}") }
         }
         if (connected) TextButton(enabled = !busy && !accountStale && !syncing, onClick = { runAction {
-            val answer = connection.call { syncAccount(id) }
+            val answer = connection.callForGeneration(backendGeneration) { syncAccount(id) }
             result = answer
             if (answer is Answer.Ok) {
                 successMessage = if (answer.fields["already_syncing"]?.text() == "true") {
@@ -399,7 +407,7 @@ private fun AccountRow(
                 TextButton(enabled = !busy && !accountStale && !syncing, onClick = {
                     confirmClear = false
                     runAction("Local credentials cleared.") {
-                        result = connection.call { clearLocalAccountCredentials(id) }
+                        result = connection.callForGeneration(backendGeneration) { clearLocalAccountCredentials(id) }
                         if (result is Answer.Ok) reload()
                     }
                 }) { Text("Clear credentials") }

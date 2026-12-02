@@ -385,8 +385,8 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
                     returnFocus = null
                     page = "Library"
                 })
-                "Accounts" -> AccountsPage(connection)
-                "Plugins" -> PluginsPage(connection)
+                "Accounts" -> key(connection, backendGeneration) { AccountsPage(connection, backendGeneration) }
+                "Plugins" -> key(connection, backendGeneration) { PluginsPage(connection, backendGeneration) }
                 "Devices" -> DevicesPage(
                     connection,
                     codePairingRequest = codePairingRequest,
