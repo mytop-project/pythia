@@ -86,26 +86,30 @@ class Instance:
         if os.name != "nt":
             # A socket file left by a Pythia that did not end cleanly; nothing answers it (asked just above).
             Path(self._where).unlink(missing_ok=True)
-        self._listener = Listener(self._where, authkey=self._key)
-        threading.Thread(target=self._accept, name="pythia-instance", daemon=True).start()
+        listener = Listener(self._where, authkey=self._key)
+        self._listener = listener
+        threading.Thread(target=self._accept, args=(listener,), name="pythia-instance", daemon=True).start()
         return True
 
     def stop(self) -> None:
-        if self._listener is not None:
-            self._listener.close()
-            self._listener = None
+        listener = self._listener
+        self._listener = None
+        if listener is not None:
+            listener.close()
 
-    def _accept(self) -> None:
-        while self._listener is not None:
+    def _accept(self, listener: Listener) -> None:
+        while self._listener is listener:
             try:
-                conn = self._listener.accept()
+                conn = listener.accept()
             except (OSError, EOFError):
-                if self._listener is None:
-                    return
                 continue
             except Exception as ex:  # noqa: BLE001 -- a caller with the wrong key; keep listening
-                logger.warning("Refused a request to the running Pythia: %s", ex)
+                if self._listener is listener:
+                    logger.warning("Refused a request to the running Pythia: %s", ex)
                 continue
+            if self._listener is not listener:
+                conn.close()
+                return
             threading.Thread(target=self._answer, args=(conn,), daemon=True).start()
 
     def _answer(self, conn) -> None:
