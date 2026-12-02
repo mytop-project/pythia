@@ -55,7 +55,16 @@ if [ -n "$native_ui" ]; then
     codesign --force --sign - "$staged_app"
 fi
 if [ -n "$distribution" ]; then
-    codesign --verify --deep --strict "$stage/Pythia.app"
+    staged_app="$stage/Pythia.app"
+    if [ -d "$distribution/Contents" ]; then
+        staged_frontend="$staged_app/Contents/Helpers/PythiaUI.app/Contents/MacOS/pythia-ui"
+    else
+        staged_frontend="$staged_app/Contents/MacOS/native-ui/pythia-ui"
+    fi
+    [ -f "$staged_frontend" ] && [ -x "$staged_frontend" ] ||
+        { echo "the staged app does not contain an executable shared frontend" >&2; exit 1; }
+    lipo -verify_arch "$arch" "$staged_frontend"
+    codesign --verify --deep --strict "$staged_app"
 fi
 ln -s /Applications "$stage/Applications"
 mkdir -p dist
