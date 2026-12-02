@@ -1206,6 +1206,7 @@ internal fun LibraryScreen(
                         },
                         onActivity = openActivity,
                         appearance = appearance,
+                        header = { PythiaQuickStatusHeader() },
                     )
                     else -> Unit
                 }

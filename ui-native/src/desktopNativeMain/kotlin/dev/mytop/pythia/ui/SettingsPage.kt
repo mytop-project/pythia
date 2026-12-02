@@ -31,6 +31,7 @@ internal fun SettingsPage(
     onUpdateChannelChanged: () -> Unit,
     onActivity: () -> Unit,
     appearance: @Composable () -> Unit = {},
+    header: (@Composable () -> Unit)? = null,
 ) {
     var modes by remember { mutableStateOf<Answer?>(null) }
     var config by remember { mutableStateOf<Answer?>(null) }
@@ -173,6 +174,7 @@ internal fun SettingsPage(
         )
     }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (header != null) item(key = "system-status") { header() }
         item {
             Text("Settings", style = MaterialTheme.typography.titleLarge)
             appearance()

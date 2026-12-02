@@ -7,6 +7,8 @@ import androidx.compose.runtime.produceState
 import dev.droidtop.library.settings.JobLook
 import dev.droidtop.lib.ui.contract.Answer
 import dev.droidtop.shell.gamepad.GamingActivitySpot
+import dev.droidtop.shell.gamepad.GamingNetwork
+import dev.droidtop.shell.gamepad.GamingQuickStatusHeader
 import dev.droidtop.shell.gamepad.GamingStatusPill
 import dev.droidtop.shell.gamepad.GamingStatusReadout
 import kotlinx.coroutines.delay
@@ -19,13 +21,7 @@ import kotlinx.serialization.json.JsonObject
 @Composable
 internal fun PythiaGamingStatus(active: List<JsonObject>, openQuickMenu: () -> Unit, openDownloads: () -> Unit) {
     val device = rememberPythiaDeviceStatus()
-    val clock by produceState("") {
-        while (true) {
-            val now = Clock.System.now()
-            value = formatPythiaEsDeDate(now.epochSeconds, "%H:%M")
-            delay(60_000L - (now.toEpochMilliseconds() % 60_000L) + 50L)
-        }
-    }
+    val clock = rememberPythiaClock()
     GamingStatusPill(
         activity = {
             active.firstOrNull()?.let { job ->
@@ -49,6 +45,34 @@ internal fun PythiaGamingStatus(active: List<JsonObject>, openQuickMenu: () -> U
             )
         },
     )
+}
+
+@Composable
+internal fun PythiaQuickStatusHeader() {
+    val device = rememberPythiaDeviceStatus()
+    val status = device.status
+    val battery = status?.batteryPercent?.let { "$it%" + if (status?.charging == true) " charging" else "" } ?: "Battery unknown"
+    val network = if (device.networkAvailable) when (status?.network) {
+        GamingNetwork.WIFI -> "Wi-Fi" + (status?.wifiLevel?.let { " $it/4" } ?: "")
+        GamingNetwork.ETHERNET -> "Ethernet"
+        GamingNetwork.CELLULAR -> "Mobile data"
+        GamingNetwork.NONE -> "Offline"
+        null -> null
+    } else null
+    val controller = "Controller connected".takeIf { LocalPythiaControllerLabels.current != null }
+    GamingQuickStatusHeader(rememberPythiaClock(), listOfNotNull(battery, network).joinToString("   "), controller)
+}
+
+@Composable
+private fun rememberPythiaClock(): String {
+    val clock by produceState("") {
+        while (true) {
+            val now = Clock.System.now()
+            value = formatPythiaEsDeDate(now.epochSeconds, "%H:%M")
+            delay(60_000L - (now.toEpochMilliseconds() % 60_000L) + 50L)
+        }
+    }
+    return clock
 }
 
 @Composable
