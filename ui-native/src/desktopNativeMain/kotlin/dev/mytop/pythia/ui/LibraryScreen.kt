@@ -126,11 +126,26 @@ internal fun LibraryScreen(
     startInDiagnostics: Boolean = false,
     themeBackdrops: Map<String, List<ThemeBackdropLayer>> = emptyMap(),
     themeViews: Map<String, EsDeThemeView> = emptyMap(),
+    themeSource: PythiaThemeSource? = null,
 ) {
     val state by connection.state.collectAsState()
     val libraryScope = rememberCoroutineScope()
     val libraryFeed = remember(connection, libraryScope) { PythiaGamingLibraryFeed(connection, libraryScope) }
     val libraryCards = libraryFeed.cards(state)
+    val readyGames = (state as? PythiaState.Ready)?.games
+    val gamesVersion = (readyGames as? TypedAnswer.Ok)?.value?.version
+    val hasSystems = remember(libraryCards) { libraryCards.orEmpty().any { it.systems.isNotEmpty() } }
+    var systemNames by remember(connection) { mutableStateOf(emptyMap<String, String>()) }
+    var systemNamesFailed by remember(connection) { mutableStateOf(false) }
+    var systemNamesRetry by remember(connection) { mutableIntStateOf(0) }
+    LaunchedEffect(connection, gamesVersion, hasSystems, systemNamesRetry) {
+        systemNamesFailed = false
+        if (!hasSystems) return@LaunchedEffect
+        val loaded = connection.gameSystems()
+        if (loaded is TypedAnswer.Ok) {
+            systemNames = loaded.value.systems.associate { it.systemId to it.systemName }
+        } else systemNamesFailed = true
+    }
     val connected = state is PythiaState.Ready
     var page by remember { mutableStateOf(if (startInDiagnostics) "Diagnostics" else "Library") }
     var codePairingRequest by remember(connection, connected) { mutableStateOf<Answer?>(null) }
@@ -480,6 +495,8 @@ internal fun LibraryScreen(
                                         PythiaThemedHome(
                                             primary = homePrimary,
                                             systems = systems,
+                                            systemNames = systemNames,
+                                            themeSource = themeSource,
                                             currentSystem = focusedHomeSystem,
                                             onFocusSystem = { focusedHomeSystem = it },
                                             onOpenSystem = { system ->
@@ -665,17 +682,6 @@ internal fun LibraryScreen(
                                         LaunchedEffect(answer.value.version) { uiLog("ui: rendered library games=${cards.size}") }
                                         val platforms = remember(cards) { libraryFilterOptions(cards.flatMap { it.platforms }) }
                                         val systems = remember(cards) { libraryFilterOptions(cards.flatMap { it.systems }) }
-                                        var systemNames by remember(connection) { mutableStateOf(emptyMap<String, String>()) }
-                                        var systemNamesFailed by remember(connection) { mutableStateOf(false) }
-                                        var systemNamesRetry by remember(connection) { mutableIntStateOf(0) }
-                                        LaunchedEffect(connection, answer.value.version, systemNamesRetry) {
-                                            systemNamesFailed = false
-                                            if (systems.isEmpty()) return@LaunchedEffect
-                                            val loaded = connection.gameSystems()
-                                            if (loaded is TypedAnswer.Ok) {
-                                                systemNames = loaded.value.systems.associate { it.systemId to it.systemName }
-                                            } else systemNamesFailed = true
-                                        }
                                         val stores = remember(cards) { libraryFilterOptions(cards.flatMap { it.stores }) }
                                         val runners = remember(cards) { libraryFilterOptions(cards.flatMap { it.runners }) }
                                         val collectionNames = remember(collections) {

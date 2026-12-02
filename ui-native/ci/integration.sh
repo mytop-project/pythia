@@ -56,10 +56,12 @@ if [ "$(uname -s)" = Linux ]; then
     theme_data=$(mktemp -d "$TMP/pythia-theme.XXXXXX")
     trap 'rm -rf -- "$theme_data"' EXIT
     cp "$(dirname "$theme")/assets/images/background.png" "$theme_data/pattern.png"
+    cp "$theme_data/pattern.png" "$theme_data/fixture.png"
     cp "$(dirname "$theme")/assets/fonts/bold.ttf" "$theme_data/theme-font.ttf"
     cat > "$theme_data/theme.xml" <<'XML'
 <theme>
   <view name="system">
+    <carousel name="systems"><staticImage>./${system.theme}.png</staticImage></carousel>
     <image name="background">
       <pos>0 0</pos><size>1 1</size><color>202830</color><tile>true</tile><path>pattern.png</path>
     </image>

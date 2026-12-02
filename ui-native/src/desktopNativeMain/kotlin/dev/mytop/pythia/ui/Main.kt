@@ -149,6 +149,7 @@ fun main(args: Array<String>) {
                                 startInDiagnostics = "--error-console" in args,
                                 themeBackdrops = theme?.backdrops.orEmpty(),
                                 themeViews = theme?.views.orEmpty(),
+                                themeSource = themeFile?.let { PythiaThemeSource(it, ratio) },
                             )
                         }
                     }

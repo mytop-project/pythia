@@ -32,6 +32,8 @@ import kotlinx.coroutines.withContext
 internal fun PythiaThemedHome(
     primary: EsDeThemeElement,
     systems: List<String>,
+    systemNames: Map<String, String>,
+    themeSource: PythiaThemeSource?,
     currentSystem: String?,
     onFocusSystem: (String?) -> Unit,
     onOpenSystem: (String?) -> Unit,
@@ -42,24 +44,38 @@ internal fun PythiaThemedHome(
         "grid" -> listOfNotNull(defaultPath, primary.pathOrNull("backgroundImage"), primary.pathOrNull("selectorImage"))
         else -> listOfNotNull(defaultPath)
     }.distinct()
-    val bitmaps by produceState<Map<String, ImageBitmap>>(emptyMap(), imagePaths) {
+    val systemsWithAllGames = remember(systems) { listOf(null) + systems }
+    val labels = remember(systemsWithAllGames, systemNames) {
+        systemsWithAllGames.associateWith { system -> system?.let { systemNames[it] ?: it } ?: "All games" }
+    }
+    val assets by produceState(HomeThemeAssets(), imagePaths, themeSource, labels, primary.type) {
         value = withContext(Dispatchers.Default) {
-            imagePaths.mapNotNull { path -> loadThemedHomeImage(path)?.let { path to it } }.toMap()
+            val decoded = mutableMapOf<String, ImageBitmap?>()
+            fun canDraw(path: String) = if (path in decoded) decoded[path] != null else {
+                val bitmap = loadThemedHomeImage(path)
+                decoded[path] = bitmap
+                bitmap != null
+            }
+            imagePaths.forEach { canDraw(it) }
+            val logos = if (primary.type == "textlist") emptyMap() else labels.mapValues { (system, label) ->
+                val candidates = themeSource?.systemLogoPaths(system, label).orEmpty() + listOfNotNull(defaultPath)
+                candidates.firstOrNull(::canDraw)
+            }
+            HomeThemeAssets(decoded.mapNotNull { (path, bitmap) -> bitmap?.let { path to it } }.toMap(), logos)
         }
     }
-    val systemsWithAllGames = listOf(null) + systems
     val items = systemsWithAllGames.map { system ->
         EsDePrimaryEntry(
             key = system?.let { "system:$it" } ?: "all-games",
-            label = system ?: "All games",
-            logoPath = defaultPath?.takeIf { it in bitmaps },
+            label = labels.getValue(system),
+            logoPath = assets.logos[system],
             onSelect = { onOpenSystem(system) },
         )
     }
     val focus = remember { FocusRequester() }
     val onFocus: (Int) -> Unit = { onFocusSystem(systemsWithAllGames.getOrNull(it)) }
     val image: @Composable (EsDePrimaryImage) -> Unit = { request ->
-        bitmaps[request.path]?.let {
+        assets.bitmaps[request.path]?.let {
             val painter = remember(it, request.filterQuality) { BitmapPainter(it, filterQuality = request.filterQuality) }
             Image(
                 painter = painter,
@@ -97,3 +113,8 @@ internal fun PythiaThemedHome(
         LaunchedEffect(focus) { requestFocusWhenAttached(focus, "Themed Home system list") }
     }
 }
+
+private data class HomeThemeAssets(
+    val bitmaps: Map<String, ImageBitmap> = emptyMap(),
+    val logos: Map<String?, String?> = emptyMap(),
+)

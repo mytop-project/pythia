@@ -1,6 +1,8 @@
 package dev.mytop.pythia.ui
 
 import dev.droidtop.library.theme.EsDeThemeView
+import dev.droidtop.library.theme.EsDeCollectionKind
+import dev.droidtop.library.theme.systemLogoPaths
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
@@ -72,14 +74,32 @@ import kotlinx.datetime.toLocalDateTime
 import kotlin.math.roundToLong
 import kotlin.time.Clock
 
-internal fun readPythiaTheme(path: String, screenAspectRatio: Float? = null): EsDeTheme {
+internal fun readPythiaTheme(
+    path: String,
+    screenAspectRatio: Float? = null,
+    systemId: String? = null,
+    systemName: String? = null,
+    collectionKind: EsDeCollectionKind = EsDeCollectionKind.NONE,
+): EsDeTheme {
     val locale = listOf("LC_ALL", "LC_MESSAGES", "LANG")
         .firstNotNullOfOrNull { environmentVariable(it)?.takeIf(String::isNotBlank) }
         ?.substringBefore('.')?.substringBefore('@')
         ?.replace('-', '_')?.takeUnless { it == "C" || it == "POSIX" }
         ?: "en_US"
     val reader = EsDeThemeReader(::openXml) { locale.substringBefore('_') to locale.substringAfter('_', "") }
-    return reader.parseWithCapabilities(ThemeFile(path), screenAspectRatio = screenAspectRatio, deviceLocale = locale)
+    val rootTheme = ThemeFile(path)
+    val root = rootTheme.parent
+    val collectionTheme = systemId?.takeIf { collectionKind != EsDeCollectionKind.NONE }
+        ?.let { root.resolve("$it/theme.xml") }?.takeIf { it.isFile }
+    return reader.parseWithCapabilities(
+        collectionTheme ?: rootTheme,
+        systemTheme = systemId,
+        screenAspectRatio = screenAspectRatio,
+        deviceLocale = locale,
+        systemFullName = systemName,
+        collectionKind = collectionKind,
+        themeRootDir = root,
+    )
 }
 
 internal data class PythiaThemeAppearance(
@@ -162,6 +182,18 @@ internal data class ThemeBackdropLayer(
     val mediaTypes: List<String> = emptyList(),
     val font: FontFamily? = null,
 )
+
+internal data class PythiaThemeSource(val path: String, val aspectRatio: Float?) {
+    fun systemLogoPaths(systemId: String?, label: String): List<String> = runCatching {
+        readPythiaTheme(
+            path = path,
+            screenAspectRatio = aspectRatio,
+            systemId = systemId ?: "auto-allgames",
+            systemName = label,
+            collectionKind = if (systemId == null) EsDeCollectionKind.AUTO else EsDeCollectionKind.NONE,
+        ).systemLogoPaths()
+    }.getOrDefault(emptyList())
+}
 
 internal fun loadThemedHomeImage(path: String): ImageBitmap? =
     readFileBytes(path, 4 * 1024 * 1024)?.let(::decodeBackdrop)
@@ -325,6 +357,9 @@ internal fun probeGamingTheme(path: String, expectAssets: Boolean = false): Int 
         val appearance = loadPythiaThemeAppearance(path, aspectRatio = 16f / 9f)
         check(appearance.palette.declared) { "The theme fixture did not produce a declared palette." }
         check(appearance.texture != null) { "The theme fixture texture could not be decoded." }
+        val logo = PythiaThemeSource(path, 16f / 9f).systemLogoPaths("fixture", "Fixture")
+            .firstOrNull()?.takeIf { it.endsWith("/fixture.png") }
+        check(logo != null && loadThemedHomeImage(logo) != null) { "No system-specific logo was decoded." }
         val layers = appearance.backdrops["system"].orEmpty()
         check(layers.any { it.element.type == "image" && it.bitmap != null }) { "No backdrop image was decoded." }
         check(layers.any { it.element.type == "text" && it.font != null }) { "No backdrop font was decoded." }
