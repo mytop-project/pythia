@@ -66,6 +66,7 @@ import dev.droidtop.library.theme.pathOrNull
 import dev.droidtop.library.theme.primaryListElement
 import dev.droidtop.library.theme.uintOrNull
 import dev.droidtop.library.theme.strOrNull
+import dev.droidtop.library.theme.EsDeThemeCapabilities
 import dev.droidtop.library.theme.EsDeThemeReader
 import dev.droidtop.library.theme.EsDeTransitionAnimation
 import dev.droidtop.library.theme.EsDeViewTransition
@@ -89,6 +90,7 @@ internal fun readPythiaTheme(
     systemId: String? = null,
     systemName: String? = null,
     collectionKind: EsDeCollectionKind = EsDeCollectionKind.NONE,
+    onCapabilities: ((EsDeThemeCapabilities) -> Unit)? = null,
 ): EsDeTheme {
     val locale = listOf("LC_ALL", "LC_MESSAGES", "LANG")
         .firstNotNullOfOrNull { environmentVariable(it)?.takeIf(String::isNotBlank) }
@@ -108,6 +110,7 @@ internal fun readPythiaTheme(
         systemFullName = systemName,
         collectionKind = collectionKind,
         themeRootDir = root,
+        onCapabilities = onCapabilities,
     )
 }
 
@@ -121,7 +124,8 @@ internal data class PythiaThemeAppearance(
 )
 
 internal fun loadPythiaThemeAppearance(path: String, aspectRatio: Float?): PythiaThemeAppearance {
-    val theme = readPythiaTheme(path, aspectRatio)
+    var capabilities: EsDeThemeCapabilities? = null
+    val theme = readPythiaTheme(path, aspectRatio) { capabilities = it }
     val assets = mutableMapOf<String, ByteArray?>()
     val palette = mapEsDeGamingPalette(theme, isFile = { asset ->
         assets.getOrPut(asset) { readFileBytes(asset, 4 * 1024 * 1024) }?.isNotEmpty() == true
@@ -150,8 +154,6 @@ internal fun loadPythiaThemeAppearance(path: String, aspectRatio: Float?): Pythi
             },
         )
     }
-    val capabilities = ThemeFile(path).parent.resolve("capabilities.xml").takeIf { it.isFile }
-        ?.let { EsDeThemeReader(::openXml) { "en" to "US" }.parseCapabilities(it) }
     val transitions = capabilities.resolveTransitions()
     return PythiaThemeAppearance(palette, texture, typography, backdrops, theme.views, transitions)
 }
