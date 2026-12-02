@@ -1571,8 +1571,15 @@ private fun LibraryCapsule(
     )
 }
 
+private fun LayoutCoordinates?.visibleMenuAnchor(): AnchorRect? =
+    this?.takeIf { it.isAttached }?.boundsInWindow()
+        ?.takeIf { it.width > 0f && it.height > 0f }?.let {
+            AnchorRect(it.left.roundToInt(), it.top.roundToInt(), it.right.roundToInt(), it.bottom.roundToInt())
+        }
+
 @Composable
 private fun PythiaRunWithMenu(
+    anchor: AnchorRect?,
     choices: Answer?,
     result: Answer?,
     busy: Boolean,
@@ -1603,13 +1610,12 @@ private fun PythiaRunWithMenu(
         }
     }
     val window = LocalShellWindow.current
-    PythiaMenuPopup(onDismiss) {
+    val sheet: @Composable (Modifier) -> Unit = { modifier ->
         GamingActionSheet(
             title = dev.droidtop.shell.gamepad.pc.RUN_WITH,
             actions = actions,
             onDismiss = onDismiss,
-            modifier = Modifier.width(window.panelWidth(GamingAnchoredMenuSize.width))
-                .heightIn(max = GamingAnchoredMenuSize.maxHeight(window.pressTarget, MenuTokens.RowSpacing)),
+            modifier = modifier,
         ) {
             when {
                 busy -> LoadingStatus("Saving launch choice…")
@@ -1627,6 +1633,18 @@ private fun PythiaRunWithMenu(
                 Text("Wine is required for the Windows programs listed here. Pythia could not find it.")
             }
             result?.let { AnswerMessage(it, "Launch choice saved.") }
+        }
+    }
+    if (anchor != null) {
+        PythiaMenuPopup(onDismiss, anchor) {
+            sheet(
+                Modifier.width(window.panelWidth(GamingAnchoredMenuSize.width))
+                    .heightIn(max = GamingAnchoredMenuSize.maxHeight(window.pressTarget, MenuTokens.RowSpacing)),
+            )
+        }
+    } else {
+        Dialog(onDismissRequest = onDismiss) {
+            sheet(Modifier.width(window.panelWidth(480.dp)))
         }
     }
 }
@@ -1650,6 +1668,7 @@ private fun GamePage(
     onActivity: () -> Unit,
     onFindBackups: (String, Set<String>) -> Unit,
 ) {
+    var runWithCoordinates by remember(id) { mutableStateOf<LayoutCoordinates?>(null) }
     var optionsCoordinates by remember(id) { mutableStateOf<LayoutCoordinates?>(null) }
     var playCoordinates by remember(id) { mutableStateOf<LayoutCoordinates?>(null) }
     var detail by remember(id) { mutableStateOf<TypedAnswer<GetGameDetailResult>?>(null) }
@@ -2112,26 +2131,12 @@ private fun GamePage(
                             portrait = LocalShellWindow.current.portrait,
                             secondaryEnabled = !busy,
                             primaryModifier = Modifier.focusRequester(playFocus),
-                            runWithModifier = Modifier.focusRequester(runWithFocus),
+                            runWithModifier = Modifier.focusRequester(runWithFocus)
+                                .onGloballyPositioned { runWithCoordinates = it },
                             optionsModifier = Modifier.focusRequester(optionsFocus)
                                 .onGloballyPositioned { optionsCoordinates = it },
                             onPlayPlaced = { playCoordinates = it },
                             onPress = { pageActions?.press(it) },
-                            runWithMenu = {
-                                if (showChoices) {
-                                    PythiaRunWithMenu(
-                                        choices = choices,
-                                        result = launchChoiceResult,
-                                        busy = busy,
-                                        retry = ::refreshLaunchChoices,
-                                        save = ::saveLaunchChoice,
-                                        onDismiss = {
-                                            showChoices = false
-                                            menuReturnFocus = runWithFocus
-                                        },
-                                    )
-                                }
-                            },
                         )
                         val playState = play
                         when (playState) {
@@ -2531,6 +2536,20 @@ private fun GamePage(
             }
         }
     }
+    if (showChoices) {
+        PythiaRunWithMenu(
+            anchor = runWithCoordinates.visibleMenuAnchor(),
+            choices = choices,
+            result = launchChoiceResult,
+            busy = busy,
+            retry = ::refreshLaunchChoices,
+            save = ::saveLaunchChoice,
+            onDismiss = {
+                showChoices = false
+                menuReturnFocus = runWithFocus
+            },
+        )
+    }
     if (gameOptionsOpen) {
         val game = (detail as? TypedAnswer.Ok)?.value?.fields
         val dismiss = {
@@ -2555,10 +2574,7 @@ private fun GamePage(
                     removeTitle = game.title
                 },
             )
-            val anchor = optionsCoordinates?.takeIf { it.isAttached }?.boundsInWindow()
-                ?.takeIf { it.width > 0f && it.height > 0f }?.let {
-                    AnchorRect(it.left.roundToInt(), it.top.roundToInt(), it.right.roundToInt(), it.bottom.roundToInt())
-                }
+            val anchor = optionsCoordinates.visibleMenuAnchor()
             val window = LocalShellWindow.current
             if (anchor != null) {
                 PythiaMenuPopup(onDismiss = dismiss, anchor = anchor) {
