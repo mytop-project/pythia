@@ -37,7 +37,8 @@ import dev.droidtop.lib.ui.format.ValueFormat
 import dev.droidtop.lib.ui.tokens.ThemePalette
 import dev.droidtop.lib.ui.tokens.defaultGamingPalette
 import dev.droidtop.shell.gamepad.GamingModeTheme
-import dev.droidtop.shell.gamepad.GamingShellRoot
+import dev.droidtop.shell.gamepad.GamingMode
+import dev.droidtop.shell.gamepad.GamingModeWindow
 import dev.droidtop.shell.gamepad.ShellWindow
 import dev.droidtop.shell.gamepad.input.GamepadAction
 import dev.mytop.pythia.ui.backend.GetGamesResult
@@ -90,24 +91,26 @@ fun main(args: Array<String>) {
         ) {
             val diagnostics = "--diagnostics" in args
             val lightAppearance = !diagnostics && !isSystemInDarkTheme()
-            GamingModeTheme(defaultGamingPalette(lightAppearance)) {
-                if (diagnostics) {
-                    PythiaScreen(connection)
-                } else {
-                    var controllerLabels by remember { mutableStateOf<Map<GamepadAction, String>?>(null) }
-                    PythiaController { controllerLabels = it }
-                    val windowFocused = LocalWindowInfo.current.isWindowFocused
-                    BoxWithConstraints(Modifier.fillMaxSize()) {
-                        val geometry = ShellWindow(maxWidth.value.toInt(), maxHeight.value.toInt(), padPresent = controllerLabels != null)
-                        CompositionLocalProvider(LocalPythiaControllerLabels provides controllerLabels) {
-                            GamingShellRoot(
-                                geometry,
-                                focusRecoverySignal = 0,
-                                recoveryEnabled = windowFocused,
-                                hintLabels = pythiaHintLabels(),
-                            ) {
-                                LibraryScreen(connection, startInDiagnostics = "--error-console" in args)
-                            }
+            val palette = defaultGamingPalette(lightAppearance)
+            if (diagnostics) {
+                GamingModeTheme(palette) { PythiaScreen(connection) }
+            } else {
+                var controllerLabels by remember { mutableStateOf<Map<GamepadAction, String>?>(null) }
+                PythiaController { controllerLabels = it }
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val geometry = ShellWindow(maxWidth.value.toInt(), maxHeight.value.toInt(), padPresent = controllerLabels != null)
+                    CompositionLocalProvider(LocalPythiaControllerLabels provides controllerLabels) {
+                        GamingMode(
+                            theme = { body -> GamingModeTheme(palette, content = body) },
+                            window = {
+                                GamingModeWindow(
+                                    geometry = geometry,
+                                    recoveryEnabled = LocalWindowInfo.current.isWindowFocused,
+                                    hintLabels = pythiaHintLabels(),
+                                )
+                            },
+                        ) {
+                            LibraryScreen(connection, startInDiagnostics = "--error-console" in args)
                         }
                     }
                 }
