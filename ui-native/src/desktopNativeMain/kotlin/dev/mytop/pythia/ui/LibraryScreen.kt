@@ -323,6 +323,14 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
     fun goBackFromDetail() {
         if (page == "Save backups") page = "Library" else requestDetailBack()
     }
+    // Observe while the shell is connected so opening the menu does not race the first running-game snapshot.
+    val runningIds by produceState(emptyList<String>(), connection, connected) {
+        value = emptyList()
+        if (connected) connection.libraryRevision.collect {
+            val result = connection.runningGames()
+            value = (result as? TypedAnswer.Ok)?.value?.games?.map { it.gameId }.orEmpty()
+        }
+    }
     var launchPresentation by remember(connection, selected) { mutableStateOf<LaunchPresentation?>(null) }
     Box(Modifier.fillMaxSize().gamingLaunchInput(
         showing = launchPresentation != null,
@@ -866,12 +874,6 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
             }
         }
         if (navigationOpen) {
-            val runningIds by produceState(emptyList<String>(), connection, connected) {
-                if (connected) connection.libraryRevision.collect {
-                    val result = connection.runningGames()
-                    value = (result as? TypedAnswer.Ok)?.value?.games?.map { it.gameId }.orEmpty()
-                }
-            }
             val runningCard = if (connected) {
                 runningIds.firstNotNullOfOrNull { id -> libraryCards?.firstOrNull { it.id == id } }
             } else null
