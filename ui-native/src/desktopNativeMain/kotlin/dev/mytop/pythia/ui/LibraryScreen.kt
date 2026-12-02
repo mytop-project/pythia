@@ -1162,9 +1162,8 @@ internal fun LibraryScreen(
                                             playOnOpen = pendingPlayId == gameId && !leavingDetail,
                                             playOnOpenOrigin = detailOrigin,
                                             onPlayOnOpenHandled = { pendingPlayId = null },
-                                            onLaunching = {
-                                                if (it == null) launchFeedback.dismiss() else launchFeedback.show(it)
-                                            }, onBack = ::requestDetailBack, backLabel = if (gamingNav.section == GamingSection.HOME && !hasHomeGroup()) "Back to Home" else "Back to library", onRemoved = {
+                                            launchFeedback = launchFeedback,
+                                            onBack = ::requestDetailBack, backLabel = if (gamingNav.section == GamingSection.HOME && !hasHomeGroup()) "Back to Home" else "Back to library", onRemoved = {
                                             returnFocus = null
                                             focusSearchOnReturn = true
                                             closeGame()
@@ -2111,6 +2110,8 @@ private data class ThemedGameListSnapshot(
     val focusRevision: Int,
 )
 
+private data class PendingGameLaunch(val answer: Answer.Ok, val feedbackAttempt: Int)
+
 private val wideGameArtworkRoles = listOf("background", "banner")
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
@@ -2127,7 +2128,7 @@ private fun GamePage(
     playOnOpen: Boolean,
     playOnOpenOrigin: Rect?,
     onPlayOnOpenHandled: () -> Unit,
-    onLaunching: (GamingLaunchPresentation?) -> Unit,
+    launchFeedback: GamingLaunchFeedbackState<GamingLaunchPresentation>,
     backLabel: String,
     onBack: () -> Unit,
     onRemoved: () -> Unit,
@@ -2196,7 +2197,7 @@ private fun GamePage(
     var folderActionError by remember(id) { mutableStateOf<Pair<String, Answer>?>(null) }
     var runningQuittable by remember(id) { mutableStateOf<Boolean?>(null) }
     var launchStatusChecks by remember(connection, id) { mutableIntStateOf(0) }
-    var pendingLaunch by remember(connection, id) { mutableStateOf<Answer.Ok?>(null) }
+    var pendingLaunch by remember(connection, id) { mutableStateOf<PendingGameLaunch?>(null) }
     var quitRequest by remember(id) { mutableStateOf<Answer.Ok?>(null) }
     var runningStatusError by remember(id) { mutableStateOf<Answer?>(null) }
     var refreshingControls by remember(id) { mutableStateOf(true) }
@@ -2210,8 +2211,8 @@ private fun GamePage(
         val request = pendingLaunch ?: return
         pendingLaunch = null
         launchStatusChecks = 0
-        onLaunching(null)
-        if (message != null && gameActionResult?.first === request) gameActionResult = request to message
+        launchFeedback.dismiss(request.feedbackAttempt)
+        if (message != null && gameActionResult?.first === request.answer) gameActionResult = request.answer to message
     }
     suspend fun refreshRunningStatus() {
         when (val active = connection.runningGames()) {
@@ -2219,7 +2220,7 @@ private fun GamePage(
                 runningStatusError = null
                 val runningEntries = active.value.games.filter { it.gameId == id }
                 runningQuittable = runningEntries.takeIf { it.isNotEmpty() }?.any { it.quittable }
-                val expectedSteam = pendingLaunch?.fields?.get("via")?.text() == "steam"
+                val expectedSteam = pendingLaunch?.answer?.fields?.get("via")?.text() == "steam"
                 if (runningEntries.any { !expectedSteam || it.via == "steam" }) {
                     finishLaunchCheck("Game is running.")
                 }
@@ -2248,7 +2249,7 @@ private fun GamePage(
                     refreshRunningStatus()
                     if (launchStatusChecks > 0 && --launchStatusChecks == 0) {
                         val message = if (runningStatusError != null) null else {
-                            val via = pendingLaunch?.fields?.get("via")?.text()
+                            val via = pendingLaunch?.answer?.fields?.get("via")?.text()
                             if (via == "steam") "Launch requested in Steam. The game hasn’t appeared yet."
                             else "Launch requested. The game hasn’t appeared yet."
                         }
@@ -2447,14 +2448,13 @@ private fun GamePage(
         if (!canLaunch()) return
         busy = true
         gameActionResult = null
-        val playing = primary.action == GameAction.PLAY
-        if (playing) {
+        val feedbackAttempt = if (primary.action == GameAction.PLAY) {
             cue(UiSound.LAUNCH)
             val origin = shortcutOrigin ?: pageFocus.primaryCoordinates.visibleBoundsInRoot()
             val route = (play as? Answer.Ok)?.fields?.get("primary") as? JsonObject
             val launcherName = if (route?.get("via")?.text() == "steam") "Steam" else primary.runnerName
-            onLaunching(GamingLaunchPresentation(id, game.title, launcherName, origin))
-        }
+            launchFeedback.show(GamingLaunchPresentation(id, game.title, launcherName, origin))
+        } else null
         scope.launch {
             try {
                 val launched = gameLauncher.launch(id)
@@ -2471,8 +2471,8 @@ private fun GamePage(
                     else -> gameActionResult = launched to feedback
                 }
                 if (launched is Answer.Ok) {
-                    if (playing) {
-                        pendingLaunch = launched
+                    if (feedbackAttempt != null) {
+                        pendingLaunch = PendingGameLaunch(launched, feedbackAttempt)
                         // Steam may be starting its client or preparing the game before it reports an active app.
                         launchStatusChecks = if (launchFields?.get("via")?.text() == "steam") 30 else 5
                     }
@@ -2480,7 +2480,7 @@ private fun GamePage(
                     reload()
                 }
             } finally {
-                if (playing && pendingLaunch == null) onLaunching(null)
+                if (feedbackAttempt != null && pendingLaunch == null) launchFeedback.dismiss(feedbackAttempt)
                 busy = false
             }
         }
