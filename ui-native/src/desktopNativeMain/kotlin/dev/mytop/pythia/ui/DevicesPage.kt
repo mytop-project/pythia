@@ -174,11 +174,16 @@ internal fun DevicesPage(
                 pickingComputer?.let { LoadingStatus("Contacting $it…") }
                 val fields = (status as? Answer.Ok)?.fields
                 val state = fields?.get("state")?.text()
-                if (status is Answer.Ok && !state.isFinishedPairing()) {
-                    (fields?.get("code") ?: (invitation as? Answer.Ok)?.fields?.get("code"))?.text()
-                        ?.takeIf { it.isNotBlank() }?.let { code ->
-                            SelectionContainer { Text(code, style = MaterialTheme.typography.headlineLarge) }
-                        }
+                val currentCode = fields?.get("code")?.text()?.takeIf(String::isNotBlank)
+                val codeOfferWaiting = mode == "code" && status is Answer.Ok && (state == null || state == "waiting")
+                val visibleCode = when {
+                    state == "comparing" && !confirming -> currentCode
+                    codeOfferWaiting -> currentCode
+                        ?: (invitation as? Answer.Ok)?.fields?.get("code")?.text()?.takeIf(String::isNotBlank)
+                    else -> null
+                }
+                visibleCode?.let {
+                    SelectionContainer { Text(it, style = MaterialTheme.typography.headlineLarge) }
                 }
                 fields?.get("name")?.text()?.let { Text(it) }
                 when (state) {
@@ -188,6 +193,7 @@ internal fun DevicesPage(
                     "finishing" -> Text("Waiting for the other device…")
                     "comparing" -> {
                         if (confirming) LoadingStatus("Waiting for pairing to finish…")
+                        else if (currentCode == null) LoadingStatus("Waiting for the comparison code…")
                         else {
                             Text("Do both screens show this code?")
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -219,7 +225,7 @@ internal fun DevicesPage(
                     else -> when {
                         status == null -> LoadingStatus("Starting pairing…")
                         status !is Answer.Ok -> Unit
-                        mode == "code" -> {
+                        codeOfferWaiting -> {
                             val places = invitation.rows("places").mapNotNull { place ->
                                 val address = place["address"]?.text()?.takeIf(String::isNotBlank) ?: return@mapNotNull null
                                 address to place["label"]?.text().orEmpty()
@@ -246,7 +252,8 @@ internal fun DevicesPage(
                                 }
                             }
                         }
-                        else -> Text("Open pairing on the other device. To pair another computer from here, choose Find computers.")
+                        mode == "compare" -> Text("Open pairing on the other device. To pair another computer from here, choose Find computers.")
+                        else -> LoadingStatus("Waiting for pairing status…")
                     }
                 }
             }
