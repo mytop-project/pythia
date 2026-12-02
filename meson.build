@@ -103,25 +103,6 @@ if desktop_file_validate.found()
   )
 endif
 
-desktop_file_association = i18n.merge_file(
-  input: files('share/applications/net.pythia.Pythia1.desktop'),
-  output: 'net.pythia.Pythia1.desktop',
-  type: 'desktop',
-  po_dir: podir,
-  install: true,
-  install_dir: join_paths(datadir, 'applications'),
-)
-
-# Validate the desktop file
-desktop_file_association_validate = find_program('desktop-file-validate', required:false)
-if desktop_file_association_validate.found()
-  test (
-    'Validate desktop file',
-    desktop_file_association_validate,
-    args: [ desktop_file_association.full_path() ],
-  )
-endif
-
 metainfo_file = i18n.merge_file(
   input: files('share/metainfo/net.pythia.Pythia.metainfo.xml'),
   output: 'net.pythia.Pythia.metainfo.xml',
