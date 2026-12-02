@@ -193,7 +193,10 @@ class PythiaConnection(
                         backend = null
                         _state.value = PythiaState.Unavailable(reason)
                     } finally {
-                        backend = null
+                        if (backend === current) {
+                            backend = null
+                            _state.value = PythiaState.Unavailable("The Pythia connection stopped.")
+                        }
                         opened.channel.close()
                         collecting.cancel()
                         refreshing?.cancel()
