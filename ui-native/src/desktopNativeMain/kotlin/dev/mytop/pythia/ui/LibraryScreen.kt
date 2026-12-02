@@ -109,7 +109,7 @@ import dev.droidtop.shell.gamepad.GamingScreensaverSlide
 import dev.droidtop.shell.gamepad.GamingShellFrame
 import dev.droidtop.shell.gamepad.GamingLibraryFacet
 import dev.droidtop.shell.gamepad.GamingLibraryFilters
-import dev.droidtop.shell.gamepad.GamingLibrarySortChoices
+import dev.droidtop.shell.gamepad.GamingLibrarySortSheet
 import dev.droidtop.shell.gamepad.GamingSortChoice
 import dev.droidtop.shell.gamepad.ShellProgressBar
 import dev.droidtop.shell.gamepad.HelpRowClaim
@@ -1837,7 +1837,7 @@ internal fun LibraryScreen(
             } else closeSort()
         }
         Dialog(onDismissRequest = dismissSort) {
-            GamingLibrarySortChoices(
+            GamingLibrarySortSheet(
                 choices = LibrarySort.entries.map { choice -> GamingSortChoice(choice.label, choice.order(choice == sort && sortReversed)) },
                 current = sort.ordinal,
                 onChoose = { index ->
@@ -1847,15 +1847,7 @@ internal fun LibraryScreen(
                 },
                 onDismiss = dismissSort,
                 onMove = { _, _ -> PadModality.padDriving() },
-            ) { onPad, content ->
-                GamingMenuPanel(
-                    modifier = Modifier.width(LocalShellWindow.current.panelWidth(560.dp)),
-                    focusLabel = "Sort by",
-                    title = "Sort by",
-                    onPad = onPad,
-                    content = content,
-                )
-            }
+            )
         }
     }
     if (connected && managingCollections) {
