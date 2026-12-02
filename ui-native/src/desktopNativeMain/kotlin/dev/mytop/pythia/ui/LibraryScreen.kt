@@ -1821,23 +1821,19 @@ internal fun LibraryScreen(
         launchPresentation?.let { launch ->
             val gameId = launch.id
             val artwork = libraryCards?.firstOrNull { it.id == gameId }?.art.orEmpty()
-            var unavailable by remember(gameId, artwork) { mutableStateOf(emptySet<String>()) }
-            val artworkRole = (wideGameArtworkRoles + "cover").firstOrNull { it in artwork && it !in unavailable }
             GamingLaunchFeedback(
                 presentation = launch,
                 screenOrigin = { it.positionInRoot() },
-                artwork = { modifier, scale ->
-                    if (artworkRole != null) {
-                        GameCover(
-                            connection, gameId,
-                            role = artworkRole,
-                            imageModifier = modifier,
-                            contentScale = scale,
-                            onImageUnavailable = { unavailable = unavailable + artworkRole },
-                        )
-                    }
-                },
-            )
+                artworkCandidates = (wideGameArtworkRoles + "cover").filter { it in artwork },
+            ) { role, modifier, scale, onUnavailable ->
+                GameCover(
+                    connection, gameId,
+                    role = role,
+                    imageModifier = modifier,
+                    contentScale = scale,
+                    onImageUnavailable = onUnavailable,
+                )
+            }
         }
     }
     if (themedSearchOpen && themedGroupList) {
