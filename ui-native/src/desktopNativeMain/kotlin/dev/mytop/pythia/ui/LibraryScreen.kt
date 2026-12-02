@@ -949,7 +949,7 @@ internal fun LibraryScreen(
                 }
                 val helpClaim = when {
                     helpTheme != null -> HelpRowClaim.THEME
-                    page == "Home" || selected != null -> HelpRowClaim.SCREEN
+                    page == "Home" -> HelpRowClaim.SCREEN
                     else -> HelpRowClaim.NONE
                 }
                 val focusedCard = focusedLibraryGame
@@ -1013,11 +1013,9 @@ internal fun LibraryScreen(
                 GamingShellFrame(
                     screenKey = page,
                     focusAnchor = shellFocusAnchor,
-                    helpOwner = when {
-                        !connected -> HelpRowOwner.NONE
-                        helpTheme != null -> HelpRowOwner.THEME
-                        else -> esDeHelpRowOwner(showHints = true, touchFirst = window.touchFirst, claim = helpClaim)
-                    },
+                    helpOwner = if (connected) {
+                        esDeHelpRowOwner(showHints = true, touchFirst = window.touchFirst, claim = helpClaim)
+                    } else HelpRowOwner.NONE,
                     helpClaim = helpClaim,
                     helpSlot = helpTheme?.helpRowSlot(vertical = window.portrait, dimmed = shellMenuOpen)
                         ?: EsDeHelpRowSlot.esDeDefault(window.portrait),
