@@ -1740,11 +1740,13 @@ internal fun LibraryScreen(
                 if (section == QuickSection.DOWNLOADS && keyboardSmoke != null) {
                     LaunchedEffect(Unit) {
                         uiLog("ui: reached Quick Menu Downloads")
-                        keyboardSmoke?.report(GamingSmokeStep.QUICK_DOWNLOADS)
-                        val stoppedGame = quickQuitAccepted
-                        if (keyboardSmoke != null && stoppedGame != null && stoppedGame !in runningGames) {
+                        keyboardSmoke.report(GamingSmokeStep.QUICK_DOWNLOADS)
+                    }
+                    val stoppedGame = quickQuitAccepted?.takeIf { it !in runningGames }
+                    LaunchedEffect(stoppedGame) {
+                        if (stoppedGame != null) {
                             uiLog("ui: Quick Menu returned to Downloads after stopping id=$stoppedGame")
-                            keyboardSmoke?.report(GamingSmokeStep.AFTER_QUIT)
+                            keyboardSmoke.report(GamingSmokeStep.AFTER_QUIT)
                         }
                     }
                 }
