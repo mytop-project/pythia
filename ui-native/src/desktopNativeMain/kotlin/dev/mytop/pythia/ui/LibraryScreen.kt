@@ -149,6 +149,7 @@ import dev.droidtop.shell.gamepad.pc.GamingGamePageLayout
 import dev.droidtop.shell.gamepad.pc.GamingPageActions
 import dev.droidtop.shell.gamepad.pc.gamePageHints
 import dev.droidtop.shell.gamepad.input.activeHintPairs
+import dev.droidtop.shell.gamepad.input.SystemBrowserHints
 import dev.droidtop.shell.gamepad.pc.PageTab
 import dev.droidtop.shell.gamepad.pc.rememberGamingPageTabsState
 import dev.droidtop.shell.gamepad.pc.pageButtons
@@ -911,7 +912,18 @@ internal fun LibraryScreen(
                 val focusedCard = focusedLibraryGame
                     ?.takeIf { page == "Library" && selected == null }
                     ?.let { id -> libraryCards?.firstOrNull { it.id == id } }
-                val hints = buildList {
+                fun openHomeSystem(system: String?) {
+                    switchSystemView(EsDeViewTransition.SYSTEM_TO_GAMELIST) {
+                        clearLibraryFilters()
+                        gamingNav.openSection(GamingSection.HOME)
+                        gamingNav.openGroup(systemGroup(system))
+                        returnFocus = gamingNav.focusHere
+                        page = "Library"
+                    }
+                }
+                val focusedHomeSystem = gamingNav.focusIn(homePlace)?.takeIf { it.startsWith("system:") }
+                    ?.removePrefix("system:")
+                val hints = if (themedHome) activeHintPairs(SystemBrowserHints) else buildList {
                     if (selected != null) addAll(detailHints.filter { it.first != GamepadAction.B })
                     if (focusedCard != null) add(GamepadAction.A to "Open")
                     if (focusedCard != null && libraryTheme != null) {
@@ -925,7 +937,9 @@ internal fun LibraryScreen(
                 }
                 val pressHint: (GamepadAction) -> Unit = { action ->
                     when (action) {
-                        GamepadAction.A -> if (focusedCard != null) {
+                        GamepadAction.A -> if (themedHome) {
+                            openHomeSystem(focusedHomeSystem)
+                        } else if (focusedCard != null) {
                             openLibraryGame(focusedCard.id, focusedLibraryCoordinates.visibleBoundsInRoot(), playNow = false)
                         }
                         GamepadAction.X, GamepadAction.Y, GamepadAction.L2 -> if (selected != null) {
@@ -940,6 +954,7 @@ internal fun LibraryScreen(
                             }
                         }
                         GamepadAction.SELECT -> filteringLibrary = true
+                        GamepadAction.START -> openLeftMenu()
                         GamepadAction.R2 -> openQuickMenu()
                         GamepadAction.B -> { goBackFromLibrary() }
                         else -> Unit
@@ -995,8 +1010,7 @@ internal fun LibraryScreen(
                                                 themeSource = themeSource,
                                                 systemTransition = themeTransitions[EsDeViewTransition.SYSTEM_TO_SYSTEM]
                                                     ?: EsDeTransitionAnimation.INSTANT,
-                                                currentSystem = gamingNav.focusIn(homePlace)?.takeIf { it.startsWith("system:") }
-                                                    ?.removePrefix("system:"),
+                                                currentSystem = focusedHomeSystem,
                                                 onFocusSystem = {
                                                     if (page == "Home" && gamingNav.place == homePlace) {
                                                         gamingNav.rememberFocus(systemGroup(it))
@@ -1022,15 +1036,7 @@ internal fun LibraryScreen(
                                                         }
                                                     }
                                                 },
-                                                onOpenSystem = { system ->
-                                                    switchSystemView(EsDeViewTransition.SYSTEM_TO_GAMELIST) {
-                                                        clearLibraryFilters()
-                                                        gamingNav.openSection(GamingSection.HOME)
-                                                        gamingNav.openGroup(systemGroup(system))
-                                                        returnFocus = gamingNav.focusHere
-                                                        page = "Library"
-                                                    }
-                                                },
+                                                onOpenSystem = ::openHomeSystem,
                                             )
                                         }
                                     } else {
