@@ -321,6 +321,7 @@ internal fun LibraryScreen(
         auxiliaryPage = null
     }
     fun requestDetailBack() {
+        if (leavingDetail) return
         pendingPlayId = null
         if (detailOrigin == null) closeGame() else leavingDetail = true
     }
@@ -848,6 +849,7 @@ internal fun LibraryScreen(
         showing = launchPresentation != null,
         dismiss = { launchFeedback.dismiss() },
     ).onPad(preview = true) { press ->
+        if (leavingDetail) return@onPad true
         if (screensaverShowing || menus.leftOpen || menus.quickOpen || editingDetailText) return@onPad false
         when (press.action) {
             GamepadAction.START, GamepadAction.R2 ->
@@ -996,6 +998,7 @@ internal fun LibraryScreen(
                 }
                 val focusedHomeSystem = gamingNav.focusIn(homePlace)?.takeIf { it.startsWith("system:") }
                     ?.removePrefix("system:")
+                val showingDetail = page == "Library" && selected != null
                 val hints = when {
                     themedHome -> activeHintPairs(SystemBrowserHints)
                     page == "Library" && selected == null && libraryTheme != null ->
@@ -1004,7 +1007,7 @@ internal fun LibraryScreen(
                             backAvailable = { hasHomeGroup() },
                         ))
                     else -> buildList {
-                        if (selected != null) addAll(detailHints.filter { it.first != GamepadAction.B })
+                        if (showingDetail) addAll(detailHints.filter { it.first != GamepadAction.B })
                         if (selected == null && focusedCard != null) add(GamepadAction.A to "Open")
                         if (selected == null && focusedCard?.installed == true) add(GamepadAction.X to "Play now")
                         if (page == "Library" && selected == null) {
@@ -1024,7 +1027,8 @@ internal fun LibraryScreen(
                         onPlay = if (card.installed) ({ openLibraryGame(card.id, origin, playNow = true) }) else null,
                     )
                 }
-                val pressHint: (GamepadAction) -> Unit = { action ->
+                val pressHint: (GamepadAction) -> Unit = pressHint@{ action ->
+                    if (leavingDetail) return@pressHint
                     when (action) {
                         GamepadAction.A -> when {
                             selected != null -> pressDetailHint?.invoke(action)
@@ -1043,7 +1047,10 @@ internal fun LibraryScreen(
                         GamepadAction.SELECT -> openLibraryOptions()
                         GamepadAction.START -> openLeftMenu()
                         GamepadAction.R2 -> openQuickMenu()
-                        GamepadAction.B -> { goBackFromLibrary() }
+                        GamepadAction.B -> {
+                            val detailBack = pressDetailHint.takeIf { showingDetail && detailHints.any { it.first == action } }
+                            if (detailBack != null) detailBack(action) else goBackFromLibrary()
+                        }
                         else -> Unit
                     }
                 }
