@@ -63,7 +63,7 @@ internal data class PythiaThemeAppearance(
     val palette: ThemePalette,
     val texture: Brush?,
     val typography: Typography,
-    val backdrop: List<ThemeBackdropImage>,
+    val backdrops: Map<String, List<ThemeBackdropImage>>,
 )
 
 internal fun loadPythiaThemeAppearance(path: String, aspectRatio: Float?): PythiaThemeAppearance {
@@ -89,7 +89,7 @@ internal fun loadPythiaThemeAppearance(path: String, aspectRatio: Float?): Pythi
     else palette.displayFontPath?.let { loadThemeFont(it, assets[it], measureCaps = false) }
     val typography = DroidtopTypography.withFamilies(body?.family, display?.family, capsOnly = body?.capsOnly == true)
     val backdropBitmaps = mutableMapOf<String, ImageBitmap?>()
-    val backdrop = theme.views["system"]?.let { view ->
+    val backdrops = theme.views.filterKeys { it == "system" || it == "gamelist" }.mapValues { (_, view) ->
         EsDeViewLayers(view).elements(EsDeViewLayer.BELOW_PRIMARY)
             .filter { element ->
                 element.type == "image" &&
@@ -108,8 +108,8 @@ internal fun loadPythiaThemeAppearance(path: String, aspectRatio: Float?): Pythi
                 }
                 if (gradient == null && bitmap == null) null else ThemeBackdropImage(element, bitmap)
             }
-    }.orEmpty()
-    return PythiaThemeAppearance(palette, texture, typography, backdrop)
+    }
+    return PythiaThemeAppearance(palette, texture, typography, backdrops)
 }
 
 internal data class ThemeBackdropImage(val element: EsDeThemeElement, val bitmap: ImageBitmap?)

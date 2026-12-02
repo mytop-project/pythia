@@ -118,7 +118,11 @@ private enum class LibrarySort(val label: String) {
 /** The native library calls the existing core; it never opens game files or guesses an action's result. */
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
-fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = false) {
+internal fun LibraryScreen(
+    connection: PythiaConnection,
+    startInDiagnostics: Boolean = false,
+    themeBackdrops: Map<String, List<ThemeBackdropImage>> = emptyMap(),
+) {
     val state by connection.state.collectAsState()
     val libraryScope = rememberCoroutineScope()
     val libraryFeed = remember(connection, libraryScope) { PythiaGamingLibraryFeed(connection, libraryScope) }
@@ -349,6 +353,15 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
         }
         true
     }) {
+        val themeView = when (page) {
+            "Home" -> "system"
+            "Library" -> "gamelist"
+            else -> null
+        }
+        themeView?.let(themeBackdrops::get)?.takeIf { it.isNotEmpty() }?.let { layers ->
+            val geometry = LocalShellWindow.current
+            PythiaThemeBackdrop(layers, geometry.widthDp.dp, geometry.heightDp.dp)
+        }
         Column(
             Modifier.fillMaxSize().focusRequester(pageFocus).focusGroup().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
