@@ -132,8 +132,9 @@ internal fun loadPythiaThemeAppearance(path: String, aspectRatio: Float?): Pythi
     val backdropBitmaps = mutableMapOf<String, ImageBitmap?>()
     val backdrops = theme.views.filterKeys { it == "system" || it == "gamelist" }.mapValues { (_, view) ->
         val layers = EsDeViewLayers(view)
-        (layers.elements(EsDeViewLayer.BELOW_PRIMARY) + layers.elements(EsDeViewLayer.WINDOW))
-            .filter { element ->
+        listOf(EsDeViewLayer.BELOW_PRIMARY, EsDeViewLayer.ABOVE_PRIMARY, EsDeViewLayer.WINDOW)
+            .flatMap { pass -> layers.elements(pass).map { element -> pass to element } }
+            .filter { (_, element) ->
                 val entry = element.valueOrNull<EsDeThemeValue.UInt>("gameselectorEntry")?.value ?: 0L
                 entry == 0L && when (element.type) {
                     "image" -> element.boolOrNull("tile") != true || esDeImageGradient(element) != null
@@ -143,7 +144,7 @@ internal fun loadPythiaThemeAppearance(path: String, aspectRatio: Float?): Pythi
                     else -> false
                 }
             }
-            .mapNotNull { element ->
+            .mapNotNull { (pass, element) ->
                 if (element.type == "text" || element.type == "clock") {
                     val font = element.pathOrNull("fontPath")?.let { asset ->
                         backdropFonts.getOrPut(asset) {
@@ -151,7 +152,7 @@ internal fun loadPythiaThemeAppearance(path: String, aspectRatio: Float?): Pythi
                             loadThemeFont(asset, encoded, measureCaps = false)?.family
                         }
                     }
-                    return@mapNotNull ThemeBackdropLayer(element, font = font)
+                    return@mapNotNull ThemeBackdropLayer(element, font = font, pass = pass)
                 }
                 val gradient = esDeImageGradient(element)
                 val mediaTypes = EsDeImageTypes.forImageElement(element.strOrNull("imageType")).takeIf { gradient == null }.orEmpty()
@@ -165,7 +166,7 @@ internal fun loadPythiaThemeAppearance(path: String, aspectRatio: Float?): Pythi
                         assets.getOrPut(asset) { readFileBytes(asset, 4 * 1024 * 1024) }?.let(::decodeBackdrop)
                     }
                 }
-                if (gradient == null && bitmap == null && mediaTypes.isEmpty()) null else ThemeBackdropLayer(element, bitmap, mediaTypes)
+                if (gradient == null && bitmap == null && mediaTypes.isEmpty()) null else ThemeBackdropLayer(element, bitmap, mediaTypes, pass = pass)
             }
     }
     return PythiaThemeAppearance(palette, texture, typography, backdrops, theme.views)
@@ -176,6 +177,7 @@ internal data class ThemeBackdropLayer(
     val bitmap: ImageBitmap? = null,
     val mediaTypes: List<String> = emptyList(),
     val font: FontFamily? = null,
+    val pass: EsDeViewLayer,
 )
 
 internal data class PythiaThemeSource(val path: String, val aspectRatio: Float?) {
@@ -362,7 +364,12 @@ internal fun probeGamingTheme(path: String, expectAssets: Boolean = false): Int 
         val layers = appearance.backdrops["system"].orEmpty()
         check(layers.any { it.element.type == "image" && it.bitmap != null }) { "No backdrop image was decoded." }
         check(layers.any { it.element.type == "text" && it.font != null }) { "No backdrop font was decoded." }
-        check(layers.any { it.element.type == "clock" && it.font != null }) { "No clock font was decoded." }
+        check(layers.any { it.element.type == "clock" && it.font != null && it.pass == EsDeViewLayer.WINDOW }) {
+            "No window clock font was decoded."
+        }
+        check(layers.any { it.element.type == "text" && it.pass == EsDeViewLayer.ABOVE_PRIMARY }) {
+            "No foreground text layer was read."
+        }
     }
     println("probe-theme: read ${theme.views.size} views and $visibleElements visible elements")
     0

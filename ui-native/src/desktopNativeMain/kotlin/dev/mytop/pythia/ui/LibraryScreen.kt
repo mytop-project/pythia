@@ -4,6 +4,7 @@ import dev.droidtop.library.theme.EsDeThemeView
 import dev.droidtop.library.theme.primaryListElement
 import dev.droidtop.shell.gamepad.theme.helpRowSlot
 import dev.droidtop.shell.gamepad.theme.EsDeSystemContext
+import dev.droidtop.shell.gamepad.theme.EsDeViewLayer
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -401,12 +402,15 @@ internal fun LibraryScreen(
                 countsOnly = false,
             )
         } else null
-        themeView?.let(themeBackdrops::get)?.takeIf { it.isNotEmpty() }?.let { layers ->
-            val geometry = LocalShellWindow.current
-            val gameId = if (themeView == "gamelist") selected ?: focusedLibraryGame else null
-            val game = libraryCards?.firstOrNull { it.id == gameId }
+        val themeLayers = themeView?.let(themeBackdrops::get).orEmpty()
+        val themeGeometry = LocalShellWindow.current
+        val themeGameId = if (themeView == "gamelist") selected ?: focusedLibraryGame else null
+        val themeGame = libraryCards?.firstOrNull { it.id == themeGameId }
+        val background = remember(themeLayers) { themeLayers.filter { it.pass == EsDeViewLayer.BELOW_PRIMARY } }
+        if (background.isNotEmpty()) {
             PythiaThemeBackdrop(
-                layers, geometry.widthDp.dp, geometry.heightDp.dp, connection, game, shellMenuOpen, systemContext,
+                background, themeGeometry.widthDp.dp, themeGeometry.heightDp.dp,
+                connection, themeGame, shellMenuOpen, systemContext,
             )
         }
         Column(
@@ -967,9 +971,18 @@ internal fun LibraryScreen(
                 }
             }
         }
-        themeView?.let(themeBackdrops::get)?.let { layers ->
-            val geometry = LocalShellWindow.current
-            PythiaThemeClocks(layers, geometry.widthDp.dp, geometry.heightDp.dp, shellMenuOpen)
+        if (themedHome || (page == "Library" && selected == null && libraryPrimary != null)) {
+            val foreground = remember(themeLayers) { themeLayers.filter { it.pass == EsDeViewLayer.ABOVE_PRIMARY } }
+            if (foreground.isNotEmpty()) {
+                PythiaThemeBackdrop(
+                    foreground, themeGeometry.widthDp.dp, themeGeometry.heightDp.dp,
+                    connection, themeGame, shellMenuOpen, systemContext,
+                )
+            }
+        }
+        val windowLayers = remember(themeLayers) { themeLayers.filter { it.pass == EsDeViewLayer.WINDOW } }
+        if (windowLayers.isNotEmpty()) {
+            PythiaThemeClocks(windowLayers, themeGeometry.widthDp.dp, themeGeometry.heightDp.dp, shellMenuOpen)
         }
         if (navigationOpen) {
             val runningCard = if (connected) {
