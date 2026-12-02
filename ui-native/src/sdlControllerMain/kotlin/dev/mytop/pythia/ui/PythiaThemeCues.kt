@@ -24,15 +24,21 @@ import kotlinx.coroutines.withContext
 import sdl3.*
 import kotlin.time.TimeSource
 
+private data class CueSample(val path: String, val fallback: String? = null)
+
 /** Audio for trusted, bundled WAV samples. Failure to open audio leaves the shell usable. */
 @OptIn(ExperimentalForeignApi::class)
 @Composable
-internal actual fun rememberPythiaThemeCue(paths: Map<String, String>): (UiSound) -> Unit {
-    val cues = remember(paths) { Channel<String>(Channel.CONFLATED) }
+internal actual fun rememberPythiaThemeCue(paths: Map<String, String>, packDirectory: String?): (UiSound) -> Unit {
+    val pack = remember(packDirectory) {
+        if (packDirectory == null) emptyMap()
+        else UiSound.entries.associate { it.packFile to "$packDirectory/${it.packFile}.wav" }
+    }
+    val cues = remember(paths, pack) { Channel<CueSample>(Channel.CONFLATED) }
     val throttle = remember(paths) { CueThrottle() }
     val clock = remember { TimeSource.Monotonic.markNow() }
     LaunchedEffect(cues) {
-        if (paths.isEmpty()) return@LaunchedEffect
+        if (paths.isEmpty() && pack.isEmpty()) return@LaunchedEffect
         // SDL's subsystem reference count belongs to the UI thread. Decode and queue samples off it.
         if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) return@LaunchedEffect
         try {
@@ -43,8 +49,8 @@ internal actual fun rememberPythiaThemeCue(paths: Map<String, String>): (UiSound
                 try {
                     SDL_SetAudioStreamGain(stream, DEFAULT_NAVIGATION_SOUND_PERCENT / 100f)
                     if (!SDL_ResumeAudioStreamDevice(stream)) return@withContext
-                    playBundledWave(stream, first)
-                    for (path in cues) playBundledWave(stream, path)
+                    playCue(stream, first)
+                    for (cue in cues) playCue(stream, cue)
                 } finally {
                     SDL_DestroyAudioStream(stream)
                 }
@@ -53,29 +59,37 @@ internal actual fun rememberPythiaThemeCue(paths: Map<String, String>): (UiSound
             SDL_QuitSubSystem(SDL_INIT_AUDIO)
         }
     }
-    return remember(paths, cues) {
+    return remember(paths, pack, cues) {
         { sound ->
-            val source = uiSoundSource(sound, paths.keys, emptySet()) as? UiSoundSource.Theme
-            val path = source?.let { paths[it.name] }
-            if (path != null && throttle.allow(sound, clock.elapsedNow().inWholeMilliseconds)) {
-                cues.trySend(path)
+            val cue = when (val source = uiSoundSource(sound, paths.keys, pack.keys)) {
+                is UiSoundSource.Theme -> paths[source.name]?.let { CueSample(it, pack[sound.packFile]) }
+                is UiSoundSource.Pack -> pack[source.file]?.let { CueSample(it) }
+                UiSoundSource.None -> null
+            }
+            if (cue != null && throttle.allow(sound, clock.elapsedNow().inWholeMilliseconds)) {
+                cues.trySend(cue)
             }
         }
     }
 }
 
 @OptIn(ExperimentalForeignApi::class)
-private fun playBundledWave(stream: CPointer<SDL_AudioStream>, path: String) = memScoped {
+private fun playCue(stream: CPointer<SDL_AudioStream>, cue: CueSample) {
+    if (!playBundledWave(stream, cue.path)) {
+        cue.fallback?.let { playBundledWave(stream, it) }
+    }
+}
+
+@OptIn(ExperimentalForeignApi::class)
+private fun playBundledWave(stream: CPointer<SDL_AudioStream>, path: String): Boolean = memScoped {
     val spec = alloc<SDL_AudioSpec>()
     val data = alloc<CPointerVar<UByteVar>>()
     val length = alloc<UIntVar>()
-    if (!SDL_LoadWAV(path, spec.ptr, data.ptr, length.ptr)) return@memScoped
+    if (!SDL_LoadWAV(path, spec.ptr, data.ptr, length.ptr)) return@memScoped false
     try {
         val bytes = length.value
-        if (bytes in 1u..1_048_576u && SDL_SetAudioStreamFormat(stream, spec.ptr, null)) {
-            SDL_PutAudioStreamData(stream, data.value, bytes.toInt())
-            SDL_FlushAudioStream(stream)
-        }
+        bytes in 1u..1_048_576u && SDL_SetAudioStreamFormat(stream, spec.ptr, null) &&
+            SDL_PutAudioStreamData(stream, data.value, bytes.toInt()) && SDL_FlushAudioStream(stream)
     } finally {
         SDL_free(data.value)
     }

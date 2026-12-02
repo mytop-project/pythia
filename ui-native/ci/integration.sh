@@ -188,6 +188,7 @@ if [ "$WINDOW" = "--window" ]; then
   esac
   unset PYTHIA_GAMING_THEME PYTHIA_BUNDLED_PORTRAIT_THEME
   export PYTHIA_BUNDLED_GAMING_THEME="$staged_frontend/themes/$window_theme-es-de/theme.xml"
+  export PYTHIA_BUNDLED_UI_SOUNDS="$staged_frontend/ui-sounds"
   xvfb-run -a -s "-screen 0 1280x800x24" bash -c '
     "$BIN" --smoke-keyboard >"$OUT/ui.log" 2>&1 &
     app=$!

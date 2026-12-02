@@ -100,6 +100,7 @@ fun main(args: Array<String>) {
     } else {
         environmentVariable("PYTHIA_GAMING_THEME")?.takeIf(String::isNotBlank)
     }
+    val bundledSoundDirectory = environmentVariable("PYTHIA_BUNDLED_UI_SOUNDS")?.takeIf(String::isNotBlank)
     val bundledThemeFile = environmentVariable("PYTHIA_BUNDLED_GAMING_THEME")?.takeIf(String::isNotBlank)
     val portraitThemeFile = environmentVariable("PYTHIA_BUNDLED_PORTRAIT_THEME")?.takeIf(String::isNotBlank)
     val bundledThemePaths = mapOf(
@@ -217,7 +218,7 @@ fun main(args: Array<String>) {
                     }
                     val geometry = ShellWindow(maxWidth.value.toInt(), maxHeight.value.toInt(), padPresent = controllerLabels != null)
                     val bundledCues = activeTheme?.takeIf { it.path in bundledCandidates }?.appearance?.navigationCues.orEmpty()
-                    val playThemeCue = rememberPythiaThemeCue(bundledCues)
+                    val playThemeCue = rememberPythiaThemeCue(bundledCues, bundledSoundDirectory)
                     CompositionLocalProvider(
                         LocalPythiaControllerLabels provides controllerLabels,
                         LocalPythiaThemeCue provides playThemeCue,

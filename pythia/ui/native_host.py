@@ -22,11 +22,11 @@ def _frontend_environment(executable: Path | None = None) -> dict[str, str]:
     if sys.platform.startswith("linux"):
         environment.setdefault("SDL_APP_ID", "net.pythia.Pythia")
     if executable is not None:
-        source_themes = (
+        source_assets = (
             Path(__file__).resolve().parents[2]
-            / "ui-native/vendor/mytop-ui/gaming-ui/src/main/assets/themes"
+            / "ui-native/vendor/mytop-ui/gaming-ui/src/main/assets"
         )
-        directories = (executable.parent / "themes", source_themes)
+        directories = (executable.parent / "themes", source_assets / "themes")
         for variable, theme in (
             ("PYTHIA_BUNDLED_GAMING_THEME", "decaffe-es-de"),
             ("PYTHIA_BUNDLED_PORTRAIT_THEME", "slate-es-de"),
@@ -37,6 +37,11 @@ def _frontend_environment(executable: Path | None = None) -> dict[str, str]:
                 candidate = directory / theme / "theme.xml"
                 if candidate.is_file():
                     environment[variable] = str(candidate.resolve())
+                    break
+        if not environment.get("PYTHIA_BUNDLED_UI_SOUNDS"):
+            for directory in (executable.parent / "ui-sounds", source_assets / "ui-sounds"):
+                if (directory / "move.wav").is_file():
+                    environment["PYTHIA_BUNDLED_UI_SOUNDS"] = str(directory.resolve())
                     break
     return environment
 

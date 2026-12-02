@@ -10,7 +10,7 @@ from pythia.ui import native_host
 
 
 class NativeHostTest(TestCase):
-    def test_packaged_gaming_themes_override_the_checkout_for_both_orientations(self):
+    def test_packaged_gaming_assets_override_the_checkout(self):
         with TemporaryDirectory() as directory:
             executable = Path(directory) / "pythia-ui"
             landscape = executable.parent / "themes" / "decaffe-es-de" / "theme.xml"
@@ -18,10 +18,14 @@ class NativeHostTest(TestCase):
             for theme in (landscape, portrait):
                 theme.parent.mkdir(parents=True)
                 theme.write_text("<theme/>", encoding="utf-8")
+            cue = executable.parent / "ui-sounds" / "move.wav"
+            cue.parent.mkdir()
+            cue.touch()
             with mock.patch.object(native_host, "desktop_process_environment", return_value={}):
                 environment = native_host._frontend_environment(executable)
             self.assertEqual(environment["PYTHIA_BUNDLED_GAMING_THEME"], str(landscape.resolve()))
             self.assertEqual(environment["PYTHIA_BUNDLED_PORTRAIT_THEME"], str(portrait.resolve()))
+            self.assertEqual(environment["PYTHIA_BUNDLED_UI_SOUNDS"], str(cue.parent.resolve()))
 
     def test_opening_native_twice_requests_activation_without_spawning_another_frontend(self):
         executable = Path("/temporary/pythia-ui")
