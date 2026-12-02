@@ -31,6 +31,7 @@ import dev.droidtop.shell.gamepad.withFamilies
 import dev.droidtop.shell.gamepad.theme.EsDeSystemContext
 import dev.droidtop.shell.gamepad.theme.EsDeThemedGamelistInfo
 import dev.droidtop.shell.gamepad.theme.EsDeThemedRating
+import dev.droidtop.shell.gamepad.theme.EsDeThemedBadges
 import dev.droidtop.shell.gamepad.theme.EsDeThemedDateTime
 import dev.droidtop.shell.gamepad.theme.EsDeGameSelections
 import dev.droidtop.shell.gamepad.theme.EsDeThemeText
@@ -164,7 +165,7 @@ internal fun loadPythiaThemeLayers(
         .filter { (_, element) ->
             when (element.type) {
                 "image" -> element.boolOrNull("tile") != true || esDeImageGradient(element) != null
-                "clock", "systemstatus", "gamelistinfo", "rating" -> true
+                "clock", "systemstatus", "gamelistinfo", "rating", "badges" -> true
                 "datetime" -> element.strOrNull("metadata") in listOf("lastplayed", "releasedate")
                 "text" -> element.strOrNull("metadata") in listOf(null, "name", "favorite", "playtime", "description", "developer", "publisher", "genre") ||
                     element.strOrNull("systemdata") != null
@@ -172,10 +173,11 @@ internal fun loadPythiaThemeLayers(
             }
         }
         .mapNotNull { (pass, element) ->
-            if (element.type == "rating") {
-                val icons = listOfNotNull(element.pathOrNull("filledPath"), element.pathOrNull("unfilledPath"))
-                    .distinct().mapNotNull { path -> bitmapForPath(path)?.let { path to it } }.toMap()
-                return@mapNotNull ThemeBackdropLayer(element, pass = pass, ratingIcons = icons)
+            if (element.type == "rating" || element.type == "badges") {
+                val iconProperties = if (element.type == "rating") listOf("filledPath", "unfilledPath") else listOf("badge_favorite")
+                val icons = iconProperties.mapNotNull(element::pathOrNull).distinct()
+                    .mapNotNull { path -> bitmapForPath(path)?.let { path to it } }.toMap()
+                return@mapNotNull ThemeBackdropLayer(element, pass = pass, icons = icons)
             }
             if (element.type in setOf("text", "clock", "systemstatus", "gamelistinfo", "datetime")) {
                 val font = element.pathOrNull("fontPath")?.let(fontForPath)
@@ -199,7 +201,7 @@ internal data class ThemeBackdropLayer(
     val mediaTypes: List<String> = emptyList(),
     val font: FontFamily? = null,
     val pass: EsDeViewLayer,
-    val ratingIcons: Map<String, ImageBitmap> = emptyMap(),
+    val icons: Map<String, ImageBitmap> = emptyMap(),
 )
 
 internal data class PythiaThemeSource(val path: String, val aspectRatio: Float?) {
@@ -275,9 +277,20 @@ internal fun PythiaThemeBackdrop(
                 EsDeThemedDateTime(element, width, height, epochSeconds, font, ::formatPythiaEsDeDate)
                 return@forEach
             }
+            if (element.type == "badges") {
+                if (game?.favourite == true) {
+                    EsDeThemedBadges(
+                        element, width, height, recordedSlots = setOf("favorite"),
+                        hasArtwork = layer.icons::containsKey,
+                    ) { request ->
+                        layer.icons[request.path]?.let { PythiaThemePrimaryImage(it, request) }
+                    }
+                }
+                return@forEach
+            }
             if (element.type == "rating") {
                 val rating = gameMetadata?.takeIf { it.gameId == game?.id }?.rating ?: return@forEach
-                val icons = layer.ratingIcons
+                val icons = layer.icons
                 val filled = element.pathOrNull("filledPath")
                 val unfilled = element.pathOrNull("unfilledPath")
                 val useIcons = filled != null && unfilled != null && filled in icons && unfilled in icons
@@ -449,8 +462,9 @@ internal fun probeGamingTheme(path: String, expectAssets: Boolean = false): Int 
         check(gamelist.layers.any { it.element.strOrNull("text") == "Fixture" }) { "No per-system game list title was read." }
         check(gamelist.layers.any { it.element.type == "image" && it.bitmap != null }) { "No per-system game list artwork was decoded." }
         check(gamelist.layers.any { it.element.type == "gamelistinfo" && it.font != null }) { "No game list info layer was read." }
-        check(gamelist.layers.any { it.element.type == "rating" && it.ratingIcons.size == 2 }) { "No rating icon pair was decoded." }
+        check(gamelist.layers.any { it.element.type == "rating" && it.icons.size == 2 }) { "No rating icon pair was decoded." }
         check(gamelist.layers.any { it.element.type == "datetime" && it.font != null }) { "No last-played date layer was read." }
+        check(gamelist.layers.any { it.element.type == "badges" && it.icons.isNotEmpty() }) { "No favorite badge icon was decoded." }
         val logo = systemTheme.systemLogoPaths()
             .firstOrNull()?.takeIf { it.endsWith("/fixture.png") }
         check(logo != null && loadThemedHomeImage(logo) != null) { "No system-specific logo was decoded." }
