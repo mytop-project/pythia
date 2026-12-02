@@ -144,6 +144,7 @@ internal fun LibraryScreen(
     startInDiagnostics: Boolean = false,
     onLibraryRendered: () -> Unit = {},
     onQuickDownloadsRendered: (() -> Unit)? = null,
+    onLibraryFiltersRendered: (() -> Unit)? = null,
     themeBackdrops: Map<String, List<ThemeBackdropLayer>> = emptyMap(),
     themeViews: Map<String, EsDeThemeView> = emptyMap(),
     themeSource: PythiaThemeSource? = null,
@@ -891,6 +892,10 @@ internal fun LibraryScreen(
                                         }
                                         TextButton(onClick = { managingCollections = true }) { Text("Manage collections…") }
                                         if (filteringLibrary) {
+                                            if (onLibraryFiltersRendered != null) LaunchedEffect(Unit) {
+                                                uiLog("ui: reached Library filters")
+                                                onLibraryFiltersRendered()
+                                            }
                                             PythiaLibraryFilters(
                                                 facets = listOf(
                                                     PythiaLibraryFacet(
