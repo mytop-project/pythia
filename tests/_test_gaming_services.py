@@ -216,3 +216,35 @@ class BackendThroughTheInterfacesTest(TestCase):
         self.backend.set_start_in("desktop")
         self.backend.remember_shell("handheld")
         self.assertEqual(self.shell.kept, [("start_in", "desktop"), ("remember", "handheld")])
+
+    def test_the_pad_is_read_through_a_pad_source_and_its_problem_is_told(self):
+        class Source:
+            problem = None
+            started = 0
+
+            def __init__(self, send):
+                self.send = send
+
+            def start(self):
+                Source.started += 1
+                return True
+
+            def pads(self):
+                return [{"name": "Xbox Controller"}]
+
+        class Broken(Source):
+            problem = "Controllers are not read: not built"
+
+        backend = self.backend
+        for source, available in ((Source, True), (Broken, False)):
+            with (
+                mock.patch.object(backend, "_pad_reader", source),
+                mock.patch.object(backend, "_pad", None),
+            ):
+                first = backend.start_pad()
+                backend.start_pad()
+            self.assertEqual(
+                (first["available"], first["reason"], first["pads"]),
+                (available, source.problem, [{"name": "Xbox Controller"}]),
+            )
+        self.assertEqual(Source.started, 2)  # once per source, not once per call
