@@ -411,11 +411,6 @@ internal fun LibraryScreen(
 
     var returnFocus by remember { mutableStateOf<String?>(null) }
     var focusedLibraryGame by remember { mutableStateOf<String?>(null) }
-    if (keyboardSmoke != null) {
-        LaunchedEffect(focusedLibraryGame) {
-            focusedLibraryGame?.let { uiLog("ui: focused library game=$it") }
-        }
-    }
     var focusedLibraryCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     fun acknowledgeLibraryFocus(target: String?) {
         if (target == null || returnFocus != target) return
@@ -708,6 +703,20 @@ internal fun LibraryScreen(
     val themedGroupList = connected && page == "Library" && selected == null &&
         hasHomeGroup() && libraryTheme != null && libraryCards != null
     var themedSearchOpen by remember(themedGroupList) { mutableStateOf(false) }
+    if (keyboardSmoke != null) {
+        val group = gamingNav.groupKey?.takeIf { themedGroupList }
+        LaunchedEffect(focusedLibraryGame, group, page, selected, systemViewTransitionRunning) {
+            val game = focusedLibraryGame ?: return@LaunchedEffect
+            if (page != "Library" || selected != null || systemViewTransitionRunning) return@LaunchedEffect
+            if (group != null) {
+                uiLog("ui: focused themed library game=$game group=$group")
+                keyboardSmoke.report(GamingSmokeStep.THEMED_GAME_FOCUS)
+            } else if (!hasHomeGroup()) {
+                uiLog("ui: focused library game=$game")
+            }
+        }
+    }
+
 
     fun openLibraryOptions() {
         if (libraryTheme != null) {

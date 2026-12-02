@@ -211,7 +211,8 @@ if [ "$WINDOW" = "--window" ]; then
       }
       if wait_for_ui "^ui: focused Home system=collection:all$"; then
         drive_keyboard Return
-        if wait_for_ui "^ui: opened Home system list=collection:all$"; then
+        if wait_for_ui "^ui: opened Home system list=collection:all$" &&
+          wait_for_ui "^ui: focused themed library game=launch-fixture group=collection:all$"; then
           drive_keyboard Escape
           wait_for_ui "^ui: restored Home system focus=collection:all$"
         fi
