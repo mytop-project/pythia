@@ -227,11 +227,11 @@ if [ "$WINDOW" = "--window" ]; then
               drive_keyboard Up Return
               if wait_for_ui "^ui: focused library game=launch-fixture$"; then
                 drive_keyboard Return
-                if wait_for_ui "^ui: rendered game detail id=launch-fixture tab=OVERVIEW$"; then
+                if wait_for_ui "^ui: rendered game detail id=launch-fixture tab=OVERVIEW$" &&
+                  wait_for_ui "^ui: focused game detail Play id=launch-fixture$"; then
                   drive_keyboard Page_Down
-                  if wait_for_ui "^ui: rendered game detail id=launch-fixture tab=VERSIONS$" &&
-                    wait_for_ui "^ui: game ready to launch id=launch-fixture$"; then
-                    drive_keyboard F3
+                  if wait_for_ui "^ui: rendered game detail id=launch-fixture tab=VERSIONS$"; then
+                    drive_keyboard Return
                     if wait_for_ui "^ui: launch feedback cleared id=launch-fixture$"; then
                       drive_keyboard Escape
                       if wait_for_ui "^ui: restored game focus id=launch-fixture$"; then

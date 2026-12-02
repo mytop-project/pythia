@@ -2315,6 +2315,7 @@ private fun GamePage(
     }
     var backFocused by remember(id) { mutableStateOf(false) }
     var backWasFocused by remember(id) { mutableStateOf(false) }
+    var playFocused by remember(id) { mutableStateOf(false) }
     var initialFocusResolved by remember(id) { mutableStateOf(false) }
     val readyToFocusPlay = detail is TypedAnswer.Ok && primary.action == GameAction.PLAY && playAvailable
     LaunchedEffect(id, readyToFocusPlay, backWasFocused, backFocused) {
@@ -2374,8 +2375,8 @@ private fun GamePage(
         }
     }
     if (keyboardSmoke != null) {
-        LaunchedEffect(id, readyToFocusPlay) {
-            if (readyToFocusPlay) uiLog("ui: game ready to launch id=$id")
+        LaunchedEffect(id, readyToFocusPlay, playFocused) {
+            if (readyToFocusPlay && playFocused) uiLog("ui: focused game detail Play id=$id")
         }
     }
     val game = (detail as? TypedAnswer.Ok)?.value?.fields
@@ -2481,7 +2482,7 @@ private fun GamePage(
                 strip = listOfNotNull(primary.runnerName?.let { StripFact("Runs with", it) }),
                 portrait = LocalShellWindow.current.portrait,
                 secondaryEnabled = !busy,
-                primaryModifier = Modifier.focusRequester(playFocus),
+                primaryModifier = Modifier.focusRequester(playFocus).onFocusChanged { playFocused = it.isFocused },
                 runWithModifier = Modifier.focusRequester(runWithFocus)
                     .onGloballyPositioned { runWithCoordinates = it },
                 optionsModifier = Modifier.focusRequester(optionsFocus)
