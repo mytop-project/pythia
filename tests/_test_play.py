@@ -205,6 +205,13 @@ REGISTRY = """"Registry"
 
 
 class SteamRunningTest(TestCase):
+    def test_running_game_detection_matches_the_local_steam_launch_id(self):
+        entries = [entry(system="other", ids=[("steam", "440")]), entry(ids=[("steam", "620")])]
+        library = [{"game_id": "g1", "entries": entries}]
+        self.assertEqual(running_external.detect(library, "me", {"440"}, []), {})
+        running = running_external.detect(library, "me", {"620"}, [])
+        self.assertEqual((running["g1"]["via"], running["g1"]["quittable"]), ("steam", False))
+
     def test_flatpak_registry_tracks_the_games_while_they_are_running(self):
         with (
             TemporaryDirectory() as folder,

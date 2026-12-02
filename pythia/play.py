@@ -18,6 +18,7 @@ import os
 from pythia import datadir, running
 from pythia.identity import get_system_uuid
 from pythia.util.log import logger
+from pythia.util.steam.appid import steam_appid
 
 # A store id -> its page, for "Open store page".
 STORE_PAGES = {
@@ -62,15 +63,6 @@ def _ids(entries: list[dict], platform: str) -> list[str]:
         for p in e.get("platform_ids") or []
         if p.get("platform") == platform and p.get("id")
     ]
-
-
-def _steam_appid(entries: list[dict], own: dict | None = None) -> str | None:
-    # A merged record may carry different Steam IDs on different computers.
-    local_ids = _ids([own], "steam") if own is not None else []
-    return next(
-        (appid for appid in local_ids + _ids(entries, "steam") if appid.isascii() and appid.isdecimal()),
-        None,
-    )
 
 
 def store_page(entries: list[dict]) -> str | None:
@@ -155,7 +147,7 @@ def install_state(entries: list[dict]) -> dict:
         if no_launcher and store in WINDOWS_ONLY_INSTALLERS:
             skipped = skipped or bool(_ids(entries, store))
             continue
-        appid = _steam_appid(entries) if store == "steam" else next(iter(_ids(entries, store)), None)
+        appid = steam_appid(entries) if store == "steam" else next(iter(_ids(entries, store)), None)
         if appid:
             name, link = INSTALL_LINKS[store]
             return {
@@ -187,7 +179,7 @@ def state(game_id: str, entries: list[dict] | None = None) -> dict:
         "enabled": False,
         "reason": NO_UPDATE if updates else None,
     }
-    steam = _steam_appid(entries, own)
+    steam = steam_appid(entries, own)
     if not installed:
         primary = install_state(entries)
     elif steam and _steam_here():
