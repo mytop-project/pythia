@@ -7,8 +7,7 @@ import dev.droidtop.library.theme.EsDeViewTransition
 import dev.droidtop.library.theme.primaryListElement
 import dev.droidtop.library.theme.strOrNull
 import dev.droidtop.shell.gamepad.theme.EsDeAnimatedViews
-import dev.droidtop.shell.gamepad.theme.EsDeViewFade
-import dev.droidtop.shell.gamepad.theme.EsDeViewSlide
+import dev.droidtop.shell.gamepad.theme.EsDeSingleViewTransition
 import dev.droidtop.shell.gamepad.theme.rememberEsDeViewSnapshot
 import dev.droidtop.shell.gamepad.theme.EsDeTransitionContext
 import dev.droidtop.shell.gamepad.theme.EsDeLayerMotion
@@ -591,45 +590,38 @@ internal fun LibraryScreen(
     fun goBackFromDetail() {
         if (page == "Save backups") page = "Library" else requestDetailBack()
     }
-    val systemViewFade = remember { EsDeViewFade() }
-    val systemViewSlide = remember { EsDeViewSlide() }
+    val systemViewTransition = remember { EsDeSingleViewTransition() }
+    val systemViewFade = systemViewTransition.fade
+    val systemViewSlide = systemViewTransition.slide
     val captureLayer = rememberGraphicsLayer()
-    val systemViewTransitionRunning = systemViewFade.running || systemViewSlide.running
+    val systemViewTransitionRunning = systemViewTransition.running
     fun switchSystemView(transition: EsDeViewTransition, changeView: () -> Unit) {
-        if (systemViewFade.running || systemViewSlide.running) return
+        if (systemViewTransition.running) return
         val themed = themeViews["system"]?.primaryListElement() != null && themeViews["gamelist"] != null
-        if (themed && themeTransitions[transition] == EsDeTransitionAnimation.FADE) {
-            libraryScope.launch {
-                systemViewFade.swap {
-                    changeView()
-                    if (keyboardSmoke != null && systemViewFade.opacity == 1f) {
-                        uiLog("ui: swapped themed view at full fade=${transition.tag}")
-                    }
-                }
-            }
-        } else if (themed && themeTransitions[transition] == EsDeTransitionAnimation.SLIDE) {
-            libraryScope.launch {
-                val slid = systemViewSlide.swap(
-                    towardsGamelist = transition == EsDeViewTransition.SYSTEM_TO_GAMELIST,
-                    capture = {
-                        if (captureLayer.size.width <= 0 || captureLayer.size.height <= 0) null
-                        else try {
-                            kotlinx.coroutines.withTimeoutOrNull(500) { captureLayer.toImageBitmap() }
-                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                            throw cancelled
-                        } catch (error: Exception) {
-                            uiLog("theme: could not retain the outgoing view: ${error.message}")
-                            null
-                        }
-                    },
-                    changeView = changeView,
-                )
-                if (keyboardSmoke != null && slid) {
-                    uiLog("ui: completed themed slide=${transition.tag}")
-                }
-            }
-        } else {
+        val animation = themeTransitions[transition].takeIf { themed } ?: EsDeTransitionAnimation.INSTANT
+        if (animation == EsDeTransitionAnimation.INSTANT) {
             changeView()
+            return
+        }
+        libraryScope.launch {
+            systemViewTransition.swap(
+                animation = animation,
+                transition = transition,
+                capture = {
+                    if (captureLayer.size.width <= 0 || captureLayer.size.height <= 0) null
+                    else try {
+                        kotlinx.coroutines.withTimeoutOrNull(500) { captureLayer.toImageBitmap() }
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        uiLog("theme: could not retain the outgoing view: ${error.message}")
+                        null
+                    }
+                },
+                changeView = changeView,
+                onFadedSwap = { if (keyboardSmoke != null) uiLog("ui: swapped themed view at full fade=${transition.tag}") },
+                onSlideComplete = { if (keyboardSmoke != null) uiLog("ui: completed themed slide=${transition.tag}") },
+            )
         }
     }
     fun goBackFromLibrary(): Boolean {
@@ -1096,7 +1088,7 @@ internal fun LibraryScreen(
                                                         val group = systemGroup(system)
                                                         uiLog("ui: focused Home system=$group")
                                                         if (keyboardSystemReturnTarget == group) libraryScope.launch {
-                                                            snapshotFlow { systemViewFade.running || systemViewSlide.running }.first { !it }
+                                                            snapshotFlow { systemViewTransition.running }.first { !it }
                                                             if (page == "Home" && keyboardSystemReturnTarget == group) {
                                                                 keyboardSystemReturnTarget = null
                                                                 uiLog("ui: restored Home system focus=$group")
