@@ -734,6 +734,7 @@ internal fun LibraryScreen(
                                     screenOrigin = { it.positionInRoot() },
                                 ) {
                                     GamePage(connection, gameId, artworkRoles,
+                                        observedRunning = gameId in runningIds,
                                         playOnOpen = pendingPlayId == gameId && !leavingDetail,
                                         playOnOpenOrigin = detailOrigin,
                                         onPlayOnOpenHandled = { pendingPlayId = null },
@@ -1372,6 +1373,7 @@ private fun GamePage(
     connection: PythiaConnection,
     id: String,
     artworkRoles: List<String>,
+    observedRunning: Boolean,
     playOnOpen: Boolean,
     playOnOpenOrigin: Rect?,
     onPlayOnOpenHandled: () -> Unit,
@@ -1475,6 +1477,10 @@ private fun GamePage(
                 runningStatusError = active.answer
             }
         }
+    }
+    // The shell reads running games independently of the detail page's metadata and launch options.
+    LaunchedEffect(observedRunning, pendingLaunch) {
+        if (observedRunning) finishLaunchCheck("Game is running.")
     }
     // Game start and stop events refresh the details through libraryRevision.
     // Probe only during the handoff to a launcher, before a start is known.
@@ -1597,7 +1603,7 @@ private fun GamePage(
     }
     val detailPageState = rememberLazyListState()
     val primary = primaryAction(play)
-    val alreadyRunning = runningQuittable != null
+    val alreadyRunning = observedRunning || runningQuittable != null
     fun canLaunch() = !busy && !refreshingControls && runningStatusError == null && !alreadyRunning && launchStatusChecks == 0 && primary.enabled
     fun launchGame(game: GameFields, shortcutOrigin: Rect? = null) {
         if (!canLaunch()) return
@@ -1763,7 +1769,7 @@ private fun GamePage(
                         val statuses = buildList {
                             if (play is Answer.Ok && !refreshingControls && runningStatusError == null) {
                                 val primary = primaryAction(play)
-                                val playing = runningQuittable != null
+                                val playing = alreadyRunning
                                 val ready = primary.enabled && primary.action == GameAction.PLAY
                                 val label = when {
                                     playing -> "Running"
