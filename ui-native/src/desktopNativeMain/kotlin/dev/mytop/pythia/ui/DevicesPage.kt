@@ -428,10 +428,10 @@ internal fun DevicesPage(
                 }
                 if (savingDevice == id) LoadingStatus("Saving sharing settings…")
                 deviceChangeResult?.takeIf { it.first == id }?.let { AnswerMessage(it.second, "Sharing settings saved.") }
-                TextButton(enabled = !busy, onClick = {
+                TextButton(enabled = !busy && deviceListCurrent, onClick = {
                     browsingDevice = id to device["name"]?.text().orEmpty().ifBlank { "Paired device" }
                 }) { Text("Browse shared games…") }
-                TextButton(enabled = !busy, onClick = {
+                TextButton(enabled = !busy && deviceListCurrent, onClick = {
                     inspectingSync = id to device["name"]?.text().orEmpty().ifBlank { "Paired device" }
                 }) { Text("What syncs…") }
                 TextButton(enabled = !busy && deviceListCurrent, onClick = { forgetting = device }) { Text("Forget device") }
