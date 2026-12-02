@@ -19,26 +19,24 @@ import kotlinx.coroutines.launch
 internal fun PythiaThemeChooser(
     connection: PythiaConnection,
     path: String?,
-    selectTheme: suspend (String?) -> Boolean,
+    selectTheme: suspend (String?) -> Answer,
 ) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
-    var invalidTheme by remember { mutableStateOf(false) }
-    var pickerError by remember { mutableStateOf<Answer?>(null) }
+    var error by remember { mutableStateOf<Answer?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("Gaming Mode theme", style = MaterialTheme.typography.titleMedium)
         Text(path ?: "Default appearance", style = MaterialTheme.typography.bodySmall)
         TextButton(enabled = !busy, onClick = {
             busy = true
-            invalidTheme = false
-            pickerError = null
+            error = null
             scope.launch {
                 try {
                     val result = connection.call { pickFile("Choose an ES-DE theme.xml", timeoutMs = 120_000) }
                     if (result is Answer.Ok) {
                         val candidate = result.fields["value"]?.text()?.takeIf(String::isNotBlank)
-                        if (candidate != null) invalidTheme = !selectTheme(candidate)
-                    } else pickerError = result
+                        if (candidate != null) error = selectTheme(candidate).takeUnless { it is Answer.Ok }
+                    } else error = result
                 } finally {
                     busy = false
                 }
@@ -46,15 +44,18 @@ internal fun PythiaThemeChooser(
         }) { Text("Choose theme file…") }
         if (path != null) {
             TextButton(enabled = !busy, onClick = {
-                invalidTheme = false
-                pickerError = null
-                scope.launch { selectTheme(null) }
+                busy = true
+                error = null
+                scope.launch {
+                    try {
+                        error = selectTheme(null).takeUnless { it is Answer.Ok }
+                    } finally {
+                        busy = false
+                    }
+                }
             }) { Text("Use default appearance") }
         }
         if (busy) LoadingStatus("Choosing a theme…")
-        if (invalidTheme) {
-            Text("Couldn't read an ES-DE theme from that file.", color = MaterialTheme.colorScheme.error)
-        }
-        pickerError?.let { AnswerMessage(it) }
+        error?.let { AnswerMessage(it) }
     }
 }

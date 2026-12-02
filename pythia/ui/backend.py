@@ -2518,7 +2518,16 @@ class Backend:
             "start_at_sign_in": autostart.enabled(),
             "library_names_under_images": settings.sio.read_bool_setting("library_names_under_images", True),
             "library_card_size": settings.read_setting("library_card_size") or "STANDARD",
+            "gaming_theme_file": settings.read_setting("gaming_theme_file") or "",
         }
+
+    @method("string", returns="answer")
+    @_guarded
+    def set_gaming_theme_file(self, path: str):
+        from pythia import settings
+
+        settings.write_setting("gaming_theme_file", path)
+        return {"status": "ok"}
 
     @method("string", returns="answer")
     @_guarded

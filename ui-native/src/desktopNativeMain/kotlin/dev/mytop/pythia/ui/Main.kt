@@ -122,6 +122,17 @@ fun main(args: Array<String>) {
                             .onFailure { uiLog("theme: ${it.message}") }
                             .getOrNull()?.takeIf { it.views.isNotEmpty() }
                     }
+                    var themeChanged by remember { mutableStateOf(false) }
+                    LaunchedEffect(connection) {
+                        if (initialThemeFile == null) {
+                            connection.state.first { it is PythiaState.Ready }
+                            val config = connection.call { getUiConfig() } as? Answer.Ok
+                            if (!themeChanged) {
+                                themeFile = config?.fields?.get("gaming_theme_file")?.text()
+                                    ?.takeIf(String::isNotBlank)
+                            }
+                        }
+                    }
                     LaunchedEffect(themeFile, ratio) {
                         val path = themeFile
                         if (path == null) loadedTheme = null
@@ -165,18 +176,19 @@ fun main(args: Array<String>) {
                                 },
                                 selectedThemeFile = themeFile,
                                 selectThemeFile = { path ->
-                                    if (path == null) {
-                                        themeFile = null
-                                        loadedTheme = null
-                                        true
+                                    val appearance = path?.let { readTheme(it) }
+                                    if (path != null && appearance == null) {
+                                        Answer.Error("Couldn't read an ES-DE theme from that file.")
                                     } else {
-                                        val accepted = readTheme(path)
-                                        if (accepted == null) false
-                                        else {
-                                            loadedTheme = LoadedGamingTheme(path, ratio, accepted)
+                                        val result = connection.call { setGamingThemeFile(path.orEmpty()) }
+                                        if (result is Answer.Ok) {
+                                            themeChanged = true
+                                            loadedTheme = if (path != null && appearance != null) {
+                                                LoadedGamingTheme(path, ratio, appearance)
+                                            } else null
                                             themeFile = path
-                                            true
                                         }
+                                        result
                                     }
                                 },
                             )

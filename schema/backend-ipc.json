@@ -2081,6 +2081,16 @@
       "returns": "answer"
     },
     {
+      "name": "set_gaming_theme_file",
+      "params": [
+        {
+          "name": "path",
+          "type": "string"
+        }
+      ],
+      "returns": "answer"
+    },
+    {
       "name": "set_library_card_size",
       "params": [
         {

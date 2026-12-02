@@ -146,7 +146,7 @@ internal fun LibraryScreen(
     themeViews: Map<String, EsDeThemeView> = emptyMap(),
     themeSource: PythiaThemeSource? = null,
     selectedThemeFile: String? = null,
-    selectThemeFile: (suspend (String?) -> Boolean)? = null,
+    selectThemeFile: (suspend (String?) -> Answer)? = null,
 ) {
     val appearance: @Composable () -> Unit = {
         if (selectThemeFile != null) PythiaThemeChooser(connection, selectedThemeFile, selectThemeFile)
