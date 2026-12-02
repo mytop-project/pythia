@@ -1857,7 +1857,11 @@ internal fun LibraryScreen(
                 searchCards.asSequence().filter { filter.matches(it.title) }.take(12).toList()
             }
         }
-        var result by remember(draft.text, matches) { mutableStateOf(-1) }
+        var selectedResultId by remember { mutableStateOf<String?>(null) }
+        val result = matches.indexOfFirst { it.id == selectedResultId }
+        LaunchedEffect(matches) {
+            if (result < 0) selectedResultId = null
+        }
         fun applySearch(game: Card? = null) {
             if (searchingFromHome) {
                 clearLibraryFilters()
@@ -1878,8 +1882,10 @@ internal fun LibraryScreen(
                 title = "Search",
                 modifier = Modifier.onPad(preview = true) { press ->
                     when (press.action) {
-                        GamepadAction.DOWN, GamepadAction.UP ->
-                            result = gamingSearchMove(result, matches.size, press.action) ?: return@onPad false
+                        GamepadAction.DOWN, GamepadAction.UP -> {
+                            val next = gamingSearchMove(result, matches.size, press.action) ?: return@onPad false
+                            selectedResultId = matches.getOrNull(next)?.id
+                        }
                         GamepadAction.A -> applySearch(matches.getOrNull(result))
                         GamepadAction.B, GamepadAction.BACK -> gameSearchOpen = false
                         else -> return@onPad false
@@ -1889,7 +1895,10 @@ internal fun LibraryScreen(
             ) {
                 GamingSearchField(
                     value = draft,
-                    onValueChange = { draft = it },
+                    onValueChange = {
+                        if (it.text != draft.text) selectedResultId = null
+                        draft = it
+                    },
                     placeholder = "Search games",
                     modifier = Modifier.padding(top = 12.dp).focusRequester(focus),
                     onSubmit = { applySearch(matches.getOrNull(result)) },
@@ -1899,10 +1908,10 @@ internal fun LibraryScreen(
                 if (draft.text.isNotBlank() && matches.isEmpty()) {
                     Text("No games match your search", color = MenuTokens.OnSurfaceMuted)
                 }
-                matches.forEachIndexed { index, game ->
+                matches.forEach { game -> key(game.id) {
                     GamingSearchResultRow(
                         action = ActionRow(game.title, onSelect = { applySearch(game) }),
-                        selected = result == index,
+                        selected = game.id == selectedResultId,
                         cover = if ("cover" in game.art) {
                             { modifier ->
                                 GameCover(
@@ -1915,7 +1924,7 @@ internal fun LibraryScreen(
                             }
                         } else null,
                     )
-                }
+                } }
             }
             LaunchedEffect(focus) {
                 if (requestFocusWhenAttached(focus, "Gaming Mode search") && searchingFromHome && keyboardSmoke != null) {
