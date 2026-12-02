@@ -414,9 +414,9 @@ internal fun LibraryScreen(
             requestFocusWhenAttached(menuButtonFocus, "Gaming Mode menu")
         }
     }
-    fun openActivity() {
+    fun openDownloads() {
         gamingNav.back()
-        page = "Activity"
+        page = "Downloads"
     }
     fun goBackFromDetail() {
         if (page == "Save backups") page = "Library" else requestDetailBack()
@@ -713,8 +713,8 @@ internal fun LibraryScreen(
                                             page = "Library"
                                         },
                                         onOpenQuickMenu = ::openQuickMenu,
-                                        onOpenDownloads = ::openQuickDownloads,
-                                        onOpenActivity = ::openActivity,
+                                        onOpenQuickDownloads = ::openQuickDownloads,
+                                        onOpenDownloads = ::openDownloads,
                                         onOpenLibrary = {
                                             gamingNav.openSection(GamingSection.PC_GAMES)
                                             page = "Library"

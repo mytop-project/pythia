@@ -84,8 +84,8 @@ internal fun PythiaGamingHome(
     onOpenGame: (String, String, Rect?, Boolean) -> Unit,
     onOpenLibrary: () -> Unit,
     onOpenQuickMenu: () -> Unit,
+    onOpenQuickDownloads: () -> Unit,
     onOpenDownloads: () -> Unit,
-    onOpenActivity: () -> Unit,
 ) {
     val shelves by produceState<List<PythiaShelf>?>(null, cards) {
         val snapshot = cards
@@ -98,7 +98,7 @@ internal fun PythiaGamingHome(
     val positions = remember { mutableMapOf<Pair<String, String>, LayoutCoordinates>() }
     val activeJobs = rememberPythiaActiveJobs(connection)
     val homeBand: @Composable () -> Unit = {
-        GamingHomeBand { PythiaGamingStatus(activeJobs, onOpenQuickMenu, onOpenDownloads) }
+        GamingHomeBand { PythiaGamingStatus(activeJobs, onOpenQuickMenu, onOpenQuickDownloads) }
     }
     val shown = shelves
     if (shown == null) {
@@ -160,7 +160,7 @@ internal fun PythiaGamingHome(
     fun openStripCard(index: Int) {
         val card = tabs[shelfState.stripTab].cards.getOrNull(index) ?: return
         if (shelfState.stripTab == 0) onOpenGame(card.id, "home-strip", null, false)
-        else onOpenActivity()
+        else onOpenDownloads()
     }
     fun rememberedIndex(row: PythiaShelf): Int? = rememberedItems[row.id]?.resolve(row.games, Card::id)
     val focused = remember(shown, focusedGame) {
