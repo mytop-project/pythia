@@ -103,14 +103,13 @@ import dev.droidtop.shell.gamepad.pc.GamingEmptyPageTab
 import dev.droidtop.shell.gamepad.pc.GamingPageStatus
 import dev.droidtop.shell.gamepad.pc.GamingPageStatusRow
 import dev.droidtop.shell.gamepad.pc.PageStatusTone
-import dev.droidtop.shell.gamepad.keepInView
 import dev.droidtop.shell.gamepad.pc.GAMING_PAGE_ACTIONS_KEY
 import dev.droidtop.shell.gamepad.pc.GamingPageList
 import dev.droidtop.shell.gamepad.pc.gamingPageHeader
 import dev.droidtop.shell.gamepad.pc.gamingPageTabs
 import dev.droidtop.shell.gamepad.pc.handleGamingPageShortcut
 import dev.droidtop.shell.gamepad.pc.PageTab
-import dev.droidtop.shell.gamepad.pc.pageTabIndex
+import dev.droidtop.shell.gamepad.pc.rememberGamingPageTabsState
 import dev.droidtop.shell.gamepad.pc.pageButtons
 import dev.droidtop.shell.gamepad.pc.PageButton
 import dev.droidtop.shell.gamepad.pc.StripFact
@@ -1591,13 +1590,12 @@ private fun GamePage(
     LaunchedEffect(connection, id, detailRetry) {
         connection.libraryRevision.collect { reload() }
     }
-    var detailTab by remember(id) { mutableStateOf(PageTab.OVERVIEW) }
+    val detailTabs = rememberGamingPageTabsState(id)
+    val detailTab = detailTabs.selected
     fun selectTab(index: Int) {
-        detailTab = PageTab.entries[pageTabIndex(index)]
+        detailTabs.select(index)
     }
-    val detailTabState = rememberLazyListState()
     val detailPageState = rememberLazyListState()
-    LaunchedEffect(detailTab) { detailTabState.keepInView(detailTab.ordinal) }
     val primary = primaryAction(play)
     val alreadyRunning = runningQuittable != null
     fun canLaunch() = !busy && !refreshingControls && runningStatusError == null && !alreadyRunning && launchStatusChecks == 0 && primary.enabled
@@ -1722,7 +1720,7 @@ private fun GamePage(
             val game = (detail as? TypedAnswer.Ok)?.value?.fields ?: return@onPad false
             val handled = handleGamingPageShortcut(
                 action = press.action,
-                onStepTab = { selectTab(detailTab.ordinal + it) },
+                onStepTab = { selectTab(detailTabs.index + it) },
                 onPrimary = { launchGame(game) },
                 onFavourite = { toggleFavourite(game) },
                 onOptions = ::openGameOptions,
@@ -1944,7 +1942,7 @@ private fun GamePage(
                 }
                 gamingPageTabs(
                     pageState = detailPageState,
-                    tabState = detailTabState,
+                    tabState = detailTabs.scrollState,
                     tabs = PageTab.entries,
                     tab = detailTab.ordinal,
                     cursorOnTabs = false,
