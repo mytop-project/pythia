@@ -43,7 +43,7 @@ internal fun DevicesPage(
     var result by remember { mutableStateOf<Answer?>(null) }
     var status by remember { mutableStateOf<Answer?>(null) }
     var invitation by remember { mutableStateOf<Answer?>(null) }
-    var mode by remember { mutableStateOf("") }
+    var mode by remember(connection, backendGeneration) { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var confirming by remember { mutableStateOf(false) }
@@ -136,11 +136,11 @@ internal fun DevicesPage(
     var pairingPollFailed by remember(connection, mode) { mutableStateOf(false) }
     var offerSession by remember(connection, mode) { mutableStateOf<PythiaSession?>(null) }
     // Serialize withdrawal while this connection survives. A lost IPC client still needs a backend-owned offer lease.
-    LaunchedEffect(mode) {
+    LaunchedEffect(connection, backendGeneration, mode) {
         val activeMode = mode
-        if (activeMode.isNotEmpty()) {
+        if (activeMode.isNotEmpty() && backendGeneration != null) {
             invitation = null
-            val owned = connection.withPairingSession(activeMode == "compare") { initial ->
+            val owned = connection.withPairingSession(backendGeneration, activeMode == "compare") { initial ->
                 offerSession = this
                 status = initial
                 invitation = status

@@ -115,7 +115,12 @@ class PythiaConnection(
     }
 
     /** Own an offer through startup, polling and withdrawal, serializing rapid page/mode changes. */
-    suspend fun withPairingSession(compare: Boolean, body: suspend PythiaSession.(Answer) -> Unit): Boolean = pairing.run(
+    suspend fun withPairingSession(
+        generation: Long,
+        compare: Boolean,
+        body: suspend PythiaSession.(Answer) -> Unit,
+    ): Boolean = pairing.run(
+        eligible = { (_state.value as? PythiaState.Ready)?.generation == generation },
         start = { session -> session.call { if (compare) startPairOffer() else showPairingCode() } },
         stop = { session -> session.call { if (compare) stopPairOffer() else cancelPairing() }; Unit },
         body = { session, initial -> session.body(initial) },
