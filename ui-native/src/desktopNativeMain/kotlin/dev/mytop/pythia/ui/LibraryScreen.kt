@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -74,7 +73,6 @@ import dev.droidtop.shell.gamepad.pc.GamingLibraryEmptyState
 import dev.droidtop.shell.gamepad.pc.GamingLibraryGrid
 import dev.droidtop.shell.gamepad.pc.GridFollow
 import dev.droidtop.shell.gamepad.pc.GRID_FOLLOW_MS
-import dev.droidtop.shell.gamepad.pc.capsuleWidth
 import dev.droidtop.shell.gamepad.LocalShellWindow
 import dev.droidtop.shell.gamepad.pc.GamingPageActionBand
 import dev.droidtop.shell.gamepad.QuickGlyph
@@ -718,9 +716,12 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
                                                 },
                                             )
                                         } else {
-                                            val width = capsuleWidth(cardSize)
                                             GamingLibraryGrid(
-                                                libraryScroll, width, LocalShellWindow.current.edgePadding, Space.Sm,
+                                                entries = games,
+                                                state = libraryScroll,
+                                                cardSize = cardSize,
+                                                gridTop = Space.Sm,
+                                                entryKey = { it.id },
                                                 modifier = Modifier.onPad(preview = true, mapAction = { it.gamingAction() }) { press ->
                                                     val direction = gridDirection(press.action) ?: return@onPad false
                                                     val focusedId = focusedLibraryGame ?: return@onPad false
@@ -729,25 +730,23 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
                                                     // Up at the top returns to the filter controls.
                                                     libraryPad.move(direction) || direction != FocusDirection.Up
                                                 },
-                                            ) {
-                                                gridItemsIndexed(games, key = { _, game -> game.id }) { index, game ->
-                                                    LibraryCapsule(
-                                                        connection, game, width, requester = libraryPad.requester(index),
-                                                        namesUnderImages = namesUnderImages,
-                                                        restoreFocus = returnFocus == game.id,
-                                                        restored = { returnFocus = null },
-                                                        onFocus = { focused, coordinates ->
-                                                            if (focused) {
-                                                                focusedLibraryGame = game.id
-                                                                focusedLibraryCoordinates = coordinates
-                                                            } else if (focusedLibraryGame == game.id) {
-                                                                focusedLibraryGame = null
-                                                                focusedLibraryCoordinates = null
-                                                            }
-                                                        },
-                                                    ) { origin, playNow ->
-                                                        openLibraryGame(game.id, origin, playNow)
-                                                    }
+                                            ) { index, game, width ->
+                                                LibraryCapsule(
+                                                    connection, game, width, requester = libraryPad.requester(index),
+                                                    namesUnderImages = namesUnderImages,
+                                                    restoreFocus = returnFocus == game.id,
+                                                    restored = { returnFocus = null },
+                                                    onFocus = { focused, coordinates ->
+                                                        if (focused) {
+                                                            focusedLibraryGame = game.id
+                                                            focusedLibraryCoordinates = coordinates
+                                                        } else if (focusedLibraryGame == game.id) {
+                                                            focusedLibraryGame = null
+                                                            focusedLibraryCoordinates = null
+                                                        }
+                                                    },
+                                                ) { origin, playNow ->
+                                                    openLibraryGame(game.id, origin, playNow)
                                                 }
                                             }
                                         }
