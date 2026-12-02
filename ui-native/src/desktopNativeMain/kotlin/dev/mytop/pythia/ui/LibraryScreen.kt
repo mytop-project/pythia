@@ -209,6 +209,15 @@ internal fun LibraryScreen(
     var managingCollections by remember(connection, connected) { mutableStateOf(false) }
     var sort by remember { mutableStateOf(LibrarySort.Title) }
     var sortReversed by remember { mutableStateOf(false) }
+    var filteringLibrary by remember { mutableStateOf(false) }
+    val filterFocus = remember { FocusRequester() }
+    var restoreFilterFocus by remember { mutableStateOf(false) }
+    LaunchedEffect(restoreFilterFocus) {
+        if (restoreFilterFocus) {
+            requestFocusWhenAttached(filterFocus, "Library filters")
+            restoreFilterFocus = false
+        }
+    }
     var sortingLibrary by remember { mutableStateOf(false) }
     var restoreSortFocus by remember { mutableStateOf(false) }
     val sortFocus = remember { FocusRequester() }
@@ -456,6 +465,10 @@ internal fun LibraryScreen(
         when (press.action) {
             GamepadAction.START, GamepadAction.R2 ->
                 return@onPad shellMenus.handle(press.action, quickAvailable = connected)
+            GamepadAction.SELECT -> {
+                if (page != "Library" || selected != null || libraryCards == null) return@onPad false
+                filteringLibrary = true
+            }
             GamepadAction.X, GamepadAction.Y -> {
                 if (page != "Library" || selected != null) return@onPad false
                 if (libraryTheme == null) {
@@ -587,6 +600,7 @@ internal fun LibraryScreen(
                     add(GamepadAction.X to "Favorite")
                 } else if (focusedCard?.installed == true) add(GamepadAction.X to "Play now")
                 if (page == "Library" && selected == null && libraryTheme == null) add(GamepadAction.Y to "Sort")
+                if (page == "Library" && selected == null) add(GamepadAction.SELECT to "Filter")
                 add(GamepadAction.R2 to "Quick Menu")
                 if (selected != null) add(GamepadAction.B to "Back")
             }
@@ -605,6 +619,7 @@ internal fun LibraryScreen(
                             openLibraryGame(focusedCard.id, focusedLibraryCoordinates.visibleBoundsInRoot(), playNow = true)
                         }
                     }
+                    GamepadAction.SELECT -> filteringLibrary = true
                     GamepadAction.R2 -> openQuickMenu()
                     GamepadAction.B -> goBackFromDetail()
                     else -> Unit
@@ -743,29 +758,13 @@ internal fun LibraryScreen(
                                     }
                                 }
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    val filterCount = listOf(installed, favourites, updatesOnly, unidentifiedOnly).count { it } +
+                                        listOfNotNull(platformFilter, systemFilter, storeFilter, runnerFilter, collectionFilter).size
                                     ShellChip(
-                                        "Installed",
-                                        on = installed,
-                                        modifier = Modifier.semantics { this.selected = installed },
-                                        onClick = { installed = !installed },
-                                    )
-                                    ShellChip(
-                                        "Favourites",
-                                        on = favourites,
-                                        modifier = Modifier.semantics { this.selected = favourites },
-                                        onClick = { favourites = !favourites },
-                                    )
-                                    ShellChip(
-                                        "Updates available",
-                                        on = updatesOnly,
-                                        modifier = Modifier.semantics { this.selected = updatesOnly },
-                                        onClick = { updatesOnly = !updatesOnly },
-                                    )
-                                    ShellChip(
-                                        "Not identified",
-                                        on = unidentifiedOnly,
-                                        modifier = Modifier.semantics { this.selected = unidentifiedOnly },
-                                        onClick = { unidentifiedOnly = !unidentifiedOnly },
+                                        if (filterCount == 0) "Filter" else "Filter · $filterCount",
+                                        on = filterCount > 0,
+                                        modifier = Modifier.focusRequester(filterFocus),
+                                        onClick = { filteringLibrary = true },
                                     )
                                     ShellChip(
                                         "Sort by ${sort.label}",
@@ -835,19 +834,34 @@ internal fun LibraryScreen(
                                                 (row["game_ids"] as? JsonArray).orEmpty().map { it.text() }.toSet()
                                             }
                                         }
-                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            LibraryFilterMenu(
-                                                "System", systems.sortedBy { (systemNames[it] ?: it).lowercase() }, systemFilter,
-                                                optionLabel = { systemNames[it] ?: it },
-                                            ) { systemFilter = it }
-                                            LibraryFilterMenu("Platform", platforms, platformFilter) { platformFilter = it }
-                                            LibraryFilterMenu("Store", stores, storeFilter) { storeFilter = it }
-                                            LibraryFilterMenu("Runner", runners, runnerFilter) { runnerFilter = it }
-                                            LibraryFilterMenu(
-                                                "Collection", collectionNames.keys.toList(), collectionFilter,
-                                                optionLabel = { collectionNames[it] ?: it },
-                                            ) { collectionFilter = it }
-                                            TextButton(onClick = { managingCollections = true }) { Text("Manage collections…") }
+                                        TextButton(onClick = { managingCollections = true }) { Text("Manage collections…") }
+                                        if (filteringLibrary) {
+                                            PythiaLibraryFilters(
+                                                facets = listOf(
+                                                    PythiaLibraryFacet(
+                                                        "System", systems.sortedBy { (systemNames[it] ?: it).lowercase() },
+                                                        systemFilter, label = { systemNames[it] ?: it },
+                                                    ) { systemFilter = it },
+                                                    PythiaLibraryFacet("Platform", platforms, platformFilter) { platformFilter = it },
+                                                    PythiaLibraryFacet("Store", stores, storeFilter) { storeFilter = it },
+                                                    PythiaLibraryFacet("Runner", runners, runnerFilter) { runnerFilter = it },
+                                                    PythiaLibraryFacet(
+                                                        "Collection", collectionNames.keys.toList(), collectionFilter,
+                                                        label = { collectionNames[it] ?: it },
+                                                    ) { collectionFilter = it },
+                                                ),
+                                                toggles = listOf(
+                                                    Triple("Installed", installed) { installed = !installed },
+                                                    Triple("Favourites", favourites) { favourites = !favourites },
+                                                    Triple("Updates available", updatesOnly) { updatesOnly = !updatesOnly },
+                                                    Triple("Not identified", unidentifiedOnly) { unidentifiedOnly = !unidentifiedOnly },
+                                                ),
+                                                onClear = clearLibraryFilters,
+                                                onDismiss = {
+                                                    filteringLibrary = false
+                                                    restoreFilterFocus = true
+                                                },
+                                            )
                                         }
                                         if (systemNamesFailed) {
                                             TextButton(onClick = {
@@ -1233,59 +1247,6 @@ internal fun LibraryScreen(
 
 private fun libraryFilterOptions(values: List<String>): List<String> =
     values.filter(String::isNotBlank).distinct().sortedWith(compareBy { it.lowercase() })
-
-@Composable
-private fun LibraryFilterMenu(
-    label: String,
-    options: List<String>,
-    value: String?,
-    optionLabel: (String) -> String = { it },
-    onChange: (String?) -> Unit,
-) {
-    if (options.isEmpty() && value == null) return
-    val choices = listOf(null) + options
-    LibraryChoiceMenu(
-        title = label,
-        buttonLabel = value?.let { "$label: ${optionLabel(it)}" } ?: label,
-        actions = choices.map { option ->
-            (option?.let(optionLabel) ?: "Any ${label.lowercase()}") to { onChange(option) }
-        },
-        currentAction = choices.indexOf(value).takeIf { it >= 0 },
-    )
-}
-
-@Composable
-private fun LibraryChoiceMenu(
-    title: String,
-    buttonLabel: String,
-    actions: List<Pair<String, () -> Unit>>,
-    currentAction: Int?,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    var restoreFocus by remember { mutableStateOf(false) }
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(expanded, restoreFocus) {
-        if (!expanded && restoreFocus) {
-            androidx.compose.runtime.withFrameNanos { }
-            requestFocusWhenAttached(focus, "Library $title")
-            restoreFocus = false
-        }
-    }
-    Box {
-        ShellChip(buttonLabel, modifier = Modifier.focusRequester(focus), onClick = { expanded = true })
-        if (expanded) {
-            PythiaAnchoredMenu(
-                title = title,
-                onDismiss = {
-                    expanded = false
-                    restoreFocus = true
-                },
-                actions = actions,
-                currentAction = currentAction,
-            )
-        }
-    }
-}
 
 @Composable
 private fun LibraryCapsule(
