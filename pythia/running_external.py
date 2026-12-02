@@ -236,10 +236,21 @@ def _steam_ids(entries: list[dict]) -> list[str]:
 
 
 def _inside(text: str, folder: str) -> bool:
-    folder = folder.rstrip("/\\")
     if os.name == "nt":
-        text, folder = text.lower(), folder.lower()
+        # Windows keeps one path with either slash and any case: the process list says C:\Games\Tiny\tiny.exe,
+        # the library may say C:/Games/Tiny.
+        text, folder = text.lower().replace("/", "\\"), folder.lower().replace("/", "\\")
+        return text.startswith(folder.rstrip("\\") + "\\")
+    folder = folder.rstrip("/\\")
     return text.startswith((folder + os.sep, folder + "/"))
+
+
+def _wine_unix_path(argument: str) -> str:
+    """The unix path of a Windows path Wine made: it maps drive Z: to the root, so ``Z:\\home\\me\\g.exe`` is
+    ``/home/me/g.exe``. Anything else is returned as it came."""
+    if len(argument) > 2 and argument[0] in "zZ" and argument[1] == ":" and argument[2] in "\\/":
+        return argument[2:].replace("\\", "/")
+    return argument
 
 
 def _is_game_process(exe: str, args: list[str], folders: list[str]) -> bool:
@@ -248,7 +259,7 @@ def _is_game_process(exe: str, args: list[str], folders: list[str]) -> bool:
     if any(_inside(exe, f) for f in folders):
         return True
     if Path(exe).name.lower().startswith("wine"):
-        return any(_inside(a, f) for a in args for f in folders)
+        return any(_inside(_wine_unix_path(a), f) for a in args for f in folders)
     return False
 
 

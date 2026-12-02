@@ -4,8 +4,8 @@ interface list for library, launch, input, theme storage and settings).
 The shared Gaming UI is one component for Android and desktop. It reaches the library, starts and ends games, reads
 the pad, stores its theme and keeps its settings through these interfaces, never through the modules behind them.
 Pythia answers each one with the code it already has: ``PythiaLibrary`` is ``pythia.gaming_api``,
-``PythiaLauncher`` is ``pythia.play`` and ``pythia.running``, ``pythia.pad.PadReader`` is a ``PadSource``, ``PaletteThemes`` is
-the stored palette of ``pythia.ui.theme`` and ``PythiaShellSettings`` is ``pythia.start_shell``. Nothing here adds a
+``PythiaLauncher`` is ``pythia.play`` and ``pythia.running``, ``pythia.pad.PadReader`` is a ``PadSource``,
+``PaletteThemes`` is the stored palette of ``pythia.ui.theme`` and ``PythiaShellSettings`` is ``pythia.start_shell``. Nothing here adds a
 behaviour; the Backend (``pythia.ui.backend``) calls through a ``GamingServices``, so a test, or another front end,
 can answer any one of them differently.
 

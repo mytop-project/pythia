@@ -209,9 +209,9 @@ class BackendThroughTheInterfacesTest(TestCase):
         self.assertEqual(self.backend.quit_game("g2")["message"], "Not started here.")
 
     def test_start_in_goes_through_the_shell_settings(self):
+        device = {"handheld": True, "device": "GPD G1618-04"}
         self.assertEqual(
-            self.backend.get_start(),
-            {"status": "ok", "start_in": "last", "shell": "handheld", "device": {"handheld": True, "device": "GPD G1618-04"}},
+            self.backend.get_start(), {"status": "ok", "start_in": "last", "shell": "handheld", "device": device}
         )
         self.backend.set_start_in("desktop")
         self.backend.remember_shell("handheld")
