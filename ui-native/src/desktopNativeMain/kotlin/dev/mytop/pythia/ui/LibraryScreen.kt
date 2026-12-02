@@ -608,7 +608,6 @@ internal fun LibraryScreen(
             val gameId = quickQuitAccepted
             if (gameId != null && gameId !in runningGames) {
                 uiLog("ui: Quick Menu stopped game id=$gameId")
-                onQuickGameStopped()
             }
         }
     }
@@ -1525,6 +1524,11 @@ internal fun LibraryScreen(
                     LaunchedEffect(Unit) {
                         uiLog("ui: reached Quick Menu Downloads")
                         onQuickDownloadsRendered()
+                        val stoppedGame = quickQuitAccepted
+                        if (onQuickGameStopped != null && stoppedGame != null && stoppedGame !in runningGames) {
+                            uiLog("ui: Quick Menu returned to Downloads after stopping id=$stoppedGame")
+                            onQuickGameStopped()
+                        }
                     }
                 }
                 val openActivity = {

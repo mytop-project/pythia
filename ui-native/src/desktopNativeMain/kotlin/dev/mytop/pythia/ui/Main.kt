@@ -90,7 +90,7 @@ fun main(args: Array<String>) {
         val scope = rememberCoroutineScope()
         var smokeLibraryReady by remember { mutableStateOf(false) }
         var smokeDownloadsReady by remember { mutableStateOf(false) }
-        var smokeQuickGameStopped by remember { mutableStateOf(false) }
+        var smokeQuickGameStopNavigationReady by remember { mutableStateOf(false) }
         var smokeQuickRunningGameReady by remember { mutableStateOf(false) }
         var smokeGameReturnFocusRestored by remember { mutableStateOf(false) }
         var smokeGameLaunchObserved by remember { mutableStateOf(false) }
@@ -115,7 +115,7 @@ fun main(args: Array<String>) {
                     uiLog("smoke: ready")
                     val navigationReached = withTimeoutOrNull(if (keyboardSmoke) 60_000 else 30_000) {
                         snapshotFlow {
-                            smokeLibraryReady && (!keyboardSmoke || smokeDownloadsReady && smokeFiltersReady && smokeFilterFocusRestored && smokeGameVersionsReady && smokeGameLaunchObserved && smokeGameReturnFocusRestored && smokeQuickRunningGameReady && smokeQuickGameStopped)
+                            smokeLibraryReady && (!keyboardSmoke || smokeDownloadsReady && smokeFiltersReady && smokeFilterFocusRestored && smokeGameVersionsReady && smokeGameLaunchObserved && smokeGameReturnFocusRestored && smokeQuickRunningGameReady && smokeQuickGameStopNavigationReady)
                         }.first { it }
                     } == true
                     if (navigationReached) {
@@ -123,7 +123,7 @@ fun main(args: Array<String>) {
                         uiLog("smoke: ok")
                         smokePassed = true
                     } else {
-                        val expected = if (keyboardSmoke) "Library, Quick Menu Downloads, and Library filter focus restoration, game Versions, a backend-confirmed launch, focus restored to the game, and Quick Menu quit confirmation" else "Library"
+                        val expected = if (keyboardSmoke) "Library, Quick Menu Downloads, and Library filter focus restoration, game Versions, a backend-confirmed launch, focus restored to the game, and Quick Menu navigation after quitting" else "Library"
                         uiLog("smoke: timed out waiting for $expected")
                     }
                 }
@@ -240,7 +240,7 @@ fun main(args: Array<String>) {
                                 onGameLaunchObserved = if (keyboardSmoke) ({ smokeGameLaunchObserved = true }) else null,
                                 onGameReturnFocusRestored = if (keyboardSmoke) ({ smokeGameReturnFocusRestored = true }) else null,
                                 onQuickRunningGameRendered = if (keyboardSmoke) ({ smokeQuickRunningGameReady = true }) else null,
-                                onQuickGameStopped = if (keyboardSmoke) ({ smokeQuickGameStopped = true }) else null,
+                                onQuickGameStopped = if (keyboardSmoke) ({ smokeQuickGameStopNavigationReady = true }) else null,
                                 themeBackdrops = theme?.backdrops.orEmpty(),
                                 themeViews = theme?.views.orEmpty(),
                                 themeTransitions = theme?.transitions.orEmpty(),
