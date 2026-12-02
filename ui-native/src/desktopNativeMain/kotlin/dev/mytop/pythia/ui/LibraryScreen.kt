@@ -94,6 +94,7 @@ import dev.droidtop.shell.gamepad.input.ShellMenuState
 import dev.droidtop.shell.gamepad.input.ShellMenus
 import dev.droidtop.shell.gamepad.GamingHintBar
 import dev.droidtop.shell.gamepad.GamingSearchPanel
+import dev.droidtop.shell.gamepad.gamingSearchMove
 import dev.droidtop.shell.gamepad.GamingLibraryChoiceRow
 import dev.droidtop.shell.gamepad.GamingSearchField
 import dev.droidtop.shell.gamepad.QuickSection
@@ -1834,14 +1835,8 @@ internal fun LibraryScreen(
                 title = "Search",
                 modifier = Modifier.onPad(preview = true) { press ->
                     when (press.action) {
-                        GamepadAction.DOWN -> {
-                            if (matches.isEmpty()) return@onPad false
-                            result = (result + 1).coerceAtMost(matches.lastIndex)
-                        }
-                        GamepadAction.UP -> {
-                            if (result < 0) return@onPad false
-                            result--
-                        }
+                        GamepadAction.DOWN, GamepadAction.UP ->
+                            result = gamingSearchMove(result, matches.size, press.action) ?: return@onPad false
                         GamepadAction.A -> applySearch(matches.getOrNull(result))
                         GamepadAction.B, GamepadAction.BACK -> themedSearchOpen = false
                         else -> return@onPad false
