@@ -31,6 +31,7 @@ import dev.droidtop.shell.gamepad.withFamilies
 import dev.droidtop.shell.gamepad.theme.EsDeSystemContext
 import dev.droidtop.shell.gamepad.theme.EsDeThemedGamelistInfo
 import dev.droidtop.shell.gamepad.theme.EsDeThemedRating
+import dev.droidtop.shell.gamepad.theme.EsDeThemedDateTime
 import dev.droidtop.shell.gamepad.theme.EsDeGameSelections
 import dev.droidtop.shell.gamepad.theme.EsDeThemeText
 import dev.droidtop.shell.gamepad.theme.resolveThemeText
@@ -164,6 +165,7 @@ internal fun loadPythiaThemeLayers(
             when (element.type) {
                 "image" -> element.boolOrNull("tile") != true || esDeImageGradient(element) != null
                 "clock", "systemstatus", "gamelistinfo", "rating" -> true
+                "datetime" -> element.strOrNull("metadata") in listOf("lastplayed", "releasedate")
                 "text" -> element.strOrNull("metadata") in listOf(null, "name", "favorite", "playtime", "description", "developer", "publisher", "genre") ||
                     element.strOrNull("systemdata") != null
                 else -> false
@@ -175,7 +177,7 @@ internal fun loadPythiaThemeLayers(
                     .distinct().mapNotNull { path -> bitmapForPath(path)?.let { path to it } }.toMap()
                 return@mapNotNull ThemeBackdropLayer(element, pass = pass, ratingIcons = icons)
             }
-            if (element.type in setOf("text", "clock", "systemstatus", "gamelistinfo")) {
+            if (element.type in setOf("text", "clock", "systemstatus", "gamelistinfo", "datetime")) {
                 val font = element.pathOrNull("fontPath")?.let(fontForPath)
                 return@mapNotNull ThemeBackdropLayer(element, font = font, pass = pass)
             }
@@ -268,6 +270,11 @@ internal fun PythiaThemeBackdrop(
             val index = element.uintOrNull("gameselectorEntry") ?: 0L
             val selection = games.forElement(element)
             val game = index.takeIf { it in 0L until selection.size.toLong() }?.let { selection[it.toInt()] }
+            if (element.type == "datetime") {
+                val epochSeconds = if (element.strOrNull("metadata") == "lastplayed") (game?.lastPlayed ?: 0L) / 1_000L else 0L
+                EsDeThemedDateTime(element, width, height, epochSeconds, font, ::formatPythiaEsDeDate)
+                return@forEach
+            }
             if (element.type == "rating") {
                 val rating = gameMetadata?.takeIf { it.gameId == game?.id }?.rating ?: return@forEach
                 val icons = layer.ratingIcons
@@ -350,30 +357,33 @@ internal fun PythiaThemeClocks(layers: List<ThemeBackdropLayer>, width: Dp, heig
     val clocks = layers.filter { it.element.type == "clock" && esDeScopeAllows(it.element, menuOpen) }
     if (clocks.isEmpty()) return
     val nowMillis by rememberEsDeClockEpochMillis()
-    val time = Instant.fromEpochMilliseconds(nowMillis).toLocalDateTime(TimeZone.currentSystemDefault())
-    fun two(value: Int) = value.toString().padStart(2, '0')
-    fun displayName(name: String) = name.lowercase().replaceFirstChar { it.uppercaseChar() }
     for ((element, _, _, font) in clocks) {
         val format = element.strOrNull("format") ?: "%H:%M"
-        val formatted = formatEsDeClock(format) { token ->
-            when (token) {
-                'H' -> two(time.hour)
-                'I' -> two((time.hour + 11) % 12 + 1)
-                'M' -> two(time.minute)
-                'S' -> two(time.second)
-                'p' -> if (time.hour < 12) "AM" else "PM"
-                'Y' -> time.year.toString()
-                'y' -> two(time.year % 100)
-                'm' -> two(time.month.ordinal + 1)
-                'd' -> two(time.day)
-                'A' -> displayName(time.dayOfWeek.name)
-                'a' -> displayName(time.dayOfWeek.name).take(3)
-                'B' -> displayName(time.month.name)
-                'b' -> displayName(time.month.name).take(3)
-                else -> null
-            }
+        EsDeClockFace(element, width, height, formatPythiaEsDeDate(nowMillis / 1_000L, format), font)
+    }
+}
+
+private fun formatPythiaEsDeDate(epochSeconds: Long, format: String): String {
+    val time = Instant.fromEpochSeconds(epochSeconds).toLocalDateTime(TimeZone.currentSystemDefault())
+    fun two(value: Int) = value.toString().padStart(2, '0')
+    fun displayName(name: String) = name.lowercase().replaceFirstChar { it.uppercaseChar() }
+    return formatEsDeClock(format) { token ->
+        when (token) {
+            'H' -> two(time.hour)
+            'I' -> two((time.hour + 11) % 12 + 1)
+            'M' -> two(time.minute)
+            'S' -> two(time.second)
+            'p' -> if (time.hour < 12) "AM" else "PM"
+            'Y' -> time.year.toString()
+            'y' -> two(time.year % 100)
+            'm' -> two(time.month.ordinal + 1)
+            'd' -> two(time.day)
+            'A' -> displayName(time.dayOfWeek.name)
+            'a' -> displayName(time.dayOfWeek.name).take(3)
+            'B' -> displayName(time.month.name)
+            'b' -> displayName(time.month.name).take(3)
+            else -> null
         }
-        EsDeClockFace(element, width, height, formatted, font)
     }
 }
 
@@ -440,6 +450,7 @@ internal fun probeGamingTheme(path: String, expectAssets: Boolean = false): Int 
         check(gamelist.layers.any { it.element.type == "image" && it.bitmap != null }) { "No per-system game list artwork was decoded." }
         check(gamelist.layers.any { it.element.type == "gamelistinfo" && it.font != null }) { "No game list info layer was read." }
         check(gamelist.layers.any { it.element.type == "rating" && it.ratingIcons.size == 2 }) { "No rating icon pair was decoded." }
+        check(gamelist.layers.any { it.element.type == "datetime" && it.font != null }) { "No last-played date layer was read." }
         val logo = systemTheme.systemLogoPaths()
             .firstOrNull()?.takeIf { it.endsWith("/fixture.png") }
         check(logo != null && loadThemedHomeImage(logo) != null) { "No system-specific logo was decoded." }
