@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Brush
@@ -25,7 +26,12 @@ import dev.droidtop.shell.gamepad.DroidtopTypography
 import dev.droidtop.shell.gamepad.gamingTextureBrush
 import dev.droidtop.shell.gamepad.isCapsOnlyFont
 import dev.droidtop.shell.gamepad.withFamilies
+import dev.droidtop.shell.gamepad.theme.EsDeAlignedTextBlock
 import dev.droidtop.shell.gamepad.theme.EsDeGradientImage
+import dev.droidtop.shell.gamepad.theme.backgroundMarginsBoxOf
+import dev.droidtop.shell.gamepad.theme.colorOf
+import dev.droidtop.shell.gamepad.theme.esDeFontScreenSize
+import dev.droidtop.shell.gamepad.theme.inkOver
 import dev.droidtop.shell.gamepad.theme.esDeImageGradient
 import dev.droidtop.shell.gamepad.theme.esDeStaticImagePaint
 import dev.droidtop.shell.gamepad.theme.positionOf
@@ -39,7 +45,9 @@ import dev.droidtop.library.theme.EsDeTheme
 import dev.droidtop.library.theme.EsDeImageTypes
 import dev.droidtop.library.theme.EsDeThemeElement
 import dev.droidtop.library.theme.EsDeThemeFile
+import dev.droidtop.library.theme.applyTo
 import dev.droidtop.library.theme.boolOrNull
+import dev.droidtop.library.theme.esDeLetterCase
 import dev.droidtop.library.theme.esDeImageArea
 import dev.droidtop.library.theme.floatOrNull
 import dev.droidtop.library.theme.pairOrNull
@@ -68,7 +76,7 @@ internal data class PythiaThemeAppearance(
     val palette: ThemePalette,
     val texture: Brush?,
     val typography: Typography,
-    val backdrops: Map<String, List<ThemeBackdropImage>>,
+    val backdrops: Map<String, List<ThemeBackdropLayer>>,
 )
 
 internal fun loadPythiaThemeAppearance(path: String, aspectRatio: Float?): PythiaThemeAppearance {
@@ -93,15 +101,30 @@ internal fun loadPythiaThemeAppearance(path: String, aspectRatio: Float?): Pythi
     val display = if (palette.displayFontPath == palette.bodyFontPath) body
     else palette.displayFontPath?.let { loadThemeFont(it, assets[it], measureCaps = false) }
     val typography = DroidtopTypography.withFamilies(body?.family, display?.family, capsOnly = body?.capsOnly == true)
+    val backdropFonts = mutableMapOf<String, FontFamily?>()
     val backdropBitmaps = mutableMapOf<String, ImageBitmap?>()
     val backdrops = theme.views.filterKeys { it == "system" || it == "gamelist" }.mapValues { (_, view) ->
         EsDeViewLayers(view).elements(EsDeViewLayer.BELOW_PRIMARY)
             .filter { element ->
-                element.type == "image" &&
-                    (element.valueOrNull<EsDeThemeValue.UInt>("gameselectorEntry")?.value ?: 0L) == 0L &&
-                    (element.boolOrNull("tile") != true || esDeImageGradient(element) != null)
+                val entry = element.valueOrNull<EsDeThemeValue.UInt>("gameselectorEntry")?.value ?: 0L
+                entry == 0L && when (element.type) {
+                    "image" -> element.boolOrNull("tile") != true || esDeImageGradient(element) != null
+                    "text" -> element.strOrNull("metadata") in listOf(null, "name") &&
+                        element.strOrNull("systemdata") == null &&
+                        element.boolOrNull("container") != true
+                    else -> false
+                }
             }
             .mapNotNull { element ->
+                if (element.type == "text") {
+                    val font = element.pathOrNull("fontPath")?.let { asset ->
+                        backdropFonts.getOrPut(asset) {
+                            val encoded = assets.getOrPut(asset) { readFileBytes(asset, 4 * 1024 * 1024) }
+                            loadThemeFont(asset, encoded, measureCaps = false)?.family
+                        }
+                    }
+                    return@mapNotNull ThemeBackdropLayer(element, font = font)
+                }
                 val gradient = esDeImageGradient(element)
                 val mediaTypes = EsDeImageTypes.forImageElement(element.strOrNull("imageType")).takeIf { gradient == null }.orEmpty()
                 val paths = when {
@@ -114,16 +137,17 @@ internal fun loadPythiaThemeAppearance(path: String, aspectRatio: Float?): Pythi
                         assets.getOrPut(asset) { readFileBytes(asset, 4 * 1024 * 1024) }?.let(::decodeBackdrop)
                     }
                 }
-                if (gradient == null && bitmap == null && mediaTypes.isEmpty()) null else ThemeBackdropImage(element, bitmap, mediaTypes)
+                if (gradient == null && bitmap == null && mediaTypes.isEmpty()) null else ThemeBackdropLayer(element, bitmap, mediaTypes)
             }
     }
     return PythiaThemeAppearance(palette, texture, typography, backdrops)
 }
 
-internal data class ThemeBackdropImage(
+internal data class ThemeBackdropLayer(
     val element: EsDeThemeElement,
-    val bitmap: ImageBitmap?,
-    val mediaTypes: List<String>,
+    val bitmap: ImageBitmap? = null,
+    val mediaTypes: List<String> = emptyList(),
+    val font: FontFamily? = null,
 )
 
 private fun decodeBackdrop(bytes: ByteArray): ImageBitmap? = runCatching {
@@ -137,14 +161,28 @@ private fun decodeBackdrop(bytes: ByteArray): ImageBitmap? = runCatching {
 
 @Composable
 internal fun PythiaThemeBackdrop(
-    layers: List<ThemeBackdropImage>,
+    layers: List<ThemeBackdropLayer>,
     width: Dp,
     height: Dp,
     connection: PythiaConnection,
     game: Card?,
 ) {
     Box(Modifier.fillMaxSize().clipToBounds()) {
-        layers.forEach { (element, bitmap, mediaTypes) ->
+        layers.forEach { (element, bitmap, mediaTypes, font) ->
+            if (element.type == "text") {
+                val value = if (element.strOrNull("metadata") == "name") game?.title else element.strOrNull("text")
+                val text = value ?: element.strOrNull("defaultValue") ?: return@forEach
+                val cased = esDeLetterCase(element.strOrNull("letterCase"))?.applyTo(text) ?: text
+                val color = element.valueOrNull<EsDeThemeValue.Color>("color")?.let(::colorOf) ?: inkOver(element)
+                val opacity = (element.floatOrNull("opacity") ?: 1f).coerceIn(0f, 1f)
+                val scale = element.floatOrNull("fontSize") ?: 0.045f
+                val fontSize = with(LocalDensity.current) { (esDeFontScreenSize(width, height) * scale).toSp() }
+                EsDeAlignedTextBlock(
+                    element, width, height, cased, color.copy(alpha = color.alpha * opacity), fontSize, font,
+                    backgroundMarginsBoxOf(element, width, opacity),
+                )
+                return@forEach
+            }
             val gradient = esDeImageGradient(element)
             val area = esDeImageArea(
                 element.pairOrNull("size"), element.pairOrNull("maxSize"), element.pairOrNull("cropSize"),

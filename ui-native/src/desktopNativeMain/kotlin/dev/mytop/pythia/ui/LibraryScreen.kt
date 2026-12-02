@@ -121,7 +121,7 @@ private enum class LibrarySort(val label: String) {
 internal fun LibraryScreen(
     connection: PythiaConnection,
     startInDiagnostics: Boolean = false,
-    themeBackdrops: Map<String, List<ThemeBackdropImage>> = emptyMap(),
+    themeBackdrops: Map<String, List<ThemeBackdropLayer>> = emptyMap(),
 ) {
     val state by connection.state.collectAsState()
     val libraryScope = rememberCoroutineScope()
