@@ -156,6 +156,7 @@ import dev.droidtop.shell.gamepad.pc.GAMING_PAGE_ACTIONS_KEY
 import dev.droidtop.shell.gamepad.pc.GamingGamePageLayout
 import dev.droidtop.shell.gamepad.pc.GamingPageActions
 import dev.droidtop.shell.gamepad.pc.gamePageHints
+import dev.droidtop.shell.gamepad.pc.gamingOverviewFacts
 import dev.droidtop.shell.gamepad.input.activeHintPairs
 import dev.droidtop.shell.gamepad.input.SystemBrowserHints
 import dev.droidtop.shell.gamepad.input.themedGameListHints
@@ -2741,14 +2742,21 @@ private fun GamePage(
                         if (systemsAndRunners.isNotEmpty()) item {
                             GamingFactRow("Platforms and runners", systemsAndRunners.joinToString(" · "))
                         }
-                        val description = game.description.catalogText()
-                        if (description.isNotBlank()) item {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                GamingRowTitle("About")
-                                SelectionContainer { GamingRowSubtitle(description, maxLines = Int.MAX_VALUE) }
+                        val overview = gamingOverviewFacts(
+                            game.description.catalogText(),
+                            installed = if (primary.action == GameAction.INSTALL) false else null,
+                        )
+                        for (fact in overview) item(key = "overview:${fact.title}") {
+                            val value = fact.value
+                            if (value != null) GamingFactRow(fact.title, value)
+                            else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                GamingRowTitle(fact.title)
+                                fact.subtitle?.let { description ->
+                                    SelectionContainer { GamingRowSubtitle(description, maxLines = Int.MAX_VALUE) }
+                                }
                             }
                         }
-                        if (systemsAndRunners.isEmpty() && description.isBlank()) {
+                        if (systemsAndRunners.isEmpty() && overview.isEmpty()) {
                             item(key = "empty:${detailTab.name}") { GamingEmptyPageTab(detailTab) }
                         }
                     }
