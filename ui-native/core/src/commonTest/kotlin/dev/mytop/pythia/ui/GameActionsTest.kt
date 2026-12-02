@@ -32,6 +32,15 @@ class GameActionsTest {
         assertNull(primaryAction(answer("""{"primary":{"action":"play","enabled":false,"via":"steam"}}""")).runnerName)
     }
 
+    @Test fun launchSelectorUsesTheBackendCapabilityEvenWhenPlayIsDisabled() {
+        val folder = answer("""{"primary":{"action":"play","enabled":false,"choose":true}}""")
+        val steam = answer("""{"primary":{"action":"play","enabled":true,"via":"steam"}}""")
+        val install = answer("""{"primary":{"action":"install","enabled":true,"choose":true}}""")
+        assertTrue(primaryAction(folder).canChooseLaunch)
+        assertFalse(primaryAction(steam).canChooseLaunch)
+        assertFalse(primaryAction(install).canChooseLaunch)
+    }
+
     @Test fun launchChoicesMatchProgramsToTheHostAndRunner() {
         val programs = """"candidates":[{"exe":"game.exe","kind":"windows"},{"exe":"game.sh","kind":"linux"},{"kind":"windows"}]"""
         assertEquals(listOf(LaunchOption("game.exe", "wine"), LaunchOption("game.sh", "native")),

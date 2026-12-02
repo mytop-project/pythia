@@ -45,6 +45,7 @@ class StateTest(TestCase):
             (s["primary"]["action"], s["primary"]["enabled"], s["primary"]["via"]), ("play", True, "steam")
         )
         self.assertEqual(s["store_url"], "https://store.steampowered.com/app/620/")
+        self.assertNotIn("choose", s["primary"])
 
     def test_without_steam_a_runner_plays_when_lutris_allows_it(self):
         s = self.state([entry(runner="wine", ids=[("steam", "620")])], steam_here=False)
@@ -57,6 +58,7 @@ class StateTest(TestCase):
             s = self.state([entry(path=folder)])
         self.assertEqual((s["primary"]["action"], s["primary"]["enabled"]), ("play", False))
         self.assertEqual(s["primary"]["reason"], "Pythia found no program to start in its folder. Choose how it runs.")
+        self.assertIs(s["primary"]["choose"], True)
 
     def test_missing_folder_has_a_distinct_reason(self):
         with TemporaryDirectory() as folder:
