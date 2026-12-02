@@ -526,53 +526,51 @@ internal fun LibraryScreen(
                 page == "Home" -> HelpRowClaim.SCREEN
                 else -> HelpRowClaim.NONE
             }
+            val focusedCard = focusedLibraryGame
+                ?.takeIf { page == "Library" && selected == null }
+                ?.let { id -> libraryCards?.firstOrNull { it.id == id } }
+            val hints = buildList {
+                if (focusedCard != null) add(GamepadAction.A to "Open")
+                if (focusedCard != null && libraryTheme != null) {
+                    add(GamepadAction.Y to "Info")
+                    add(GamepadAction.X to "Favorite")
+                } else if (focusedCard?.installed == true) add(GamepadAction.X to "Play now")
+                add(GamepadAction.R2 to "Quick Menu")
+                if (selected != null) add(GamepadAction.B to "Back")
+            }
+            val pressHint: (GamepadAction) -> Unit = { action ->
+                when (action) {
+                    GamepadAction.A -> if (focusedCard != null) {
+                        openLibraryGame(focusedCard.id, focusedLibraryCoordinates.visibleBoundsInRoot(), playNow = false)
+                    }
+                    GamepadAction.Y -> if (focusedCard != null && libraryTheme != null) {
+                        themedGameAction(action, focusedCard)
+                    }
+                    GamepadAction.X -> if (focusedCard != null) {
+                        if (libraryTheme != null) themedGameAction(action, focusedCard)
+                        else if (focusedCard.installed) {
+                            openLibraryGame(focusedCard.id, focusedLibraryCoordinates.visibleBoundsInRoot(), playNow = true)
+                        }
+                    }
+                    GamepadAction.R2 -> openQuickMenu()
+                    GamepadAction.B -> goBackFromDetail()
+                    else -> Unit
+                }
+            }
             GamingShellFrame(
                 screenKey = page,
                 focusAnchor = shellFocusAnchor,
                 helpOwner = when {
                     !connected -> HelpRowOwner.NONE
-                    helpTheme != null -> HelpRowOwner.SHELL
+                    helpTheme != null -> HelpRowOwner.THEME
                     else -> esDeHelpRowOwner(showHints = true, touchFirst = window.touchFirst, claim = helpClaim)
                 },
                 helpClaim = helpClaim,
                 helpSlot = helpTheme?.helpRowSlot(vertical = window.portrait, dimmed = shellMenuOpen)
                     ?: EsDeHelpRowSlot.esDeDefault(window.portrait),
-                helpRow = { background ->
-                    val focusedCard = focusedLibraryGame
-                        ?.takeIf { page == "Library" && selected == null }
-                        ?.let { id -> libraryCards?.firstOrNull { it.id == id } }
-                    val hints = buildList {
-                        if (focusedCard != null) add(GamepadAction.A to "Open")
-                        if (focusedCard != null && libraryTheme != null) {
-                            add(GamepadAction.Y to "Info")
-                            add(GamepadAction.X to "Favorite")
-                        } else if (focusedCard?.installed == true) add(GamepadAction.X to "Play now")
-                        add(GamepadAction.R2 to "Quick Menu")
-                        if (selected != null) add(GamepadAction.B to "Back")
-                    }
-                    GamingHintBar(
-                        hints = hints,
-                        press = { action ->
-                            when (action) {
-                                GamepadAction.A -> if (focusedCard != null) {
-                                    openLibraryGame(focusedCard.id, focusedLibraryCoordinates.visibleBoundsInRoot(), playNow = false)
-                                }
-                                GamepadAction.Y -> if (focusedCard != null && libraryTheme != null) {
-                                    themedGameAction(action, focusedCard)
-                                }
-                                GamepadAction.X -> if (focusedCard != null) {
-                                    if (libraryTheme != null) themedGameAction(action, focusedCard)
-                                    else if (focusedCard.installed) {
-                                        openLibraryGame(focusedCard.id, focusedLibraryCoordinates.visibleBoundsInRoot(), playNow = true)
-                                    }
-                                }
-                                GamepadAction.R2 -> openQuickMenu()
-                                GamepadAction.B -> goBackFromDetail()
-                                else -> Unit
-                            }
-                        },
-                        background = background,
-                    )
+                helpRow = { background -> GamingHintBar(hints = hints, press = pressHint, background = background) },
+                themedHelpRow = if (helpTheme == null) null else {
+                    { PythiaThemedHelp(helpTheme, shellMenuOpen, hints, pressHint) }
                 },
                 status = {},
                 // Home and Library share unkeyed selection state. Their detail transition already animates navigation.
