@@ -133,6 +133,7 @@ import dev.droidtop.shell.gamepad.requestFocusWhenAttached
 import dev.droidtop.shell.gamepad.pc.CardSize
 import dev.droidtop.shell.gamepad.pc.GamingLibraryEmptyState
 import dev.droidtop.shell.gamepad.pc.GamingLibraryGrid
+import dev.droidtop.shell.gamepad.pc.gamingLibraryDisplayOptions
 import dev.droidtop.shell.gamepad.pc.handleGamingLibraryEntryAction
 import dev.droidtop.shell.gamepad.pc.GridFollow
 import dev.droidtop.shell.gamepad.pc.GRID_FOLLOW_MS
@@ -1179,29 +1180,29 @@ internal fun LibraryScreen(
                                                 modifier = Modifier.focusRequester(sortFocus),
                                                 onClick = { sortingLibrary = true },
                                             )
-                                            ShellChip(
-                                                "Show names under images",
-                                                on = namesUnderImages,
-                                                enabled = startupConfigRead && !savingDisplayPreference,
-                                                onClick = {
-                                                    val next = !namesUnderImages
+                                            gamingLibraryDisplayOptions(
+                                                namesUnderImages,
+                                                cardSize,
+                                                onNamesUnderImages = { next ->
                                                     changeDisplayPreference(
                                                         savesNamesUnderImages,
                                                         save = { connection.call { setLibraryNamesUnderImages(next) } },
                                                     ) { namesUnderImages = next }
                                                 },
-                                            )
-                                            ShellChip(
-                                                "Card size · ${cardSize.label}",
-                                                enabled = startupConfigRead && !savingDisplayPreference,
-                                                onClick = {
-                                                    val next = cardSize.next()
+                                                onCardSize = { next ->
                                                     changeDisplayPreference(
                                                         savesCardSize,
                                                         save = { connection.call { setLibraryCardSize(next.name) } },
                                                     ) { cardSize = next }
                                                 },
-                                            )
+                                            ).forEach { option ->
+                                                ShellChip(
+                                                    label = option.value?.let { "${option.label} · $it" } ?: option.label,
+                                                    on = option.checked == true,
+                                                    enabled = startupConfigRead && !savingDisplayPreference,
+                                                    onClick = option.onSelect,
+                                                )
+                                            }
                                             ShellChip(
                                                 label = when {
                                                     s.refreshingGames -> "Refreshing…"
