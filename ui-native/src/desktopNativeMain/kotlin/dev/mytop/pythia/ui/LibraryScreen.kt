@@ -2156,6 +2156,9 @@ private fun GamePage(
     var showingCompatibility by remember(id) { mutableStateOf(false) }
     var showingScreenshots by remember(id) { mutableStateOf(false) }
     var editingCollections by remember(id) { mutableStateOf(false) }
+    val screenshotsFocus = remember(id) { FocusRequester() }
+    val collectionsFocus = remember(id) { FocusRequester() }
+    var returnExtrasFocus by remember(id) { mutableStateOf<FocusRequester?>(null) }
     var editingNotes by remember(id) { mutableStateOf(false) }
     var notesDraft by remember(id) { mutableStateOf<String?>(null) }
     SideEffect { onEditingText(editingNotes) }
@@ -2422,7 +2425,15 @@ private fun GamePage(
     val alreadyRunning = observedRunning || runningQuittable != null
     fun canLaunch() = !busy && !refreshingControls && runningStatusError == null && !alreadyRunning && launchStatusChecks == 0 && primary.enabled
     val menuOrDialogOpen = showChoices || gameOptionsOpen || choosingManager ||
-        showingCompatibility || removeTitle != null || launchFailure != null
+        showingCompatibility || showingScreenshots || editingCollections || removeTitle != null || launchFailure != null
+    LaunchedEffect(returnExtrasFocus, menuOrDialogOpen, detailTab, detail is TypedAnswer.Ok) {
+        val requester = returnExtrasFocus ?: return@LaunchedEffect
+        if (menuOrDialogOpen) return@LaunchedEffect
+        if (detailTab == PageTab.EXTRAS && detail is TypedAnswer.Ok) {
+            requestFocusWhenAttached(requester, "Game Extras")
+        }
+        returnExtrasFocus = null
+    }
     val playAvailable = canLaunch()
     val readyToFocusPlay = detail is TypedAnswer.Ok && primary.action == GameAction.PLAY && playAvailable
     val pageFocus = rememberGamingPageFocus(
@@ -2785,6 +2796,7 @@ private fun GamePage(
                     gamingExtraFact("Screenshots…", onActivate = { showingScreenshots = true }),
                     gamingExtraFact("Edit collections…", onActivate = { editingCollections = true }),
                 ),
+                rowModifier = { Modifier.focusRequester(if (it == 0) screenshotsFocus else collectionsFocus) },
             )
             PageTab.DETAILS -> gamingFocusedGameDetails(
                 metadata = gamingMetadataFacts(
@@ -2983,7 +2995,10 @@ private fun GamePage(
         }
     }
     if (showingScreenshots) {
-        GameScreenshotsDialog(connection, id, onClose = { showingScreenshots = false })
+        GameScreenshotsDialog(connection, id, onClose = {
+            showingScreenshots = false
+            returnExtrasFocus = screenshotsFocus
+        })
     }
     if (choosingManager) {
         GameManagerDialog(connection, id, onClose = { choosingManager = false })
@@ -3007,7 +3022,10 @@ private fun GamePage(
             }
         }
     }
-    if (editingCollections) GameCollectionsDialog(connection, id) { editingCollections = false }
+    if (editingCollections) GameCollectionsDialog(connection, id) {
+        editingCollections = false
+        returnExtrasFocus = collectionsFocus
+    }
     removingStore?.let { platform ->
         AlertDialog(
             onDismissRequest = { if (!savingStore) removingStore = null },
