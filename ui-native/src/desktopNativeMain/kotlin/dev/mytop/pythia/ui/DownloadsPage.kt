@@ -26,6 +26,7 @@ import kotlinx.serialization.json.JsonObject
 @Composable
 internal fun DownloadsPage(
     connection: PythiaConnection,
+    backendGeneration: Long,
     folder: String,
     onFolderChange: (String) -> Unit,
     onActivity: () -> Unit,
@@ -49,16 +50,13 @@ internal fun DownloadsPage(
     var loadingDownloaders by remember(connection) { mutableStateOf(true) }
     var program by remember(connection) { mutableStateOf("") }
     val revisions by connection.viewRevisions.collectAsState()
-    val connectionState by connection.state.collectAsState()
-    val backendGeneration = (connectionState as? PythiaState.Ready)?.generation
-    val connected = backendGeneration != null
     var intakeBackend by remember(connection) { mutableStateOf<Long?>(null) }
     var downloaderBackend by remember(connection) { mutableStateOf<Long?>(null) }
     val scope = key(connection) { rememberCoroutineScope() }
     suspend fun reload() {
         val generation = ++loadGeneration
         loadingIntake = true
-        val snapshot = connection.call { getIntake() }
+        val snapshot = connection.callForGeneration(backendGeneration) { getIntake() }
         // Watch events can start a refresh while an action is already refreshing the list.
         if (generation == loadGeneration) {
             if (snapshot is Answer.Ok) {
@@ -83,7 +81,7 @@ internal fun DownloadsPage(
     LaunchedEffect(connection, backendGeneration, retry, revisions["intakeChanged"]) { reload() }
     LaunchedEffect(connection, backendGeneration, downloaderRetry) {
         loadingDownloaders = true
-        downloaders = connection.call { getDownloaderPlugins() }
+        downloaders = connection.callForGeneration(backendGeneration) { getDownloaderPlugins() }
         downloaderBackend = backendGeneration
         loadingDownloaders = false
     }
@@ -97,7 +95,7 @@ internal fun DownloadsPage(
     val detected = intake.rows("detected")
         .mapNotNull { it["path"]?.text()?.takeIf(String::isNotBlank) }
         .distinct()
-    fun hasCurrentIntake() = connected && intakeBackend == backendGeneration &&
+    fun hasCurrentIntake() = intakeBackend == backendGeneration &&
         intake is Answer.Ok && loadError == null && !loadingIntake
     val intakeCurrent = hasCurrentIntake()
 
@@ -113,7 +111,7 @@ internal fun DownloadsPage(
                 AnswerMessage(it)
             }
             if (snapshot != null || loadError != null) {
-                TextButton(enabled = connected && !busy && !loadingIntake && !loadingDownloaders, onClick = {
+                TextButton(enabled = !busy && !loadingIntake && !loadingDownloaders, onClick = {
                     loadingIntake = true
                     loadingDownloaders = true
                     retry++
@@ -148,7 +146,7 @@ internal fun DownloadsPage(
                     if (!hasCurrentIntake()) return@stop
                     val expected = watchId ?: return@stop
                     runAction("Stopping the folder watch…") {
-                        val stopped = connection.call { stopWatchIfCurrent(expected) }
+                        val stopped = connection.callForGeneration(backendGeneration) { stopWatchIfCurrent(expected) }
                         if (stopped is Answer.Ok) {
                             successMessage = if (stopped.fields["already_stopped"]?.text() == "true") {
                                 "The folder watch already stopped."
@@ -196,7 +194,7 @@ internal fun DownloadsPage(
                 )
                 TextButton(enabled = !busy, onClick = {
                     runAction("Choose a folder in the system dialog…") {
-                        val picked = connection.call { pickFolder("Choose a download folder", timeoutMs = 120_000) }
+                        val picked = connection.callForGeneration(backendGeneration) { pickFolder("Choose a download folder", timeoutMs = 120_000) }
                         if (picked is Answer.Ok) {
                             picked.fields["value"]?.text()?.takeIf { it.isNotEmpty() }?.let(onFolderChange)
                         } else result = picked
@@ -208,7 +206,7 @@ internal fun DownloadsPage(
                 )
                 TextButton(enabled = !busy, onClick = {
                     runAction("Choose a program in the system dialog…") {
-                        val picked = connection.call { pickFile("Choose a program to run", timeoutMs = 120_000) }
+                        val picked = connection.callForGeneration(backendGeneration) { pickFile("Choose a program to run", timeoutMs = 120_000) }
                         if (picked is Answer.Ok) {
                             picked.fields["value"]?.text()?.takeIf(String::isNotBlank)?.let { program = it }
                         } else result = picked
@@ -220,7 +218,7 @@ internal fun DownloadsPage(
                     val selectedProgram = program.trim()
                     val selectedFolder = folder.trim()
                     runAction("Starting the folder watch…") {
-                        val started = connection.call {
+                        val started = connection.callForGeneration(backendGeneration) {
                             if (selectedDownloader.isNotEmpty()) startWatchFor(selectedDownloader, selectedProgram, selectedFolder)
                             else startWatch(selectedProgram, selectedFolder)
                         }
@@ -262,7 +260,7 @@ internal fun DownloadsPage(
                     runAction("Dismissing download…") {
                         dismissingPath = path
                         try {
-                            val answer = connection.call { forgetDetected(path) }
+                            val answer = connection.callForGeneration(backendGeneration) { forgetDetected(path) }
                             if (answer is Answer.Ok) {
                                 successMessage = "Download dismissed from this list. The file is still on disk."
                                 result = answer

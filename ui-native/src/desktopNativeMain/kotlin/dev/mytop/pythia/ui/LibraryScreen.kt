@@ -376,10 +376,12 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
                 "Folders" -> key(connection, backendGeneration) {
                     FoldersPage(connection, backendGeneration, onActivity = { page = "Activity" })
                 }
-                "Downloads" -> DownloadsPage(
-                    connection, folder = downloadFolder, onFolderChange = { downloadFolder = it },
-                    onActivity = { page = "Activity" },
-                )
+                "Downloads" -> key(connection, s.generation) {
+                    DownloadsPage(
+                        connection, s.generation, folder = downloadFolder, onFolderChange = { downloadFolder = it },
+                        onActivity = { page = "Activity" },
+                    )
+                }
                 "Activity" -> key(connection, s.generation) {
                     ActivityPage(connection, s.generation, onViewUpdates = {
                         clearLibraryFilters()
