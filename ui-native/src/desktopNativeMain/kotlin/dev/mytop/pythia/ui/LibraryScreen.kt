@@ -145,7 +145,12 @@ internal fun LibraryScreen(
     themeBackdrops: Map<String, List<ThemeBackdropLayer>> = emptyMap(),
     themeViews: Map<String, EsDeThemeView> = emptyMap(),
     themeSource: PythiaThemeSource? = null,
+    selectedThemeFile: String? = null,
+    selectThemeFile: (suspend (String?) -> Boolean)? = null,
 ) {
+    val appearance: @Composable () -> Unit = {
+        if (selectThemeFile != null) PythiaThemeChooser(connection, selectedThemeFile, selectThemeFile)
+    }
     val state by connection.state.collectAsState()
     val libraryScope = rememberCoroutineScope()
     val libraryFeed = remember(connection, libraryScope) { PythiaGamingLibraryFeed(connection, libraryScope) }
@@ -1064,6 +1069,7 @@ internal fun LibraryScreen(
                                     updateChannelRevision++
                                 },
                                 onActivity = { page = "Activity" },
+                                appearance = appearance,
                             )
                             "Diagnostics" -> Column(
                                 modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
@@ -1198,6 +1204,7 @@ internal fun LibraryScreen(
                             updateChannelRevision++
                         },
                         onActivity = openActivity,
+                        appearance = appearance,
                     )
                     else -> Unit
                 }

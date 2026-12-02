@@ -21,7 +21,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -54,6 +53,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.system.exitProcess
 
+private data class LoadedGamingTheme(val path: String, val ratio: Float?, val appearance: PythiaThemeAppearance)
+
 /**
  * Pythia's native front end, a skeleton that proves the path: the window connects to the running Pythia's backend
  * channel, asks `hello` and `get_system_info`, and lists what the backend pushes. `--probe` does the same without a
@@ -69,7 +70,7 @@ fun main(args: Array<String>) {
     if ("--probe" in args) exitProcess(probe())
     if ("--watch" in args) exitProcess(watch())
     val themeOption = args.indexOf("--theme-file")
-    val themeFile = if (themeOption >= 0) {
+    val initialThemeFile = if (themeOption >= 0) {
         args.getOrNull(themeOption + 1)
     } else {
         environmentVariable("PYTHIA_GAMING_THEME")?.takeIf(String::isNotBlank)
@@ -114,15 +115,21 @@ fun main(args: Array<String>) {
                 PythiaController { controllerLabels = it }
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val ratio = (maxWidth.value / maxHeight.value).takeIf { it.isFinite() && it > 0f }
-                    val theme by produceState<PythiaThemeAppearance?>(null, themeFile, ratio) {
-                        value = themeFile?.let { path ->
-                            withContext(blockingDispatcher) {
-                                runCatching { loadPythiaThemeAppearance(path, ratio) }
-                                    .onFailure { uiLog("theme: ${it.message}") }
-                                    .getOrNull()
-                            }
+                    var themeFile by remember { mutableStateOf(initialThemeFile) }
+                    var loadedTheme by remember { mutableStateOf<LoadedGamingTheme?>(null) }
+                    suspend fun readTheme(path: String): PythiaThemeAppearance? = withContext(blockingDispatcher) {
+                        runCatching { loadPythiaThemeAppearance(path, ratio) }
+                            .onFailure { uiLog("theme: ${it.message}") }
+                            .getOrNull()?.takeIf { it.views.isNotEmpty() }
+                    }
+                    LaunchedEffect(themeFile, ratio) {
+                        val path = themeFile
+                        if (path == null) loadedTheme = null
+                        else if (loadedTheme?.path != path || loadedTheme?.ratio != ratio) {
+                            readTheme(path)?.let { loadedTheme = LoadedGamingTheme(path, ratio, it) }
                         }
                     }
+                    val theme = loadedTheme?.takeIf { it.path == themeFile }?.appearance
                     val palette = remember(theme, lightAppearance) {
                         theme?.palette?.takeIf { it.declared } ?: defaultGamingPalette(lightAppearance)
                     }
@@ -153,7 +160,25 @@ fun main(args: Array<String>) {
                                 startInDiagnostics = "--error-console" in args,
                                 themeBackdrops = theme?.backdrops.orEmpty(),
                                 themeViews = theme?.views.orEmpty(),
-                                themeSource = themeFile?.let { PythiaThemeSource(it, ratio) },
+                                themeSource = loadedTheme?.takeIf { it.path == themeFile }?.let {
+                                    PythiaThemeSource(it.path, it.ratio)
+                                },
+                                selectedThemeFile = themeFile,
+                                selectThemeFile = { path ->
+                                    if (path == null) {
+                                        themeFile = null
+                                        loadedTheme = null
+                                        true
+                                    } else {
+                                        val accepted = readTheme(path)
+                                        if (accepted == null) false
+                                        else {
+                                            loadedTheme = LoadedGamingTheme(path, ratio, accepted)
+                                            themeFile = path
+                                            true
+                                        }
+                                    }
+                                },
                             )
                         }
                     }
