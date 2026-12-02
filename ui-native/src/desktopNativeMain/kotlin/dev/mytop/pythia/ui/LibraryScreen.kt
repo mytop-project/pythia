@@ -360,7 +360,9 @@ internal fun LibraryScreen(
         }
         themeView?.let(themeBackdrops::get)?.takeIf { it.isNotEmpty() }?.let { layers ->
             val geometry = LocalShellWindow.current
-            PythiaThemeBackdrop(layers, geometry.widthDp.dp, geometry.heightDp.dp)
+            val gameId = if (themeView == "gamelist") selected ?: focusedLibraryGame else null
+            val game = libraryCards?.firstOrNull { it.id == gameId }
+            PythiaThemeBackdrop(layers, geometry.widthDp.dp, geometry.heightDp.dp, connection, game)
         }
         Column(
             Modifier.fillMaxSize().focusRequester(pageFocus).focusGroup().padding(16.dp),

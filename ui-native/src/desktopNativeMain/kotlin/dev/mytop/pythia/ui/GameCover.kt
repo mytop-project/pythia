@@ -8,6 +8,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -42,6 +43,9 @@ internal fun GameCover(
     alignment: Alignment = Alignment.Center,
     onImageWidth: ((Float) -> Unit)? = null,
     wholeIfWide: Boolean = false,
+    alpha: Float = 1f,
+    colorFilter: ColorFilter? = null,
+    onImageSize: ((Int, Int) -> Unit)? = null,
 ) {
     var cover by remember(connection, gameId, thumbnail, role, expectedUri) { mutableStateOf<ImageBitmap?>(null) }
     var loading by remember(connection, gameId, thumbnail, role, expectedUri) { mutableStateOf(true) }
@@ -74,7 +78,10 @@ internal fun GameCover(
     val bitmap = cover
     LaunchedEffect(loading, bitmap) {
         if (!loading && bitmap == null) onImageUnavailable?.invoke()
-        if (bitmap != null) onImageWidth?.invoke(bitmap.width.toFloat())
+        if (bitmap != null) {
+            onImageWidth?.invoke(bitmap.width.toFloat())
+            onImageSize?.invoke(bitmap.width, bitmap.height)
+        }
     }
     when {
         bitmap != null && wholeIfWide && isWideArt(bitmap.width.toFloat(), bitmap.height.toFloat()) ->
@@ -86,7 +93,10 @@ internal fun GameCover(
                     Image(bitmap, imageLabel, Modifier.fillMaxSize(), contentScale = scale, alignment = alignment)
                 }
             }
-        bitmap != null -> Image(bitmap, contentDescription = imageLabel, modifier = imageModifier, contentScale = contentScale, alignment = alignment)
+        bitmap != null -> Image(
+            bitmap, contentDescription = imageLabel, modifier = imageModifier, contentScale = contentScale,
+            alignment = alignment, alpha = alpha, colorFilter = colorFilter,
+        )
         imageLabel != null && loading -> LoadingStatus("Loading image…")
         moved && onGalleryChanged != null -> androidx.compose.foundation.layout.Column {
             Text("The screenshot list changed.")

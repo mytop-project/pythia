@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.ImageBitmap
@@ -33,6 +36,7 @@ import org.jetbrains.skia.Font as SkiaFont
 import org.jetbrains.skia.FontMgr
 import org.jetbrains.skia.Image as SkiaImage
 import dev.droidtop.library.theme.EsDeTheme
+import dev.droidtop.library.theme.EsDeImageTypes
 import dev.droidtop.library.theme.EsDeThemeElement
 import dev.droidtop.library.theme.EsDeThemeFile
 import dev.droidtop.library.theme.boolOrNull
@@ -46,6 +50,7 @@ import dev.droidtop.library.theme.EsDeThemeValue
 import dev.droidtop.library.theme.EsDeXmlCursor
 import dev.droidtop.library.theme.EsDeXmlEvent
 import dev.droidtop.library.theme.mapEsDeGamingPalette
+import dev.mytop.pythia.ui.backend.Card
 import nl.adaptivity.xmlutil.EventType
 import nl.adaptivity.xmlutil.xmlStreaming
 
@@ -93,26 +98,33 @@ internal fun loadPythiaThemeAppearance(path: String, aspectRatio: Float?): Pythi
         EsDeViewLayers(view).elements(EsDeViewLayer.BELOW_PRIMARY)
             .filter { element ->
                 element.type == "image" &&
-                    element.strOrNull("imageType").isNullOrBlank() &&
-                    element.valueOrNull<EsDeThemeValue.UInt>("gameselectorEntry") == null &&
+                    (element.valueOrNull<EsDeThemeValue.UInt>("gameselectorEntry")?.value ?: 0L) == 0L &&
                     (element.boolOrNull("tile") != true || esDeImageGradient(element) != null)
             }
             .mapNotNull { element ->
                 val gradient = esDeImageGradient(element)
-                val paths = if (gradient != null) listOfNotNull(element.pathOrNull("path"))
-                else listOfNotNull(element.pathOrNull("path"), element.pathOrNull("default"))
+                val mediaTypes = EsDeImageTypes.forImageElement(element.strOrNull("imageType")).takeIf { gradient == null }.orEmpty()
+                val paths = when {
+                    gradient != null -> listOfNotNull(element.pathOrNull("path"))
+                    mediaTypes.isNotEmpty() -> listOfNotNull(element.pathOrNull("default"))
+                    else -> listOfNotNull(element.pathOrNull("path"), element.pathOrNull("default"))
+                }
                 val bitmap = paths.firstNotNullOfOrNull { asset ->
                     backdropBitmaps.getOrPut(asset) {
                         assets.getOrPut(asset) { readFileBytes(asset, 4 * 1024 * 1024) }?.let(::decodeBackdrop)
                     }
                 }
-                if (gradient == null && bitmap == null) null else ThemeBackdropImage(element, bitmap)
+                if (gradient == null && bitmap == null && mediaTypes.isEmpty()) null else ThemeBackdropImage(element, bitmap, mediaTypes)
             }
     }
     return PythiaThemeAppearance(palette, texture, typography, backdrops)
 }
 
-internal data class ThemeBackdropImage(val element: EsDeThemeElement, val bitmap: ImageBitmap?)
+internal data class ThemeBackdropImage(
+    val element: EsDeThemeElement,
+    val bitmap: ImageBitmap?,
+    val mediaTypes: List<String>,
+)
 
 private fun decodeBackdrop(bytes: ByteArray): ImageBitmap? = runCatching {
     val image = SkiaImage.makeFromEncoded(bytes)
@@ -124,9 +136,15 @@ private fun decodeBackdrop(bytes: ByteArray): ImageBitmap? = runCatching {
 }.getOrNull()
 
 @Composable
-internal fun PythiaThemeBackdrop(layers: List<ThemeBackdropImage>, width: Dp, height: Dp) {
+internal fun PythiaThemeBackdrop(
+    layers: List<ThemeBackdropImage>,
+    width: Dp,
+    height: Dp,
+    connection: PythiaConnection,
+    game: Card?,
+) {
     Box(Modifier.fillMaxSize().clipToBounds()) {
-        layers.forEach { (element, bitmap) ->
+        layers.forEach { (element, bitmap, mediaTypes) ->
             val gradient = esDeImageGradient(element)
             val area = esDeImageArea(
                 element.pairOrNull("size"), element.pairOrNull("maxSize"), element.pairOrNull("cropSize"),
@@ -141,21 +159,46 @@ internal fun PythiaThemeBackdrop(layers: List<ThemeBackdropImage>, width: Dp, he
                 ) { _, modifier ->
                     if (bitmap != null) Image(bitmap, contentDescription = null, modifier = modifier, contentScale = ContentScale.FillBounds)
                 }
-            } else if (bitmap != null) {
-                val paint = esDeStaticImagePaint(element, width, height, area, bitmap.width.toFloat() to bitmap.height.toFloat())
-                val painter = remember(bitmap, paint.filterQuality) { BitmapPainter(bitmap, filterQuality = paint.filterQuality) }
-                Image(
-                    painter,
-                    contentDescription = null,
-                    modifier = paint.modifier,
-                    alignment = paint.alignment,
-                    contentScale = paint.contentScale,
-                    alpha = opacity,
-                    colorFilter = paint.colorFilter,
-                )
+            } else {
+                var failed by remember(game?.id, element.key) { mutableStateOf(emptySet<String>()) }
+                val role = mediaTypes.firstNotNullOfOrNull { type ->
+                    pythiaArtworkRoles(type).firstOrNull { it in game?.art.orEmpty() && it !in failed }
+                }
+                if (role != null && game != null) {
+                    var intrinsic by remember(game.id, role) { mutableStateOf<Pair<Float, Float>?>(null) }
+                    val paint = esDeStaticImagePaint(element, width, height, area, intrinsic)
+                    GameCover(
+                        connection, game.id, role = role, imageModifier = paint.modifier,
+                        contentScale = paint.contentScale, alignment = paint.alignment,
+                        alpha = opacity, colorFilter = paint.colorFilter,
+                        onImageSize = { w, h -> intrinsic = w.toFloat() to h.toFloat() },
+                        onImageUnavailable = { failed = failed + role },
+                    )
+                } else if (bitmap != null) {
+                    val paint = esDeStaticImagePaint(element, width, height, area, bitmap.width.toFloat() to bitmap.height.toFloat())
+                    val painter = remember(bitmap, paint.filterQuality) { BitmapPainter(bitmap, filterQuality = paint.filterQuality) }
+                    Image(
+                        painter,
+                        contentDescription = null,
+                        modifier = paint.modifier,
+                        alignment = paint.alignment,
+                        contentScale = paint.contentScale,
+                        alpha = opacity,
+                        colorFilter = paint.colorFilter,
+                    )
+                }
             }
         }
     }
+}
+
+private fun pythiaArtworkRoles(type: String): List<String> = when (type) {
+    "cover" -> listOf("cover")
+    "marquee" -> listOf("logo")
+    "fanart" -> listOf("background")
+    "screenshot" -> listOf("screenshot")
+    "image" -> listOf("screenshot", "cover")
+    else -> emptyList()
 }
 
 private data class ThemeFont(val family: FontFamily, val capsOnly: Boolean)
