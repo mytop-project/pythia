@@ -69,7 +69,7 @@ import dev.droidtop.library.theme.strOrNull
 import dev.droidtop.library.theme.EsDeThemeReader
 import dev.droidtop.library.theme.EsDeTransitionAnimation
 import dev.droidtop.library.theme.EsDeViewTransition
-import dev.droidtop.library.theme.esDeTransitionAnimations
+import dev.droidtop.library.theme.resolveTransitions
 import dev.droidtop.library.theme.EsDeThemeValue
 import dev.droidtop.library.theme.EsDeXmlCursor
 import dev.droidtop.library.theme.EsDeXmlEvent
@@ -152,10 +152,7 @@ internal fun loadPythiaThemeAppearance(path: String, aspectRatio: Float?): Pythi
     }
     val capabilities = ThemeFile(path).parent.resolve("capabilities.xml").takeIf { it.isFile }
         ?.let { EsDeThemeReader(::openXml) { "en" to "US" }.parseCapabilities(it) }
-    val transitions = esDeTransitionAnimations(
-        profiles = capabilities?.transitions.orEmpty(),
-        suppressedProfiles = capabilities?.suppressedTransitionProfiles.orEmpty(),
-    )
+    val transitions = capabilities.resolveTransitions()
     return PythiaThemeAppearance(palette, texture, typography, backdrops, theme.views, transitions)
 }
 
