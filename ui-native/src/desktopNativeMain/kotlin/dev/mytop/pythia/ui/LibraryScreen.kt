@@ -77,6 +77,7 @@ import dev.droidtop.lib.ui.format.ValueFormat
 import dev.droidtop.shell.gamepad.EsDeHelpRowSlot
 import dev.droidtop.shell.gamepad.esDeHelpRowOwner
 import dev.droidtop.shell.gamepad.GamingDetailSurface
+import dev.droidtop.shell.gamepad.GamingInPlaceTextField
 import dev.droidtop.shell.gamepad.blockGamingPageInput
 import dev.droidtop.shell.gamepad.Corners
 import dev.droidtop.shell.gamepad.GamingLaunchFailure
@@ -746,6 +747,7 @@ internal fun LibraryScreen(
                 themeTransitions[EsDeViewTransition.GAMELIST_TO_SYSTEM] == EsDeTransitionAnimation.SLIDE)
         )
     val slideSurface = if (captureSystemView) with(systemViewSlide) { Modifier.slideSurface(captureLayer) } else Modifier
+    var editingDetailText by remember(selected) { mutableStateOf(false) }
     var shellOrigin by remember { mutableStateOf(Offset.Zero) }
     Box(Modifier.fillMaxSize().onGloballyPositioned { shellOrigin = it.positionInRoot() }
         .blockGamingPageInput(systemViewTransitionRunning).onPreviewKeyEvent {
@@ -775,7 +777,7 @@ internal fun LibraryScreen(
         },
         dismiss = { launchPresentation = null },
     ).onPad(preview = true) { press ->
-        if (screensaverShowing || menus.leftOpen || menus.quickOpen) return@onPad false
+        if (screensaverShowing || menus.leftOpen || menus.quickOpen || editingDetailText) return@onPad false
         when (press.action) {
             GamepadAction.START, GamepadAction.R2 ->
                 return@onPad shellMenus.handle(press.action, quickAvailable = connected)
@@ -1065,6 +1067,7 @@ internal fun LibraryScreen(
                                         screenOrigin = { it.positionInRoot() },
                                     ) {
                                         GamePage(connection, gameId, artworkRoles,
+                                            onEditingText = { editingDetailText = it },
                                             keyboardSmoke = keyboardSmoke,
                                             observedRunning = gameId in runningIds,
                                             playOnOpen = pendingPlayId == gameId && !leavingDetail,
@@ -1947,6 +1950,7 @@ private fun GamePage(
     artworkRoles: List<String>,
     observedRunning: Boolean,
     keyboardSmoke: GamingSmoke? = null,
+    onEditingText: (Boolean) -> Unit,
     playOnOpen: Boolean,
     playOnOpenOrigin: Rect?,
     onPlayOnOpenHandled: () -> Unit,
@@ -1975,7 +1979,10 @@ private fun GamePage(
     var showingCompatibility by remember(id) { mutableStateOf(false) }
     var showingScreenshots by remember(id) { mutableStateOf(false) }
     var editingCollections by remember(id) { mutableStateOf(false) }
+    var editingNotes by remember(id) { mutableStateOf(false) }
     var notesDraft by remember(id) { mutableStateOf<String?>(null) }
+    SideEffect { onEditingText(editingNotes) }
+    DisposableEffect(id) { onDispose { onEditingText(false) } }
     var notesResult by remember(id) { mutableStateOf<Answer?>(null) }
     var savingNotes by remember(id) { mutableStateOf(false) }
     var renameDraft by remember(id) { mutableStateOf<String?>(null) }
@@ -2346,7 +2353,7 @@ private fun GamePage(
     GamingPageList(
         state = detailPageState,
         modifier = Modifier.onPad(preview = true) { press ->
-            if (menuOrDialogOpen) return@onPad false
+            if (menuOrDialogOpen || editingNotes) return@onPad false
             val actions = pageActions ?: return@onPad false
             val handled = actions.shortcut(
                 action = press.action,
@@ -2772,10 +2779,46 @@ private fun GamePage(
                                 renameDraft = game.title
                             }) { Text("Rename game…") }
                         }
-                        if (game.notes.isNotBlank()) item { Text(game.notes) }
-                        item {
-                            TextButton(enabled = !busy, onClick = { notesResult = null; notesDraft = game.notes }) {
-                                Text("Edit notes on this computer")
+                        item(key = "game-notes") {
+                            Column {
+                                if (editingNotes) {
+                                    GamingInPlaceTextField(
+                                        initial = notesDraft ?: game.notes,
+                                        hint = "Notes on this computer",
+                                        title = "Game notes",
+                                        multiline = true,
+                                        onDone = { text ->
+                                            editingNotes = false
+                                            if (text == game.notes) {
+                                                notesDraft = null
+                                            } else {
+                                                notesDraft = text
+                                                savingNotes = true
+                                                scope.launch {
+                                                    try {
+                                                        val answer = connection.call { saveNotes(id, text) }
+                                                        notesResult = answer
+                                                        if (answer is Answer.Ok) {
+                                                            notesDraft = null
+                                                            reload()
+                                                            connection.refreshGames()
+                                                        }
+                                                    } finally { savingNotes = false }
+                                                }
+                                            }
+                                        },
+                                    )
+                                    Text("Press Esc or move focus to save.", style = MaterialTheme.typography.bodySmall)
+                                } else {
+                                    (notesDraft ?: game.notes).takeIf(String::isNotBlank)?.let { Text(it) }
+                                    notesResult?.let { AnswerMessage(it) }
+                                    TextButton(enabled = !busy && !savingNotes, onClick = {
+                                        notesResult = null
+                                        editingNotes = true
+                                    }) {
+                                        Text(if (savingNotes) "Saving…" else "Edit notes on this computer")
+                                    }
+                                }
                             }
                         }
                     }
@@ -3130,37 +3173,6 @@ private fun GamePage(
                 }) { Text(if (renaming) "Saving…" else "Save name") }
             },
             dismissButton = { TextButton(enabled = !renaming, onClick = { renameDraft = null }) { Text("Cancel") } },
-        )
-    }
-    notesDraft?.let { draft ->
-        AlertDialog(
-            onDismissRequest = { if (!savingNotes) notesDraft = null },
-            title = { Text("Game notes") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Saved in this computer's record of the game.")
-                    OutlinedTextField(draft, { notesDraft = it }, enabled = !savingNotes,
-                        label = { Text("Notes") }, minLines = 4, maxLines = 10, modifier = Modifier.fillMaxWidth())
-                    notesResult?.let { AnswerMessage(it) }
-                }
-            },
-            confirmButton = {
-                TextButton(enabled = !savingNotes, onClick = {
-                    scope.launch {
-                        savingNotes = true
-                        try {
-                            val answer = connection.call { saveNotes(id, draft) }
-                            notesResult = answer
-                            if (answer is Answer.Ok) {
-                                notesDraft = null
-                                reload()
-                                connection.refreshGames()
-                            }
-                        } finally { savingNotes = false }
-                    }
-                }) { Text(if (savingNotes) "Saving…" else "Save") }
-            },
-            dismissButton = { TextButton(enabled = !savingNotes, onClick = { notesDraft = null }) { Text("Cancel") } },
         )
     }
 }
