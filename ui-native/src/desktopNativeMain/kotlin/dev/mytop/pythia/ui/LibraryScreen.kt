@@ -888,6 +888,10 @@ internal fun LibraryScreen(
                 }
             }
         }
+        themeView?.let(themeBackdrops::get)?.let { layers ->
+            val geometry = LocalShellWindow.current
+            PythiaThemeClocks(layers, geometry.widthDp.dp, geometry.heightDp.dp, shellMenuOpen)
+        }
         if (navigationOpen) {
             val runningCard = if (connected) {
                 runningIds.firstNotNullOfOrNull { id -> libraryCards?.firstOrNull { it.id == id } }

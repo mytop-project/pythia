@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -27,6 +28,7 @@ import dev.droidtop.shell.gamepad.gamingTextureBrush
 import dev.droidtop.shell.gamepad.isCapsOnlyFont
 import dev.droidtop.shell.gamepad.withFamilies
 import dev.droidtop.shell.gamepad.theme.EsDeAlignedTextBlock
+import dev.droidtop.shell.gamepad.theme.EsDeClockFace
 import dev.droidtop.shell.gamepad.theme.EsDeGradientImage
 import dev.droidtop.shell.gamepad.theme.backgroundMarginsBoxOf
 import dev.droidtop.shell.gamepad.theme.colorOf
@@ -48,6 +50,7 @@ import dev.droidtop.library.theme.EsDeThemeFile
 import dev.droidtop.library.theme.applyTo
 import dev.droidtop.library.theme.boolOrNull
 import dev.droidtop.library.theme.esDeLetterCase
+import dev.droidtop.library.theme.esDeScopeAllows
 import dev.droidtop.library.theme.esDeImageArea
 import dev.droidtop.library.theme.floatOrNull
 import dev.droidtop.library.theme.pairOrNull
@@ -61,6 +64,10 @@ import dev.droidtop.library.theme.mapEsDeGamingPalette
 import dev.mytop.pythia.ui.backend.Card
 import nl.adaptivity.xmlutil.EventType
 import nl.adaptivity.xmlutil.xmlStreaming
+import kotlinx.coroutines.delay
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Clock
 
 internal fun readPythiaTheme(path: String, screenAspectRatio: Float? = null): EsDeTheme {
     val locale = listOf("LC_ALL", "LC_MESSAGES", "LANG")
@@ -104,11 +111,13 @@ internal fun loadPythiaThemeAppearance(path: String, aspectRatio: Float?): Pythi
     val backdropFonts = mutableMapOf<String, FontFamily?>()
     val backdropBitmaps = mutableMapOf<String, ImageBitmap?>()
     val backdrops = theme.views.filterKeys { it == "system" || it == "gamelist" }.mapValues { (_, view) ->
-        EsDeViewLayers(view).elements(EsDeViewLayer.BELOW_PRIMARY)
+        val layers = EsDeViewLayers(view)
+        (layers.elements(EsDeViewLayer.BELOW_PRIMARY) + layers.elements(EsDeViewLayer.WINDOW))
             .filter { element ->
                 val entry = element.valueOrNull<EsDeThemeValue.UInt>("gameselectorEntry")?.value ?: 0L
                 entry == 0L && when (element.type) {
                     "image" -> element.boolOrNull("tile") != true || esDeImageGradient(element) != null
+                    "clock" -> true
                     "text" -> element.strOrNull("metadata") in listOf(null, "name") &&
                         element.strOrNull("systemdata") == null &&
                         element.boolOrNull("container") != true
@@ -116,7 +125,7 @@ internal fun loadPythiaThemeAppearance(path: String, aspectRatio: Float?): Pythi
                 }
             }
             .mapNotNull { element ->
-                if (element.type == "text") {
+                if (element.type == "text" || element.type == "clock") {
                     val font = element.pathOrNull("fontPath")?.let { asset ->
                         backdropFonts.getOrPut(asset) {
                             val encoded = assets.getOrPut(asset) { readFileBytes(asset, 4 * 1024 * 1024) }
@@ -169,6 +178,7 @@ internal fun PythiaThemeBackdrop(
 ) {
     Box(Modifier.fillMaxSize().clipToBounds()) {
         layers.forEach { (element, bitmap, mediaTypes, font) ->
+            if (element.type == "clock") return@forEach
             if (element.type == "text") {
                 val value = if (element.strOrNull("metadata") == "name") game?.title else element.strOrNull("text")
                 val text = value ?: element.strOrNull("defaultValue") ?: return@forEach
@@ -227,6 +237,35 @@ internal fun PythiaThemeBackdrop(
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun PythiaThemeClocks(layers: List<ThemeBackdropLayer>, width: Dp, height: Dp, menuOpen: Boolean) {
+    val clocks = layers.filter { it.element.type == "clock" && esDeScopeAllows(it.element, menuOpen) }
+    if (clocks.isEmpty()) return
+    val now by produceState(Clock.System.now()) {
+        while (true) {
+            delay(1_000)
+            value = Clock.System.now()
+        }
+    }
+    val time = now.toLocalDateTime(TimeZone.currentSystemDefault())
+    fun two(value: Int) = value.toString().padStart(2, '0')
+    for ((element, _, _, font) in clocks) {
+        val format = element.strOrNull("format") ?: "%H:%M"
+        val formatted = Regex("%[HIMSpY%]").replace(format) { token ->
+            when (token.value) {
+                "%H" -> two(time.hour)
+                "%I" -> two((time.hour + 11) % 12 + 1)
+                "%M" -> two(time.minute)
+                "%S" -> two(time.second)
+                "%p" -> if (time.hour < 12) "AM" else "PM"
+                "%Y" -> time.year.toString()
+                else -> "%"
+            }
+        }
+        EsDeClockFace(element, width, height, formatted, font)
     }
 }
 
