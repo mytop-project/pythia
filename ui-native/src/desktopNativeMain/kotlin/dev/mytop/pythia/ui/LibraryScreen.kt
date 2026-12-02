@@ -1,5 +1,7 @@
 package dev.mytop.pythia.ui
 
+import dev.droidtop.library.theme.EsDeThemeView
+import dev.droidtop.shell.gamepad.theme.helpRowSlot
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -122,6 +124,7 @@ internal fun LibraryScreen(
     connection: PythiaConnection,
     startInDiagnostics: Boolean = false,
     themeBackdrops: Map<String, List<ThemeBackdropLayer>> = emptyMap(),
+    themeViews: Map<String, EsDeThemeView> = emptyMap(),
 ) {
     val state by connection.state.collectAsState()
     val libraryScope = rememberCoroutineScope()
@@ -387,15 +390,23 @@ internal fun LibraryScreen(
                 }
             }
             val window = LocalShellWindow.current
-            val helpClaim = if (page == "Home") HelpRowClaim.SCREEN else HelpRowClaim.NONE
+            val helpTheme = themeView?.takeIf { page == "Library" }?.let(themeViews::get)
+            val helpClaim = when {
+                page == "Home" -> HelpRowClaim.SCREEN
+                helpTheme != null -> HelpRowClaim.THEME
+                else -> HelpRowClaim.NONE
+            }
             GamingShellFrame(
                 screenKey = page,
                 focusAnchor = shellFocusAnchor,
-                helpOwner = if (connected) {
-                    esDeHelpRowOwner(showHints = true, touchFirst = window.touchFirst, claim = helpClaim)
-                } else HelpRowOwner.NONE,
+                helpOwner = when {
+                    !connected -> HelpRowOwner.NONE
+                    helpTheme != null -> HelpRowOwner.SHELL
+                    else -> esDeHelpRowOwner(showHints = true, touchFirst = window.touchFirst, claim = helpClaim)
+                },
                 helpClaim = helpClaim,
-                helpSlot = EsDeHelpRowSlot.esDeDefault(window.portrait),
+                helpSlot = helpTheme?.helpRowSlot(vertical = window.portrait, dimmed = shellMenuOpen)
+                    ?: EsDeHelpRowSlot.esDeDefault(window.portrait),
                 helpRow = { background ->
                     val focusedCard = focusedLibraryGame
                         ?.takeIf { page == "Library" && selected == null }

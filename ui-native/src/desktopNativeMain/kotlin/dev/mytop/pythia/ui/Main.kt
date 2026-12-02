@@ -148,6 +148,7 @@ fun main(args: Array<String>) {
                                 connection,
                                 startInDiagnostics = "--error-console" in args,
                                 themeBackdrops = theme?.backdrops.orEmpty(),
+                                themeViews = theme?.views.orEmpty(),
                             )
                         }
                     }

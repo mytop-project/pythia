@@ -1,5 +1,6 @@
 package dev.mytop.pythia.ui
 
+import dev.droidtop.library.theme.EsDeThemeView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
@@ -86,6 +87,7 @@ internal data class PythiaThemeAppearance(
     val texture: Brush?,
     val typography: Typography,
     val backdrops: Map<String, List<ThemeBackdropLayer>>,
+    val views: Map<String, EsDeThemeView>,
 )
 
 internal fun loadPythiaThemeAppearance(path: String, aspectRatio: Float?): PythiaThemeAppearance {
@@ -151,7 +153,7 @@ internal fun loadPythiaThemeAppearance(path: String, aspectRatio: Float?): Pythi
                 if (gradient == null && bitmap == null && mediaTypes.isEmpty()) null else ThemeBackdropLayer(element, bitmap, mediaTypes)
             }
     }
-    return PythiaThemeAppearance(palette, texture, typography, backdrops)
+    return PythiaThemeAppearance(palette, texture, typography, backdrops, theme.views)
 }
 
 internal data class ThemeBackdropLayer(
