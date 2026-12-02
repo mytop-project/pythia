@@ -2,14 +2,11 @@ package dev.mytop.pythia.ui
 
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import dev.droidtop.shell.gamepad.GamingFilterNavigation
 import dev.droidtop.shell.gamepad.GamingLibraryChoiceRow
 import dev.droidtop.shell.gamepad.GamingMenuPanel
 import dev.droidtop.shell.gamepad.LocalShellWindow
@@ -30,10 +27,8 @@ internal fun PythiaLibraryFilters(
     onClear: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var openFacet by remember { mutableStateOf<String?>(null) }
-    var index by remember { mutableIntStateOf(0) }
-    var parentIndex by remember { mutableIntStateOf(0) }
-    val facet = facets.firstOrNull { it.title == openFacet }
+    val navigation = remember { GamingFilterNavigation<String>() }
+    val facet = facets.firstOrNull { it.title == navigation.facet }
     val rows = if (facet != null) {
         (listOf(null) + facet.options).map { option ->
             FilterRow(
@@ -44,22 +39,14 @@ internal fun PythiaLibraryFilters(
     } else {
         facets.filter { it.options.isNotEmpty() || it.current != null }.map { choice ->
             FilterRow(choice.title, choice.current?.let(choice.label) ?: "›") {
-                parentIndex = index
-                openFacet = choice.title
-                index = 0
+                navigation.open(choice.title)
             }
         } + toggles.map { (label, enabled, toggle) ->
             FilterRow(label, if (enabled) "On" else "Off", toggle)
         } + FilterRow("Clear filters", null, onClear)
     }
-    val current = index.coerceIn(0, rows.lastIndex.coerceAtLeast(0))
-    fun goBack() {
-        if (openFacet == null) onDismiss()
-        else {
-            openFacet = null
-            index = parentIndex
-        }
-    }
+    val current = navigation.index.coerceIn(0, rows.lastIndex.coerceAtLeast(0))
+    fun goBack() = navigation.back(onDismiss)
     Dialog(onDismissRequest = ::goBack) {
         GamingMenuPanel(
             modifier = Modifier.width(LocalShellWindow.current.panelWidth(560.dp)),
@@ -68,7 +55,7 @@ internal fun PythiaLibraryFilters(
             onPad = { press ->
                 handleGamingLibraryFilterPress(
                     press, current, rows.size,
-                    onMove = { index = it },
+                    onMove = { navigation.index = it },
                     onActivate = { rows[it].action() },
                     onBack = ::goBack,
                     onClear = onClear,
@@ -78,7 +65,7 @@ internal fun PythiaLibraryFilters(
         ) {
             rows.forEachIndexed { position, row ->
                 GamingLibraryChoiceRow(row.title, row.value, current == position) {
-                    index = position
+                    navigation.index = position
                     row.action()
                 }
             }
