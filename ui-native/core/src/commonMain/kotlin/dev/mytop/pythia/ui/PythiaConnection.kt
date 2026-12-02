@@ -89,7 +89,10 @@ class PythiaConnection(
     private val retry = Channel<Unit>(Channel.CONFLATED)
     private var counter = 0L
     private var generation = 0L
-    private var backend: PythiaBackend? = null
+    private data class ActiveBackend(val backend: PythiaBackend, val generation: Long)
+
+    private val active = MutableStateFlow<ActiveBackend?>(null)
+    private val backend: PythiaBackend? get() = active.value?.backend
     private val pairing = PairingLifecycle { backend?.let { current -> PythiaSession(current) { backend === current } } }
     private val refresh = Channel<Unit>(Channel.CONFLATED)
     private val snapshotLock = Mutex()
@@ -102,11 +105,11 @@ class PythiaConnection(
 
     /** Dispatch an action only to the connection that supplied its UI state. */
     suspend fun callForGeneration(expected: Long?, action: suspend PythiaBackend.() -> Answer): Answer {
-        val current = backend
-        if (current == null || expected == null || (_state.value as? PythiaState.Ready)?.generation != expected) {
+        val current = active.value
+        if (current == null || current.generation != expected) {
             return Answer.Unavailable("The Pythia connection changed. Refresh and try again.")
         }
-        return callOn(current, action)
+        return callOn(current.backend, action)
     }
 
     private suspend fun callOn(current: PythiaBackend, action: suspend PythiaBackend.() -> Answer): Answer {
@@ -137,12 +140,13 @@ class PythiaConnection(
         generation: Long? = null,
         action: suspend PythiaBackend.() -> TypedAnswer<T>,
     ): TypedAnswer<T> {
-        val current = backend ?: return TypedAnswer.Other(Answer.Unavailable("Pythia is not connected."))
-        if (generation != null && (_state.value as? PythiaState.Ready)?.generation != generation) {
+        val session = active.value ?: return TypedAnswer.Other(Answer.Unavailable("Pythia is not connected."))
+        if (generation != null && session.generation != generation) {
             return TypedAnswer.Other(Answer.Unavailable("The Pythia connection changed. Refresh and try again."))
         }
+        val current = session.backend
         val answer = current.action()
-        return if (backend === current) answer else TypedAnswer.Other(
+        return if (active.value === session) answer else TypedAnswer.Other(
             Answer.Unavailable("The Pythia connection changed before the result could be confirmed."),
         )
     }
@@ -186,7 +190,8 @@ class PythiaConnection(
                     // Events describe one backend session. Keep the sequence monotonic for UI consumers.
                     _events.value = emptyList()
                     val current = PythiaBackend(opened.channel)
-                    backend = current
+                    val session = ActiveBackend(current, ++generation)
+                    active.value = session
                     val collecting = launch(start = CoroutineStart.UNDISPATCHED) {
                         current.events.collect { e ->
                             val event = LoggedEvent(++counter, e.name, eventPreview(e.args))
@@ -206,7 +211,7 @@ class PythiaConnection(
                     var refreshing: Job? = null
                     var readingInfo: Job? = null
                     try {
-                        _state.value = PythiaState.Ready(opened.hello, null, generation = ++generation)
+                        _state.value = PythiaState.Ready(opened.hello, null, generation = session.generation)
                         refreshing = launch {
                             updateGames(current)
                             for (ignored in refresh) updateGames(current)
@@ -218,11 +223,11 @@ class PythiaConnection(
                             }
                         }
                         val reason = ended.await()
-                        backend = null
+                        active.value = null
                         _state.value = PythiaState.Unavailable(reason)
                     } finally {
                         if (backend === current) {
-                            backend = null
+                            active.value = null
                             _state.value = PythiaState.Unavailable("The Pythia connection stopped.")
                         }
                         opened.channel.close()
