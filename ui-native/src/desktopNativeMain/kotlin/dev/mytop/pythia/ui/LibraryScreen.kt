@@ -82,7 +82,7 @@ import dev.droidtop.shell.gamepad.Corners
 import dev.droidtop.shell.gamepad.GamingLaunchFailure
 import dev.droidtop.shell.gamepad.ActionRow
 import dev.droidtop.shell.gamepad.AnchorRect
-import dev.droidtop.shell.gamepad.gamingTitleInitial
+import dev.droidtop.shell.gamepad.gamingLibraryLetterTargets
 import dev.droidtop.shell.gamepad.GamingActionSheet
 import dev.droidtop.shell.gamepad.GamingGameActionMenu
 import dev.droidtop.shell.gamepad.GamingConfirmation
@@ -1878,7 +1878,7 @@ private fun PythiaListOptions(
     onJumpTo: (Card) -> Unit,
 ) {
     var pickingLetter by remember { mutableStateOf(false) }
-    val firstByLetter = remember(games) { games.groupBy { gamingTitleInitial(it.title) }.entries.sortedBy { it.key } }
+    val firstByLetter = remember(games) { gamingLibraryLetterTargets(games, Card::title) }
     val back: () -> Unit = { if (pickingLetter) pickingLetter = false else onDismiss() }
     fun jump(game: Card) {
         onJumpTo(game)
@@ -1894,7 +1894,7 @@ private fun PythiaListOptions(
             }
         }
         val actions = if (pickingLetter) {
-            firstByLetter.map { (letter, entries) -> ActionRow(letter.toString(), null, onSelect = { jump(entries.first()) }) }
+            firstByLetter.map { (letter, index) -> ActionRow(letter.toString(), null, onSelect = { jump(games[index]) }) }
         } else buildList {
             add(ActionRow("Filter", null, onSelect = { onDismiss(); onFilter() }))
             add(ActionRow("Sort by", null, onSelect = { onDismiss(); onSort() }))
