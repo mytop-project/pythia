@@ -595,12 +595,12 @@ internal fun LibraryScreen(
             }
         } else if (themed && themeTransitions[transition] == EsDeTransitionAnimation.SLIDE) {
             libraryScope.launch {
-                systemViewSlide.swap(
+                val slid = systemViewSlide.swap(
                     towardsGamelist = transition == EsDeViewTransition.SYSTEM_TO_GAMELIST,
                     capture = {
                         if (captureLayer.size.width <= 0 || captureLayer.size.height <= 0) null
                         else try {
-                            captureLayer.toImageBitmap()
+                            kotlinx.coroutines.withTimeoutOrNull(500) { captureLayer.toImageBitmap() }
                         } catch (cancelled: kotlinx.coroutines.CancellationException) {
                             throw cancelled
                         } catch (error: Exception) {
@@ -610,6 +610,9 @@ internal fun LibraryScreen(
                     },
                     changeView = changeView,
                 )
+                if (keyboardSmoke != null && slid) {
+                    uiLog("ui: completed themed slide=${transition.tag}")
+                }
             }
         } else {
             changeView()

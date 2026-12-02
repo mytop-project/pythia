@@ -179,7 +179,12 @@ if [ "$WINDOW" = "--window" ]; then
   PYTHIA_SERVE_EMIT=gamesChanged start_server "$DATA" "$OUT/server-window.log"
   export PYTHIA_DATA_DIR="$DATA" LIBGL_ALWAYS_SOFTWARE=1 SDL_VIDEODRIVER=x11
   export OUT BIN ROOT
-  export PYTHIA_BUNDLED_GAMING_THEME="$ROOT/ui-native/vendor/mytop-ui/gaming-ui/src/main/assets/themes/decaffe-es-de/theme.xml"
+  window_theme=${PYTHIA_WINDOW_SMOKE_THEME:-decaffe}
+  case "$window_theme" in
+    decaffe|slate) ;;
+    *) echo "Unknown window smoke theme: $window_theme" >&2; exit 2 ;;
+  esac
+  export PYTHIA_BUNDLED_GAMING_THEME="$ROOT/ui-native/vendor/mytop-ui/gaming-ui/src/main/assets/themes/$window_theme-es-de/theme.xml"
   xvfb-run -a -s "-screen 0 1280x800x24" bash -c '
     "$BIN" --smoke-keyboard >"$OUT/ui.log" 2>&1 &
     app=$!
@@ -271,8 +276,13 @@ if [ "$WINDOW" = "--window" ]; then
   grep -q '^ui: Quick Menu stopped game id=launch-fixture$' "$OUT/ui.log"
   grep -q '^ui: Quick Menu returned to Downloads after stopping id=launch-fixture$' "$OUT/ui.log"
   grep -q '^ui: restored Home system focus=collection:all$' "$OUT/ui.log"
-  grep -qx 'ui: swapped themed view at full fade=systemToGamelist' "$OUT/ui.log"
-  grep -qx 'ui: swapped themed view at full fade=gamelistToSystem' "$OUT/ui.log"
+  if [ "$window_theme" = slate ]; then
+    grep -qx 'ui: completed themed slide=systemToGamelist' "$OUT/ui.log"
+    grep -qx 'ui: completed themed slide=gamelistToSystem' "$OUT/ui.log"
+  else
+    grep -qx 'ui: swapped themed view at full fade=systemToGamelist' "$OUT/ui.log"
+    grep -qx 'ui: swapped themed view at full fade=gamelistToSystem' "$OUT/ui.log"
+  fi
   grep -q '^smoke: ok' "$OUT/ui.log"
   # The patched compose-native ends the window cleanly (the stock one raised BadWindow on teardown, exit 1).
   grep -q '^exit=0' "$OUT/ui.exit"
