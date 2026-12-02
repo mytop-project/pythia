@@ -2,6 +2,7 @@ package dev.mytop.pythia.ui
 
 import dev.droidtop.library.theme.EsDeThemeView
 import dev.droidtop.library.theme.primaryListElement
+import dev.droidtop.library.theme.strOrNull
 import dev.droidtop.shell.gamepad.theme.helpRowSlot
 import dev.droidtop.shell.gamepad.theme.handleEsDeGameListFaceAction
 import dev.droidtop.shell.gamepad.theme.gameSelectorSpecs
@@ -466,7 +467,7 @@ internal fun LibraryScreen(
         val themeLayers = if (themeView == "gamelist" && systemAppearance != null) {
             systemAppearance?.layers.orEmpty()
         } else themeView?.let(themeBackdrops::get).orEmpty()
-        val themeSystemContext = if (themeView == "gamelist" && themeGroup != null) {
+        val themeSystemContext = if (themeView == "gamelist" && libraryTheme != null) {
             remember(libraryCards, themeSystem, themeSystemName) {
                 val games = libraryCards.orEmpty().filter { themeSystem == null || themeSystem in it.systems }
                 EsDeSystemContext(themeSystemName, games.size, games.count { it.favourite }, countsOnly = false)
@@ -475,6 +476,28 @@ internal fun LibraryScreen(
         val themeGeometry = LocalShellWindow.current
         val themeGameId = if (themeView == "gamelist") selected ?: focusedLibraryGame else null
         val themeGame = libraryCards?.firstOrNull { it.id == themeGameId }
+        val detailedThemeFields = setOf("description", "developer", "publisher", "genre")
+        val readsGameMetadata = remember(themeLayers) {
+            themeLayers.any { it.element.type == "text" && it.element.strOrNull("metadata") in detailedThemeFields }
+        }
+        val metadataGameId = themeGameId?.takeIf { selected == null && readsGameMetadata }
+        val metadataRevision by connection.libraryRevision.collectAsState()
+        val themeMetadata by produceState<ThemeGameMetadata?>(null, connection, metadataGameId, metadataRevision) {
+            value = null
+            val id = metadataGameId ?: return@produceState
+            delay(120)
+            val answer = connection.gameDetail(id) as? TypedAnswer.Ok ?: return@produceState
+            val fields = answer.value.fields
+            value = ThemeGameMetadata(
+                id,
+                mapOf(
+                    "description" to fields.description.catalogText(),
+                    "developer" to fields.developer.catalogText(),
+                    "publisher" to fields.publisher.catalogText(),
+                    "genre" to fields.genre.catalogText(),
+                ).filterValues(String::isNotBlank),
+            )
+        }
         val librarySelectors = remember(libraryTheme) { libraryTheme?.gameSelectorSpecs().orEmpty() }
         val themeGames = if (themeView == "gamelist" && librarySelectors.isNotEmpty()) {
             remember(libraryCards, systemFilter, librarySelectors) {
@@ -490,7 +513,7 @@ internal fun LibraryScreen(
         if (!themedHome && background.isNotEmpty()) {
             PythiaThemeBackdrop(
                 background, themeGeometry.widthDp.dp, themeGeometry.heightDp.dp,
-                connection, themeGames, shellMenuOpen, themeSystemContext,
+                connection, themeGames, shellMenuOpen, themeSystemContext, gameMetadata = themeMetadata,
             )
         }
         Column(
@@ -1053,7 +1076,7 @@ internal fun LibraryScreen(
             if (foreground.isNotEmpty()) {
                 PythiaThemeBackdrop(
                     foreground, themeGeometry.widthDp.dp, themeGeometry.heightDp.dp,
-                    connection, themeGames, shellMenuOpen, themeSystemContext,
+                    connection, themeGames, shellMenuOpen, themeSystemContext, gameMetadata = themeMetadata,
                 )
             }
         }

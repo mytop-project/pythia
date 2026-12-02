@@ -74,6 +74,7 @@ if [ "$(uname -s)" = Linux ]; then
   </view>
   <view name="gamelist">
     <textlist name="games"><fontPath>theme-font.ttf</fontPath></textlist>
+    <gamelistinfo name="count"><fontPath>theme-font.ttf</fontPath></gamelistinfo>
     <text name="system_name"><text>${system.fullName}</text></text>
     <image name="system_art"><path>./${system.theme}.png</path></image>
   </view>
