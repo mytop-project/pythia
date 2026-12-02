@@ -159,6 +159,9 @@ import dev.droidtop.shell.gamepad.pc.rememberGamingPageFocus
 import dev.droidtop.shell.gamepad.pc.GamingGamePageLayout
 import dev.droidtop.shell.gamepad.pc.GamingPageActions
 import dev.droidtop.shell.gamepad.pc.gamePageHints
+import dev.droidtop.shell.gamepad.pc.gamingActivityFact
+import dev.droidtop.shell.gamepad.pc.gamingPageActivity
+import dev.droidtop.shell.gamepad.pc.gamingPlayTime
 import dev.droidtop.shell.gamepad.pc.gamingPageVersions
 import dev.droidtop.shell.gamepad.pc.gamingVersionUpdateFact
 import dev.droidtop.shell.gamepad.pc.gamingVersionPreferenceFacts
@@ -183,7 +186,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.*
-import kotlin.math.roundToLong
 import kotlin.math.roundToInt
 
 private enum class LibrarySort(val label: String, val natural: String, val reverse: String) {
@@ -2809,28 +2811,24 @@ private fun GamePage(
                         }
                     }
                     PageTab.ACTIVITY -> {
-                        item { Text(playHistorySummary(game.playcount.toLong(), game.playtimeHours)) }
-                        val history = game.timelineEvents.orEmpty()
-                        if (history.isNotEmpty()) {
-                            item {
-                                TextButton(onClick = { showHistory = !showHistory }) {
-                                    Text(if (showHistory) "Hide recent history" else "Show recent history (${history.size})")
-                                }
-                            }
-                            if (showHistory) items(history) { event ->
-                                val label = event["type"].orEmpty().replace('_', ' ').replaceFirstChar { it.uppercaseChar() }
-                                Column {
-                                    Text(label)
-                                    event["timestamp"]?.takeIf(String::isNotBlank)?.let { Text(it.take(10), style = MaterialTheme.typography.bodySmall) }
-                                    event["detail"]?.takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                                }
-                            }
+                        val facts = listOfNotNull(
+                            gamingPlayTime(game.playtimeHours)?.let { gamingActivityFact("Play time", it) },
+                            game.playcount.toLong().takeIf { it > 0 }?.let {
+                                gamingActivityFact("Times played", ValueFormat.count(it))
+                            },
+                        )
+                        val history = game.timelineEvents.orEmpty().map { event ->
+                            gamingActivityFact(
+                                title = event["type"].orEmpty().replace('_', ' ').replaceFirstChar { it.uppercaseChar() },
+                                value = event["timestamp"]?.takeIf(String::isNotBlank)?.take(10),
+                                subtitle = event["detail"]?.takeIf(String::isNotBlank),
+                            )
                         }
-                        item {
-                            TextButton(onClick = { onFindBackups(game.title, game.saveKeys.orEmpty().toSet()) }) {
-                                Text("Find save backups")
-                            }
-                        }
+                        gamingPageActivity(
+                            facts, history, showHistory,
+                            onToggleHistory = { showHistory = !showHistory },
+                            onFindBackups = { onFindBackups(game.title, game.saveKeys.orEmpty().toSet()) },
+                        )
                     }
                     PageTab.EXTRAS -> {
                         item {
@@ -4213,20 +4211,3 @@ private fun JsonElement?.catalogText(): String = when (this) {
 }
 
 internal fun JsonElement.text(): String = (this as? JsonPrimitive)?.contentOrNull.orEmpty()
-
-private fun playHistorySummary(count: Long, hours: Double): String {
-    val plays = when (count) {
-        0L -> "No recorded launches"
-        1L -> "Played once"
-        else -> "Played ${ValueFormat.count(count)} times"
-    }
-    if (!hours.isFinite() || hours <= 0) return plays
-    val minutes = (hours * 60).roundToLong()
-    val time = when {
-        minutes == 0L -> "under 1 min"
-        minutes < 60 -> "$minutes min"
-        minutes % 60 == 0L -> "${minutes / 60} hr"
-        else -> "${minutes / 60} hr ${minutes % 60} min"
-    }
-    return "$plays · $time"
-}
