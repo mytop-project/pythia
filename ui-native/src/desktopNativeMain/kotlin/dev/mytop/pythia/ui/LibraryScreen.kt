@@ -2886,7 +2886,6 @@ private fun GamePage(
             launchFailure = null
             pageFocus.restoreTo(PageButton.PRIMARY)
         }
-        val window = LocalShellWindow.current
         val actions = buildList {
             if (!busy && !refreshingControls && (primary.retryable || runningStatusError != null)) {
                 add("Retry game controls" to {
@@ -2895,15 +2894,12 @@ private fun GamePage(
                 })
             }
         }
-        GamingLaunchFailure(message, actions = actions, onDismiss = dismiss) { handlePad, content ->
-            Dialog(onDismissRequest = dismiss) {
-                GamingMenuPanel(
-                    modifier = Modifier.width(window.panelWidth(400.dp)),
-                    focusLabel = "Launch failure",
-                    onPad = handlePad,
-                ) { content() }
-            }
-        }
+        GamingLaunchFailure(
+            message,
+            actions = actions,
+            onDismiss = dismiss,
+            dialog = { close, content -> Dialog(onDismissRequest = close) { content() } },
+        )
     }
     if (showChoices) {
         PythiaRunWithMenu(
