@@ -159,6 +159,7 @@ import dev.droidtop.shell.gamepad.pc.rememberGamingPageFocus
 import dev.droidtop.shell.gamepad.pc.GamingGamePageLayout
 import dev.droidtop.shell.gamepad.pc.GamingPageActions
 import dev.droidtop.shell.gamepad.pc.gamePageHints
+import dev.droidtop.shell.gamepad.pc.gamingSourceLinkFact
 import dev.droidtop.shell.gamepad.pc.gamingExtraFact
 import dev.droidtop.shell.gamepad.pc.gamingActivityFact
 import dev.droidtop.shell.gamepad.pc.gamingPageActivity
@@ -2894,10 +2895,10 @@ private fun GamePage(
                             Text("Store links", style = MaterialTheme.typography.titleMedium)
                             val localLinks = game.localStoreLinks.orEmpty()
                             game.stores.distinctBy { it.platform to it.id }.filterNot { it in localLinks }.forEach { link ->
-                                Text(storeLinkLabel(link.platform, link.id))
+                                GamingDetailFactRow(gamingSourceLinkFact(storeLinkLabel(link.platform, link.id)))
                             }
                             localLinks.distinctBy { it.platform }.forEach { link ->
-                                Text(storeLinkLabel(link.platform, link.id))
+                                GamingDetailFactRow(gamingSourceLinkFact(storeLinkLabel(link.platform, link.id)))
                                 TextButton(enabled = !busy && !savingStore, onClick = {
                                     storeResult = null
                                     storeFolder = ""
@@ -2906,19 +2907,22 @@ private fun GamePage(
                             }
                             val url = (play as? Answer.Ok)?.fields?.get("store_url")?.text().orEmpty()
                             if (url.isNotBlank()) {
-                                TextButton(enabled = !busy && !openingStore, onClick = open@{
-                                    if (openingStore) return@open
-                                    openingStore = true
-                                    openStoreError = null
-                                    scope.launch {
-                                        try {
-                                            val answer = connection.call { openUrl(url) }
-                                            if (answer !is Answer.Ok) openStoreError = answer
-                                        } finally {
-                                            openingStore = false
+                                val open: (() -> Unit)? = if (busy || openingStore) null else ({
+                                    if (!openingStore) {
+                                        openingStore = true
+                                        openStoreError = null
+                                        scope.launch {
+                                            try {
+                                                val answer = connection.call { openUrl(url) }
+                                                if (answer !is Answer.Ok) openStoreError = answer
+                                            } finally {
+                                                openingStore = false
+                                            }
                                         }
                                     }
-                                }) { Text("Open store page") }
+                                })
+                                val link = gamingSourceLinkFact("Open store page", tip = url, onActivate = open)
+                                GamingDetailFactRow(link, onSelect = link.onActivate, useComposeFocus = true)
                                 if (openingStore) LoadingStatus("Opening store page…")
                                 openStoreError?.let { AnswerMessage(it) }
                             }
@@ -2947,7 +2951,7 @@ private fun GamePage(
                                     storeDraft = ""
                                 }) { Text("Link a store page to this folder…") }
                                 links.distinctBy { it.platform }.forEach { link ->
-                                    Text(storeLinkLabel(link.platform, link.id))
+                                    GamingDetailFactRow(gamingSourceLinkFact(storeLinkLabel(link.platform, link.id)))
                                     TextButton(enabled = !busy && !savingStore, onClick = {
                                         storeResult = null
                                         storeFolder = folder
