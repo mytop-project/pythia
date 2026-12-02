@@ -172,6 +172,8 @@ stop_server
 if [ "$WINDOW" = "--window" ]; then
   echo "== 4. the window, under Xvfb, against the live Backend"
   DATA=$(mktemp -d "$TMP/pythia-window.XXXXXX")
+  staged_frontend="$DATA/native-ui"
+  python -I "$ROOT/packaging/stage_gaming_themes.py" "$staged_frontend"
   export XDG_CONFIG_HOME="$DATA/config" XDG_DATA_HOME="$DATA/data"
   export XDG_CACHE_HOME="$DATA/cache" XDG_STATE_HOME="$DATA/state"
   export PYTHIA_DATADIR_OVERRIDE="$DATA/datadir"
@@ -184,7 +186,8 @@ if [ "$WINDOW" = "--window" ]; then
     decaffe|slate) ;;
     *) echo "Unknown window smoke theme: $window_theme" >&2; exit 2 ;;
   esac
-  export PYTHIA_BUNDLED_GAMING_THEME="$ROOT/ui-native/vendor/mytop-ui/gaming-ui/src/main/assets/themes/$window_theme-es-de/theme.xml"
+  unset PYTHIA_GAMING_THEME PYTHIA_BUNDLED_PORTRAIT_THEME
+  export PYTHIA_BUNDLED_GAMING_THEME="$staged_frontend/themes/$window_theme-es-de/theme.xml"
   xvfb-run -a -s "-screen 0 1280x800x24" bash -c '
     "$BIN" --smoke-keyboard >"$OUT/ui.log" 2>&1 &
     app=$!
