@@ -48,6 +48,13 @@ stop_server() {
 }
 trap stop_server EXIT
 
+if [ "$(uname -s)" = Linux ]; then
+  echo "== Backend launch and running-state check"
+  launch_data=$(mktemp -d "$TMP/pythia-launch.XXXXXX")
+  PYTHIA_DATA_DIR="$launch_data" PYTHIA_DATADIR_OVERRIDE="$launch_data/datadir" \
+    python -I "$ROOT/ui-native/ci/check_folder_launch.py" | tee "$OUT/folder-launch.txt"
+fi
+
 echo "== 1. no Pythia has run here"
 set +e
 PYTHIA_DATA_DIR="$TMP/pythia-none" "$BIN" --probe | tee "$OUT/probe-none.txt"
