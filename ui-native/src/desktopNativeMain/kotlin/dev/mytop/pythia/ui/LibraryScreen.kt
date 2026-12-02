@@ -975,13 +975,13 @@ internal fun LibraryScreen(
                                         }
                                         LaunchedEffect(searchSubmitted, games) {
                                             if (searchSubmitted) {
-                                                searchSubmitted = false
                                                 val first = games.firstOrNull()
                                                 if (first != null) {
                                                     returnFocus = first.id
                                                 } else {
                                                     requestFocusWhenAttached(emptyLibraryActionFocus, "Library search empty state")
                                                 }
+                                                searchSubmitted = false
                                             }
                                         }
                                         val gameIndices = remember(games) { games.withIndex().associate { (index, game) -> game.id to index } }
