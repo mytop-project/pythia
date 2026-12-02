@@ -227,7 +227,10 @@ def request(
     except Exception:  # noqa: BLE001 -- an old key or a stale socket: nothing that answers
         return None
     with conn:
-        conn.send({"op": op, "args": args or {}})
+        try:
+            conn.send({"op": op, "args": args or {}})
+        except (OSError, EOFError):
+            return 1
         while True:
             try:
                 message = conn.recv()
