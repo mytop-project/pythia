@@ -177,7 +177,16 @@ class PythiaConnection(
         }
     }
 
-    fun start(): Job = scope.launch { run() }
+    private val connectionLoop = Mutex()
+
+    fun start(): Job = scope.launch {
+        if (!connectionLoop.tryLock()) return@launch
+        try {
+            run()
+        } finally {
+            connectionLoop.unlock()
+        }
+    }
 
     /** Tries again now rather than at the next interval. */
     fun retryNow() {
