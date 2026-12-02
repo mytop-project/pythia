@@ -62,15 +62,18 @@ Handhelds running droidtop
 
 While Pythia runs, it is this computer's `droidtop <https://github.com/mytop-project/droidtop>`_
 agent. Paired handhelds see the computer's games, Pythia's own tracked games
-among them, and keep their saves in step with it. Pythia does not talk to a
-separate agent program. It is built from droidtop-agent's crates, loaded as
-the ``droidtop_agent`` Python module (one submodule per crate: ``store``,
-``pair``, ``scan``, ``saves``, ``service``), so the pairing, the encrypted
-connection, the library and save sync are the same code droidtop-agent runs,
-over the same files. Run either Pythia or droidtop-agent on a computer, not
-both. If droidtop-agent is already running, it keeps serving and Pythia says so.
-The games Pythia tracks stay on the handhelds when droidtop-agent serves after
-Pythia closed.
+among them, and keep their saves in step with it. Pythia's packaged
+``pythia._native`` module embeds droidtop-agent's crates for pairing,
+encrypted connections, the library, and save sync. Pythia keeps its own
+agent data and uses the shared computer identity. If the standalone
+droidtop-agent is already running, it keeps serving and Pythia reports
+that status.
+
+On Windows, Pythia's embedded agent can use Windowcast to stream games
+started by a paired device. The embedded agent builds for Linux and
+macOS support pairing and sync, with game streaming available only in
+the Windows build. The Linux compositor's separate Windowcast window
+sharing is started by the desktop session.
 
 In the window, the Devices page pairs handhelds and other computers ("Pair a
 device"; typing or showing a code is offered in its flow) and lists each paired
@@ -78,9 +81,9 @@ device with what this computer shares with it, whose saves win, whether it may
 start games here, and Forget under More. Save backups lists the copies kept on this computer
 when a sync would have overwritten saves that differ.
 
-Install the ``droidtop_agent`` wheel for your system from
-`droidtop-agent's releases <https://github.com/mytop-project/droidtop-agent/releases>`_
-(``pip install droidtop_agent-*.whl``). Without it, Pythia works as before.
+Packaged Pythia includes its native module. A source checkout without
+that module can still open the desktop UI and reports pairing as
+unavailable.
 
 * ``pythia --droidtop-pair 123456``: pair with the handheld showing that code
   (droidtop: Settings > Computers > Pair a computer).
