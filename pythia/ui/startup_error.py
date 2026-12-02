@@ -11,7 +11,9 @@ from pythia.util.log import logger
 
 def bundled_frontend() -> Path:
     name = "pythia-ui.exe" if sys.platform == "win32" else "pythia-ui"
-    host_dir = Path(sys.executable).parent
+    # Distribution packages can expose the launcher through a symlink in PATH.
+    # The shared frontend lives next to the installed host binary.
+    host_dir = Path(sys.executable).resolve().parent
     flat = host_dir / "native-ui" / name
     if sys.platform == "darwin":
         helper = host_dir.parent / "Helpers" / "PythiaUI.app"
