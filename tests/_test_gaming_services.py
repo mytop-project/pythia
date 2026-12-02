@@ -184,6 +184,22 @@ class BackendThroughTheInterfacesTest(TestCase):
         self.assertEqual(self.backend.play_game("g1"), {"status": "ok", "via": "fake"})
         self.assertEqual([c[0] for c in self.launcher.calls], ["state", "play"])
 
+    def test_a_steam_start_opens_steams_link_through_the_launcher_route(self):
+        from pythia.util import desktop_open
+
+        steam = {"status": "ok", "via": "steam", "url": "steam://rungameid/620"}
+        with (
+            mock.patch.object(self.launcher, "play", return_value=steam),
+            mock.patch.object(desktop_open, "open_launcher", return_value=True) as opened,
+        ):
+            self.assertEqual(self.backend.play_game("g1"), steam)
+        opened.assert_called_once_with("steam://rungameid/620")
+        with (
+            mock.patch.object(self.launcher, "play", return_value=steam),
+            mock.patch.object(desktop_open, "open_launcher", return_value=False),
+        ):
+            self.assertEqual(self.backend.play_game("g1")["message"], "Steam did not open. Is it installed?")
+
     def test_launch_choices_and_the_running_list_go_through_it_too(self):
         self.assertEqual(settled(self.app, self.backend, self.backend.get_launch_choices, "g1")["status"], "ok")
         self.assertEqual(self.backend.set_launch("g1", "a.exe", "wine"), {"status": "ok"})
