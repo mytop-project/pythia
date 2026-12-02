@@ -11,9 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import dev.droidtop.shell.gamepad.GamingHintBar
 import dev.droidtop.shell.gamepad.rememberGamingLeftMenuCursor
-import dev.droidtop.shell.gamepad.GamingLeftMenuList
-import dev.droidtop.shell.gamepad.GamingLeftMenuRow
-import dev.droidtop.shell.gamepad.GamingRunningGameRow
+import dev.droidtop.shell.gamepad.GamingMainMenuList
 import dev.droidtop.shell.gamepad.GamingLeftMenuFrame
 import dev.droidtop.shell.gamepad.LocalShellWindow
 import dev.droidtop.shell.gamepad.MenuTokens
@@ -76,33 +74,21 @@ internal fun PythiaGamingNavigation(
         },
         dialog = { _, panel -> panel() },
     ) { _, close ->
-        GamingLeftMenuList(
+        GamingMainMenuList(
             cursor = cursor,
-            rowCount = count,
-            rowKey = { if (it < offset) "running" else destinations[it - offset] },
+            destinations = destinations,
+            runningTitle = runningTitle,
+            runningLabel = "Running",
+            destinationKey = { it },
+            destinationLabel = { it },
+            isCurrent = { it == page },
             bindInput = { modifier ->
                 modifier.onPad(preview = true, mapAction = { it.gamingAction() }) { press ->
                     PadModality.padDriving()
                     dispatch(press.action, close, repeat = press.repeat)
                 }
             },
-        ) { index ->
-            val click = {
-                cursor.pressRow(index) { dispatch(it, close) }
-            }
-            val hover = { cursor.index = index }
-            if (index < offset && runningTitle != null) {
-                GamingRunningGameRow("Running", runningTitle, cursor.index == index, click, hover)
-            } else {
-                val destination = destinations[index - offset]
-                GamingLeftMenuRow(
-                    label = destination,
-                    isCurrent = destination == page,
-                    selected = cursor.index == index,
-                    onClick = click,
-                    onHover = hover,
-                )
-            }
-        }
+            press = { dispatch(it, close) },
+        )
     }
 }
