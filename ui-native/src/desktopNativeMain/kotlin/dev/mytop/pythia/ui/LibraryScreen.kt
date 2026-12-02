@@ -584,6 +584,14 @@ internal fun LibraryScreen(
     fun openQuickDownloads() = openQuickMenuAt(QuickSection.DOWNLOADS)
     val shoulderStrips = remember { ShoulderStripRegistry() }
     val shellMenus = ShellMenus(::openLeftMenu, ::openQuickMenu)
+    fun openGameUpdates() {
+        clearLibraryFilters()
+        updatesOnly = true
+        gamingNav.openSection(GamingSection.PC_GAMES)
+        returnFocus = null
+        auxiliaryPage = null
+    }
+
     fun openDownloads() {
         gamingNav.back()
         auxiliaryPage = "Downloads"
@@ -1134,6 +1142,7 @@ internal fun LibraryScreen(
                                             onOpenQuickMenu = ::openQuickMenu,
                                             onOpenQuickDownloads = ::openQuickDownloads,
                                             onOpenDownloads = ::openDownloads,
+                                            onOpenUpdates = ::openGameUpdates,
                                             onOpenLibrary = {
                                                 gamingNav.openSection(GamingSection.PC_GAMES)
                                                 auxiliaryPage = null
@@ -1542,13 +1551,7 @@ internal fun LibraryScreen(
                                         uiLog("ui: rendered Activity")
                                         keyboardSmoke.report(GamingSmokeStep.QUICK_SYSTEM_ACTIVITY)
                                     }
-                                    ActivityPage(connection, onViewUpdates = {
-                                        clearLibraryFilters()
-                                        updatesOnly = true
-                                        gamingNav.openSection(GamingSection.PC_GAMES)
-                                        returnFocus = null
-                                        auxiliaryPage = null
-                                    })
+                                    ActivityPage(connection, onViewUpdates = ::openGameUpdates)
                                 }
                                 "Accounts" -> AccountsPage(connection)
                                 "Plugins" -> PluginsPage(connection)
@@ -1756,10 +1759,7 @@ internal fun LibraryScreen(
                         onActivity = openActivity,
                         quickMenuJobs = activeJobs,
                         onViewUpdates = {
-                            clearLibraryFilters()
-                            updatesOnly = true
-                            gamingNav.openSection(GamingSection.PC_GAMES)
-                            auxiliaryPage = null
+                            openGameUpdates()
                             close()
                         },
                     )

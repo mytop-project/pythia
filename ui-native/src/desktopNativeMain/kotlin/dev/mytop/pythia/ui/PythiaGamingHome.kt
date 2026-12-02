@@ -43,6 +43,8 @@ import dev.droidtop.shell.gamepad.pc.GamingHomeStripCursor
 import dev.droidtop.shell.gamepad.pc.GamingHomeStripCard
 import dev.droidtop.shell.gamepad.pc.GamingHomeStripTab
 import dev.droidtop.shell.gamepad.pc.HomeTabKind
+import dev.droidtop.shell.gamepad.pc.HOME_NEWS_MORE_ID
+import dev.droidtop.shell.gamepad.pc.capHomeNews
 import dev.droidtop.shell.gamepad.pc.homeActivityTabs
 import dev.droidtop.shell.gamepad.keepInView
 import dev.droidtop.shell.gamepad.pc.recentGamesShelf
@@ -84,6 +86,7 @@ internal fun PythiaGamingHome(
     onFocusRestored: () -> Unit,
     onOpenGame: (String, String, Rect?, Boolean) -> Unit,
     onOpenLibrary: () -> Unit,
+    onOpenUpdates: () -> Unit,
     onOpenQuickMenu: () -> Unit,
     onOpenQuickDownloads: () -> Unit,
     onOpenDownloads: () -> Unit,
@@ -114,9 +117,9 @@ internal fun PythiaGamingHome(
             when (kind) {
                 HomeTabKind.WHATS_NEW -> GamingHomeStripTab(
                     kind.label(0),
-                    cards.orEmpty().filter { it.hasUpdate }.take(20).map { game ->
-                        GamingHomeStripCard(game.id, game.title, "Update available")
-                    },
+                    capHomeNews(cards.orEmpty().filter { it.hasUpdate }.map { game ->
+                        GamingHomeStripCard("update:${game.id}", game.title, "Update available")
+                    }) { hidden -> GamingHomeStripCard(HOME_NEWS_MORE_ID, "+$hidden more", "What's new") },
                     kind.empty,
                 )
                 HomeTabKind.DOWNLOADS -> GamingHomeStripTab(
@@ -141,7 +144,7 @@ internal fun PythiaGamingHome(
     LaunchedEffect(restoringStrip, restoreFocus) {
         if (restoringStrip) {
             shelfState.activityCursor.selectTab(0, tabs.size)
-            shelfState.activityCursor.card = tabs.first().cards.indexOfFirst { it.id == restoreFocus }.coerceAtLeast(0)
+            shelfState.activityCursor.card = tabs.first().cards.indexOfFirst { it.id == "update:$restoreFocus" }.coerceAtLeast(0)
             stripPending = true
         }
     }
@@ -167,8 +170,11 @@ internal fun PythiaGamingHome(
     OwnShoulders(stepStripTab)
     fun openStripCard(index: Int) {
         val card = tabs.getOrNull(shelfState.activityCursor.tab)?.cards?.getOrNull(index) ?: return
-        if (tabKinds.getOrNull(shelfState.activityCursor.tab) == HomeTabKind.WHATS_NEW) onOpenGame(card.id, "home-strip", null, false)
-        else onOpenDownloads()
+        when {
+            tabKinds.getOrNull(shelfState.activityCursor.tab) != HomeTabKind.WHATS_NEW -> onOpenDownloads()
+            card.id == HOME_NEWS_MORE_ID -> onOpenUpdates()
+            else -> onOpenGame(card.id.removePrefix("update:"), "home-strip", null, false)
+        }
     }
     fun rememberedIndex(row: PythiaShelf): Int? = rememberedItems[row.id]?.resolve(row.games, Card::id)
     val focused = remember(shown, focusedGame) {
