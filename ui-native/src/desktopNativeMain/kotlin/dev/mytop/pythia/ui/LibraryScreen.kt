@@ -578,8 +578,7 @@ internal fun LibraryScreen(
     }
     fun openQuickMenuAt(section: QuickSection?) {
         saveMenuReturn()
-        menus.quickStart = section
-        menus.quickOpen = true
+        menus.openQuick(section)
     }
     fun openQuickMenu() = openQuickMenuAt(null)
     fun openQuickDownloads() = openQuickMenuAt(QuickSection.DOWNLOADS)
