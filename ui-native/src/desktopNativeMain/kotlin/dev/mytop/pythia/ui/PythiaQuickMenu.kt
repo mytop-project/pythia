@@ -5,8 +5,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import dev.droidtop.shell.gamepad.GamingHintBar
-import dev.droidtop.shell.gamepad.GamingQuickMenuContents
-import dev.droidtop.shell.gamepad.GamingQuickMenuFrame
+import dev.droidtop.shell.gamepad.GamingQuickMenu
+import dev.droidtop.shell.gamepad.GamingQuickMenuSections
 import dev.droidtop.shell.gamepad.LocalShellWindow
 import dev.droidtop.shell.gamepad.QuickSection
 import dev.droidtop.shell.gamepad.input.GamepadAction
@@ -23,9 +23,17 @@ internal fun PythiaQuickMenu(
     content: @Composable (QuickSection, () -> Unit) -> Unit,
 ) {
     val window = LocalShellWindow.current
-    GamingQuickMenuFrame(
+    GamingQuickMenu(
         window = window,
         onDismiss = onDismiss,
+        openMainMenu = openLeftMenu,
+        startSection = startSection,
+        sectionState = {
+            GamingQuickMenuSections(
+                desktopQuickSections, QuickSection.SYSTEM,
+                if (downloadsActive) setOf(QuickSection.DOWNLOADS) else emptySet(),
+            )
+        },
         footer = { close ->
             GamingHintBar(
                 hints = listOf(GamepadAction.START to "Menu", GamepadAction.B to "Close"),
@@ -33,24 +41,12 @@ internal fun PythiaQuickMenu(
             )
         },
         dialog = { _, panel -> panel() },
-    ) { panelWidth, close ->
-        GamingQuickMenuContents(
-            window = window,
-            panelWidth = panelWidth,
-            sections = desktopQuickSections,
-            preferredSection = QuickSection.SYSTEM,
-            startSection = startSection,
-            close = close,
-            openMainMenu = openLeftMenu,
-            unread = if (downloadsActive) setOf(QuickSection.DOWNLOADS) else emptySet(),
-            onShortcutHandled = { PadModality.padDriving() },
-            onBack = close,
-            capturePanelFocus = true,
-            useHostHintLabels = true,
-        ) { section ->
-            Box(Modifier.weight(1f).padding(horizontal = LocalShellWindow.current.edgePadding)) {
-                content(section, close)
-            }
+        onShortcutHandled = { PadModality.padDriving() },
+        capturePanelFocus = true,
+        useHostHintLabels = true,
+    ) { section, close ->
+        Box(Modifier.weight(1f).padding(horizontal = LocalShellWindow.current.edgePadding)) {
+            content(section, close)
         }
     }
 }
