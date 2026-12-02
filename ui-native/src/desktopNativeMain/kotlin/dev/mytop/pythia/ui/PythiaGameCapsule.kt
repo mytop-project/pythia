@@ -16,9 +16,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
-import dev.droidtop.shell.gamepad.MenuTokens
-import dev.droidtop.shell.gamepad.QuickGlyph
-import dev.droidtop.shell.gamepad.QuickGlyphIcon
+import dev.droidtop.shell.gamepad.pc.CapsuleStatus
 import dev.droidtop.shell.gamepad.pc.GamingCapsuleStatusBadge
 import dev.droidtop.shell.gamepad.pc.GamingPcCapsule
 import dev.droidtop.shell.gamepad.input.GamepadAction
@@ -92,16 +90,12 @@ internal fun PythiaGameCapsule(
         },
         portraitArt = { role, artModifier -> GameCover(connection, game.id, role = role, imageModifier = artModifier) },
         badges = {
-            when {
-                game.hasUpdate -> GamingCapsuleStatusBadge("Update", MenuTokens.Affirmative, MenuTokens.OnSelected) {
-                    QuickGlyphIcon(QuickGlyph.UPDATE, MenuTokens.OnSelected, it)
-                }
-                !game.installed && game.stores.isNotEmpty() ->
-                    GamingCapsuleStatusBadge("Not installed", MenuTokens.Scrim, MenuTokens.OnSurface) {
-                        QuickGlyphIcon(QuickGlyph.DOWNLOAD, MenuTokens.OnSurface, it)
-                    }
-                else -> Unit
+            val status = when {
+                game.hasUpdate -> CapsuleStatus.UPDATE
+                !game.installed && game.stores.isNotEmpty() -> CapsuleStatus.NOT_INSTALLED
+                else -> null
             }
+            if (status != null) GamingCapsuleStatusBadge(status)
         },
     )
 }
