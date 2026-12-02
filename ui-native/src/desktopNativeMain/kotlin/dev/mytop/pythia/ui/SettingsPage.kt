@@ -39,7 +39,8 @@ internal fun SettingsPage(
     var syncResult by remember { mutableStateOf<Answer?>(null) }
     var agentStatus by remember(connection) { mutableStateOf<Answer?>(null) }
     val connectionState by connection.state.collectAsState()
-    val connected = connectionState is PythiaState.Ready
+    val backendGeneration = (connectionState as? PythiaState.Ready)?.generation
+    var agentStatusBackend by remember(connection) { mutableStateOf<Long?>(null) }
     var showWineStatus by remember(connection) { mutableStateOf(false) }
     var wineStatus by remember(connection) { mutableStateOf<Answer?>(null) }
     var wineSetupFailure by remember(connection) { mutableStateOf<Answer?>(null) }
@@ -93,6 +94,7 @@ internal fun SettingsPage(
         config = refreshedConfig
         val syncSettings = (refreshedModes as? Answer.Ok)?.fields?.get("sync") as? JsonObject
         agentStatus = if (syncSettings?.get("available")?.text() == "true") connection.call { getAgentStatus() } else null
+        agentStatusBackend = backendGeneration
     }
     fun change(onResult: (Answer?) -> Unit = { result = it }, action: suspend () -> Answer) {
         if (busy) return
@@ -107,7 +109,7 @@ internal fun SettingsPage(
             }
         }
     }
-    LaunchedEffect(connection, connected) {
+    LaunchedEffect(connection, backendGeneration) {
         connection.viewRevisions
             .map { it["modesChanged"] }
             .distinctUntilChanged()
@@ -248,7 +250,10 @@ internal fun SettingsPage(
                 Text("Sync with Droidtop", style = MaterialTheme.typography.titleMedium)
             }
             sync?.get("reason")?.text()?.takeIf(String::isNotBlank)?.let { Text(it) }
-            when (val status = agentStatus) {
+            val currentAgentStatus = agentStatus.takeIf {
+                backendGeneration != null && agentStatusBackend == backendGeneration
+            }
+            when (val status = currentAgentStatus) {
                 is Answer.Ok -> {
                     val serving = status.fields["serving"] as? JsonObject
                     val servingState = serving?.get("state")?.text()
