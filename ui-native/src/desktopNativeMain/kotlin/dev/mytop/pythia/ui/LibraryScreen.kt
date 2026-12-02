@@ -151,7 +151,7 @@ import dev.droidtop.shell.gamepad.pc.gamingPageStatus
 import dev.droidtop.shell.gamepad.pc.GamingPageStatusRow
 import dev.droidtop.shell.gamepad.pc.gamingPageReadiness
 import dev.droidtop.shell.gamepad.pc.PageStatusTone
-import dev.droidtop.shell.gamepad.pc.GAMING_PAGE_ACTIONS_KEY
+import dev.droidtop.shell.gamepad.pc.GamingPagePositions
 import dev.droidtop.shell.gamepad.pc.GamingGamePageLayout
 import dev.droidtop.shell.gamepad.pc.GamingPageActions
 import dev.droidtop.shell.gamepad.pc.gamePageHints
@@ -2369,8 +2369,9 @@ private fun GamePage(
     val detailTabs = rememberGamingPageTabsState(id)
     val detailTab = detailTabs.selected
     val detailPageState = rememberLazyListState()
+    val pagePositions = remember { GamingPagePositions(hasLeadingControl = true, hasActionStatus = true) }
     fun selectTab(index: Int) {
-        detailTabs.select(index, detailPageState)
+        detailTabs.select(index, detailPageState, pagePositions)
     }
     val configuredRunners = (detail as? TypedAnswer.Ok)?.value?.fields?.runners.orEmpty()
     val primary = primaryAction(play, configuredRunners)
@@ -2480,10 +2481,7 @@ private fun GamePage(
                 else -> null
             }
             if (target !== backFocus && coordinates.visibleMenuAnchor() == null) {
-                val visibleBand = detailPageState.layoutInfo.visibleItemsInfo
-                    .firstOrNull { it.key == GAMING_PAGE_ACTIONS_KEY }
-                // The desktop page starts with Back and the shared artwork item before the action band.
-                detailPageState.scrollToItem(visibleBand?.index ?: 2)
+                detailPageState.scrollToItem(pagePositions.actions)
             } else if (target === backFocus) {
                 detailPageState.scrollToItem(0)
             }
@@ -2579,16 +2577,14 @@ private fun GamePage(
         previousLabel = tabHintLabels(GamepadAction.L),
         nextLabel = tabHintLabels(GamepadAction.R),
         useComposeFocus = true,
-        beforeHeader = {
-            item {
-                TextButton(
-                    onClick = onBack,
-                    modifier = Modifier.focusRequester(backFocus).onFocusChanged {
-                        backFocused = it.isFocused
-                        if (it.isFocused) backWasFocused = true
-                    },
-                ) { Text(backLabel) }
-            }
+        leadingControl = {
+            TextButton(
+                onClick = onBack,
+                modifier = Modifier.focusRequester(backFocus).onFocusChanged {
+                    backFocused = it.isFocused
+                    if (it.isFocused) backWasFocused = true
+                },
+            ) { Text(backLabel) }
         },
         hero = {
             if (game != null) {
@@ -2690,29 +2686,26 @@ private fun GamePage(
                 TextButton(enabled = !busy, onClick = { confirmWineSetup = true }) { Text("Set up Windows games…") }
             }
         },
-        afterActions = {
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (runningQuittable == true) Button(enabled = !busy && !refreshingControls && runningStatusError == null, onClick = quit@{
-                        if (busy || refreshingControls || runningStatusError != null || runningQuittable != true) return@quit
-                        busy = true
-                        gameActionResult = null
-                        scope.launch {
-                            try {
-                                val stopped = connection.call { quitGame(id).asAnswer() }
-                                if (stopped is Answer.Ok) quitRequest = stopped
-                                gameActionResult = stopped to "Quit requested."
-                                reload()
-                            } finally { busy = false }
-                        }
-                    }) { Text(if (quitRequest != null) "Request quit again" else "Quit game") }
-                }
-                if (runningQuittable == false && runningStatusError == null) {
-                    Text("This game is running. Quit it from the game or its launcher.")
-                }
-                gameActionResult?.let { (answer, message) -> AnswerMessage(answer, message) }
-
+        actionStatus = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (runningQuittable == true) Button(enabled = !busy && !refreshingControls && runningStatusError == null, onClick = quit@{
+                    if (busy || refreshingControls || runningStatusError != null || runningQuittable != true) return@quit
+                    busy = true
+                    gameActionResult = null
+                    scope.launch {
+                        try {
+                            val stopped = connection.call { quitGame(id).asAnswer() }
+                            if (stopped is Answer.Ok) quitRequest = stopped
+                            gameActionResult = stopped to "Quit requested."
+                            reload()
+                        } finally { busy = false }
+                    }
+                }) { Text(if (quitRequest != null) "Request quit again" else "Quit game") }
             }
+            if (runningQuittable == false && runningStatusError == null) {
+                Text("This game is running. Quit it from the game or its launcher.")
+            }
+            gameActionResult?.let { (answer, message) -> AnswerMessage(answer, message) }
         },
     ) {
         when (val d = detail) {
