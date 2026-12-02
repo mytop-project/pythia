@@ -27,7 +27,7 @@ internal fun DeviceSyncDialog(connection: PythiaConnection, deviceId: String, de
             val rows = response.fields["rows"] as? JsonArray
             val complete = rows != null && rows.all { item ->
                 val row = item as? JsonObject
-                !row?.get("what")?.text().isNullOrBlank() &&
+                row?.get("what")?.text().isNullOrBlank().not() &&
                     (row?.get("syncs") as? JsonPrimitive)?.booleanOrNull != null
             }
             if (complete) {

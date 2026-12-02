@@ -2516,7 +2516,27 @@ class Backend:
             "error_console": self._error_console or settings.sio.read_bool_setting("error_console", False),
             "log_level": logging.getLevelName(logger.level).lower(),
             "start_at_sign_in": autostart.enabled(),
+            "library_names_under_images": settings.sio.read_bool_setting("library_names_under_images", True),
+            "library_card_size": settings.read_setting("library_card_size") or "STANDARD",
         }
+
+    @method("string", returns="answer")
+    @_guarded
+    def set_library_card_size(self, size: str):
+        from pythia import settings
+
+        if size not in {"SMALLEST", "SMALL", "STANDARD", "LARGE", "LARGEST"}:
+            return {"status": "error", "message": "Unknown library card size."}
+        settings.write_setting("library_card_size", size)
+        return {"status": "ok"}
+
+    @method("boolean", returns="answer")
+    @_guarded
+    def set_library_names_under_images(self, enabled: bool):
+        from pythia import settings
+
+        settings.write_setting("library_names_under_images", enabled)
+        return {"status": "ok"}
 
     @method("boolean", returns="answer")
     @_guarded

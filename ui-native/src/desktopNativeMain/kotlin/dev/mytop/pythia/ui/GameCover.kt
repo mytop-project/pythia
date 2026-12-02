@@ -1,14 +1,20 @@
 package dev.mytop.pythia.ui
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import dev.droidtop.lib.ui.contract.Answer
+import dev.droidtop.shell.gamepad.pc.GamingCapsuleArtwork
+import dev.droidtop.shell.gamepad.pc.isWideArt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jetbrains.skia.Image as SkiaImage
@@ -30,6 +36,12 @@ internal fun GameCover(
     imageLabel: String? = null,
     expectedUri: String? = null,
     onGalleryChanged: (() -> Unit)? = null,
+    imageModifier: Modifier = Modifier.heightIn(max = if (thumbnail) 56.dp else 200.dp),
+    contentScale: ContentScale = ContentScale.Fit,
+    onImageUnavailable: (() -> Unit)? = null,
+    alignment: Alignment = Alignment.Center,
+    onImageWidth: ((Float) -> Unit)? = null,
+    wholeIfWide: Boolean = false,
 ) {
     var cover by remember(connection, gameId, thumbnail, role, expectedUri) { mutableStateOf<ImageBitmap?>(null) }
     var loading by remember(connection, gameId, thumbnail, role, expectedUri) { mutableStateOf(true) }
@@ -60,8 +72,21 @@ internal fun GameCover(
         loading = false
     }
     val bitmap = cover
+    LaunchedEffect(loading, bitmap) {
+        if (!loading && bitmap == null) onImageUnavailable?.invoke()
+        if (bitmap != null) onImageWidth?.invoke(bitmap.width.toFloat())
+    }
     when {
-        bitmap != null -> Image(bitmap, contentDescription = imageLabel, modifier = Modifier.heightIn(max = if (thumbnail) 56.dp else 200.dp))
+        bitmap != null && wholeIfWide && isWideArt(bitmap.width.toFloat(), bitmap.height.toFloat()) ->
+            Box(imageModifier) {
+                GamingCapsuleArtwork(
+                    wide = true,
+                    backgroundArt = { Image(bitmap, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop) },
+                ) { scale ->
+                    Image(bitmap, imageLabel, Modifier.fillMaxSize(), contentScale = scale, alignment = alignment)
+                }
+            }
+        bitmap != null -> Image(bitmap, contentDescription = imageLabel, modifier = imageModifier, contentScale = contentScale, alignment = alignment)
         imageLabel != null && loading -> LoadingStatus("Loading image…")
         moved && onGalleryChanged != null -> androidx.compose.foundation.layout.Column {
             Text("The screenshot list changed.")

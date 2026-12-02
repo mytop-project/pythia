@@ -2081,6 +2081,26 @@
       "returns": "answer"
     },
     {
+      "name": "set_library_card_size",
+      "params": [
+        {
+          "name": "size",
+          "type": "string"
+        }
+      ],
+      "returns": "answer"
+    },
+    {
+      "name": "set_library_names_under_images",
+      "params": [
+        {
+          "name": "enabled",
+          "type": "boolean"
+        }
+      ],
+      "returns": "answer"
+    },
+    {
       "name": "set_log_level",
       "params": [
         {

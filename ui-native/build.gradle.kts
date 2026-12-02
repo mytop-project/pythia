@@ -1,3 +1,6 @@
+import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
+import org.jetbrains.kotlin.konan.target.Family
+
 plugins {
     kotlin("multiplatform") version "2.4.20"
     id("org.jetbrains.kotlin.plugin.compose") version "2.4.20"
@@ -16,6 +19,16 @@ kotlin {
     desktopNative {
         binaries.executable {
             entryPoint = "dev.mytop.pythia.ui.main"
+        }
+    }
+
+    // The Compose Native artifact publishes a separate SDL binding for each target.
+    // Keep SDL types in those compilations rather than exposing them to desktopNativeMain metadata.
+    targets.withType<KotlinNativeTarget>().configureEach {
+        val searchAdapter = if (konanTarget.family == Family.LINUX) "linuxSearch" else "portableSearch"
+        compilations.named("main") {
+            defaultSourceSet.kotlin.srcDir("src/sdlControllerMain/kotlin")
+            defaultSourceSet.kotlin.srcDir("src/$searchAdapter/kotlin")
         }
     }
 

@@ -174,11 +174,16 @@ internal fun DevicesPage(
                 pickingComputer?.let { LoadingStatus("Contacting $it…") }
                 val fields = (status as? Answer.Ok)?.fields
                 val state = fields?.get("state")?.text()
-                if (status is Answer.Ok && !state.isFinishedPairing()) {
-                    (fields?.get("code") ?: (invitation as? Answer.Ok)?.fields?.get("code"))?.text()
-                        ?.takeIf { it.isNotBlank() }?.let { code ->
-                            SelectionContainer { Text(code, style = MaterialTheme.typography.headlineLarge) }
-                        }
+                val currentCode = fields?.get("code")?.text()?.takeIf(String::isNotBlank)
+                val codeOfferWaiting = mode == "code" && status is Answer.Ok && (state == null || state == "waiting")
+                val visibleCode = when {
+                    state == "comparing" && !confirming -> currentCode
+                    codeOfferWaiting -> currentCode
+                        ?: (invitation as? Answer.Ok)?.fields?.get("code")?.text()?.takeIf(String::isNotBlank)
+                    else -> null
+                }
+                visibleCode?.let {
+                    SelectionContainer { Text(it, style = MaterialTheme.typography.headlineLarge) }
                 }
                 fields?.get("name")?.text()?.let { Text(it) }
                 when (state) {
@@ -188,6 +193,7 @@ internal fun DevicesPage(
                     "finishing" -> Text("Waiting for the other device…")
                     "comparing" -> {
                         if (confirming) LoadingStatus("Waiting for pairing to finish…")
+                        else if (currentCode == null) LoadingStatus("Waiting for the comparison code…")
                         else {
                             Text("Do both screens show this code?")
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -219,7 +225,7 @@ internal fun DevicesPage(
                     else -> when {
                         status == null -> LoadingStatus("Starting pairing…")
                         status !is Answer.Ok -> Unit
-                        mode == "code" -> {
+                        codeOfferWaiting -> {
                             val places = invitation.rows("places").mapNotNull { place ->
                                 val address = place["address"]?.text()?.takeIf(String::isNotBlank) ?: return@mapNotNull null
                                 address to place["label"]?.text().orEmpty()
@@ -246,7 +252,8 @@ internal fun DevicesPage(
                                 }
                             }
                         }
-                        else -> Text("Open pairing on the other device. To pair another computer from here, choose Find computers.")
+                        mode == "compare" -> Text("Open pairing on the other device. To pair another computer from here, choose Find computers.")
+                        else -> LoadingStatus("Waiting for pairing status…")
                     }
                 }
             }
@@ -524,7 +531,7 @@ internal fun SaveBackupsPage(
         if (gameId != null) {
             when (val detail = connection.gameDetail(gameId)) {
                 is TypedAnswer.Ok -> {
-                    currentGameKeys = detail.value.saveKeys.orEmpty().toSet()
+                    currentGameKeys = detail.value.fields.saveKeys.orEmpty().toSet()
                     gameLookupError = null
                 }
                 is TypedAnswer.Other -> gameLookupError = detail.answer
@@ -536,6 +543,7 @@ internal fun SaveBackupsPage(
     }
     LaunchedEffect(connection) { refreshBackups() }
     val backups = answer.rows("backups")
+    val canUseBackupList = refreshError == null && gameLookupError == null
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             onBack?.let { TextButton(onClick = it) { Text("Back to game") } }
@@ -543,6 +551,7 @@ internal fun SaveBackupsPage(
                 TextButton(enabled = !busy, onClick = { if (working == null) showAll() }) { Text("Show all backups") }
             }
             Text("Save backups", style = MaterialTheme.typography.titleLarge)
+            Text("If saves conflict during sync, choose which device’s saves to keep. Restoring a backup is a separate action.")
             if (gameId == null) {
                 OutlinedTextField(query, { query = it }, label = { Text("Find backups by game") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             } else {
@@ -612,7 +621,7 @@ internal fun SaveBackupsPage(
         } else {
             backups.filter { it["key"]?.text().orEmpty() in currentGameKeys }
         }
-        if (answer is Answer.Ok && gameLookupError == null && visibleBackups.isEmpty()) item {
+        if (answer is Answer.Ok && canUseBackupList && visibleBackups.isEmpty()) item {
             Text(when {
                 gameId != null -> "No save backups for this game."
                 backups.isEmpty() -> "No kept save copies yet."
@@ -629,7 +638,7 @@ internal fun SaveBackupsPage(
                 Text(copy["game"]?.text() ?: "Game saves", style = MaterialTheme.typography.titleMedium)
                 Text(listOf("system", "last_snapshot", "state", "size").mapNotNull { copy[it]?.text()?.takeIf(String::isNotBlank) }.joinToString(" · "))
                 val canRestore = copy["key"]?.text().orEmpty().isNotBlank() && copy["path"]?.text().orEmpty().isNotBlank()
-                TextButton(enabled = !busy && refreshError == null && canRestore, onClick = { restoring = copy }) { Text("Restore this copy") }
+                TextButton(enabled = !busy && canUseBackupList && canRestore, onClick = { restoring = copy }) { Text("Restore this copy") }
                 if (!canRestore) Text("This copy has no game or file location recorded.")
             }
         }
@@ -648,7 +657,7 @@ internal fun SaveBackupsPage(
         }
         val copyKey = copy["key"]?.text().orEmpty()
         val copyPath = copy["path"]?.text().orEmpty()
-        val copyCurrent = refreshError == null && backups.any {
+        val copyCurrent = canUseBackupList && (gameId == null || copyKey in currentGameKeys) && backups.any {
             it["key"]?.text() == copyKey && it["path"]?.text() == copyPath
         }
         AlertDialog(onDismissRequest = { if (!busy) restoring = null }, title = { Text(restoreTitle) },
@@ -656,8 +665,8 @@ internal fun SaveBackupsPage(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (completed == null) Text("This replaces the current saves for ${copy["game"]?.text() ?: "this game"}. Pythia keeps the current saves as another copy first.")
                     if (completed == null && !busy && !copyCurrent) {
-                        Text(if (refreshError != null) "Close this dialog and refresh the backup list before restoring."
-                            else "This copy is no longer in the backup list.")
+                        Text(if (!canUseBackupList) "Close this dialog and refresh the backups before restoring."
+                            else "This copy is no longer listed here.")
                     }
                     val copyDetails = listOf("system", "last_snapshot", "size")
                         .mapNotNull { copy[it]?.text()?.takeIf(String::isNotBlank) }.joinToString(" · ")

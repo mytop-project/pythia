@@ -1,7 +1,12 @@
 package dev.mytop.pythia.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -13,21 +18,85 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.input.key.*
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import dev.droidtop.lib.ui.contract.Answer
+import dev.droidtop.lib.ui.format.GamingSearch
+import dev.droidtop.lib.ui.format.gamingLibrarySort
 import dev.droidtop.lib.ui.format.ValueFormat
-import dev.droidtop.shell.gamepad.rowFocus
+import dev.droidtop.shell.gamepad.EsDeHelpRowSlot
+import dev.droidtop.shell.gamepad.esDeHelpRowOwner
+import dev.droidtop.shell.gamepad.GamingDetailSurface
+import dev.droidtop.shell.gamepad.Corners
+import dev.droidtop.shell.gamepad.GamingLaunchFailure
+import dev.droidtop.shell.gamepad.GamingMenuPanel
+import dev.droidtop.shell.gamepad.MenuTokens
+import dev.droidtop.shell.gamepad.input.onPad
+import dev.droidtop.shell.gamepad.input.ShellMenus
+import dev.droidtop.shell.gamepad.GamingHintBar
+import dev.droidtop.shell.gamepad.LocalGamingHintLabels
+import dev.droidtop.shell.gamepad.GamingSearchField
+import dev.droidtop.shell.gamepad.QuickSection
+import dev.droidtop.shell.gamepad.GamingFactRow
+import dev.droidtop.shell.gamepad.GamingRowSubtitle
+import dev.droidtop.shell.gamepad.GamingRowTitle
+import dev.droidtop.shell.gamepad.gamingMetadataFacts
+import dev.droidtop.shell.gamepad.GamingShellFrame
+import dev.droidtop.shell.gamepad.HelpRowClaim
+import dev.droidtop.shell.gamepad.HelpRowOwner
+import dev.droidtop.shell.gamepad.gamingLaunchInput
+import dev.droidtop.shell.gamepad.GamingLaunchScreen
+import dev.droidtop.shell.gamepad.GamingSection
+import dev.droidtop.shell.gamepad.ShellBackStack
+import dev.droidtop.shell.gamepad.Space
+import dev.droidtop.shell.gamepad.ShellChip
+import dev.droidtop.shell.gamepad.rememberGridPad
+import dev.droidtop.shell.gamepad.gridDirection
+import dev.droidtop.shell.gamepad.input.GamepadAction
+import dev.droidtop.shell.gamepad.input.PadModality
+import dev.droidtop.shell.gamepad.requestFocusWhenAttached
+import dev.droidtop.shell.gamepad.pc.CardSize
+import dev.droidtop.shell.gamepad.pc.GamingLibraryEmptyState
+import dev.droidtop.shell.gamepad.pc.GamingLibraryGrid
+import dev.droidtop.shell.gamepad.pc.GridFollow
+import dev.droidtop.shell.gamepad.pc.GRID_FOLLOW_MS
+import dev.droidtop.shell.gamepad.pc.capsuleWidth
+import dev.droidtop.shell.gamepad.LocalShellWindow
+import dev.droidtop.shell.gamepad.pc.GamingPageActionBand
+import dev.droidtop.shell.gamepad.QuickGlyph
+import dev.droidtop.shell.gamepad.QuickGlyphIcon
+import dev.droidtop.shell.gamepad.pc.GamingPageHero
+import dev.droidtop.shell.gamepad.pc.GamingEmptyPageTab
+import dev.droidtop.shell.gamepad.pc.GamingPageStatus
+import dev.droidtop.shell.gamepad.pc.GamingPageStatusRow
+import dev.droidtop.shell.gamepad.pc.PageStatusTone
+import dev.droidtop.shell.gamepad.keepInView
+import dev.droidtop.shell.gamepad.pc.GAMING_PAGE_ACTIONS_KEY
+import dev.droidtop.shell.gamepad.pc.GamingPageList
+import dev.droidtop.shell.gamepad.pc.gamingPageHeader
+import dev.droidtop.shell.gamepad.pc.gamingPageTabs
+import dev.droidtop.shell.gamepad.pc.handleGamingPageShortcut
+import dev.droidtop.shell.gamepad.pc.PageTab
+import dev.droidtop.shell.gamepad.pc.pageTabIndex
+import dev.droidtop.shell.gamepad.pc.PageButton
+import dev.droidtop.shell.gamepad.pc.StripFact
 import dev.mytop.pythia.ui.backend.Card
 import dev.mytop.pythia.ui.backend.GetGameDetailResult
+import dev.mytop.pythia.ui.backend.GameFields
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.conflate
@@ -43,6 +112,7 @@ private enum class LibrarySort(val label: String) {
     Title("Title"),
     RecentlyPlayed("Recently played"),
     MostPlayed("Most played"),
+    Playtime("Playtime"),
 }
 
 /** The native library calls the existing core; it never opens game files or guesses an action's result. */
@@ -50,14 +120,34 @@ private enum class LibrarySort(val label: String) {
 @OptIn(ExperimentalLayoutApi::class)
 fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = false) {
     val state by connection.state.collectAsState()
+    val libraryScope = rememberCoroutineScope()
+    val libraryFeed = remember(connection, libraryScope) { PythiaGamingLibraryFeed(connection, libraryScope) }
+    val libraryCards = libraryFeed.cards(state)
     val connected = state is PythiaState.Ready
     var page by remember { mutableStateOf(if (startInDiagnostics) "Diagnostics" else "Library") }
     var codePairingRequest by remember(connection, connected) { mutableStateOf<Answer?>(null) }
     var submittingPairingCode by remember(connection, connected) { mutableStateOf(false) }
     val pairingScope = key(connection, connected) { rememberCoroutineScope() }
     var startupConfigRead by remember(connection) { mutableStateOf(false) }
-    var selected by remember { mutableStateOf<String?>(null) }
-    var query by remember { mutableStateOf("") }
+    val gamingNav = remember { ShellBackStack(GamingSection.PC_GAMES) }
+    var homeFocusShelfId by remember(connection) { mutableStateOf<String?>(null) }
+    val homeShelves = remember(connection) { PythiaHomeShelfState() }
+    val selected = gamingNav.detailId
+    var pendingPlayId by remember { mutableStateOf<String?>(null) }
+    var detailOrigin by remember { mutableStateOf<Rect?>(null) }
+    var leavingDetail by remember { mutableStateOf(false) }
+    fun closeGame() {
+        pendingPlayId = null
+        leavingDetail = false
+        detailOrigin = null
+        gamingNav.back()
+        page = if (gamingNav.section == GamingSection.HOME) "Home" else "Library"
+    }
+    fun requestDetailBack() {
+        pendingPlayId = null
+        if (detailOrigin == null) closeGame() else leavingDetail = true
+    }
+    var query by remember { mutableStateOf(TextFieldValue()) }
     var installed by remember { mutableStateOf(false) }
     var favourites by remember { mutableStateOf(false) }
     var updatesOnly by remember { mutableStateOf(false) }
@@ -73,16 +163,55 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
     var collectionRefresh by remember(connection) { mutableIntStateOf(0) }
     var managingCollections by remember(connection, connected) { mutableStateOf(false) }
     var sort by remember { mutableStateOf(LibrarySort.Title) }
-    var sortMenu by remember { mutableStateOf(false) }
-    val libraryScroll = rememberLazyListState()
+    var cardSize by remember(connection) { mutableStateOf(CardSize.STANDARD) }
+    var namesUnderImages by remember(connection) { mutableStateOf(true) }
+    var savesCardSize by remember(connection) { mutableStateOf(false) }
+    var savesNamesUnderImages by remember(connection) { mutableStateOf(false) }
+    var savingDisplayPreference by remember(connection) { mutableStateOf(false) }
+    var displayPreferenceError by remember(connection) { mutableStateOf<Answer?>(null) }
+    fun changeDisplayPreference(persist: Boolean, save: suspend () -> Answer, apply: () -> Unit) {
+        if (!startupConfigRead || savingDisplayPreference) return
+        displayPreferenceError = null
+        if (!persist) {
+            apply()
+            return
+        }
+        savingDisplayPreference = true
+        pairingScope.launch {
+            try {
+                val result = save()
+                if (result is Answer.Ok) apply() else displayPreferenceError = result
+            } finally {
+                savingDisplayPreference = false
+            }
+        }
+    }
+    val libraryScroll = rememberLazyGridState()
+    val libraryPad = rememberGridPad(libraryScroll)
     val searchFocus = remember { FocusRequester() }
+    val emptyLibraryActionFocus = remember { FocusRequester() }
     var returnFocus by remember { mutableStateOf<String?>(null) }
     var focusedLibraryGame by remember { mutableStateOf<String?>(null) }
+    var focusedLibraryCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    fun openLibraryGame(id: String, origin: Rect?, playNow: Boolean) {
+        pendingPlayId = id.takeIf { playNow }
+        detailOrigin = origin
+        leavingDetail = false
+        returnFocus = id
+        gamingNav.openSection(GamingSection.PC_GAMES)
+        gamingNav.openDetail(id)
+    }
     var focusSearchOnReturn by remember { mutableStateOf(false) }
     var saveSearch by remember { mutableStateOf("") }
     var saveKeys by remember { mutableStateOf(emptySet<String>()) }
     var downloadFolder by remember(connection) { mutableStateOf("") }
-    val search = query.trim()
+    val gridFollow = remember { GridFollow() }
+    val searchClock = remember { kotlin.time.TimeSource.Monotonic.markNow() }
+    var search by remember { mutableStateOf("") }
+    LaunchedEffect(query.text) {
+        delay(GRID_FOLLOW_MS)
+        gridFollow.due(searchClock.elapsedNow().inWholeMilliseconds)?.let { search = it }
+    }
     var automaticUpdate by remember(connection) { mutableStateOf<Answer.Ok?>(null) }
     var dismissedUpdate by remember(connection) { mutableStateOf<String?>(null) }
     var updateChannelRevision by remember(connection) { mutableIntStateOf(0) }
@@ -100,7 +229,9 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
         }
     }
     val clearLibraryFilters = {
-        query = ""
+        gridFollow.flush()
+        query = TextFieldValue()
+        search = ""
         installed = false
         favourites = false
         updatesOnly = false
@@ -137,6 +268,12 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
         if (connected && !startupConfigRead) {
             val config = connection.call { getUiConfig() } as? Answer.Ok
             if (config != null) {
+                val savedSize = config.fields["library_card_size"]?.text()
+                savesCardSize = savedSize != null
+                cardSize = CardSize.entries.firstOrNull { it.name == savedSize } ?: CardSize.STANDARD
+                val savedNames = (config.fields["library_names_under_images"] as? JsonPrimitive)?.booleanOrNull
+                savesNamesUnderImages = savedNames != null
+                namesUnderImages = savedNames ?: true
                 startupConfigRead = true
                 if (config.fields["error_console"]?.text() == "true" && page == "Library" && selected == null) {
                     page = "Diagnostics"
@@ -147,335 +284,645 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
     LaunchedEffect(search, installed, favourites, updatesOnly, unidentifiedOnly, sort, systemFilter, platformFilter, storeFilter, runnerFilter, collectionFilter) {
         libraryScroll.scrollToItem(0)
     }
-    Column(Modifier.fillMaxSize().padding(16.dp).onPreviewKeyEvent {
-        if (it.type == KeyEventType.KeyDown && it.key == Key.Escape && selected != null) {
-            if (page == "Save backups") page = "Library" else selected = null
-            true
-        } else false
-    }, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        LibraryNavigation(page) { destination ->
-            if (destination != "Library" || selected == null) returnFocus = null
-            page = destination
-            selected = null
-            saveSearch = ""
-            saveKeys = emptySet()
+    val shellFocusAnchor = remember { FocusRequester() }
+    val pageFocus = remember { FocusRequester() }
+    val menuButtonFocus = remember { FocusRequester() }
+    var navigationOpen by remember { mutableStateOf(false) }
+    var quickMenuOpen by remember { mutableStateOf(false) }
+    var menuReturnPage by remember { mutableStateOf<Pair<String, String?>?>(null) }
+    var savedPageFocus by remember { mutableStateOf(false) }
+    val shellMenuOpen = navigationOpen || (connected && quickMenuOpen)
+    fun saveMenuReturn() {
+        if (shellMenuOpen) return
+        menuReturnPage = page to selected
+        savedPageFocus = pageFocus.saveFocusedChild()
+    }
+    fun openLeftMenu() {
+        saveMenuReturn()
+        quickMenuOpen = false
+        navigationOpen = true
+    }
+    fun openQuickMenu() {
+        saveMenuReturn()
+        navigationOpen = false
+        quickMenuOpen = true
+    }
+    val shellMenus = ShellMenus(::openLeftMenu, ::openQuickMenu)
+    LaunchedEffect(shellMenuOpen) {
+        if (shellMenuOpen) return@LaunchedEffect
+        val returnPage = menuReturnPage ?: return@LaunchedEffect
+        menuReturnPage = null
+        if (returnPage == (page to selected) && !(savedPageFocus && pageFocus.restoreFocusedChild())) {
+            requestFocusWhenAttached(menuButtonFocus, "Gaming Mode menu")
         }
-        val updateVersion = automaticUpdate?.fields?.get("version")?.text()
-        if (connected && page != "Settings" && updateVersion != null && updateVersion != dismissedUpdate) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    "Pythia $updateVersion is available.",
-                    modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
-                )
-                TextButton(onClick = {
-                    dismissedUpdate = updateVersion
-                    selected = null
-                    page = "Settings"
-                }) { Text("Review update") }
-                TextButton(onClick = { dismissedUpdate = updateVersion }) { Text("Dismiss") }
-            }
+    }
+    fun openActivity() {
+        gamingNav.back()
+        page = "Activity"
+    }
+    fun goBackFromDetail() {
+        if (page == "Save backups") page = "Library" else requestDetailBack()
+    }
+    var launchPresentation by remember(connection, selected) { mutableStateOf<LaunchPresentation?>(null) }
+    Box(Modifier.fillMaxSize().gamingLaunchInput(
+        showing = launchPresentation != null,
+        isBack = { event ->
+            val action = event.gamingAction()
+            action == GamepadAction.B || action == GamepadAction.BACK
+        },
+        dismiss = { launchPresentation = null },
+    ).onPad(preview = true, mapAction = { it.gamingAction() }) { press ->
+        if (navigationOpen || quickMenuOpen) return@onPad false
+        when (press.action) {
+            GamepadAction.START, GamepadAction.R2 ->
+                return@onPad shellMenus.handle(press.action, quickAvailable = connected)
+            GamepadAction.B, GamepadAction.BACK -> if (selected != null) goBackFromDetail() else return@onPad false
+            else -> return@onPad false
         }
-        when (val s = state) {
-            PythiaState.Connecting -> LoadingStatus("Connecting to Pythia…")
-            is PythiaState.Unavailable -> {
-                Text("Pythia is disconnected", style = MaterialTheme.typography.titleMedium)
-                Text(s.reason, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                Text("Pythia reconnects automatically.")
-                Button(onClick = connection::retryNow) { Text("Try again") }
+        true
+    }) {
+        Column(
+            Modifier.fillMaxSize().focusRequester(pageFocus).focusGroup().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            PythiaGamingNavigationButton(page, ::openLeftMenu, Modifier.focusRequester(menuButtonFocus)) {
+                if (connected && page != "Home") PythiaGamingActivity(connection, ::openActivity)
             }
-            is PythiaState.Ready -> when (page) {
-                "Library" -> if (selected != null) key(selected) {
-                    val gameId = selected!!
-                    val knownCover = remember(s.games, gameId) {
-                        (s.games as? TypedAnswer.Ok)?.value?.games
-                            ?.firstOrNull { it.id == gameId }?.art?.contains("cover") == true
+            val updateVersion = automaticUpdate?.fields?.get("version")?.text()
+            if (connected && page != "Settings" && updateVersion != null && updateVersion != dismissedUpdate) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Pythia $updateVersion is available.",
+                        modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                    TextButton(onClick = {
+                        dismissedUpdate = updateVersion
+                        gamingNav.back()
+                        page = "Settings"
+                    }) { Text("Review update") }
+                    TextButton(onClick = { dismissedUpdate = updateVersion }) { Text("Dismiss") }
+                }
+            }
+            val window = LocalShellWindow.current
+            val helpClaim = if (page == "Home") HelpRowClaim.SCREEN else HelpRowClaim.NONE
+            GamingShellFrame(
+                screenKey = page,
+                focusAnchor = shellFocusAnchor,
+                helpOwner = if (connected) {
+                    esDeHelpRowOwner(showHints = true, touchFirst = window.touchFirst, claim = helpClaim)
+                } else HelpRowOwner.NONE,
+                helpClaim = helpClaim,
+                helpSlot = EsDeHelpRowSlot.esDeDefault(window.portrait),
+                helpRow = { background ->
+                    val focusedCard = focusedLibraryGame
+                        ?.takeIf { page == "Library" && selected == null }
+                        ?.let { id -> libraryCards?.firstOrNull { it.id == id } }
+                    val hints = buildList {
+                        if (focusedCard != null) add(GamepadAction.A to "Open")
+                        if (focusedCard?.installed == true) add(GamepadAction.X to "Play now")
+                        add(GamepadAction.R2 to "Quick Menu")
+                        if (selected != null) add(GamepadAction.B to "Back")
                     }
-                    GamePage(connection, gameId, knownCover, onBack = { selected = null }, onRemoved = {
-                        returnFocus = null
-                        focusSearchOnReturn = true
-                        selected = null
-                    }, onActivity = { selected = null; page = "Activity" }, onFindBackups = { title, keys ->
-                        saveSearch = title
-                        saveKeys = keys
-                        page = "Save backups"
-                    })
-                } else {
-                    OutlinedTextField(value = query, onValueChange = { query = it }, label = { Text("Search games") },
-                        singleLine = true, modifier = Modifier.fillMaxWidth().focusRequester(searchFocus))
-                    LaunchedEffect(focusSearchOnReturn) {
-                        if (focusSearchOnReturn) {
-                            searchFocus.requestFocus()
-                            focusSearchOnReturn = false
+                    GamingHintBar(
+                        hints = hints,
+                        press = { action ->
+                            when (action) {
+                                GamepadAction.A, GamepadAction.X -> if (focusedCard != null &&
+                                    (action == GamepadAction.A || focusedCard.installed)
+                                ) {
+                                    openLibraryGame(
+                                        focusedCard.id,
+                                        focusedLibraryCoordinates.visibleBoundsInRoot(),
+                                        playNow = action == GamepadAction.X,
+                                    )
+                                }
+                                GamepadAction.R2 -> openQuickMenu()
+                                GamepadAction.B -> goBackFromDetail()
+                                else -> Unit
+                            }
+                        },
+                        background = background,
+                    )
+                },
+                status = {},
+                // Home and Library share unkeyed selection state. Their detail transition already animates navigation.
+                animateScreenChanges = false,
+                menus = shellMenus,
+            ) { screenKey ->
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    when (val s = state) {
+                        PythiaState.Connecting -> LoadingStatus("Connecting to Pythia…")
+                        is PythiaState.Unavailable -> {
+                            Text("Pythia is disconnected", style = MaterialTheme.typography.titleMedium)
+                            Text(s.reason, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                            Text("Pythia reconnects automatically.")
+                            Button(onClick = connection::retryNow) { Text("Try again") }
                         }
-                    }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(installed, { installed = !installed }, label = { Text("Installed") })
-                        FilterChip(favourites, { favourites = !favourites }, label = { Text("Favourites") })
-                        FilterChip(updatesOnly, { updatesOnly = !updatesOnly }, label = { Text("Updates available") })
-                        FilterChip(unidentifiedOnly, { unidentifiedOnly = !unidentifiedOnly }, label = { Text("Not identified") })
-                        Box {
-                            TextButton(onClick = { sortMenu = true }) { Text("Sort by ${sort.label}") }
-                            DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                                LibrarySort.entries.forEach { choice ->
-                                    DropdownMenuItem(
-                                        text = { Text(choice.label) },
-                                        onClick = {
-                                            sort = choice
-                                            sortMenu = false
+                        is PythiaState.Ready -> when (screenKey) {
+                            "Home" -> {
+                                val games = s.games
+                                if (games is TypedAnswer.Other) {
+                                    AnswerMessage(games.answer)
+                                    TextButton(onClick = connection::refreshGames) { Text("Retry loading games") }
+                                } else {
+                                    PythiaGamingHome(
+                                        connection, libraryCards, cardSize, namesUnderImages,
+                                        shelfState = homeShelves,
+                                        restoreFocus = gamingNav.focusHere,
+                                        restoreShelfId = homeFocusShelfId,
+                                        onFocusRestored = { gamingNav.rememberFocus(null) },
+                                        onOpenGame = { gameId, shelfId, origin, playNow ->
+                                            pendingPlayId = gameId.takeIf { playNow }
+                                            detailOrigin = origin
+                                            leavingDetail = false
+                                            homeFocusShelfId = shelfId
+                                            gamingNav.openSection(GamingSection.HOME)
+                                            gamingNav.rememberFocus(gameId)
+                                            gamingNav.openDetail(gameId)
+                                            page = "Library"
                                         },
-                                        modifier = Modifier.semantics { this.selected = choice == sort },
+                                        onOpenQuickMenu = ::openQuickMenu,
+                                        onOpenActivity = ::openActivity,
+                                        onOpenLibrary = {
+                                            gamingNav.openSection(GamingSection.PC_GAMES)
+                                            page = "Library"
+                                        },
                                     )
                                 }
                             }
-                        }
-                        TextButton(enabled = !s.refreshingGames, onClick = connection::refreshGames) {
-                            Text(
-                                when {
-                                    s.refreshingGames -> "Refreshing…"
-                                    s.games is TypedAnswer.Other -> "Retry loading games"
-                                    s.gamesRefreshError != null -> "Retry refresh"
-                                    else -> "Refresh"
-                                },
-                            )
-                        }
-                    }
-                    s.gamesRefreshError?.let {
-                        Text(
-                            if (s.refreshingGames) "Retrying refresh. Showing the last loaded library."
-                            else "Could not refresh. Showing the last loaded library.",
-                            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                        )
-                        AnswerMessage(it)
-                    }
-                    when (val answer = s.games) {
-                        null -> LoadingStatus("Reading your library…")
-                        is TypedAnswer.Other -> AnswerMessage(answer.answer)
-                        is TypedAnswer.Ok -> {
-                            LaunchedEffect(answer.value.version) { uiLog("ui: rendered library games=${answer.value.games.size}") }
-                            val platforms = remember(answer.value) { libraryFilterOptions(answer.value.games.flatMap { it.platforms }) }
-                            val systems = remember(answer.value) { libraryFilterOptions(answer.value.games.flatMap { it.systems }) }
-                            var systemNames by remember(connection) { mutableStateOf(emptyMap<String, String>()) }
-                            var systemNamesFailed by remember(connection) { mutableStateOf(false) }
-                            var systemNamesRetry by remember(connection) { mutableIntStateOf(0) }
-                            LaunchedEffect(connection, answer.value.version, systemNamesRetry) {
-                                systemNamesFailed = false
-                                if (systems.isEmpty()) return@LaunchedEffect
-                                val loaded = connection.gameSystems()
-                                if (loaded is TypedAnswer.Ok) {
-                                    systemNames = loaded.value.systems.associate { it.systemId to it.systemName }
-                                } else systemNamesFailed = true
-                            }
-                            val stores = remember(answer.value) { libraryFilterOptions(answer.value.games.flatMap { it.stores }) }
-                            val runners = remember(answer.value) { libraryFilterOptions(answer.value.games.flatMap { it.runners }) }
-                            val collectionNames = remember(collections) {
-                                collections.mapNotNull { row ->
-                                    val id = row["id"]?.text()?.takeIf(String::isNotBlank) ?: return@mapNotNull null
-                                    id to row["name"]?.text().orEmpty().ifBlank { id }
-                                }.toMap()
-                            }
-                            val collectionMembers = remember(collections, collectionFilter) {
-                                collections.firstOrNull { it["id"]?.text() == collectionFilter }?.let { row ->
-                                    (row["game_ids"] as? JsonArray).orEmpty().map { it.text() }.toSet()
+                            "Library" -> if (selected != null) key(selected) {
+                                val gameId = selected
+                                val artworkRoles = remember(libraryCards, gameId) {
+                                    libraryCards?.firstOrNull { it.id == gameId }?.art.orEmpty()
                                 }
-                            }
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                LibraryFilterMenu(
-                                    "System", systems.sortedBy { (systemNames[it] ?: it).lowercase() }, systemFilter,
-                                    optionLabel = { systemNames[it] ?: it },
-                                ) { systemFilter = it }
-                                LibraryFilterMenu("Platform", platforms, platformFilter) { platformFilter = it }
-                                LibraryFilterMenu("Store", stores, storeFilter) { storeFilter = it }
-                                LibraryFilterMenu("Runner", runners, runnerFilter) { runnerFilter = it }
-                                LibraryFilterMenu(
-                                    "Collection", collectionNames.keys.toList(), collectionFilter,
-                                    optionLabel = { collectionNames[it] ?: it },
-                                ) { collectionFilter = it }
-                                TextButton(onClick = { managingCollections = true }) { Text("Manage collections…") }
-                            }
-                            if (systemNamesFailed) {
-                                TextButton(onClick = {
-                                    systemNamesFailed = false
-                                    systemNamesRetry++
-                                }) {
-                                    Text("Retry loading system names")
+                                val launch = launchPresentation
+                                GamingDetailSurface(
+                                    from = detailOrigin,
+                                    leaving = leavingDetail,
+                                    onLeft = ::closeGame,
+                                    screenOrigin = { it.positionInRoot() },
+                                    launchContent = if (launch == null) null else {
+                                        {
+                                            GamingLaunchScreen(
+                                                id = gameId,
+                                                title = launch.title,
+                                                via = launch.runnerName,
+                                                origin = launch.origin,
+                                                screenOrigin = { it.positionInRoot() },
+                                                artwork = { modifier, scale ->
+                                                    if ("cover" in artworkRoles) GameCover(
+                                                        connection,
+                                                        gameId,
+                                                        imageModifier = modifier,
+                                                        contentScale = scale,
+                                                    )
+                                                },
+                                            )
+                                        }
+                                    },
+                                ) {
+                                    GamePage(connection, gameId, artworkRoles,
+                                        playOnOpen = pendingPlayId == gameId && !leavingDetail,
+                                        playOnOpenOrigin = detailOrigin,
+                                        onPlayOnOpenHandled = { pendingPlayId = null },
+                                        onLaunching = { launchPresentation = it }, onBack = ::requestDetailBack, backLabel = if (gamingNav.section == GamingSection.HOME) "Back to Home" else "Back to library", onRemoved = {
+                                        returnFocus = null
+                                        focusSearchOnReturn = true
+                                        closeGame()
+                                    }, onActivity = { gamingNav.back(); page = "Activity" }, onFindBackups = { title, keys ->
+                                        saveSearch = title
+                                        saveKeys = keys
+                                        page = "Save backups"
+                                    })
                                 }
-                            }
-                            collectionError?.takeUnless { loadingCollections }?.let {
-                                AnswerMessage(it)
-                                TextButton(onClick = refreshCollections) { Text("Retry loading collections") }
-                            }
-                            val games = remember(answer.value, search, installed, favourites, updatesOnly, unidentifiedOnly, sort, systemFilter, platformFilter, storeFilter, runnerFilter, collectionMembers) {
-                                val byTitle = compareBy<Card> { it.sortName.lowercase() }.thenBy { it.id }
-                                val filtered = answer.value.games.filter { game ->
-                                    game.title.contains(search, ignoreCase = true) &&
-                                        (!installed || game.installed) && (!favourites || game.favourite) &&
-                                        (!updatesOnly || game.hasUpdate) &&
-                                        (!unidentifiedOnly || game.unidentified == true) &&
-                                        systemFilter?.let { it in game.systems } != false &&
-                                        platformFilter?.let { it in game.platforms } != false &&
-                                        storeFilter?.let { it in game.stores } != false &&
-                                        runnerFilter?.let { it in game.runners } != false &&
-                                        (collectionMembers == null || game.id in collectionMembers)
-                                }
-                                filtered.sortedWith(when (sort) {
-                                    LibrarySort.Title -> byTitle
-                                    LibrarySort.RecentlyPlayed -> compareByDescending<Card> { it.lastPlayed }.then(byTitle)
-                                    LibrarySort.MostPlayed -> compareByDescending<Card> { it.playtimeHours }.then(byTitle)
-                                })
-                            }
-                            val visibleGameIds = remember(games) { games.mapTo(hashSetOf()) { it.id } }
-                            val removedFocus = focusedLibraryGame?.takeIf { returnFocus == null && it !in visibleGameIds }
-                            LaunchedEffect(removedFocus) {
-                                if (removedFocus != null && (focusedLibraryGame == null || focusedLibraryGame == removedFocus)) {
-                                    focusedLibraryGame = null
-                                    searchFocus.requestFocus()
-                                }
-                            }
-                            LaunchedEffect(games, returnFocus) {
-                                val target = returnFocus ?: return@LaunchedEffect
-                                val index = games.indexOfFirst { it.id == target }
-                                if (index < 0) {
-                                    returnFocus = null
-                                    searchFocus.requestFocus()
-                                } else if (libraryScroll.layoutInfo.visibleItemsInfo.none { it.key == target }) {
-                                    libraryScroll.scrollToItem(index)
-                                }
-                            }
-                            val count = ValueFormat.count(games.size.toLong())
-                            Text(if (games.size == 1) "$count game" else "$count games")
-                            if (answer.value.games.isEmpty()) {
-                                Text("Your library is empty. Add a game folder in Folders to get started.")
-                                Button(onClick = { page = "Folders" }) { Text("Add a folder") }
-                            } else if (games.isEmpty()) {
-                                Text("No games match. Clear the search or filters to see more games.")
-                                TextButton(onClick = {
-                                    searchFocus.requestFocus()
-                                    clearLibraryFilters()
-                                }) { Text("Clear search and filters") }
-                            }
-                            LazyColumn(state = libraryScroll, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                items(games, key = { it.id }) { game ->
-                                    GameRow(
-                                        connection, game, restoreFocus = returnFocus == game.id,
-                                        restored = { returnFocus = null },
-                                        onFocus = { focused ->
-                                            if (focused) focusedLibraryGame = game.id
-                                            else if (focusedLibraryGame == game.id) focusedLibraryGame = null
-                                        },
-                                    ) {
-                                        returnFocus = game.id
-                                        selected = game.id
+                            } else {
+                                GamingSearchField(
+                                    value = query,
+                                    onValueChange = {
+                                        if (it.text != query.text) {
+                                            gridFollow.typed(it.text.trim(), searchClock.elapsedNow().inWholeMilliseconds)
+                                        }
+                                        query = it
+                                    },
+                                    placeholder = "Search games",
+                                    modifier = Modifier.focusRequester(searchFocus).onFocusChanged {
+                                        if (!it.isFocused) gridFollow.flush()?.let { pending -> search = pending }
+                                    },
+                                )
+                                LaunchedEffect(focusSearchOnReturn) {
+                                    if (focusSearchOnReturn) {
+                                        searchFocus.requestFocus()
+                                        focusSearchOnReturn = false
                                     }
                                 }
-                            }
-                        }
-                    }
-                }
-                "Folders" -> FoldersPage(connection, onActivity = { page = "Activity" })
-                "Downloads" -> DownloadsPage(
-                    connection, folder = downloadFolder, onFolderChange = { downloadFolder = it },
-                    onActivity = { page = "Activity" },
-                )
-                "Activity" -> ActivityPage(connection, onViewUpdates = {
-                    clearLibraryFilters()
-                    updatesOnly = true
-                    selected = null
-                    returnFocus = null
-                    page = "Library"
-                })
-                "Accounts" -> AccountsPage(connection)
-                "Plugins" -> PluginsPage(connection)
-                "Devices" -> DevicesPage(
-                    connection,
-                    codePairingRequest = codePairingRequest,
-                    submittingPairingCode = submittingPairingCode,
-                    onSubmitPairingCode = { code ->
-                        if (!submittingPairingCode) {
-                            submittingPairingCode = true
-                            codePairingRequest = null
-                            pairingScope.launch {
-                                try {
-                                    codePairingRequest = connection.call { pairWithCode(code) }
-                                } finally {
-                                    submittingPairingCode = false
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    ShellChip(
+                                        "Installed",
+                                        on = installed,
+                                        modifier = Modifier.semantics { this.selected = installed },
+                                        onClick = { installed = !installed },
+                                    )
+                                    ShellChip(
+                                        "Favourites",
+                                        on = favourites,
+                                        modifier = Modifier.semantics { this.selected = favourites },
+                                        onClick = { favourites = !favourites },
+                                    )
+                                    ShellChip(
+                                        "Updates available",
+                                        on = updatesOnly,
+                                        modifier = Modifier.semantics { this.selected = updatesOnly },
+                                        onClick = { updatesOnly = !updatesOnly },
+                                    )
+                                    ShellChip(
+                                        "Not identified",
+                                        on = unidentifiedOnly,
+                                        modifier = Modifier.semantics { this.selected = unidentifiedOnly },
+                                        onClick = { unidentifiedOnly = !unidentifiedOnly },
+                                    )
+                                    LibraryChoiceMenu(
+                                        title = "Sort by",
+                                        buttonLabel = "Sort by ${sort.label}",
+                                        actions = LibrarySort.entries.map { choice ->
+                                            choice.label to { sort = choice }
+                                        },
+                                        currentAction = sort.ordinal,
+                                    )
+                                    ShellChip(
+                                        "Show names under images",
+                                        on = namesUnderImages,
+                                        enabled = startupConfigRead && !savingDisplayPreference,
+                                        onClick = {
+                                            val next = !namesUnderImages
+                                            changeDisplayPreference(
+                                                savesNamesUnderImages,
+                                                save = { connection.call { setLibraryNamesUnderImages(next) } },
+                                            ) { namesUnderImages = next }
+                                        },
+                                    )
+                                    ShellChip(
+                                        "Card size · ${cardSize.label}",
+                                        enabled = startupConfigRead && !savingDisplayPreference,
+                                        onClick = {
+                                            val next = cardSize.next()
+                                            changeDisplayPreference(
+                                                savesCardSize,
+                                                save = { connection.call { setLibraryCardSize(next.name) } },
+                                            ) { cardSize = next }
+                                        },
+                                    )
+                                    ShellChip(
+                                        label = when {
+                                            s.refreshingGames -> "Refreshing…"
+                                            s.games is TypedAnswer.Other -> "Retry loading games"
+                                            s.gamesRefreshError != null -> "Retry refresh"
+                                            else -> "Refresh"
+                                        },
+                                        enabled = !s.refreshingGames,
+                                        onClick = { libraryScope.launch { libraryFeed.observeGames(rescan = true) } },
+                                    )
                                 }
-                            }
-                        }
-                    },
-                    onActivity = { page = "Activity" },
-                )
-                "Save backups" -> key(selected) {
-                    SaveBackupsPage(
-                        connection, initialQuery = saveSearch, gameKeys = saveKeys, gameId = selected,
-                        onBack = if (selected != null) ({ page = "Library" }) else null,
-                        onShowAll = if (selected != null) ({
-                            selected = null
-                            returnFocus = null
-                            saveSearch = ""
-                            saveKeys = emptySet()
-                        }) else null,
-                    )
-                }
-                "Settings" -> SettingsPage(
-                    connection,
-                    offeredUpdate = automaticUpdate,
-                    onUpdateChannelChanged = {
-                        automaticUpdate = null
-                        dismissedUpdate = null
-                        updateChannelRevision++
-                    },
-                    onActivity = { page = "Activity" },
-                )
-                "Diagnostics" -> Column(
-                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text("Diagnostics", style = MaterialTheme.typography.titleLarge)
-                    DiagnosticActions(connection)
-                    DiagnosticLog(connection)
-                    var refresh by remember(connection) { mutableIntStateOf(0) }
-                    var refreshedInfo by remember(connection) { mutableStateOf<Answer?>(null) }
-                    var openingFolder by remember(connection) { mutableStateOf(false) }
-                    var folderResult by remember(connection) { mutableStateOf<Answer?>(null) }
-                    val diagnosticsScope = rememberCoroutineScope()
-                    LaunchedEffect(connection, refresh) {
-                        if (refresh > 0) refreshedInfo = connection.call { getSystemInfo() }
-                    }
-                    val info = if (refresh == 0) s.systemInfo else refreshedInfo
-                    when (info) {
-                        null -> LoadingStatus("Loading system information…")
-                        is Answer.Ok -> {
-                            val folders = listOf("app_data_folder" to "App data folder", "sync_folder" to "Sync folder")
-                            for ((key, label) in folders) {
-                                val path = info.fields[key]?.text()?.takeIf(String::isNotBlank) ?: continue
-                                Text(label, style = MaterialTheme.typography.labelMedium)
-                                SelectionContainer { Text(path) }
-                                TextButton(enabled = !openingFolder, onClick = open@{
-                                    if (openingFolder) return@open
-                                    openingFolder = true
-                                    folderResult = null
-                                    diagnosticsScope.launch {
-                                        try {
-                                            folderResult = connection.call { openPath(path) }
-                                        } finally {
-                                            openingFolder = false
+                                s.gamesRefreshError?.let {
+                                    Text(
+                                        if (s.refreshingGames) "Retrying refresh. Showing the last loaded library."
+                                        else "Could not refresh. Showing the last loaded library.",
+                                        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                    )
+                                    AnswerMessage(it)
+                                }
+                                when (val answer = s.games) {
+                                    null -> LoadingStatus("Reading your library…")
+                                    is TypedAnswer.Other -> AnswerMessage(answer.answer)
+                                    is TypedAnswer.Ok -> {
+                                        val cards = libraryCards.orEmpty()
+                                        LaunchedEffect(answer.value.version) { uiLog("ui: rendered library games=${cards.size}") }
+                                        val platforms = remember(cards) { libraryFilterOptions(cards.flatMap { it.platforms }) }
+                                        val systems = remember(cards) { libraryFilterOptions(cards.flatMap { it.systems }) }
+                                        var systemNames by remember(connection) { mutableStateOf(emptyMap<String, String>()) }
+                                        var systemNamesFailed by remember(connection) { mutableStateOf(false) }
+                                        var systemNamesRetry by remember(connection) { mutableIntStateOf(0) }
+                                        LaunchedEffect(connection, answer.value.version, systemNamesRetry) {
+                                            systemNamesFailed = false
+                                            if (systems.isEmpty()) return@LaunchedEffect
+                                            val loaded = connection.gameSystems()
+                                            if (loaded is TypedAnswer.Ok) {
+                                                systemNames = loaded.value.systems.associate { it.systemId to it.systemName }
+                                            } else systemNamesFailed = true
+                                        }
+                                        val stores = remember(cards) { libraryFilterOptions(cards.flatMap { it.stores }) }
+                                        val runners = remember(cards) { libraryFilterOptions(cards.flatMap { it.runners }) }
+                                        val collectionNames = remember(collections) {
+                                            collections.mapNotNull { row ->
+                                                val id = row["id"]?.text()?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+                                                id to row["name"]?.text().orEmpty().ifBlank { id }
+                                            }.toMap()
+                                        }
+                                        val collectionMembers = remember(collections, collectionFilter) {
+                                            collections.firstOrNull { it["id"]?.text() == collectionFilter }?.let { row ->
+                                                (row["game_ids"] as? JsonArray).orEmpty().map { it.text() }.toSet()
+                                            }
+                                        }
+                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            LibraryFilterMenu(
+                                                "System", systems.sortedBy { (systemNames[it] ?: it).lowercase() }, systemFilter,
+                                                optionLabel = { systemNames[it] ?: it },
+                                            ) { systemFilter = it }
+                                            LibraryFilterMenu("Platform", platforms, platformFilter) { platformFilter = it }
+                                            LibraryFilterMenu("Store", stores, storeFilter) { storeFilter = it }
+                                            LibraryFilterMenu("Runner", runners, runnerFilter) { runnerFilter = it }
+                                            LibraryFilterMenu(
+                                                "Collection", collectionNames.keys.toList(), collectionFilter,
+                                                optionLabel = { collectionNames[it] ?: it },
+                                            ) { collectionFilter = it }
+                                            TextButton(onClick = { managingCollections = true }) { Text("Manage collections…") }
+                                        }
+                                        if (systemNamesFailed) {
+                                            TextButton(onClick = {
+                                                systemNamesFailed = false
+                                                systemNamesRetry++
+                                            }) {
+                                                Text("Retry loading system names")
+                                            }
+                                        }
+                                        displayPreferenceError?.let { AnswerMessage(it) }
+                                        collectionError?.takeUnless { loadingCollections }?.let {
+                                            AnswerMessage(it)
+                                            TextButton(onClick = refreshCollections) { Text("Retry loading collections") }
+                                        }
+                                        val games = remember(cards, search, installed, favourites, updatesOnly, unidentifiedOnly, sort, systemFilter, platformFilter, storeFilter, runnerFilter, collectionMembers) {
+                                            val byTitle = compareBy<Card> { it.sortName.lowercase() }.thenBy { it.id }
+                                            val textFilter = GamingSearch(search, normalize = ::normalizeSearchText)
+                                            val filtered = cards.filter { game ->
+                                                textFilter.matches(game.title) &&
+                                                    (!installed || game.installed) && (!favourites || game.favourite) &&
+                                                    (!updatesOnly || game.hasUpdate) &&
+                                                    (!unidentifiedOnly || game.unidentified == true) &&
+                                                    systemFilter?.let { it in game.systems } != false &&
+                                                    platformFilter?.let { it in game.platforms } != false &&
+                                                    storeFilter?.let { it in game.stores } != false &&
+                                                    runnerFilter?.let { it in game.runners } != false &&
+                                                    (collectionMembers == null || game.id in collectionMembers)
+                                            }
+                                            filtered.sortedWith(when (sort) {
+                                                LibrarySort.Title -> byTitle
+                                                LibrarySort.RecentlyPlayed -> gamingLibrarySort(
+                                                    byTitle, compareByDescending<Card> { it.lastPlayed },
+                                                ) { it.lastPlayed != null }
+                                                LibrarySort.MostPlayed -> gamingLibrarySort(
+                                                    byTitle, compareByDescending<Card> { it.playcount },
+                                                ) { it.playcount > 0 }
+                                                LibrarySort.Playtime -> gamingLibrarySort(
+                                                    byTitle, compareByDescending<Card> { it.playtimeHours },
+                                                ) { it.playtimeHours.isFinite() && it.playtimeHours > 0 }
+                                            })
+                                        }
+                                        val gameIndices = remember(games) { games.withIndex().associate { (index, game) -> game.id to index } }
+                                        val removedFocus = focusedLibraryGame?.takeIf { returnFocus == null && it !in gameIndices }
+                                        LaunchedEffect(removedFocus) {
+                                            if (removedFocus != null && (focusedLibraryGame == null || focusedLibraryGame == removedFocus)) {
+                                                val target = if (games.isEmpty()) emptyLibraryActionFocus else searchFocus
+                                                requestFocusWhenAttached(target, "Library after game removal")
+                                                if (focusedLibraryGame == removedFocus) {
+                                                    focusedLibraryGame = null
+                                                    focusedLibraryCoordinates = null
+                                                }
+                                            }
+                                        }
+                                        LaunchedEffect(games, returnFocus) {
+                                            val target = returnFocus ?: return@LaunchedEffect
+                                            val index = gameIndices[target] ?: -1
+                                            if (index < 0) {
+                                                returnFocus = null
+                                                searchFocus.requestFocus()
+                                            } else if (libraryScroll.layoutInfo.visibleItemsInfo.none { it.key == target }) {
+                                                libraryScroll.scrollToItem(index)
+                                            }
+                                        }
+                                        val count = ValueFormat.count(games.size.toLong())
+                                        Text(if (games.size == 1) "$count game" else "$count games")
+                                        if (cards.isEmpty()) {
+                                            GamingLibraryEmptyState(
+                                                message = "Your library is empty. Add a game folder to get started.",
+                                                actionLabel = "Add a folder",
+                                                actionModifier = Modifier.focusRequester(emptyLibraryActionFocus),
+                                                onAction = { page = "Folders" },
+                                            )
+                                        } else if (games.isEmpty()) {
+                                            GamingLibraryEmptyState(
+                                                message = "No games match this view",
+                                                actionLabel = "Clear search and filters",
+                                                actionModifier = Modifier.focusRequester(emptyLibraryActionFocus),
+                                                onAction = {
+                                                    searchFocus.requestFocus()
+                                                    clearLibraryFilters()
+                                                },
+                                            )
+                                        } else {
+                                            val width = capsuleWidth(cardSize)
+                                            GamingLibraryGrid(
+                                                libraryScroll, width, LocalShellWindow.current.edgePadding, Space.Sm,
+                                                modifier = Modifier.onPad(preview = true, mapAction = { it.gamingAction() }) { press ->
+                                                    val direction = gridDirection(press.action) ?: return@onPad false
+                                                    val focusedId = focusedLibraryGame ?: return@onPad false
+                                                    libraryPad.focused = gameIndices[focusedId] ?: return@onPad false
+                                                    PadModality.padDriving()
+                                                    // Up at the top returns to the filter controls.
+                                                    libraryPad.move(direction) || direction != FocusDirection.Up
+                                                },
+                                            ) {
+                                                gridItemsIndexed(games, key = { _, game -> game.id }) { index, game ->
+                                                    LibraryCapsule(
+                                                        connection, game, width, requester = libraryPad.requester(index),
+                                                        namesUnderImages = namesUnderImages,
+                                                        restoreFocus = returnFocus == game.id,
+                                                        restored = { returnFocus = null },
+                                                        onFocus = { focused, coordinates ->
+                                                            if (focused) {
+                                                                focusedLibraryGame = game.id
+                                                                focusedLibraryCoordinates = coordinates
+                                                            } else if (focusedLibraryGame == game.id) {
+                                                                focusedLibraryGame = null
+                                                                focusedLibraryCoordinates = null
+                                                            }
+                                                        },
+                                                    ) { origin, playNow ->
+                                                        openLibraryGame(game.id, origin, playNow)
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
-                                }) { Text(if (key == "app_data_folder") "Open app data folder" else "Open sync folder") }
+                                }
                             }
+                            "Folders" -> FoldersPage(connection, onActivity = { page = "Activity" })
+                            "Downloads" -> DownloadsPage(
+                                connection, folder = downloadFolder, onFolderChange = { downloadFolder = it },
+                                onActivity = { page = "Activity" },
+                            )
+                            "Activity" -> ActivityPage(connection, onViewUpdates = {
+                                clearLibraryFilters()
+                                updatesOnly = true
+                                gamingNav.back()
+                                returnFocus = null
+                                page = "Library"
+                            })
+                            "Accounts" -> AccountsPage(connection)
+                            "Plugins" -> PluginsPage(connection)
+                            "Devices" -> DevicesPage(
+                                connection,
+                                codePairingRequest = codePairingRequest,
+                                submittingPairingCode = submittingPairingCode,
+                                onSubmitPairingCode = { code ->
+                                    if (!submittingPairingCode) {
+                                        submittingPairingCode = true
+                                        codePairingRequest = null
+                                        pairingScope.launch {
+                                            try {
+                                                codePairingRequest = connection.call { pairWithCode(code) }
+                                            } finally {
+                                                submittingPairingCode = false
+                                            }
+                                        }
+                                    }
+                                },
+                                onActivity = { page = "Activity" },
+                            )
+                            "Save backups" -> key(selected) {
+                                SaveBackupsPage(
+                                    connection, initialQuery = saveSearch, gameKeys = saveKeys, gameId = selected,
+                                    onBack = if (selected != null) ({ page = "Library" }) else null,
+                                    onShowAll = if (selected != null) ({
+                                        gamingNav.back()
+                                        returnFocus = null
+                                        saveSearch = ""
+                                        saveKeys = emptySet()
+                                    }) else null,
+                                )
+                            }
+                            "Settings" -> SettingsPage(
+                                connection,
+                                offeredUpdate = automaticUpdate,
+                                onUpdateChannelChanged = {
+                                    automaticUpdate = null
+                                    dismissedUpdate = null
+                                    updateChannelRevision++
+                                },
+                                onActivity = { page = "Activity" },
+                            )
+                            "Diagnostics" -> Column(
+                                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text("Diagnostics", style = MaterialTheme.typography.titleLarge)
+                                DiagnosticActions(connection)
+                                DiagnosticLog(connection)
+                                var refresh by remember(connection) { mutableIntStateOf(0) }
+                                var refreshedInfo by remember(connection) { mutableStateOf<Answer?>(null) }
+                                var openingFolder by remember(connection) { mutableStateOf(false) }
+                                var folderResult by remember(connection) { mutableStateOf<Answer?>(null) }
+                                val diagnosticsScope = rememberCoroutineScope()
+                                LaunchedEffect(connection, refresh) {
+                                    if (refresh > 0) refreshedInfo = connection.call { getSystemInfo() }
+                                }
+                                val info = if (refresh == 0) s.systemInfo else refreshedInfo
+                                when (info) {
+                                    null -> LoadingStatus("Loading system information…")
+                                    is Answer.Ok -> {
+                                        val folders = listOf("app_data_folder" to "App data folder", "sync_folder" to "Sync folder")
+                                        for ((key, label) in folders) {
+                                            val path = info.fields[key]?.text()?.takeIf(String::isNotBlank) ?: continue
+                                            Text(label, style = MaterialTheme.typography.labelMedium)
+                                            SelectionContainer { Text(path) }
+                                            TextButton(enabled = !openingFolder, onClick = open@{
+                                                if (openingFolder) return@open
+                                                openingFolder = true
+                                                folderResult = null
+                                                diagnosticsScope.launch {
+                                                    try {
+                                                        folderResult = connection.call { openPath(path) }
+                                                    } finally {
+                                                        openingFolder = false
+                                                    }
+                                                }
+                                            }) { Text(if (key == "app_data_folder") "Open app data folder" else "Open sync folder") }
+                                        }
+                                    }
+                                    else -> AnswerMessage(info)
+                                }
+                                TextButton(enabled = info != null && !openingFolder, onClick = {
+                                    refreshedInfo = null
+                                    folderResult = null
+                                    refresh++
+                                }) {
+                                    Text(if (info is Answer.Ok) "Refresh system information" else "Retry loading system information")
+                                }
+                                folderResult?.let { AnswerMessage(it) }
+                            }
+                            else -> Unit
                         }
-                        else -> AnswerMessage(info)
                     }
-                    TextButton(enabled = info != null && !openingFolder, onClick = {
-                        refreshedInfo = null
-                        folderResult = null
-                        refresh++
-                    }) {
-                        Text(if (info is Answer.Ok) "Refresh system information" else "Retry loading system information")
-                    }
-                    folderResult?.let { AnswerMessage(it) }
                 }
-                else -> Unit
+            }
+        }
+        if (navigationOpen) {
+            val runningIds by produceState(emptyList<String>(), connection, connected) {
+                if (connected) connection.libraryRevision.collect {
+                    val result = connection.runningGames()
+                    value = (result as? TypedAnswer.Ok)?.value?.games?.map { it.gameId }.orEmpty()
+                }
+            }
+            val runningCard = if (connected) {
+                runningIds.firstNotNullOfOrNull { id -> libraryCards?.firstOrNull { it.id == id } }
+            } else null
+            PythiaGamingNavigation(
+                page,
+                dismiss = { navigationOpen = false },
+                openQuickMenu = if (connected) ::openQuickMenu else null,
+                runningTitle = runningCard?.title,
+                openRunningGame = {
+                    runningCard?.let {
+                        openLibraryGame(it.id, null, playNow = false)
+                        page = "Library"
+                    }
+                },
+            ) { destination ->
+                pendingPlayId = null
+                if (destination != "Library" || selected == null) returnFocus = null
+                page = destination
+                when (destination) {
+                    "Home" -> gamingNav.openSection(GamingSection.HOME)
+                    "Library" -> gamingNav.openSection(GamingSection.PC_GAMES)
+                    else -> gamingNav.back()
+                }
+                saveSearch = ""
+                saveKeys = emptySet()
+            }
+        }
+        if (connected && quickMenuOpen) {
+            PythiaQuickMenu(onDismiss = { quickMenuOpen = false }, openLeftMenu = ::openLeftMenu) { section, close ->
+                val openActivity = {
+                    page = "Activity"
+                    gamingNav.back()
+                    close()
+                }
+                when (section) {
+                    QuickSection.DOWNLOADS -> DownloadsPage(
+                        connection, folder = downloadFolder, onFolderChange = { downloadFolder = it },
+                        onActivity = openActivity,
+                    )
+                    QuickSection.PLUGINS -> PluginsPage(connection)
+                    QuickSection.SYSTEM -> SettingsPage(
+                        connection,
+                        offeredUpdate = automaticUpdate,
+                        onUpdateChannelChanged = {
+                            automaticUpdate = null
+                            dismissedUpdate = null
+                            updateChannelRevision++
+                        },
+                        onActivity = openActivity,
+                    )
+                    else -> Unit
+                }
             }
         }
     }
@@ -498,111 +945,171 @@ private fun LibraryFilterMenu(
     onChange: (String?) -> Unit,
 ) {
     if (options.isEmpty() && value == null) return
+    val choices = listOf(null) + options
+    LibraryChoiceMenu(
+        title = label,
+        buttonLabel = value?.let { "$label: ${optionLabel(it)}" } ?: label,
+        actions = choices.map { option ->
+            (option?.let(optionLabel) ?: "Any ${label.lowercase()}") to { onChange(option) }
+        },
+        currentAction = choices.indexOf(value).takeIf { it >= 0 },
+    )
+}
+
+@Composable
+private fun LibraryChoiceMenu(
+    title: String,
+    buttonLabel: String,
+    actions: List<Pair<String, () -> Unit>>,
+    currentAction: Int?,
+) {
     var expanded by remember { mutableStateOf(false) }
+    var restoreFocus by remember { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(expanded, restoreFocus) {
+        if (!expanded && restoreFocus) {
+            androidx.compose.runtime.withFrameNanos { }
+            requestFocusWhenAttached(focus, "Library $title")
+            restoreFocus = false
+        }
+    }
     Box {
-        TextButton(onClick = { expanded = true }) { Text(value?.let { "$label: ${optionLabel(it)}" } ?: label) }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            (listOf(null) + options).forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(option?.let(optionLabel) ?: "Any ${label.lowercase()}") },
-                    onClick = {
-                        onChange(option)
-                        expanded = false
-                    },
-                    modifier = Modifier.semantics { this.selected = option == value },
-                )
-            }
+        ShellChip(buttonLabel, modifier = Modifier.focusRequester(focus), onClick = { expanded = true })
+        if (expanded) {
+            PythiaAnchoredMenu(
+                title = title,
+                onDismiss = {
+                    expanded = false
+                    restoreFocus = true
+                },
+                actions = actions,
+                currentAction = currentAction,
+            )
         }
     }
 }
 
 @Composable
-private fun LibraryNavigation(page: String, navigate: (String) -> Unit) {
-    val primary = listOf("Library", "Activity", "Devices")
-    val secondary = listOf("Folders", "Downloads", "Accounts", "Plugins", "Save backups", "Settings", "Diagnostics")
-    var expanded by remember { mutableStateOf(false) }
-    val selected = primary.indexOf(page).takeIf { it >= 0 } ?: primary.size
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val compact = maxWidth < 360.dp
-        Column {
-            if (!compact) {
-                TabRow(selectedTabIndex = selected) {
-                    primary.forEach { name ->
-                        Tab(selected = page == name, onClick = { expanded = false; navigate(name) }, text = { Text(name) })
-                    }
-                    Tab(selected = selected == primary.size, onClick = { expanded = !expanded }, text = { Text("More") })
-                }
-            }
-            Box(Modifier.align(if (compact) Alignment.Start else Alignment.End)) {
-                if (compact) TextButton(onClick = { expanded = !expanded }) { Text("Navigate · $page") }
-                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                    val destinations = if (compact) primary + secondary else secondary
-                    destinations.forEach { name ->
-                        DropdownMenuItem(
-                            text = { Text(name) },
-                            modifier = Modifier.semantics { this.selected = page == name },
-                            onClick = {
-                                expanded = false
-                                if (name != page || name == "Library") navigate(name)
-                            },
-                        )
-                    }
-                }
-            }
-            if (!compact && selected == primary.size) Text(page, style = MaterialTheme.typography.titleMedium)
-        }
-    }
-}
-
-@Composable
-private fun GameRow(
+private fun LibraryCapsule(
     connection: PythiaConnection,
     game: Card,
+    width: androidx.compose.ui.unit.Dp,
+    requester: FocusRequester,
+    namesUnderImages: Boolean,
     restoreFocus: Boolean,
     restored: () -> Unit,
-    onFocus: (Boolean) -> Unit,
-    open: () -> Unit,
+    onFocus: (Boolean, LayoutCoordinates?) -> Unit,
+    open: (Rect?, Boolean) -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val requester = remember(game.id) { FocusRequester() }
-    LaunchedEffect(restoreFocus) {
-        if (restoreFocus) { requester.requestFocus(); restored() }
-    }
-    Row(
-        Modifier.fillMaxWidth().focusRequester(requester).onFocusChanged {
-            focused = it.isFocused
-            onFocus(focused)
-        }.rowFocus(focused)
-            .clickable(onClick = open).padding(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if ("cover" in game.art) {
-            Box(Modifier.size(width = 44.dp, height = 56.dp), contentAlignment = Alignment.Center) {
-                GameCover(connection, game.id, thumbnail = true)
-            }
+    var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    LaunchedEffect(restoreFocus, requester) {
+        if (restoreFocus) {
+            requestFocusWhenAttached(requester, "Library game")
+            restored()
         }
-        Column(Modifier.weight(1f)) {
-            Text(game.title, style = MaterialTheme.typography.titleMedium)
-            Text(listOfNotNull(if (game.installed) "Installed" else "Not installed", game.runner,
-                if (game.favourite) "Favourite" else null,
-                if (game.unidentified == true) "Not identified" else null,
-                if (game.hasUpdate) "Update found" else null).joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    val caption = listOfNotNull(
+        if (game.installed) "Installed" else "Not installed",
+        "Not identified".takeIf { game.unidentified == true },
+        "Update found".takeIf { game.hasUpdate },
+    ).joinToString(" · ")
+    PythiaGameCapsule(
+        connection = connection,
+        game = game,
+        caption = caption,
+        selected = focused,
+        width = width,
+        onOpen = { origin -> open(origin, false) },
+        onPlay = if (game.installed) {
+            { origin -> open(origin, true) }
+        } else null,
+        modifier = Modifier.focusRequester(requester)
+            .onGloballyPositioned {
+                coordinates = it
+                if (focused) onFocus(true, it)
+            }
+            .onFocusChanged {
+                focused = it.isFocused
+                onFocus(focused, coordinates)
+            },
+        nameUnder = namesUnderImages,
+        thumbnail = true,
+    )
+}
+
+@Composable
+private fun PythiaRunWithMenu(
+    choices: Answer?,
+    result: Answer?,
+    busy: Boolean,
+    retry: () -> Unit,
+    save: (String, String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val fields = (choices as? Answer.Ok)?.fields
+    val current = fields?.get("current") as? JsonObject
+    val currentExe = current?.get("exe")?.text().orEmpty()
+    val currentVia = current?.get("via")?.text()
+    val manual = fields?.get("chose")?.text() == "true"
+    val complete = fields?.get("candidates") is JsonArray && fields["vias"] is JsonArray &&
+        (fields["windows"] as? JsonPrimitive)?.booleanOrNull != null
+    val options = if (complete) launchOptions(choices) else emptyList()
+    val actions = buildList<Pair<String, () -> Unit>> {
+        if (!busy && choices != null && !complete) add("Retry launch options" to retry)
+        if (!busy) {
+            options.distinct().forEach { option ->
+                val currentOption = option.exe == currentExe && option.via == currentVia
+                val method = if (option.via == "wine") "with Wine" else "natively"
+                if (!manual || !currentOption) {
+                    val label = if (currentOption) "Keep ${option.exe} $method as my choice" else "Choose ${option.exe} $method"
+                    add(label to { save(option.exe, option.via) })
+                }
+            }
+            if (complete && manual) add("Use automatic choice" to { save("", "native") })
+        }
+    }
+    PythiaAnchoredMenu("How it runs", onDismiss, actions, dismissOnSelect = false) {
+        Column(Modifier.padding(horizontal = 16.dp)) {
+            when {
+                busy -> LoadingStatus("Saving launch choice…")
+                choices == null -> LoadingStatus("Reading launch options…")
+                choices !is Answer.Ok -> AnswerMessage(choices)
+                !complete -> Text("Pythia returned incomplete launch options.")
+                options.isEmpty() -> Text("No compatible launch programs were found in this folder.")
+            }
+            if (currentExe.isNotBlank()) {
+                val method = if (currentVia == "wine") "with Wine" else "natively"
+                Text("Play starts $currentExe $method.")
+                Text(if (manual) "Custom choice" else "Automatic choice")
+            }
+            if (options.any { it.via == "wine" } && fields?.get("wine")?.text().isNullOrBlank()) {
+                Text("Wine is required for the Windows programs listed here. Pythia could not find it.")
+            }
+            result?.let { AnswerMessage(it, "Launch choice saved.") }
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+private data class LaunchPresentation(val title: String, val origin: Rect?, val runnerName: String?)
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 private fun GamePage(
     connection: PythiaConnection,
     id: String,
-    knownCover: Boolean,
+    artworkRoles: List<String>,
+    playOnOpen: Boolean,
+    playOnOpenOrigin: Rect?,
+    onPlayOnOpenHandled: () -> Unit,
+    onLaunching: (LaunchPresentation?) -> Unit,
+    backLabel: String,
     onBack: () -> Unit,
     onRemoved: () -> Unit,
     onActivity: () -> Unit,
     onFindBackups: (String, Set<String>) -> Unit,
 ) {
+    var playCoordinates by remember(id) { mutableStateOf<LayoutCoordinates?>(null) }
     var detail by remember(id) { mutableStateOf<TypedAnswer<GetGameDetailResult>?>(null) }
     var lastLoadedTitle by remember(id) { mutableStateOf<String?>(null) }
     var detailRetry by remember(id) { mutableIntStateOf(0) }
@@ -610,6 +1117,7 @@ private fun GamePage(
     var choices by remember(id) { mutableStateOf<Answer?>(null) }
     var launchChoiceResult by remember(id) { mutableStateOf<Answer?>(null) }
     var showChoices by remember(id) { mutableStateOf(false) }
+    var gameOptionsOpen by remember(id) { mutableStateOf(false) }
     var showHistory by remember(id) { mutableStateOf(false) }
     var confirmWineSetup by remember(id) { mutableStateOf(false) }
     var choosingManager by remember(id) { mutableStateOf(false) }
@@ -656,13 +1164,51 @@ private fun GamePage(
     var showFolders by remember(id) { mutableStateOf(false) }
     var folderActionError by remember(id) { mutableStateOf<Pair<String, Answer>?>(null) }
     var runningQuittable by remember(id) { mutableStateOf<Boolean?>(null) }
+    var launchStatusChecks by remember(id) { mutableIntStateOf(0) }
     var quitRequest by remember(id) { mutableStateOf<Answer.Ok?>(null) }
     var runningStatusError by remember(id) { mutableStateOf<Answer?>(null) }
     var refreshingControls by remember(id) { mutableStateOf(true) }
+    var launchFailure by remember(id) { mutableStateOf<String?>(null) }
     var gameActionResult by remember(id) { mutableStateOf<Pair<Answer, String>?>(null) }
     var busy by remember(id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val gameLauncher = remember(connection) { PythiaGameLauncher(connection) }
     val reloadLock = remember(connection, id) { Mutex() }
+    suspend fun refreshRunningStatus() {
+        when (val active = connection.runningGames()) {
+            is TypedAnswer.Ok -> {
+                runningStatusError = null
+                val runningEntries = active.value.games.filter { it.gameId == id }
+                runningQuittable = runningEntries.takeIf { it.isNotEmpty() }?.any { it.quittable }
+                if (runningEntries.isNotEmpty()) launchStatusChecks = 0
+                if (runningEntries.isEmpty()) {
+                    quitRequest?.let { answer ->
+                        if (gameActionResult?.first === answer) gameActionResult = answer to "Game closed."
+                        quitRequest = null
+                    }
+                }
+            }
+            is TypedAnswer.Other -> {
+                runningQuittable = null
+                runningStatusError = active.answer
+            }
+        }
+    }
+    // Game start and stop events refresh the details through libraryRevision.
+    // Probe only during the handoff to a launcher, before a start is known.
+    val waitingForLaunch = launchStatusChecks > 0
+    LaunchedEffect(connection, id, waitingForLaunch) {
+        if (!waitingForLaunch) return@LaunchedEffect
+        while (launchStatusChecks > 0) {
+            delay(2_000)
+            reloadLock.withLock {
+                if (launchStatusChecks > 0) {
+                    refreshRunningStatus()
+                    if (launchStatusChecks > 0) launchStatusChecks--
+                }
+            }
+        }
+    }
     suspend fun reload(): Unit = reloadLock.withLock {
         refreshingControls = true
         choices = null
@@ -671,29 +1217,14 @@ private fun GamePage(
             detail = loadedDetail
             if (loadedDetail !is TypedAnswer.Ok) {
                 play = null
+                launchStatusChecks = 0
                 runningQuittable = null
                 runningStatusError = null
                 return@withLock
             }
             lastLoadedTitle = loadedDetail.value.fields.title
             play = connection.call { getPlayState(id) }
-            when (val active = connection.runningGames()) {
-                is TypedAnswer.Ok -> {
-                    runningStatusError = null
-                    val runningEntries = active.value.games.filter { it.gameId == id }
-                    runningQuittable = runningEntries.takeIf { it.isNotEmpty() }?.any { it.quittable }
-                    if (runningEntries.isEmpty()) {
-                        quitRequest?.let { answer ->
-                            if (gameActionResult?.first === answer) gameActionResult = answer to "Game closed."
-                            quitRequest = null
-                        }
-                    }
-                }
-                is TypedAnswer.Other -> {
-                    runningQuittable = null
-                    runningStatusError = active.answer
-                }
-            }
+            refreshRunningStatus()
         } finally {
             refreshingControls = false
         }
@@ -774,9 +1305,154 @@ private fun GamePage(
     LaunchedEffect(connection, id, detailRetry) {
         connection.libraryRevision.collect { reload() }
     }
+    var detailTab by remember(id) { mutableStateOf(PageTab.OVERVIEW) }
+    fun selectTab(index: Int) {
+        detailTab = PageTab.entries[pageTabIndex(index)]
+    }
+    val detailTabState = rememberLazyListState()
+    val detailPageState = rememberLazyListState()
+    LaunchedEffect(detailTab) { detailTabState.keepInView(detailTab.ordinal) }
+    val primary = primaryAction(play)
+    val alreadyRunning = runningQuittable != null
+    fun canLaunch() = !busy && !refreshingControls && runningStatusError == null && !alreadyRunning && launchStatusChecks == 0 && primary.enabled
+    fun launchGame(game: GameFields, shortcutOrigin: Rect? = null) {
+        if (!canLaunch()) return
+        busy = true
+        gameActionResult = null
+        val playing = primary.label == "Play"
+        if (playing) {
+            val origin = shortcutOrigin ?: playCoordinates.visibleBoundsInRoot()
+            onLaunching(LaunchPresentation(game.title, origin, primary.runnerName))
+        }
+        scope.launch {
+            try {
+                val launched = try {
+                    gameLauncher.launch(id)
+                } finally {
+                    if (playing) onLaunching(null)
+                }
+                val launchFields = (launched as? Answer.Ok)?.fields
+                val feedback = when {
+                    (launchFields?.get("install") as? JsonPrimitive)?.booleanOrNull == true ->
+                        "Installation requested in the store launcher."
+                    launchFields?.get("via")?.text() == "steam" -> "Launch requested in Steam."
+                    else -> "Launch requested."
+                }
+                when (launched) {
+                    is Answer.Error -> launchFailure = launched.message
+                    is Answer.Unavailable -> launchFailure = launched.message
+                    else -> gameActionResult = launched to feedback
+                }
+                if (launched is Answer.Ok) {
+                    if (playing) launchStatusChecks = 5
+                    connection.refreshGames()
+                    reload()
+                }
+            } finally { busy = false }
+        }
+    }
+    LaunchedEffect(playOnOpen, refreshingControls, detail, busy) {
+        if (!playOnOpen || refreshingControls || detail == null || busy) return@LaunchedEffect
+        onPlayOnOpenHandled()
+        val game = (detail as? TypedAnswer.Ok)?.value?.fields ?: return@LaunchedEffect
+        if (primary.label == "Play" && canLaunch()) {
+            launchGame(game, shortcutOrigin = playOnOpenOrigin)
+        } else {
+            launchFailure = when {
+                runningStatusError != null -> "Could not check whether the game is running."
+                alreadyRunning -> "This game is already running."
+                !primary.reason.isNullOrBlank() -> primary.reason
+                primary.label == "Install" -> "Install this game before playing."
+                primary.label == "Update" -> "Update this game before playing."
+                else -> "This game is not ready to play."
+            }
+        }
+    }
+    fun toggleFavourite(game: GameFields) {
+        if (busy) return
+        busy = true
+        gameActionResult = null
+        val favourite = !game.favourite
+        scope.launch {
+            try {
+                val changed = connection.call { setFavourite(id, favourite) }
+                val message = if (favourite) "Added to favourites." else "Removed from favourites."
+                gameActionResult = changed to message
+                if (changed is Answer.Ok) {
+                    reload()
+                    connection.refreshGames()
+                }
+            } finally { busy = false }
+        }
+    }
     val backFocus = remember(id) { FocusRequester() }
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { TextButton(onClick = onBack, modifier = Modifier.focusRequester(backFocus)) { Text("Back to library") } }
+    val playFocus = remember(id) { FocusRequester() }
+    val runWithFocus = remember(id) { FocusRequester() }
+    val optionsFocus = remember(id) { FocusRequester() }
+    var menuReturnFocus by remember(id) { mutableStateOf<FocusRequester?>(null) }
+    val menuOrDialogOpen = showChoices || gameOptionsOpen || choosingManager ||
+        showingCompatibility || removeTitle != null || launchFailure != null
+    val playAvailable = canLaunch()
+    LaunchedEffect(menuReturnFocus, menuOrDialogOpen, busy, playAvailable) {
+        val requester = menuReturnFocus
+        if (requester != null && !menuOrDialogOpen && !busy) {
+            androidx.compose.runtime.withFrameNanos { }
+            val target = if (requester === playFocus && !playAvailable) optionsFocus else requester
+            requestFocusWhenAttached(target, "Game page action")
+            menuReturnFocus = null
+        }
+    }
+    var backFocused by remember(id) { mutableStateOf(false) }
+    var backWasFocused by remember(id) { mutableStateOf(false) }
+    var initialFocusResolved by remember(id) { mutableStateOf(false) }
+    val readyToFocusPlay = detail is TypedAnswer.Ok && primary.label == "Play" && playAvailable
+    LaunchedEffect(id, readyToFocusPlay, backWasFocused, backFocused) {
+        if (readyToFocusPlay && backWasFocused && !initialFocusResolved) {
+            initialFocusResolved = true
+            if (backFocused && !menuOrDialogOpen && menuReturnFocus == null) {
+                requestFocusWhenAttached(playFocus, "Game page Play")
+            }
+        }
+    }
+    fun openGameOptions() {
+        if (busy || detail !is TypedAnswer.Ok) return
+        if (detailPageState.layoutInfo.visibleItemsInfo.any { it.key == GAMING_PAGE_ACTIONS_KEY }) {
+            gameOptionsOpen = true
+        } else {
+            scope.launch {
+                // The page starts with Back and the hero, followed by the action band.
+                detailPageState.scrollToItem(2)
+                if (!busy && detail is TypedAnswer.Ok) gameOptionsOpen = true
+            }
+        }
+    }
+    val tabHintLabels: (GamepadAction) -> String = LocalGamingHintLabels.current ?: { it.name }
+    GamingPageList(
+        state = detailPageState,
+        modifier = Modifier.onPad(preview = true, mapAction = { it.gamingAction() }) { press ->
+            if (menuOrDialogOpen) return@onPad false
+            val game = (detail as? TypedAnswer.Ok)?.value?.fields ?: return@onPad false
+            val handled = handleGamingPageShortcut(
+                action = press.action,
+                onStepTab = { selectTab(detailTab.ordinal + it) },
+                onPrimary = { launchGame(game) },
+                onFavourite = { toggleFavourite(game) },
+                onOptions = ::openGameOptions,
+            )
+            if (handled) PadModality.padDriving()
+            handled
+        },
+        arrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            TextButton(
+                onClick = onBack,
+                modifier = Modifier.focusRequester(backFocus).onFocusChanged {
+                    backFocused = it.isFocused
+                    if (it.isFocused) backWasFocused = true
+                },
+            ) { Text(backLabel) }
+        }
         when (val d = detail) {
             null -> item {
                 lastLoadedTitle?.let { Text(it, style = MaterialTheme.typography.headlineMedium) }
@@ -796,61 +1472,131 @@ private fun GamePage(
             }
             is TypedAnswer.Ok -> {
                 val game = d.value.fields
-                item {
-                    Text(game.title, style = MaterialTheme.typography.headlineMedium)
-                    GameCover(connection, id, imageLabel = if (knownCover) "Cover for ${game.title}" else null)
-                    TextButton(onClick = { showingScreenshots = true }) { Text("Screenshots…") }
-                    TextButton(enabled = !busy, onClick = {
-                        renameResult = null
-                        renameDraft = game.title
-                    }) { Text("Rename game…") }
-                }
-                val systemsAndRunners = (game.platforms + game.runners).distinct()
-                if (systemsAndRunners.isNotEmpty()) item { Text(systemsAndRunners.joinToString(" · ")) }
-                item { TextButton(onClick = { onFindBackups(game.title, game.saveKeys.orEmpty().toSet()) }) { Text("Find save backups") } }
-                item {
-                    val primary = primaryAction(play)
-                    val alreadyRunning = runningQuittable != null
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(enabled = !busy && !refreshingControls && runningStatusError == null && !alreadyRunning && primary.enabled, onClick = launch@{
-                            if (busy || refreshingControls || runningStatusError != null || runningQuittable != null) return@launch
-                            busy = true
-                            gameActionResult = null
-                            scope.launch {
-                                try {
-                                    val launched = connection.call { playGame(id) }
-                                    val launchFields = (launched as? Answer.Ok)?.fields
-                                    val feedback = when {
-                                        (launchFields?.get("install") as? JsonPrimitive)?.booleanOrNull == true ->
-                                            "Installation requested in the store launcher."
-                                        launchFields?.get("via")?.text() == "steam" -> "Launch requested in Steam."
-                                        else -> "Launch requested."
-                                    }
-                                    gameActionResult = launched to feedback
-                                    if (launched is Answer.Ok) {
-                                        connection.refreshGames()
-                                        reload()
-                                    }
-                                } finally { busy = false }
-                            }
-                        }) {
-                            Text(when {
-                                busy -> "Working…"
-                                refreshingControls -> "Checking game status…"
-                                runningStatusError != null -> "Game status unavailable"
-                                alreadyRunning -> "Running"
-                                else -> primary.label
-                            })
+                gamingPageHeader(
+                    hero = {
+                        val roles by produceState(artworkRoles.toSet(), connection, id, artworkRoles) {
+                            val answer = connection.call { getGameArtList(id).asAnswer() }
+                            val listed = (answer as? Answer.Ok)?.fields?.get("roles") as? JsonObject
+                            value = listed?.filterValues { it is JsonObject }?.keys ?: artworkRoles.toSet()
                         }
-                        TextButton(enabled = !busy, onClick = {
-                            showChoices = !showChoices
-                            if (showChoices) refreshLaunchChoices()
-                        }) { Text(if (showChoices) "Hide launch options" else "How it runs") }
-                    }
+                        var unavailable by remember(id, roles) { mutableStateOf(emptySet<String>()) }
+                        val available = roles - unavailable
+                        val statuses = buildList {
+                            if (play is Answer.Ok && !refreshingControls && runningStatusError == null) {
+                                val primary = primaryAction(play)
+                                val playing = runningQuittable != null
+                                val ready = primary.enabled && primary.label == "Play"
+                                val label = when {
+                                    playing -> "Running"
+                                    ready -> primary.runnerName?.let { "Ready to play with $it" } ?: "Ready to play"
+                                    else -> primary.reason ?: "Not ready to play"
+                                }
+                                add(GamingPageStatus(label, if (ready || playing) PageStatusTone.GOOD else PageStatusTone.WAITING) { tint, size ->
+                                    QuickGlyphIcon(QuickGlyph.GAMEPAD, tint, Modifier.size(size))
+                                })
+                            }
+                            if (game.availableUpdates.isNotEmpty()) {
+                                add(GamingPageStatus("Update available", PageStatusTone.GOOD) { tint, size ->
+                                    QuickGlyphIcon(QuickGlyph.UPDATE, tint, Modifier.size(size))
+                                })
+                            }
+                        }
+                        GamingPageHero(
+                            title = game.title,
+                            hero = listOf("background", "banner").firstOrNull { it in available },
+                            cover = "cover".takeIf { it in available },
+                            logo = "logo".takeIf { it in available },
+                            status = { modifier ->
+                                if (statuses.isNotEmpty()) GamingPageStatusRow(statuses, modifier)
+                            },
+                        ) { role, label, scale, alignment, modifier, onWidth ->
+                            GameCover(
+                                connection, id,
+                                role = role,
+                                imageLabel = label,
+                                imageModifier = modifier,
+                                contentScale = scale,
+                                alignment = alignment,
+                                onImageWidth = onWidth,
+                                onImageUnavailable = { unavailable = unavailable + role },
+                            )
+                        }
+                    },
+                ) {
+                    val runner = game.runners.distinct().joinToString(" · ")
+                    GamingPageActionBand(
+                        verb = when {
+                            busy -> "Working…"
+                            refreshingControls -> "Checking game status…"
+                            runningStatusError != null -> "Game status unavailable"
+                            alreadyRunning -> "Running"
+                            launchStatusChecks > 0 -> "Starting…"
+                            else -> primary.label
+                        },
+                        detailText = primary.reason.orEmpty(),
+                        pressable = playAvailable,
+                        favourite = game.favourite,
+                        buttons = listOf(PageButton.PRIMARY, PageButton.RUN_WITH, PageButton.OPTIONS, PageButton.FAVOURITE),
+                        selectedButton = null,
+                        useComposeFocus = true,
+                        strip = if (runner.isBlank()) emptyList() else listOf(StripFact("Runs with", runner)),
+                        portrait = LocalShellWindow.current.portrait,
+                        secondaryEnabled = !busy,
+                        primaryModifier = Modifier.focusRequester(playFocus),
+                        runWithModifier = Modifier.focusRequester(runWithFocus),
+                        optionsModifier = Modifier.focusRequester(optionsFocus),
+                        onPlayPlaced = { playCoordinates = it },
+                        onPress = { button ->
+                            when (button) {
+                                PageButton.PRIMARY -> launchGame(game)
+                                PageButton.RUN_WITH -> {
+                                    showChoices = !showChoices
+                                    if (showChoices) refreshLaunchChoices()
+                                }
+                                PageButton.OPTIONS -> openGameOptions()
+                                PageButton.FAVOURITE -> toggleFavourite(game)
+                                PageButton.EDIT_METADATA -> Unit
+                            }
+                        },
+                        runWithMenu = {
+                            if (showChoices) {
+                                PythiaRunWithMenu(
+                                    choices = choices,
+                                    result = launchChoiceResult,
+                                    busy = busy,
+                                    retry = ::refreshLaunchChoices,
+                                    save = ::saveLaunchChoice,
+                                    onDismiss = {
+                                        showChoices = false
+                                        menuReturnFocus = runWithFocus
+                                    },
+                                )
+                            }
+                        },
+                        optionsMenu = {
+                            if (gameOptionsOpen) {
+                                PythiaAnchoredMenu(
+                                    title = "Options",
+                                    onDismiss = {
+                                        gameOptionsOpen = false
+                                        menuReturnFocus = optionsFocus
+                                    },
+                                    actions = listOf(
+                                        "Open in game manager…" to { choosingManager = true },
+                                        "Engine compatibility…" to { showingCompatibility = true },
+                                        "Remove from library…" to {
+                                            removeError = null
+                                            removeTitle = game.title
+                                        },
+                                    ),
+                                )
+                            }
+                        },
+                    )
                     val playState = play
                     when (playState) {
                         null -> LoadingStatus("Reading launch options…")
-                        is Answer.Ok -> primary.reason?.let { Text(it) }
+                        is Answer.Ok -> Unit
                         else -> AnswerMessage(playState)
                     }
                     runningStatusError?.let {
@@ -876,75 +1622,8 @@ private fun GamePage(
                         TextButton(enabled = !busy, onClick = { confirmWineSetup = true }) { Text("Set up Windows games…") }
                     }
                 }
-                if (showChoices) {
-                    item {
-                        if (choices == null) LoadingStatus("Reading launch options…")
-                        else AnswerMessage(choices)
-                        if (choices != null && choices !is Answer.Ok) {
-                            TextButton(enabled = !busy, onClick = ::refreshLaunchChoices) { Text("Retry launch options") }
-                        }
-                        launchChoiceResult?.let { AnswerMessage(it, "Launch choice saved.") }
-                    }
-                    val fields = (choices as? Answer.Ok)?.fields
-                    val current = fields?.get("current") as? JsonObject
-                    val currentExe = current?.get("exe")?.text().orEmpty()
-                    val currentVia = current?.get("via")?.text()
-                    val manual = fields?.get("chose")?.text() == "true"
-                    val complete = fields?.get("candidates") is JsonArray && fields["vias"] is JsonArray &&
-                        (fields["windows"] as? JsonPrimitive)?.booleanOrNull != null
-                    val options = if (complete) launchOptions(choices) else emptyList()
-                    if (fields != null) item {
-                        if (currentExe.isNotBlank()) {
-                            val method = if (currentVia == "wine") "with Wine" else "natively"
-                            Text("Play starts $currentExe $method.")
-                            Text(if (manual) "Custom choice" else "Automatic choice")
-                        }
-                        if (!complete) {
-                            Text("Pythia returned incomplete launch options.")
-                            TextButton(enabled = !busy, onClick = ::refreshLaunchChoices) { Text("Retry launch options") }
-                        } else if (options.isEmpty()) {
-                            Text("No compatible launch programs were found in this folder.")
-                        }
-                        if (options.any { it.via == "wine" } && fields["wine"]?.text().isNullOrBlank()) {
-                            Text("Wine is required for the Windows programs listed here. Pythia could not find it.")
-                        }
-                    }
-                    items(options) { option ->
-                        val currentOption = option.exe == currentExe && option.via == currentVia
-                        val method = if (option.via == "wine") "with Wine" else "natively"
-                        val label = when {
-                            currentOption && manual -> "Selected: ${option.exe} $method"
-                            currentOption -> "Keep ${option.exe} $method as my choice"
-                            else -> "Choose ${option.exe} $method"
-                        }
-                        TextButton(enabled = !busy && !(manual && currentOption), onClick = {
-                            saveLaunchChoice(option.exe, option.via)
-                        }) { Text(label) }
-                    }
-                    if (complete && manual) item {
-                        TextButton(enabled = !busy, onClick = { saveLaunchChoice("", "native") }) {
-                            Text("Use automatic choice")
-                        }
-                    }
-                }
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(enabled = !busy, onClick = {
-                            busy = true
-                            gameActionResult = null
-                            val favourite = !game.favourite
-                            scope.launch {
-                                try {
-                                    val changed = connection.call { setFavourite(id, favourite) }
-                                    val message = if (favourite) "Added to favourites." else "Removed from favourites."
-                                    gameActionResult = changed to message
-                                    if (changed is Answer.Ok) {
-                                        reload()
-                                        connection.refreshGames()
-                                    }
-                                } finally { busy = false }
-                            }
-                        }) { Text(if (game.favourite) "Remove favourite" else "Favourite") }
                         if (runningQuittable == true) Button(enabled = !busy && !refreshingControls && runningStatusError == null, onClick = quit@{
                             if (busy || refreshingControls || runningStatusError != null || runningQuittable != true) return@quit
                             busy = true
@@ -963,301 +1642,364 @@ private fun GamePage(
                         Text("This game is running. Quit it from the game or its launcher.")
                     }
                     gameActionResult?.let { (answer, message) -> AnswerMessage(answer, message) }
-                    TextButton(enabled = !busy, onClick = { choosingManager = true }) { Text("Open in game manager…") }
-                    TextButton(enabled = !busy, onClick = { showingCompatibility = true }) { Text("Engine compatibility…") }
-                    TextButton(enabled = !busy, onClick = {
-                        removeError = null
-                        removeTitle = game.title
-                    }) { Text("Remove from library…") }
+
                 }
-                val metadata = listOf(
-                    "Year" to game.year?.toString().orEmpty(),
-                    "Genre" to game.genre.catalogText(),
-                    "Developer" to game.developer.catalogText(),
-                    "Publisher" to game.publisher.catalogText(),
-                    "Rating" to game.rating.catalogText(),
-                ).filter { (_, value) -> value.isNotBlank() }
-                val description = game.description.catalogText()
-                if (metadata.isNotEmpty() || description.isNotBlank()) item {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("About this game", style = MaterialTheme.typography.titleMedium)
-                        for ((label, value) in metadata) {
-                            Text("$label · $value")
-                        }
-                        if (description.isNotBlank()) SelectionContainer { Text(description) }
-                    }
-                }
-                item { Text(playHistorySummary(game.playcount.toLong(), game.playtimeHours)) }
-                item {
-                    TextButton(onClick = { editingCollections = true }) { Text("Edit collections…") }
-                }
-                val history = game.timelineEvents.orEmpty()
-                if (history.isNotEmpty()) {
-                    item {
-                        TextButton(onClick = { showHistory = !showHistory }) {
-                            Text(if (showHistory) "Hide recent history" else "Show recent history (${history.size})")
-                        }
-                    }
-                    if (showHistory) items(history) { event ->
-                        val label = event["type"].orEmpty().replace('_', ' ').replaceFirstChar { it.uppercaseChar() }
-                        Column {
-                            Text(label)
-                            event["timestamp"]?.takeIf(String::isNotBlank)?.let { Text(it.take(10), style = MaterialTheme.typography.bodySmall) }
-                            event["detail"]?.takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                        }
-                    }
-                }
-                if (game.notes.isNotBlank()) item { Text(game.notes) }
-                item {
-                    TextButton(enabled = !busy, onClick = { notesResult = null; notesDraft = game.notes }) {
-                        Text("Edit notes on this computer")
-                    }
-                }
-                if (game.versions.isNotEmpty()) {
-                    val currentVersion = game.currentVersion?.text().orEmpty()
-                    val versions = game.versions.map { it.version.orEmpty() }.distinct()
-                    val localVersions = game.localFolders?.map { it.version.orEmpty() }?.toSet()
-                    val baseVersions = game.localFolders.orEmpty()
-                        .filter { it.kind !in setOf("mod", "patch", "translation") }
-                        .map { it.version.orEmpty() }.toSet()
-                    val launchVersions = baseVersions.takeIf { it.isNotEmpty() } ?: localVersions
-                    val selectableVersions = versions.filter { it.isNotBlank() && (launchVersions == null || it in launchVersions) }
-                    item {
-                        Text("Versions", style = MaterialTheme.typography.titleMedium)
-                        versionResult?.let { AnswerMessage(it, "Version preference saved.") }
-                        if (currentVersion.isNotBlank()) {
-                            TextButton(enabled = !busy, onClick = { chooseVersion("") }) {
-                                Text("Choose version automatically")
-                            }
-                        }
-                    }
-                    items(versions) { version ->
-                        Column {
-                            Text(version.ifBlank { "Version not recorded" })
-                            if (localVersions != null && version !in localVersions) {
-                                Text("No local folder recorded", style = MaterialTheme.typography.bodySmall)
-                            }
-                            if (version.isNotBlank() && version == currentVersion) {
-                                val label = if (version in selectableVersions) "Preferred version" else "Saved preference unavailable"
-                                Text(label, style = MaterialTheme.typography.labelMedium)
-                            } else if (version in selectableVersions) {
-                                TextButton(enabled = !busy, onClick = { chooseVersion(version) }) {
-                                    Text("Prefer $version")
-                                }
-                            }
-                        }
-                    }
-                }
+                gamingPageTabs(
+                    pageState = detailPageState,
+                    tabState = detailTabState,
+                    tabs = PageTab.entries,
+                    tab = detailTab.ordinal,
+                    cursorOnTabs = false,
+                    shoulderGlyphs = true,
+                    onSelect = ::selectTab,
+                    previousLabel = tabHintLabels(GamepadAction.L),
+                    nextLabel = tabHintLabels(GamepadAction.R),
+                    useComposeFocus = true,
+                )
                 val localFolders = game.localFolders.orEmpty().distinctBy { it.path }
-                val baseVersions = localFolders.filter { it.kind == "game" }.mapNotNull { it.version }
-                    .filter(String::isNotBlank).distinct()
-                if (localFolders.isNotEmpty()) {
-                    item {
-                        Text("Local folders", style = MaterialTheme.typography.titleMedium)
-                        folderLinkResult?.let { AnswerMessage(it, "Folder details saved.") }
+                when (detailTab) {
+                    PageTab.OVERVIEW -> {
+                        val systemsAndRunners = (game.platforms + game.runners).distinct()
+                        if (systemsAndRunners.isNotEmpty()) item {
+                            GamingFactRow("Platforms and runners", systemsAndRunners.joinToString(" · "))
+                        }
+                        val description = game.description.catalogText()
+                        if (description.isNotBlank()) item {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                GamingRowTitle("About")
+                                SelectionContainer { GamingRowSubtitle(description, maxLines = Int.MAX_VALUE) }
+                            }
+                        }
+                        if (systemsAndRunners.isEmpty() && description.isBlank()) {
+                            item(key = "empty:${detailTab.name}") { GamingEmptyPageTab(detailTab) }
+                        }
                     }
-                    items(localFolders, key = { "local-folder:${it.path}" }) { folder ->
-                        var expanded by remember(folder.path) { mutableStateOf(false) }
-                        Column {
-                            Text(folder.path)
-                            folder.version?.takeIf(String::isNotBlank)?.let {
-                                Text("Version: $it", style = MaterialTheme.typography.bodySmall)
-                            }
-                            LocalFolderActions(folder.path)
-                            Box {
-                                var kindMenu by remember(folder.path) { mutableStateOf(false) }
-                                TextButton(enabled = !busy, onClick = { kindMenu = true }) {
-                                    Text("Folder type: ${folder.kind.replaceFirstChar { it.uppercase() }}")
-                                }
-                                DropdownMenu(expanded = kindMenu, onDismissRequest = { kindMenu = false }) {
-                                    listOf("game", "mod", "patch", "translation").forEach { kind ->
-                                        DropdownMenuItem(
-                                            text = { Text(kind.replaceFirstChar { it.uppercase() }) },
-                                            enabled = !busy && kind != folder.kind,
-                                            onClick = {
-                                                kindMenu = false
-                                                editFolder(folder.path, kind, "unchanged")
-                                            },
-                                        )
+                    PageTab.VERSIONS -> {
+                        if (game.versions.isNotEmpty()) {
+                            val currentVersion = game.currentVersion?.text().orEmpty()
+                            val versions = game.versions.map { it.version.orEmpty() }.distinct()
+                            val localVersions = game.localFolders?.map { it.version.orEmpty() }?.toSet()
+                            val baseVersions = game.localFolders.orEmpty()
+                                .filter { it.kind !in setOf("mod", "patch", "translation") }
+                                .map { it.version.orEmpty() }.toSet()
+                            val launchVersions = baseVersions.takeIf { it.isNotEmpty() } ?: localVersions
+                            val selectableVersions = versions.filter { it.isNotBlank() && (launchVersions == null || it in launchVersions) }
+                            item {
+                                Text("Versions", style = MaterialTheme.typography.titleMedium)
+                                versionResult?.let { AnswerMessage(it, "Version preference saved.") }
+                                if (currentVersion.isNotBlank()) {
+                                    TextButton(enabled = !busy, onClick = { chooseVersion("") }) {
+                                        Text("Choose version automatically")
                                     }
                                 }
                             }
-                            Box {
-                                var languageMenu by remember(folder.path) { mutableStateOf(false) }
-                                val language = folder.language.orEmpty()
-                                val languages = (folderVocabulary as? Answer.Ok)?.fields?.get("languages") as? JsonObject
-                                val languageLabel = languages?.get(language)?.text() ?: when (language) {
-                                    "" -> "Unspecified"
-                                    "mtl" -> "Machine translated"
-                                    else -> language
-                                }
-                                LaunchedEffect(connection, languageMenu) {
-                                    if (languageMenu && folderVocabulary !is Answer.Ok) {
-                                        folderVocabulary = null
-                                        folderVocabulary = connection.call { getFolderVocabulary() }
+                            items(versions) { version ->
+                                Column {
+                                    Text(version.ifBlank { "Version not recorded" })
+                                    if (localVersions != null && version !in localVersions) {
+                                        Text("No local folder recorded", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    if (version.isNotBlank() && version == currentVersion) {
+                                        val label = if (version in selectableVersions) "Preferred version" else "Saved preference unavailable"
+                                        Text(label, style = MaterialTheme.typography.labelMedium)
+                                    } else if (version in selectableVersions) {
+                                        TextButton(enabled = !busy, onClick = { chooseVersion(version) }) {
+                                            Text("Prefer $version")
+                                        }
                                     }
                                 }
-                                TextButton(enabled = !busy, onClick = { languageMenu = true }) {
-                                    Text("Language: $languageLabel")
-                                }
-                                DropdownMenu(expanded = languageMenu, onDismissRequest = { languageMenu = false }) {
-                                    val vocabulary = folderVocabulary
-                                    when {
-                                        vocabulary == null -> LoadingStatus("Loading languages…")
-                                        vocabulary !is Answer.Ok -> AnswerMessage(vocabulary)
-                                        else -> {
-                                            val options = listOf("" to "Unspecified", "mtl" to "Machine translated") +
-                                                languages.orEmpty().map { (code, label) -> code to label.text() }.sortedBy { it.second }
-                                            options.forEach { (code, label) ->
+                            }
+                        }
+                        val baseVersions = localFolders.filter { it.kind == "game" }.mapNotNull { it.version }
+                            .filter(String::isNotBlank).distinct()
+                        if (localFolders.isNotEmpty()) {
+                            item {
+                                Text("Local folders", style = MaterialTheme.typography.titleMedium)
+                                folderLinkResult?.let { AnswerMessage(it, "Folder details saved.") }
+                            }
+                            items(localFolders, key = { "local-folder:${it.path}" }) { folder ->
+                                var expanded by remember(folder.path) { mutableStateOf(false) }
+                                Column {
+                                    Text(folder.path)
+                                    folder.version?.takeIf(String::isNotBlank)?.let {
+                                        Text("Version: $it", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    LocalFolderActions(folder.path)
+                                    Box {
+                                        var kindMenu by remember(folder.path) { mutableStateOf(false) }
+                                        TextButton(enabled = !busy, onClick = { kindMenu = true }) {
+                                            Text("Folder type: ${folder.kind.replaceFirstChar { it.uppercase() }}")
+                                        }
+                                        DropdownMenu(expanded = kindMenu, onDismissRequest = { kindMenu = false }) {
+                                            listOf("game", "mod", "patch", "translation").forEach { kind ->
                                                 DropdownMenuItem(
-                                                    text = { Text(label) },
-                                                    enabled = !busy && code != language,
+                                                    text = { Text(kind.replaceFirstChar { it.uppercase() }) },
+                                                    enabled = !busy && kind != folder.kind,
                                                     onClick = {
-                                                        languageMenu = false
-                                                        editFolder(folder.path, "", code)
+                                                        kindMenu = false
+                                                        editFolder(folder.path, kind, "unchanged")
                                                     },
                                                 )
                                             }
                                         }
                                     }
-                                }
-                            }
-                            if (folder.kind in setOf("mod", "patch", "translation")) {
-                                Text(folder.baseVersion?.let { "Base version: $it" } ?: "No base version linked")
-                                Box {
-                                    TextButton(enabled = !busy && (baseVersions.isNotEmpty() || folder.baseVersion != null),
-                                        onClick = { expanded = true }) { Text("Change base version…") }
-                                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                                        (listOf("") + baseVersions).forEach { version ->
-                                            DropdownMenuItem(
-                                                text = { Text(version.ifBlank { "Unlink base version" }) },
-                                                onClick = {
-                                                    expanded = false
-                                                    if (!busy) {
-                                                        busy = true
-                                                        folderLinkResult = null
-                                                        scope.launch {
-                                                            try {
-                                                                val changed = connection.call { linkVariantToVersion(id, folder.path, version) }
-                                                                folderLinkResult = changed
-                                                                if (changed is Answer.Ok) reload()
-                                                            } finally { busy = false }
-                                                        }
+                                    Box {
+                                        var languageMenu by remember(folder.path) { mutableStateOf(false) }
+                                        val language = folder.language.orEmpty()
+                                        val languages = (folderVocabulary as? Answer.Ok)?.fields?.get("languages") as? JsonObject
+                                        val languageLabel = languages?.get(language)?.text() ?: when (language) {
+                                            "" -> "Unspecified"
+                                            "mtl" -> "Machine translated"
+                                            else -> language
+                                        }
+                                        LaunchedEffect(connection, languageMenu) {
+                                            if (languageMenu && folderVocabulary !is Answer.Ok) {
+                                                folderVocabulary = null
+                                                folderVocabulary = connection.call { getFolderVocabulary() }
+                                            }
+                                        }
+                                        TextButton(enabled = !busy, onClick = { languageMenu = true }) {
+                                            Text("Language: $languageLabel")
+                                        }
+                                        DropdownMenu(expanded = languageMenu, onDismissRequest = { languageMenu = false }) {
+                                            val vocabulary = folderVocabulary
+                                            when {
+                                                vocabulary == null -> LoadingStatus("Loading languages…")
+                                                vocabulary !is Answer.Ok -> AnswerMessage(vocabulary)
+                                                else -> {
+                                                    val options = listOf("" to "Unspecified", "mtl" to "Machine translated") +
+                                                        languages.orEmpty().map { (code, label) -> code to label.text() }.sortedBy { it.second }
+                                                    options.forEach { (code, label) ->
+                                                        DropdownMenuItem(
+                                                            text = { Text(label) },
+                                                            enabled = !busy && code != language,
+                                                            onClick = {
+                                                                languageMenu = false
+                                                                editFolder(folder.path, "", code)
+                                                            },
+                                                        )
                                                     }
-                                                },
-                                            )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if (folder.kind in setOf("mod", "patch", "translation")) {
+                                        Text(folder.baseVersion?.let { "Base version: $it" } ?: "No base version linked")
+                                        Box {
+                                            TextButton(enabled = !busy && (baseVersions.isNotEmpty() || folder.baseVersion != null),
+                                                onClick = { expanded = true }) { Text("Change base version…") }
+                                            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                                (listOf("") + baseVersions).forEach { version ->
+                                                    DropdownMenuItem(
+                                                        text = { Text(version.ifBlank { "Unlink base version" }) },
+                                                        onClick = {
+                                                            expanded = false
+                                                            if (!busy) {
+                                                                busy = true
+                                                                folderLinkResult = null
+                                                                scope.launch {
+                                                                    try {
+                                                                        val changed = connection.call { linkVariantToVersion(id, folder.path, version) }
+                                                                        folderLinkResult = changed
+                                                                        if (changed is Answer.Ok) reload()
+                                                                    } finally { busy = false }
+                                                                }
+                                                            }
+                                                        },
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
-                    }
-                }
-                if (game.availableUpdates.isNotEmpty()) {
-                    item {
-                        Text("Updates found", style = MaterialTheme.typography.titleMedium)
-                        Text("Get the update from its source, then add the updated game folder.")
-                        updateLinkError?.let { AnswerMessage(it) }
-                    }
-                    items(game.availableUpdates.distinct()) { update ->
-                        val version = update["version"]?.text().orEmpty()
-                        val source = update["source"]?.text()?.takeIf(String::isNotBlank)
-                        val folder = update["for"]?.text()?.takeIf(String::isNotBlank)
-                        val f95Update = source == "f95checker"
-                        val linkedThreads = if (folder == null) game.stores else game.localStoreFolders.orEmpty()[folder].orEmpty()
-                        val thread = if (f95Update) {
-                            (update["thread_id"]?.text()?.takeIf(String::isNotBlank)
-                                ?: linkedThreads.filter { it.platform == "f95" }.map { it.id }.distinct().singleOrNull())
-                                ?.toLongOrNull()?.takeIf { it > 0 }
-                        } else null
-                        Column {
-                            Text(if (version.isBlank()) "A newer version was reported" else "Version $version")
-                            source?.let { Text("Reported by ${if (f95Update) "F95Zone" else it}", style = MaterialTheme.typography.bodySmall) }
-                            folder?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                            if (thread != null) TextButton(enabled = !updateLinkBusy, onClick = open@{
-                                if (updateLinkBusy) return@open
-                                updateLinkBusy = true
-                                updateLinkError = null
-                                scope.launch {
-                                    try {
-                                        val outcome = connection.call { openUrl("https://f95zone.to/threads/$thread/") }
-                                        if (outcome !is Answer.Ok) updateLinkError = outcome
-                                    } finally { updateLinkBusy = false }
-                                }
-                            }) { Text("Open F95Zone thread") }
-                        }
-                    }
-                }
-                item {
-                    Text("Store links", style = MaterialTheme.typography.titleMedium)
-                    val localLinks = game.localStoreLinks.orEmpty()
-                    game.stores.distinctBy { it.platform to it.id }.filterNot { it in localLinks }.forEach { link ->
-                        Text(storeLinkLabel(link.platform, link.id))
-                    }
-                    localLinks.distinctBy { it.platform }.forEach { link ->
-                        Text(storeLinkLabel(link.platform, link.id))
-                        TextButton(enabled = !busy && !savingStore, onClick = {
-                            storeResult = null
-                            storeFolder = ""
-                            removingStore = link.platform
-                        }) { Text("Remove ${storeLabel(link.platform)} link…") }
-                    }
-                    val url = (play as? Answer.Ok)?.fields?.get("store_url")?.text().orEmpty()
-                    if (url.isNotBlank()) {
-                        TextButton(enabled = !busy && !openingStore, onClick = open@{
-                            if (openingStore) return@open
-                            openingStore = true
-                            openStoreError = null
-                            scope.launch {
-                                try {
-                                    val answer = connection.call { openUrl(url) }
-                                    if (answer !is Answer.Ok) openStoreError = answer
-                                } finally {
-                                    openingStore = false
+                        if (game.availableUpdates.isNotEmpty()) {
+                            item {
+                                Text("Updates found", style = MaterialTheme.typography.titleMedium)
+                                Text("Get the update from its source, then add the updated game folder.")
+                                updateLinkError?.let { AnswerMessage(it) }
+                            }
+                            items(game.availableUpdates.distinct()) { update ->
+                                val version = update["version"]?.text().orEmpty()
+                                val source = update["source"]?.text()?.takeIf(String::isNotBlank)
+                                val folder = update["for"]?.text()?.takeIf(String::isNotBlank)
+                                val f95Update = source == "f95checker"
+                                val linkedThreads = if (folder == null) game.stores else game.localStoreFolders.orEmpty()[folder].orEmpty()
+                                val thread = if (f95Update) {
+                                    (update["thread_id"]?.text()?.takeIf(String::isNotBlank)
+                                        ?: linkedThreads.filter { it.platform == "f95" }.map { it.id }.distinct().singleOrNull())
+                                        ?.toLongOrNull()?.takeIf { it > 0 }
+                                } else null
+                                Column {
+                                    Text(if (version.isBlank()) "A newer version was reported" else "Version $version")
+                                    source?.let { Text("Reported by ${if (f95Update) "F95Zone" else it}", style = MaterialTheme.typography.bodySmall) }
+                                    folder?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                                    if (thread != null) TextButton(enabled = !updateLinkBusy, onClick = open@{
+                                        if (updateLinkBusy) return@open
+                                        updateLinkBusy = true
+                                        updateLinkError = null
+                                        scope.launch {
+                                            try {
+                                                val outcome = connection.call { openUrl("https://f95zone.to/threads/$thread/") }
+                                                if (outcome !is Answer.Ok) updateLinkError = outcome
+                                            } finally { updateLinkBusy = false }
+                                        }
+                                    }) { Text("Open F95Zone thread") }
                                 }
                             }
-                        }) { Text("Open store page") }
-                        if (openingStore) LoadingStatus("Opening store page…")
-                        openStoreError?.let { AnswerMessage(it) }
+                        }
+                        if (game.versions.isEmpty() && localFolders.isEmpty() && game.availableUpdates.isEmpty()) {
+                            item(key = "empty:${detailTab.name}") { GamingEmptyPageTab(detailTab) }
+                        }
                     }
-                    TextButton(enabled = !busy, onClick = {
-                        storeResult = null
-                        storeFolder = ""
-                        storeDraft = ""
-                    }) { Text("Link a store page…") }
-                    if (storeDraft == null && removingStore == null) {
-                        storeResult?.let { AnswerMessage(it, storeSuccess) }
+                    PageTab.ACTIVITY -> {
+                        item { Text(playHistorySummary(game.playcount.toLong(), game.playtimeHours)) }
+                        val history = game.timelineEvents.orEmpty()
+                        if (history.isNotEmpty()) {
+                            item {
+                                TextButton(onClick = { showHistory = !showHistory }) {
+                                    Text(if (showHistory) "Hide recent history" else "Show recent history (${history.size})")
+                                }
+                            }
+                            if (showHistory) items(history) { event ->
+                                val label = event["type"].orEmpty().replace('_', ' ').replaceFirstChar { it.uppercaseChar() }
+                                Column {
+                                    Text(label)
+                                    event["timestamp"]?.takeIf(String::isNotBlank)?.let { Text(it.take(10), style = MaterialTheme.typography.bodySmall) }
+                                    event["detail"]?.takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                                }
+                            }
+                        }
+                        item {
+                            TextButton(onClick = { onFindBackups(game.title, game.saveKeys.orEmpty().toSet()) }) {
+                                Text("Find save backups")
+                            }
+                        }
                     }
-                }
-                val folderLinks = game.localStoreFolders.orEmpty()
-                if (folderLinks.isNotEmpty()) item {
-                    TextButton(onClick = { showFolders = !showFolders }) {
-                        Text(if (showFolders) "Hide folder store links" else "Show folder store links")
+                    PageTab.EXTRAS -> {
+                        item {
+                            TextButton(onClick = { showingScreenshots = true }) { Text("Screenshots…") }
+                            TextButton(onClick = { editingCollections = true }) { Text("Edit collections…") }
+                        }
                     }
-                }
-                if (showFolders) items(folderLinks.entries.toList(), key = { "store-folder:${it.key}" }) { (folder, links) ->
-                    Column {
-                        Text(folder)
-                        if (localFolders.none { it.path == folder }) LocalFolderActions(folder)
-                        TextButton(enabled = !busy && !savingStore, onClick = {
-                            storeResult = null
-                            storeFolder = folder
-                            storeDraft = ""
-                        }) { Text("Link a store page to this folder…") }
-                        links.distinctBy { it.platform }.forEach { link ->
-                            Text(storeLinkLabel(link.platform, link.id))
-                            TextButton(enabled = !busy && !savingStore, onClick = {
+                    PageTab.DETAILS -> {
+                        val metadata = gamingMetadataFacts(
+                            developer = game.developer.catalogText(),
+                            publisher = game.publisher.catalogText(),
+                            released = game.year?.toString(),
+                            genre = game.genre.catalogText(),
+                            rating = game.rating.catalogText(),
+                        )
+                        if (metadata.isNotEmpty()) item {
+                            Column {
+                                for ((label, value) in metadata) {
+                                    GamingFactRow(label, value)
+                                }
+                            }
+                        }
+                        item {
+                            TextButton(enabled = !busy, onClick = {
+                                renameResult = null
+                                renameDraft = game.title
+                            }) { Text("Rename game…") }
+                        }
+                        if (game.notes.isNotBlank()) item { Text(game.notes) }
+                        item {
+                            TextButton(enabled = !busy, onClick = { notesResult = null; notesDraft = game.notes }) {
+                                Text("Edit notes on this computer")
+                            }
+                        }
+                    }
+                    PageTab.THREAD -> {
+                        item {
+                            Text("Store links", style = MaterialTheme.typography.titleMedium)
+                            val localLinks = game.localStoreLinks.orEmpty()
+                            game.stores.distinctBy { it.platform to it.id }.filterNot { it in localLinks }.forEach { link ->
+                                Text(storeLinkLabel(link.platform, link.id))
+                            }
+                            localLinks.distinctBy { it.platform }.forEach { link ->
+                                Text(storeLinkLabel(link.platform, link.id))
+                                TextButton(enabled = !busy && !savingStore, onClick = {
+                                    storeResult = null
+                                    storeFolder = ""
+                                    removingStore = link.platform
+                                }) { Text("Remove ${storeLabel(link.platform)} link…") }
+                            }
+                            val url = (play as? Answer.Ok)?.fields?.get("store_url")?.text().orEmpty()
+                            if (url.isNotBlank()) {
+                                TextButton(enabled = !busy && !openingStore, onClick = open@{
+                                    if (openingStore) return@open
+                                    openingStore = true
+                                    openStoreError = null
+                                    scope.launch {
+                                        try {
+                                            val answer = connection.call { openUrl(url) }
+                                            if (answer !is Answer.Ok) openStoreError = answer
+                                        } finally {
+                                            openingStore = false
+                                        }
+                                    }
+                                }) { Text("Open store page") }
+                                if (openingStore) LoadingStatus("Opening store page…")
+                                openStoreError?.let { AnswerMessage(it) }
+                            }
+                            TextButton(enabled = !busy, onClick = {
                                 storeResult = null
-                                storeFolder = folder
-                                removingStore = link.platform
-                            }) { Text("Remove ${storeLabel(link.platform)} link…") }
+                                storeFolder = ""
+                                storeDraft = ""
+                            }) { Text("Link a store page…") }
+                            if (storeDraft == null && removingStore == null) {
+                                storeResult?.let { AnswerMessage(it, storeSuccess) }
+                            }
+                        }
+                        val folderLinks = game.localStoreFolders.orEmpty()
+                        if (folderLinks.isNotEmpty()) item {
+                            TextButton(onClick = { showFolders = !showFolders }) {
+                                Text(if (showFolders) "Hide folder store links" else "Show folder store links")
+                            }
+                        }
+                        if (showFolders) items(folderLinks.entries.toList(), key = { "store-folder:${it.key}" }) { (folder, links) ->
+                            Column {
+                                Text(folder)
+                                if (localFolders.none { it.path == folder }) LocalFolderActions(folder)
+                                TextButton(enabled = !busy && !savingStore, onClick = {
+                                    storeResult = null
+                                    storeFolder = folder
+                                    storeDraft = ""
+                                }) { Text("Link a store page to this folder…") }
+                                links.distinctBy { it.platform }.forEach { link ->
+                                    Text(storeLinkLabel(link.platform, link.id))
+                                    TextButton(enabled = !busy && !savingStore, onClick = {
+                                        storeResult = null
+                                        storeFolder = folder
+                                        removingStore = link.platform
+                                    }) { Text("Remove ${storeLabel(link.platform)} link…") }
+                                }
+                            }
                         }
                     }
                 }
             }
         }
     }
-    LaunchedEffect(id) { backFocus.requestFocus() }
+    LaunchedEffect(id) { requestFocusWhenAttached(backFocus, "Game page Back") }
+    launchFailure?.let { message ->
+        val dismiss = {
+            launchFailure = null
+            menuReturnFocus = playFocus
+        }
+        val window = LocalShellWindow.current
+        GamingLaunchFailure(message, actions = emptyList(), onDismiss = dismiss) { handlePad, content ->
+            Dialog(onDismissRequest = dismiss) {
+                GamingMenuPanel(
+                    modifier = Modifier.width(window.panelWidth(400.dp)),
+                    focusLabel = "Launch failure",
+                    onPad = handlePad,
+                ) { content() }
+            }
+        }
+    }
     removeTitle?.let { title ->
         AlertDialog(
             onDismissRequest = { if (!removing) removeTitle = null },

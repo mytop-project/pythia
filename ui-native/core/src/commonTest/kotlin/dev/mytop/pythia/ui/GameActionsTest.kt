@@ -21,6 +21,13 @@ class GameActionsTest {
         assertEquals("Disconnected", primaryAction(Answer.Unavailable("Disconnected")).reason)
     }
 
+    @Test fun launchFeedbackUsesTheBackendsSelectedRunner() {
+        assertEquals("Steam", primaryAction(answer("""{"primary":{"action":"play","enabled":true,"via":"steam"}}""")).runnerName)
+        assertEquals("Wine", primaryAction(answer("""{"primary":{"action":"play","enabled":true,"via":"folder","launch":{"via":"wine"}}}""")).runnerName)
+        assertNull(primaryAction(answer("""{"primary":{"action":"install","enabled":true,"via":"steam"}}""")).runnerName)
+        assertNull(primaryAction(answer("""{"primary":{"action":"play","enabled":false,"via":"steam"}}""")).runnerName)
+    }
+
     @Test fun launchChoicesMatchProgramsToTheHostAndRunner() {
         val programs = """"candidates":[{"exe":"game.exe","kind":"windows"},{"exe":"game.sh","kind":"linux"},{"kind":"windows"}]"""
         assertEquals(listOf(LaunchOption("game.exe", "wine"), LaunchOption("game.sh", "native")),

@@ -1,5 +1,7 @@
 package dev.mytop.pythia.ui
 
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,18 +14,19 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
@@ -32,6 +35,11 @@ import androidx.compose.ui.window.rememberWindowState
 import dev.droidtop.lib.ui.contract.Answer
 import dev.droidtop.lib.ui.format.ValueFormat
 import dev.droidtop.lib.ui.tokens.ThemePalette
+import dev.droidtop.lib.ui.tokens.defaultGamingPalette
+import dev.droidtop.shell.gamepad.GamingModeTheme
+import dev.droidtop.shell.gamepad.GamingShellRoot
+import dev.droidtop.shell.gamepad.ShellWindow
+import dev.droidtop.shell.gamepad.input.GamepadAction
 import dev.mytop.pythia.ui.backend.GetGamesResult
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
@@ -80,43 +88,33 @@ fun main(args: Array<String>) {
             title = "Pythia",
             state = rememberWindowState(size = DpSize(760.dp, 640.dp)),
         ) {
-            PythiaTheme(ThemePalette.DEFAULT) {
-                if ("--diagnostics" in args) PythiaScreen(connection) else LibraryScreen(connection, startInDiagnostics = "--error-console" in args)
+            val diagnostics = "--diagnostics" in args
+            val lightAppearance = !diagnostics && !isSystemInDarkTheme()
+            GamingModeTheme(defaultGamingPalette(lightAppearance)) {
+                if (diagnostics) {
+                    PythiaScreen(connection)
+                } else {
+                    var controllerLabels by remember { mutableStateOf<Map<GamepadAction, String>?>(null) }
+                    PythiaController { controllerLabels = it }
+                    val windowFocused = LocalWindowInfo.current.isWindowFocused
+                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val geometry = ShellWindow(maxWidth.value.toInt(), maxHeight.value.toInt(), padPresent = controllerLabels != null)
+                        CompositionLocalProvider(LocalPythiaControllerLabels provides controllerLabels) {
+                            GamingShellRoot(
+                                geometry,
+                                focusRecoverySignal = 0,
+                                recoveryEnabled = windowFocused,
+                                hintLabels = pythiaHintLabels(),
+                            ) {
+                                LibraryScreen(connection, startInDiagnostics = "--error-console" in args)
+                            }
+                        }
+                    }
+                }
             }
         }
     }
     if (smoke && !smokePassed) exitProcess(1)
-}
-
-/** The Material scheme is the palette from mytop-ui's tokens and nothing else. */
-@Composable
-private fun PythiaTheme(palette: ThemePalette, content: @Composable () -> Unit) {
-    val scheme = if (palette.isLight) {
-        lightColorScheme(
-            primary = Color(palette.accent),
-            onPrimary = Color(palette.onAccent),
-            background = Color(palette.ground),
-            onBackground = Color(palette.onSurface),
-            surface = Color(palette.card),
-            onSurface = Color(palette.onSurface),
-            onSurfaceVariant = Color(palette.onSurfaceMuted),
-            error = Color(palette.danger),
-        )
-    } else {
-        darkColorScheme(
-            primary = Color(palette.accent),
-            onPrimary = Color(palette.onAccent),
-            background = Color(palette.ground),
-            onBackground = Color(palette.onSurface),
-            surface = Color(palette.card),
-            onSurface = Color(palette.onSurface),
-            onSurfaceVariant = Color(palette.onSurfaceMuted),
-            error = Color(palette.danger),
-        )
-    }
-    MaterialTheme(colorScheme = scheme) {
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { content() }
-    }
 }
 
 @Composable

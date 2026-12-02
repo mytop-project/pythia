@@ -4,7 +4,13 @@ import dev.droidtop.lib.ui.contract.Answer
 import kotlinx.serialization.json.*
 
 /** A successful read does not mean Play is enabled: the primary action carries its own availability. */
-data class PrimaryAction(val label: String, val enabled: Boolean, val reason: String?, val retryable: Boolean = false)
+data class PrimaryAction(
+    val label: String,
+    val enabled: Boolean,
+    val reason: String?,
+    val retryable: Boolean = false,
+    val runnerName: String? = null,
+)
 
 fun primaryAction(answer: Answer?): PrimaryAction {
     if (answer !is Answer.Ok) return PrimaryAction("Play", false, when (answer) {
@@ -19,7 +25,17 @@ fun primaryAction(answer: Answer?): PrimaryAction {
     if (label == null) return PrimaryAction("Play", false, "Pythia reported an unknown launch action.", retryable = true)
     val enabled = (primary["enabled"] as? JsonPrimitive)?.booleanOrNull
         ?: return PrimaryAction(label, false, "Pythia did not report whether this action is available.", retryable = true)
-    return PrimaryAction(label, enabled, (primary["reason"] as? JsonPrimitive)?.contentOrNull)
+    val runnerName = if (action == "play" && enabled) {
+        when ((primary["via"] as? JsonPrimitive)?.contentOrNull) {
+            "steam" -> "Steam"
+            "folder" -> {
+                val launch = primary["launch"] as? JsonObject
+                "Wine".takeIf { (launch?.get("via") as? JsonPrimitive)?.contentOrNull == "wine" }
+            }
+            else -> null
+        }
+    } else null
+    return PrimaryAction(label, enabled, (primary["reason"] as? JsonPrimitive)?.contentOrNull, runnerName = runnerName)
 }
 
 data class LaunchOption(val exe: String, val via: String)
