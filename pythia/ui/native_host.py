@@ -81,6 +81,9 @@ def _choose_path(title: str, folder: bool) -> str:
         picker_commands.append([kdialog, f"--title={title}", mode, str(Path.home())])
     if not picker_commands:
         raise RuntimeError("No desktop file picker is installed. Enter the path directly.")
+    desktop = environment.get("XDG_CURRENT_DESKTOP", "").lower().split(":")
+    if "kde" in desktop:
+        picker_commands.reverse()
     return _run_picker(picker_commands, environment)
 
 
