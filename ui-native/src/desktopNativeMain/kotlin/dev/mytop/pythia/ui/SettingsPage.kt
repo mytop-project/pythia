@@ -269,7 +269,10 @@ internal fun SettingsPage(
                         } else {
                             Text("Windowcast game streaming requires Pythia’s sync service to be running.")
                         }
-                        "false" -> Text("Game streaming is unavailable on this computer.")
+                        "false" -> Text(
+                            status.fields["remote_play_reason"]?.text()?.takeIf(String::isNotBlank)
+                                ?: "Game streaming is unavailable on this computer.",
+                        )
                         else -> if (servingState == "serving") {
                             Text("Pythia could not confirm Windowcast streaming support.")
                         }

@@ -2786,14 +2786,21 @@ class Backend:
 
         serving = service.serving()
         remote_play = None
-        if serving.get("state") == "serving":
-            try:
-                supports_remote_play = getattr(submodule("agent"), "supports_remote_play", None)
+        remote_play_reason = None
+        try:
+            agent_module = submodule("agent")
+            unavailable_reason = getattr(agent_module, "remote_play_unavailable_reason", None)
+            if unavailable_reason is not None:
+                remote_play_reason = unavailable_reason()
+            if remote_play_reason:
+                remote_play = False
+            elif serving.get("state") == "serving":
+                supports_remote_play = getattr(agent_module, "supports_remote_play", None)
                 if supports_remote_play is not None:
                     remote_play = supports_remote_play()
-            except AgentError:
-                # Pairing status remains useful even when the optional stream probe fails.
-                pass
+        except AgentError:
+            # Pairing status remains useful even when the optional stream probe fails.
+            pass
         return _jsonable(
             {
                 "status": "ok",
@@ -2803,6 +2810,7 @@ class Backend:
                 "agent": takeover.status(),
                 "host_launch": launch.supported(),
                 "remote_play": remote_play,
+                "remote_play_reason": remote_play_reason,
             }
         )
 

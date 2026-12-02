@@ -39,6 +39,7 @@ pub fn fill(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(sync, m)?)?;
     m.add_function(wrap_pyfunction!(status, m)?)?;
     m.add_function(wrap_pyfunction!(supports_remote_play, m)?)?;
+    m.add_function(wrap_pyfunction!(remote_play_unavailable_reason, m)?)?;
     m.add_function(wrap_pyfunction!(turn_off, m)?)?;
     m.add_function(wrap_pyfunction!(turn_on, m)?)?;
     Ok(())
@@ -334,6 +335,12 @@ fn status(py: Python<'_>) -> PyResult<PyObject> {
 fn supports_remote_play(py: Python<'_>) -> PyResult<bool> {
     py.allow_threads(|| agent().map(|agent| agent.extra_features().iter().any(|feature| feature == "stream")))
         .map_err(crate::AgentError::new_err)
+}
+
+/// Explains platform limits without starting or contacting the embedded service.
+#[pyfunction]
+fn remote_play_unavailable_reason() -> Option<&'static str> {
+    (!droidtop_agent_stream::supported()).then(droidtop_agent_stream::remote_play_unavailable)
 }
 
 /// Turns droidtop-agent off so Pythia can serve: keeps its start entry in

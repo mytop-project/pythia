@@ -19,6 +19,7 @@ crate-type = ["cdylib"]
 # here must be droidtop-agent's at the same commit, so one copy of each crate is linked.
 droidtop-agent-python = { git = "https://github.com/mytop-project/droidtop-agent", rev = "b173775b2bcacccb17c17a4469836d5b76fbc2e0" }
 droidtop-agent-service = { git = "https://github.com/mytop-project/droidtop-agent", rev = "b173775b2bcacccb17c17a4469836d5b76fbc2e0" }
+droidtop-agent-stream = { git = "https://github.com/mytop-project/droidtop-agent", rev = "b173775b2bcacccb17c17a4469836d5b76fbc2e0" }
 droidtop-agent-core = { package = "sync-core", git = "https://github.com/mytop-project/mytop-sync", tag = "v0.2.3" }
 droidtop-agent-store = { package = "sync-store", git = "https://github.com/mytop-project/mytop-sync", tag = "v0.2.3" }
 # windowcast's host identity folder, the one droidtop-agent and windowcast share,

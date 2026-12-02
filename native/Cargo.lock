@@ -4121,6 +4121,7 @@ dependencies = [
  "dirs",
  "droidtop-agent-python",
  "droidtop-agent-service",
+ "droidtop-agent-stream",
  "gilrs",
  "kdeconnect-service",
  "net-tailscale",
