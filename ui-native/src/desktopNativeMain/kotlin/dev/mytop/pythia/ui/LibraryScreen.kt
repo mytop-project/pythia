@@ -762,10 +762,17 @@ internal fun LibraryScreen(
 
 
     fun openLibraryOptions() {
-        if (libraryTheme != null) {
-            saveMenuReturn()
-            libraryOptionsOpen = true
-        } else filteringLibrary = true
+        saveMenuReturn()
+        libraryOptionsOpen = true
+    }
+
+    fun openLibrarySearch() {
+        if (themedGroupList) {
+            themedSearchOpen = true
+        } else {
+            menuReturn = null
+            focusSearchOnReturn = true
+        }
     }
 
     val homePrimary = themeViews["system"]?.primaryListElement()
@@ -856,7 +863,7 @@ internal fun LibraryScreen(
                 if (page != "Library" || selected != null) return@onPad false
                 if (libraryTheme == null) {
                     if (press.action != GamepadAction.Y) return@onPad false
-                    sortingLibrary = true
+                    openLibrarySearch()
                     return@onPad true
                 }
                 val game = libraryCards?.firstOrNull { it.id == focusedLibraryGame } ?: return@onPad false
@@ -1005,8 +1012,8 @@ internal fun LibraryScreen(
                         if (selected == null && focusedCard != null) add(GamepadAction.A to "Open")
                         if (selected == null && focusedCard?.canPlayFromLibrary(runningIds) == true) add(GamepadAction.X to "Play now")
                         if (page == "Library" && selected == null) {
-                            add(GamepadAction.Y to "Sort")
-                            add(GamepadAction.SELECT to "Filter")
+                            add(GamepadAction.Y to "Search")
+                            add(GamepadAction.SELECT to "List options")
                         }
                         add(GamepadAction.R2 to "Quick Menu")
                         if (selected != null || (page == "Library" && hasHomeGroup())) add(GamepadAction.B to "Back")
@@ -1032,7 +1039,7 @@ internal fun LibraryScreen(
                         GamepadAction.X, GamepadAction.Y, GamepadAction.L2 -> if (selected != null) {
                             pressDetailHint?.invoke(action)
                         } else if (action == GamepadAction.Y && libraryTheme == null && page == "Library") {
-                            sortingLibrary = true
+                            openLibrarySearch()
                         } else if (focusedCard != null && libraryTheme != null) {
                             themedGameAction(action, focusedCard)
                         } else if (action == GamepadAction.X) {
@@ -1209,9 +1216,9 @@ internal fun LibraryScreen(
                                                 searchSubmitted = true
                                             },
                                         )
-                                        LaunchedEffect(focusSearchOnReturn) {
-                                            if (focusSearchOnReturn) {
-                                                searchFocus.requestFocus()
+                                        LaunchedEffect(focusSearchOnReturn, windowFocused, libraryOptionsOpen) {
+                                            if (focusSearchOnReturn && windowFocused && !libraryOptionsOpen) {
+                                                requestFocusWhenAttached(searchFocus, "Library search shortcut")
                                                 focusSearchOnReturn = false
                                             }
                                         }
@@ -1346,14 +1353,14 @@ internal fun LibraryScreen(
                                                 val filter = GamingSearch(search, normalize = ::normalizeSearchText)
                                                 sortedLibraryCards.filter { filter.matches(it.title) }
                                             }
-                                            if (libraryOptionsOpen && libraryTheme != null) {
+                                            if (libraryOptionsOpen) {
                                                 PythiaListOptions(
                                                     games = games,
                                                     smoke = keyboardSmoke != null,
                                                     onDismiss = { libraryOptionsOpen = false },
                                                     onFilter = { filteringLibrary = true },
                                                     onSort = { sortingLibrary = true },
-                                                    onSearch = if (themedGroupList) ({ themedSearchOpen = true }) else null,
+                                                    onSearch = ::openLibrarySearch,
                                                     onJumpTo = { game ->
                                                         menuReturn = null
                                                         returnFocus = game.id
@@ -1933,7 +1940,7 @@ private fun PythiaListOptions(
     onDismiss: () -> Unit,
     onFilter: () -> Unit,
     onSort: () -> Unit,
-    onSearch: (() -> Unit)?,
+    onSearch: () -> Unit,
     onJumpTo: (Card) -> Unit,
 ) {
     val jumpMenu = remember { GamingLibraryJumpMenu() }
@@ -1954,7 +1961,7 @@ private fun PythiaListOptions(
         } else buildList {
             add(ActionRow("Filter", null, onSelect = { onDismiss(); onFilter() }))
             add(ActionRow("Sort by", null, onSelect = { onDismiss(); onSort() }))
-            if (onSearch != null) add(ActionRow("Search", null, onSelect = { onDismiss(); onSearch() }))
+            add(ActionRow("Search", null, onSelect = { onDismiss(); onSearch() }))
             addAll(jumpMenu.gameActions(games.size, jump, onDismiss))
         }
         GamingActionSheet(
