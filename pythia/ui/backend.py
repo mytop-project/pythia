@@ -222,6 +222,7 @@ class Backend:
         self._collections_version = ""
         self._lock = threading.Lock()
         self._preparing_games: set[str] = set()
+        self._launching_games: set[str] = set()
         self._app_update_running = False
         self._syncing_accounts: set[str] = set()
         from pythia.pairing_offers import PairingOffers
@@ -2196,9 +2197,20 @@ class Backend:
 
     @method("string", returns="answer")
     @_guarded
+    @_off_the_main_thread
     def play_game(self, game_id: str):
-        """Starts the game: through Steam (its steam:// link), Pythia's runner, or
-        a folder game's own program (natively, or through Wine)."""
+        """Starts the game through its store, Pythia's runner, or the folder's own program."""
+        with self._lock:
+            if game_id in self._launching_games:
+                return {"status": "error", "message": "A launch or install request is already in progress for this game."}
+            self._launching_games.add(game_id)
+        try:
+            return self._play_game(game_id)
+        finally:
+            with self._lock:
+                self._launching_games.remove(game_id)
+
+    def _play_game(self, game_id: str) -> dict:
         from pythia import play
 
         result = play.play(game_id, self._entries_of(game_id))

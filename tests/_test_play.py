@@ -4,6 +4,7 @@ decisions 1 and 2 in docs/SPEC.md)."""
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Lock
 from unittest import TestCase, mock
 
 from pythia import play, running_external
@@ -98,7 +99,12 @@ class PlayTest(TestCase):
             self.assertFalse(play.state("g1", entries)["primary"]["enabled"])
 
     def test_linux_backend_passes_steam_launch_to_the_desktop_handler(self):
-        backend = mock.Mock()
+        backend = Backend.__new__(Backend)
+        backend._lock = Lock()
+        backend._launching_games = set()
+        backend._answer_later = mock.Mock(side_effect=lambda _slot, call: call())
+        backend._record = mock.Mock()
+        backend._entries_of = mock.Mock()
         backend._entries_of.return_value = [entry(ids=[("steam", "620")])]
         with (
             mock.patch.object(play, "get_system_uuid", return_value="me"),
@@ -114,6 +120,23 @@ class PlayTest(TestCase):
             run.return_value.returncode = 3
             result = Backend.play_game(backend, "g1")
             self.assertEqual(result, {"status": "error", "message": "Steam did not open. Is it installed?"})
+
+    def test_second_launch_is_rejected_while_first_is_handed_off(self):
+        backend = Backend.__new__(Backend)
+        backend._lock = Lock()
+        backend._launching_games = set()
+        backend._answer_later = mock.Mock(side_effect=lambda _slot, call: call())
+
+        def handoff(game_id):
+            duplicate = backend.play_game(game_id)
+            self.assertEqual(duplicate["status"], "error")
+            self.assertIn("already in progress", duplicate["message"])
+            return {"status": "ok"}
+
+        backend._play_game = mock.Mock(side_effect=handoff)
+        self.assertEqual(backend.play_game("g1")["status"], "ok")
+        backend._play_game.assert_called_once_with("g1")
+        self.assertEqual(backend._launching_games, set())
 
     def test_store_launcher_rejects_other_schemes(self):
         with mock.patch.object(desktop_open, "_open_desktop_target") as launch:
