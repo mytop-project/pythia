@@ -120,6 +120,7 @@ import dev.droidtop.shell.gamepad.HelpRowOwner
 import dev.droidtop.shell.gamepad.gamingLaunchInput
 import dev.droidtop.shell.gamepad.GamingLaunchPresentation
 import dev.droidtop.shell.gamepad.GamingLaunchFeedback
+import dev.droidtop.shell.gamepad.GamingLaunchFeedbackState
 import dev.droidtop.shell.gamepad.gamingThemeGround
 import dev.droidtop.shell.gamepad.GamingSection
 import dev.droidtop.shell.gamepad.ShellBackStack
@@ -651,12 +652,12 @@ internal fun LibraryScreen(
         }
     }
     val runningIds = runningGames.keys
-    var launchPresentation by remember(connection, selected) { mutableStateOf<GamingLaunchPresentation?>(null) }
-    var launchFeedbackStarted by remember(connection, selected) { mutableStateOf(false) }
+    val launchFeedback = remember(connection, selected) { GamingLaunchFeedbackState<GamingLaunchPresentation>() }
+    val launchPresentation = launchFeedback.current
     if (keyboardSmoke != null) {
-        LaunchedEffect(selected, runningIds, launchPresentation, launchFeedbackStarted) {
+        LaunchedEffect(selected, runningIds, launchPresentation, launchFeedback.attempt) {
             val gameId = selected
-            if (gameId != null && gameId in runningIds && launchFeedbackStarted && launchPresentation == null) {
+            if (gameId != null && gameId in runningIds && launchFeedback.attempt > 0 && launchPresentation == null) {
                 uiLog("ui: backend reports running game id=$gameId")
                 uiLog("ui: launch feedback cleared id=$gameId")
                 keyboardSmoke?.report(GamingSmokeStep.LAUNCH)
@@ -834,7 +835,7 @@ internal fun LibraryScreen(
         }
     }.gamingLaunchInput(
         showing = launchPresentation != null,
-        dismiss = { launchPresentation = null },
+        dismiss = { launchFeedback.dismiss() },
     ).onPad(preview = true) { press ->
         if (screensaverShowing || menus.leftOpen || menus.quickOpen || editingDetailText) return@onPad false
         when (press.action) {
@@ -1162,8 +1163,7 @@ internal fun LibraryScreen(
                                             playOnOpenOrigin = detailOrigin,
                                             onPlayOnOpenHandled = { pendingPlayId = null },
                                             onLaunching = {
-                                                if (it != null) launchFeedbackStarted = true
-                                                launchPresentation = it
+                                                if (it == null) launchFeedback.dismiss() else launchFeedback.show(it)
                                             }, onBack = ::requestDetailBack, backLabel = if (gamingNav.section == GamingSection.HOME && !hasHomeGroup()) "Back to Home" else "Back to library", onRemoved = {
                                             returnFocus = null
                                             focusSearchOnReturn = true
