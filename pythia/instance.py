@@ -81,6 +81,20 @@ class Instance:
 
     def start(self) -> bool:
         """Starts listening; False when another Pythia already does (this one should not run)."""
+        if os.name == "nt":
+            return self._start_listener()
+
+        import fcntl
+
+        # Serialize the stale-socket check and bind among simultaneous launches.
+        lock = os.open(f"{self._where}.lock", os.O_CREAT | os.O_RDONLY, 0o600)
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            return self._start_listener()
+        finally:
+            os.close(lock)
+
+    def _start_listener(self) -> bool:
         if request("ping", where=self._where, key=self._key) is not None:
             return False
         if os.name != "nt":
