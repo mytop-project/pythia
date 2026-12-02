@@ -101,6 +101,7 @@ import dev.droidtop.shell.gamepad.LocalGamingHintLabels
 import dev.droidtop.shell.gamepad.GamingSearchField
 import dev.droidtop.shell.gamepad.QuickSection
 import dev.droidtop.shell.gamepad.GamingFactRow
+import dev.droidtop.shell.gamepad.GamingScreenshotGallery
 import dev.droidtop.shell.gamepad.GamingDetailFactRow
 import dev.droidtop.shell.gamepad.LocalValueColumnWidth
 import dev.droidtop.shell.gamepad.rememberGamingValueColumnWidth
@@ -3265,63 +3266,36 @@ private fun GamePage(
 private fun GameScreenshotsDialog(connection: PythiaConnection, gameId: String, onClose: () -> Unit) {
     var gallery by remember(connection, gameId) { mutableStateOf<Answer?>(null) }
     var retry by remember(connection, gameId) { mutableIntStateOf(0) }
-    var position by remember(connection, gameId) { mutableIntStateOf(0) }
-    var requestedUri by remember(connection, gameId) { mutableStateOf<String?>(null) }
-    fun screenshotRows(answer: Answer?) = answer.rows("screenshots").filter { it["index"]?.text()?.toLongOrNull() != null }
     LaunchedEffect(connection, gameId, retry) {
-        val loaded = connection.call { getGameArtList(gameId).asAnswer() }
-        if (loaded is Answer.Ok) {
-            val rows = screenshotRows(loaded)
-            val previous = requestedUri?.let { uri -> rows.indexOfFirst { it["uri"]?.text() == uri } } ?: -1
-            position = if (previous >= 0) previous else position.coerceAtMost(rows.lastIndex.coerceAtLeast(0))
-            requestedUri = null
-        }
-        gallery = loaded
+        gallery = connection.call { getGameArtList(gameId).asAnswer() }
     }
-    val screenshots = screenshotRows(gallery)
-    val current = screenshots.getOrNull(position)
-    val index = current?.get("index")?.text()?.toLongOrNull()
     fun refreshGallery() {
-        if (gallery is Answer.Ok) requestedUri = current?.get("uri")?.text()?.takeIf(String::isNotBlank)
         gallery = null
         retry++
     }
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text("Screenshots") },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                when (val loaded = gallery) {
-                    null -> LoadingStatus("Finding screenshots…")
-                    is Answer.Ok -> if (index == null) {
-                        Text("No screenshots are available on this computer.")
-                    } else {
-                        val label = "Screenshot ${position + 1} of ${screenshots.size}"
-                        Text(label)
-                        if (screenshots.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(enabled = position > 0, onClick = { position-- }) { Text("Previous") }
-                            TextButton(enabled = position < screenshots.lastIndex, onClick = { position++ }) { Text("Next") }
-                        }
-                        GameCover(
-                            connection, gameId, role = "screenshot:$index", imageLabel = label,
-                            expectedUri = current?.get("uri")?.text()?.takeIf(String::isNotBlank),
-                            onGalleryChanged = ::refreshGallery,
-                        )
-                    }
-                    else -> {
-                        AnswerMessage(loaded)
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
-        dismissButton = {
-            TextButton(enabled = gallery != null, onClick = ::refreshGallery) { Text(if (gallery == null || gallery is Answer.Ok) "Refresh" else "Try again") }
-        },
-    )
+    val loaded = gallery
+    val screenshots = (loaded as? Answer.Ok)?.rows("screenshots")?.mapNotNull { row ->
+        val index = row["index"]?.text()?.toLongOrNull() ?: return@mapNotNull null
+        index to row["uri"]?.text()?.takeIf(String::isNotBlank)
+    }
+    key(connection, gameId) {
+        GamingScreenshotGallery(
+            images = screenshots,
+            imageKey = { it.second },
+            loading = loaded == null,
+            onRefresh = ::refreshGallery,
+            onClose = onClose,
+            status = {
+                if (loaded == null) LoadingStatus("Finding screenshots…")
+                else AnswerMessage(loaded)
+            },
+        ) { (index, uri), label ->
+            GameCover(
+                connection, gameId, role = "screenshot:$index", imageLabel = label,
+                expectedUri = uri, onGalleryChanged = ::refreshGallery,
+            )
+        }
+    }
 }
 
 @Composable
