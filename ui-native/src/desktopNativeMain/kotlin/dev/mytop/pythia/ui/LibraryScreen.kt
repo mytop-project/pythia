@@ -372,7 +372,7 @@ internal fun LibraryScreen(
             "Library" -> "gamelist"
             else -> null
         }
-        val homePrimary = themeViews["system"]?.primaryListElement()?.takeIf { it.type == "carousel" || it.type == "textlist" }
+        val homePrimary = themeViews["system"]?.primaryListElement()
         val themedHome = page == "Home" && homePrimary != null && libraryCards != null
         themeView?.let(themeBackdrops::get)?.takeIf { it.isNotEmpty() }?.let { layers ->
             val geometry = LocalShellWindow.current

@@ -19,6 +19,7 @@ import dev.droidtop.library.theme.EsDeThemeElement
 import dev.droidtop.library.theme.pathOrNull
 import dev.droidtop.shell.gamepad.requestFocusWhenAttached
 import dev.droidtop.shell.gamepad.theme.EsDeCarousel
+import dev.droidtop.shell.gamepad.theme.EsDeGrid
 import dev.droidtop.shell.gamepad.theme.EsDePrimaryEntry
 import dev.droidtop.shell.gamepad.theme.EsDePrimaryImage
 import dev.droidtop.shell.gamepad.theme.EsDeTextList
@@ -35,24 +36,30 @@ internal fun PythiaThemedHome(
     onFocusSystem: (String?) -> Unit,
     onOpenSystem: (String?) -> Unit,
 ) {
-    val textList = primary.type == "textlist"
-    val imagePath = primary.pathOrNull(if (textList) "selectorImagePath" else "defaultImage")
-    val bitmap by produceState<ImageBitmap?>(null, imagePath) {
-        value = withContext(Dispatchers.Default) { imagePath?.let(::loadThemedHomeImage) }
+    val defaultPath = primary.pathOrNull("defaultImage").takeUnless { primary.type == "textlist" }
+    val imagePaths = when (primary.type) {
+        "textlist" -> listOfNotNull(primary.pathOrNull("selectorImagePath"))
+        "grid" -> listOfNotNull(defaultPath, primary.pathOrNull("backgroundImage"), primary.pathOrNull("selectorImage"))
+        else -> listOfNotNull(defaultPath)
+    }.distinct()
+    val bitmaps by produceState<Map<String, ImageBitmap>>(emptyMap(), imagePaths) {
+        value = withContext(Dispatchers.Default) {
+            imagePaths.mapNotNull { path -> loadThemedHomeImage(path)?.let { path to it } }.toMap()
+        }
     }
     val systemsWithAllGames = listOf(null) + systems
     val items = systemsWithAllGames.map { system ->
         EsDePrimaryEntry(
             key = system?.let { "system:$it" } ?: "all-games",
             label = system ?: "All games",
-            logoPath = imagePath.takeIf { bitmap != null && !textList },
+            logoPath = defaultPath?.takeIf { it in bitmaps },
             onSelect = { onOpenSystem(system) },
         )
     }
     val focus = remember { FocusRequester() }
     val onFocus: (Int) -> Unit = { onFocusSystem(systemsWithAllGames.getOrNull(it)) }
     val image: @Composable (EsDePrimaryImage) -> Unit = { request ->
-        bitmap?.takeIf { request.path == imagePath }?.let {
+        bitmaps[request.path]?.let {
             val painter = remember(it, request.filterQuality) { BitmapPainter(it, filterQuality = request.filterQuality) }
             Image(
                 painter = painter,
@@ -69,14 +76,19 @@ internal fun PythiaThemedHome(
         val (width, height) = sizeOf(primary, maxWidth, maxHeight)
         val (x, y) = positionOf(primary, maxWidth, maxHeight, width, height)
         val modifier = Modifier.absoluteOffset(x = x, y = y).size(width, height)
-        if (textList) {
-            EsDeTextList(
+        when (primary.type) {
+            "textlist" -> EsDeTextList(
                 primary, items, focus, modifier, onFocus, maxWidth, maxHeight,
                 initialFocusIndex = initialIndex,
                 image = image,
             )
-        } else {
-            EsDeCarousel(
+            "grid" -> EsDeGrid(
+                primary, items, focus, modifier, maxWidth, maxHeight,
+                initialFocusIndex = initialIndex,
+                onFocusedIndexChanged = onFocus,
+                image = image,
+            )
+            else -> EsDeCarousel(
                 primary, items, focus, modifier, onFocus, maxWidth, maxHeight,
                 initialFocusIndex = initialIndex,
                 image = image,
