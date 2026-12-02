@@ -82,6 +82,7 @@ import dev.droidtop.shell.gamepad.Corners
 import dev.droidtop.shell.gamepad.GamingLaunchFailure
 import dev.droidtop.shell.gamepad.ActionRow
 import dev.droidtop.shell.gamepad.AnchorRect
+import dev.droidtop.shell.gamepad.GamingLibraryJumpMenu
 import dev.droidtop.shell.gamepad.gamingLibraryLetterTargets
 import dev.droidtop.shell.gamepad.GamingActionSheet
 import dev.droidtop.shell.gamepad.GamingGameActionMenu
@@ -1874,9 +1875,9 @@ private fun PythiaListOptions(
     onSearch: (() -> Unit)?,
     onJumpTo: (Card) -> Unit,
 ) {
-    var pickingLetter by remember { mutableStateOf(false) }
+    val jumpMenu = remember { GamingLibraryJumpMenu() }
     val firstByLetter = remember(games) { gamingLibraryLetterTargets(games, Card::title) }
-    val back: () -> Unit = { if (pickingLetter) pickingLetter = false else onDismiss() }
+    val back: () -> Unit = { jumpMenu.back(onDismiss) }
     fun jump(game: Card) {
         onJumpTo(game)
         onDismiss()
@@ -1890,19 +1891,20 @@ private fun PythiaListOptions(
                 uiLog("ui: reached Library list options")
             }
         }
-        val actions = if (pickingLetter) {
+        val actions = if (jumpMenu.pickingLetter) {
             firstByLetter.map { (letter, index) -> ActionRow(letter.toString(), null, onSelect = { jump(games[index]) }) }
         } else buildList {
             add(ActionRow("Filter", null, onSelect = { onDismiss(); onFilter() }))
             add(ActionRow("Sort by", null, onSelect = { onDismiss(); onSort() }))
             if (onSearch != null) add(ActionRow("Search", null, onSelect = { onDismiss(); onSearch() }))
             if (games.isNotEmpty()) {
-                add(ActionRow("Jump to letter", null, onSelect = { pickingLetter = true }))
+                add(ActionRow("Jump to letter", null, onSelect = jumpMenu::openLetters))
                 add(ActionRow("Random game", null, onSelect = { jump(games.random()) }))
             }
         }
         GamingActionSheet(
-            title = if (pickingLetter) "Jump to letter" else "List options",
+            title = if (jumpMenu.pickingLetter) "Jump to letter" else "List options",
+            focus = jumpMenu.focus,
             actions = actions,
             onDismiss = back,
             modifier = Modifier.width(LocalShellWindow.current.panelWidth(480.dp)),
