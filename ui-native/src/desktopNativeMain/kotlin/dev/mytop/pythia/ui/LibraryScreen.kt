@@ -96,6 +96,8 @@ import dev.droidtop.shell.gamepad.LocalGamingHintLabels
 import dev.droidtop.shell.gamepad.GamingSearchField
 import dev.droidtop.shell.gamepad.QuickSection
 import dev.droidtop.shell.gamepad.GamingFactRow
+import dev.droidtop.shell.gamepad.LocalValueColumnWidth
+import dev.droidtop.shell.gamepad.rememberGamingValueColumnWidth
 import dev.droidtop.shell.gamepad.GamingRowSubtitle
 import dev.droidtop.shell.gamepad.GamingRowTitle
 import dev.droidtop.shell.gamepad.gamingMetadataFacts
@@ -2830,9 +2832,12 @@ private fun GamePage(
                             rating = game.rating.catalogText(),
                         )
                         if (metadata.isNotEmpty()) item {
-                            Column {
-                                for ((label, value) in metadata) {
-                                    GamingFactRow(label, value)
+                            val valueWidth = rememberGamingValueColumnWidth(metadata.map { it.second })
+                            CompositionLocalProvider(LocalValueColumnWidth provides valueWidth) {
+                                Column {
+                                    for ((label, value) in metadata) {
+                                        GamingFactRow(label, value)
+                                    }
                                 }
                             }
                         }
