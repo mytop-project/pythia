@@ -101,10 +101,9 @@ import dev.droidtop.shell.gamepad.LocalGamingHintLabels
 import dev.droidtop.shell.gamepad.GamingSearchField
 import dev.droidtop.shell.gamepad.QuickSection
 import dev.droidtop.shell.gamepad.GamingFactRow
+import dev.droidtop.shell.gamepad.GamingOverviewFactRow
 import dev.droidtop.shell.gamepad.LocalValueColumnWidth
 import dev.droidtop.shell.gamepad.rememberGamingValueColumnWidth
-import dev.droidtop.shell.gamepad.GamingRowSubtitle
-import dev.droidtop.shell.gamepad.GamingRowTitle
 import dev.droidtop.shell.gamepad.gamingMetadataFacts
 import dev.droidtop.library.settings.ScreensaverContent
 import dev.droidtop.library.settings.ScreensaverLook
@@ -2747,14 +2746,7 @@ private fun GamePage(
                             installed = if (primary.action == GameAction.INSTALL) false else null,
                         )
                         for (fact in overview) item(key = "overview:${fact.title}") {
-                            val value = fact.value
-                            if (value != null) GamingFactRow(fact.title, value)
-                            else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                GamingRowTitle(fact.title)
-                                fact.subtitle?.let { description ->
-                                    SelectionContainer { GamingRowSubtitle(description, maxLines = Int.MAX_VALUE) }
-                                }
-                            }
+                            GamingOverviewFactRow(fact, showFullDescription = true)
                         }
                         if (systemsAndRunners.isEmpty() && overview.isEmpty()) {
                             item(key = "empty:${detailTab.name}") { GamingEmptyPageTab(detailTab) }
