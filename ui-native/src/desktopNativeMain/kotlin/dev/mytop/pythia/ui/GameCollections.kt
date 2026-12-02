@@ -27,14 +27,12 @@ internal fun ManageCollectionsDialog(
 ) {
     var selected by remember { mutableStateOf<Pair<String, String>?>(null) }
     var draft by remember { mutableStateOf<String?>(null) }
-    var deleting by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<Answer?>(null) }
     val scope = rememberCoroutineScope()
     fun returnToList() {
         selected = null
         draft = null
-        deleting = false
         result = null
     }
     fun save(action: suspend () -> Answer) {
@@ -56,11 +54,25 @@ internal fun ManageCollectionsDialog(
     }
     val target = selected
     val name = draft
+    if (target != null && name == null) {
+        PythiaConfirmationDialog(
+            question = "Delete “${target.second}”?",
+            action = "Delete collection",
+            detail = "Its games stay in your library.",
+            busy = saving,
+            onCancel = ::returnToList,
+            feedback = {
+                if (saving) LoadingStatus("Deleting collection…")
+                result?.let { AnswerMessage(it) }
+            },
+            onConfirm = { save { connection.call { deleteCollection(target.first).asAnswer() } } },
+        )
+        return
+    }
     AlertDialog(
         onDismissRequest = { if (!saving) onClose() },
         title = {
             Text(when {
-                deleting -> "Delete collection?"
                 name == null -> "Manage collections"
                 target == null -> "New collection"
                 else -> "Rename collection"
@@ -69,7 +81,6 @@ internal fun ManageCollectionsDialog(
         text = {
             LazyColumn(Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 when {
-                    deleting -> item { Text("Delete “${target?.second}”? Its games stay in your library.") }
                     name != null -> item {
                         OutlinedTextField(
                             name, { draft = it; result = null }, enabled = !saving,
@@ -95,7 +106,6 @@ internal fun ManageCollectionsDialog(
                                     }) { Text("Rename") }
                                     TextButton(enabled = !loading && loadError == null, onClick = {
                                         selected = id to label
-                                        deleting = true
                                         result = null
                                     }) { Text("Delete") }
                                 }
@@ -111,9 +121,6 @@ internal fun ManageCollectionsDialog(
         },
         confirmButton = {
             when {
-                deleting && target != null -> TextButton(enabled = !saving, onClick = {
-                    save { connection.call { deleteCollection(target.first).asAnswer() } }
-                }) { Text("Delete collection") }
                 name != null -> TextButton(enabled = !saving && name.isNotBlank(), onClick = {
                     save {
                         connection.call {
@@ -128,8 +135,8 @@ internal fun ManageCollectionsDialog(
         },
         dismissButton = {
             TextButton(enabled = !saving, onClick = {
-                if (name != null || deleting) returnToList() else onClose()
-            }) { Text(if (name != null || deleting) "Cancel" else "Close") }
+                if (name != null) returnToList() else onClose()
+            }) { Text(if (name != null) "Cancel" else "Close") }
         },
     )
 }
