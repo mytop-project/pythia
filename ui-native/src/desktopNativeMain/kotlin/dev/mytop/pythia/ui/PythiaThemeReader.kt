@@ -36,6 +36,7 @@ import dev.droidtop.shell.gamepad.theme.esDeFontScreenSize
 import dev.droidtop.shell.gamepad.theme.inkOver
 import dev.droidtop.shell.gamepad.theme.esDeImageGradient
 import dev.droidtop.shell.gamepad.theme.esDeStaticImagePaint
+import dev.droidtop.shell.gamepad.theme.playtimeLabel
 import dev.droidtop.shell.gamepad.theme.positionOf
 import dev.droidtop.shell.gamepad.theme.EsDeViewLayer
 import dev.droidtop.shell.gamepad.theme.EsDeViewLayers
@@ -67,6 +68,7 @@ import nl.adaptivity.xmlutil.xmlStreaming
 import kotlinx.coroutines.delay
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
+import kotlin.math.roundToLong
 import kotlin.time.Clock
 
 internal fun readPythiaTheme(path: String, screenAspectRatio: Float? = null): EsDeTheme {
@@ -118,7 +120,7 @@ internal fun loadPythiaThemeAppearance(path: String, aspectRatio: Float?): Pythi
                 entry == 0L && when (element.type) {
                     "image" -> element.boolOrNull("tile") != true || esDeImageGradient(element) != null
                     "clock" -> true
-                    "text" -> element.strOrNull("metadata") in listOf(null, "name") &&
+                    "text" -> element.strOrNull("metadata") in listOf(null, "name", "favorite", "playtime") &&
                         element.strOrNull("systemdata") == null &&
                         element.boolOrNull("container") != true
                     else -> false
@@ -180,7 +182,16 @@ internal fun PythiaThemeBackdrop(
         layers.forEach { (element, bitmap, mediaTypes, font) ->
             if (element.type == "clock") return@forEach
             if (element.type == "text") {
-                val value = if (element.strOrNull("metadata") == "name") game?.title else element.strOrNull("text")
+                val value = when (element.strOrNull("metadata")) {
+                    "name" -> game?.title
+                    "favorite" -> game?.let { if (it.favourite) "yes" else "no" }
+                    "playtime" -> game?.let {
+                        val seconds = it.playtimeHours.takeIf { hours -> hours.isFinite() && hours > 0 }
+                            ?.let { hours -> (hours * 3_600).roundToLong() } ?: 0L
+                        playtimeLabel(seconds, it.lastPlayed, it.playcount)
+                    }
+                    else -> element.strOrNull("text")
+                }
                 val text = value ?: element.strOrNull("defaultValue") ?: return@forEach
                 val cased = esDeLetterCase(element.strOrNull("letterCase"))?.applyTo(text) ?: text
                 val color = element.valueOrNull<EsDeThemeValue.Color>("color")?.let(::colorOf) ?: inkOver(element)
