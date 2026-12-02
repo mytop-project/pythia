@@ -7,7 +7,6 @@ import androidx.compose.runtime.produceState
 import dev.droidtop.library.settings.JobLook
 import dev.droidtop.lib.ui.contract.Answer
 import dev.droidtop.shell.gamepad.GamingActivitySpot
-import dev.droidtop.shell.gamepad.GamingNetwork
 import dev.droidtop.shell.gamepad.GamingQuickStatusHeader
 import dev.droidtop.shell.gamepad.GamingStatusPill
 import dev.droidtop.shell.gamepad.GamingStatusReadout
@@ -50,17 +49,8 @@ internal fun PythiaGamingStatus(active: List<JsonObject>, openQuickMenu: () -> U
 @Composable
 internal fun PythiaQuickStatusHeader() {
     val device = rememberPythiaDeviceStatus()
-    val status = device.status
-    val battery = status?.batteryPercent?.let { "$it%" + if (status?.charging == true) " charging" else "" } ?: "Battery unknown"
-    val network = if (device.networkAvailable) when (status?.network) {
-        GamingNetwork.WIFI -> "Wi-Fi" + (status?.wifiLevel?.let { " $it/4" } ?: "")
-        GamingNetwork.ETHERNET -> "Ethernet"
-        GamingNetwork.CELLULAR -> "Mobile data"
-        GamingNetwork.NONE -> "Offline"
-        null -> null
-    } else null
     val controller = "Controller connected".takeIf { LocalPythiaControllerLabels.current != null }
-    GamingQuickStatusHeader(rememberPythiaClock(), listOfNotNull(battery, network).joinToString("   "), controller)
+    GamingQuickStatusHeader(rememberPythiaClock(), device.status, controller, showNetwork = device.networkAvailable)
 }
 
 @Composable
