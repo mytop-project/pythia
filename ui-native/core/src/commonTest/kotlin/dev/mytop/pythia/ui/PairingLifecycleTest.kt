@@ -32,6 +32,16 @@ class PairingLifecycleTest {
         oldStarted.await()
         old.cancel()
         oldStopping.await()
+        val staleResult = CompletableDeferred<Boolean>()
+        val stale = launch {
+            staleResult.complete(lifecycle.run(
+                start = { calls += "stale start:$it" },
+                stop = { calls += "stale stop:$it" },
+                eligible = { it == "old" },
+            ) { _, _ -> calls += "stale polling" })
+        }
+        runCurrent()
+        assertFalse(staleResult.isCompleted)
         connection = "new"
         val next = launch {
             lifecycle.run(start = { calls += "start:$it"; newStarted.complete(Unit) },
@@ -41,6 +51,8 @@ class PairingLifecycleTest {
         assertFalse(newStarted.isCompleted)
         releaseStop.complete(Unit)
         old.join()
+        stale.join()
+        assertFalse(staleResult.await())
         newStarted.await()
         next.cancelAndJoin()
         assertEquals(listOf("start:old", "stop:old", "start:new", "stop:new"), calls)
