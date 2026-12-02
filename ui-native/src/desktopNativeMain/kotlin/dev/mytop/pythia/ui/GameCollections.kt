@@ -8,9 +8,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import dev.droidtop.lib.ui.contract.Answer
 import dev.droidtop.shell.gamepad.GamingCollectionMembership
-import dev.droidtop.shell.gamepad.GamingCollectionMembershipDialog
+import dev.droidtop.shell.gamepad.GamingCollectionMembershipEditor
+import dev.droidtop.shell.gamepad.ShellChip
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -142,7 +144,7 @@ internal fun ManageCollectionsDialog(
 }
 
 @Composable
-internal fun GameCollectionsDialog(connection: PythiaConnection, gameId: String, onClose: () -> Unit) {
+internal fun GameCollectionsDialog(connection: PythiaConnection, gameId: String, title: String, onClose: () -> Unit) {
     var snapshot by remember(connection) { mutableStateOf<Answer?>(null) }
     var loadError by remember(connection) { mutableStateOf<Answer?>(null) }
     var result by remember(connection, gameId) { mutableStateOf<Answer?>(null) }
@@ -168,41 +170,46 @@ internal fun GameCollectionsDialog(connection: PythiaConnection, gameId: String,
             containsGame = (row["game_ids"] as? JsonArray).orEmpty().any { it.text() == gameId },
         )
     }.distinctBy { it.id }
-    GamingCollectionMembershipDialog(
-        rows = rows,
-        loading = loading,
-        saving = saving,
-        onClose = onClose,
-        onRetry = if (loadError == null) null else ({
-            loading = true
-            refresh++
-        }),
-        onToggle = toggle@{ row ->
-            if (saving || loading || loadError != null) return@toggle
-            saving = true
-            result = null
-            scope.launch {
-                try {
-                    val ids = JsonArray(listOf(JsonPrimitive(gameId)))
-                    result = connection.call {
-                        if (row.containsGame) removeFromCollection(row.id, ids).asAnswer()
-                        else addToCollection(row.id, ids).asAnswer()
+    Dialog(onDismissRequest = { if (!saving) onClose() }) {
+        GamingCollectionMembershipEditor(
+            title = "Collections",
+            gameTitle = title,
+            rows = rows,
+            enabled = !saving && !loading && loadError == null,
+            canClose = !saving,
+            onClose = onClose,
+            status = {
+                when {
+                    loading -> LoadingStatus("Loading collections…")
+                    loadError != null -> {
+                        AnswerMessage(loadError)
+                        ShellChip("Retry", enabled = !saving, onClick = { refresh++ })
                     }
-                    if (result is Answer.Ok) {
-                        loading = true
-                        refresh++
-                    }
-                } finally {
-                    saving = false
+                    rows.isEmpty() -> Text("No collections yet.")
                 }
-            }
-        },
-    ) {
-        when {
-            loading -> LoadingStatus("Loading collections…")
-            loadError != null -> AnswerMessage(loadError)
-        }
-        result?.let { AnswerMessage(it, "Collection membership saved.") }
-        if (saving) LoadingStatus("Saving collection membership…")
+                result?.let { AnswerMessage(it, "Collection membership saved.") }
+                if (saving) LoadingStatus("Saving collection membership…")
+            },
+            onToggle = toggle@{ row ->
+                if (saving || loading || loadError != null) return@toggle
+                saving = true
+                result = null
+                scope.launch {
+                    try {
+                        val ids = JsonArray(listOf(JsonPrimitive(gameId)))
+                        result = connection.call {
+                            if (row.containsGame) removeFromCollection(row.id, ids).asAnswer()
+                            else addToCollection(row.id, ids).asAnswer()
+                        }
+                        if (result is Answer.Ok) {
+                            loading = true
+                            refresh++
+                        }
+                    } finally {
+                        saving = false
+                    }
+                }
+            },
+        )
     }
 }

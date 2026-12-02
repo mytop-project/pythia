@@ -3141,7 +3141,7 @@ private fun GamePage(
             }
         }
     }
-    if (editingCollections) GameCollectionsDialog(connection, id) {
+    if (editingCollections) GameCollectionsDialog(connection, id, lastLoadedTitle ?: "Game") {
         editingCollections = false
         returnExtrasFocus = collectionsFocus
     }
