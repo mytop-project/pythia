@@ -1,10 +1,12 @@
 package dev.mytop.pythia.ui
 
+import dev.droidtop.library.theme.EsDeThemeElement
 import dev.droidtop.library.theme.EsDeThemeView
 import dev.droidtop.library.theme.EsDeTransitionAnimation
 import dev.droidtop.library.theme.EsDeViewTransition
 import dev.droidtop.library.theme.primaryListElement
 import dev.droidtop.library.theme.strOrNull
+import dev.droidtop.shell.gamepad.theme.EsDeAnimatedViews
 import dev.droidtop.shell.gamepad.theme.helpRowSlot
 import dev.droidtop.shell.gamepad.theme.handleEsDeGameListFaceAction
 import dev.droidtop.shell.gamepad.theme.gameSelectorSpecs
@@ -1231,16 +1233,26 @@ internal fun LibraryScreen(
                                                 },
                                             )
                                         } else if (libraryTheme != null) {
-                                            val shownGroup = gamingNav.groupKey
-                                            val restoreTarget = returnFocus
-                                            fun ownsLibraryFocus() = page == "Library" && gamingNav.detailId == null &&
-                                                gamingNav.groupKey == shownGroup
-                                            key(shownGroup) {
+                                            val activeGroup = gamingNav.groupKey.orEmpty()
+                                            val currentList = ThemedGameListSnapshot(
+                                                libraryPrimary, games, focusedLibraryGame, searchFocusRevision,
+                                            )
+                                            EsDeAnimatedViews(
+                                                group = activeGroup,
+                                                animations = themeTransitions,
+                                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                            ) { shownGroup, transition ->
+                                                val retained = remember(shownGroup) { ThemedGameListHistory(currentList) }
+                                                val list = if (transition.outgoing) retained.snapshot else currentList
+                                                if (!transition.outgoing) SideEffect { retained.snapshot = currentList }
+                                                val restoreTarget = returnFocus.takeUnless { transition.outgoing }
+                                                fun ownsLibraryFocus() = !transition.outgoing && page == "Library" &&
+                                                    gamingNav.detailId == null && gamingNav.groupKey.orEmpty() == shownGroup
                                                 PythiaThemedGamelist(
-                                                    element = libraryPrimary,
+                                                    element = list.element,
                                                     connection = connection,
-                                                    games = games,
-                                                    initialGame = focusedLibraryGame,
+                                                    games = list.games,
+                                                    initialGame = list.focusedGame,
                                                     restoreFocus = restoreTarget,
                                                     onFocusRestored = {
                                                         if (ownsLibraryFocus()) acknowledgeLibraryFocus(restoreTarget)
@@ -1252,11 +1264,12 @@ internal fun LibraryScreen(
                                                             if (it != null && hasHomeGroup()) gamingNav.rememberFocus(it)
                                                         }
                                                     },
-                                                    onOpenGame = { openLibraryGame(it, null, playNow = false) },
-                                                    onStepSystem = ::stepSystem,
-                                                    focusOnOpen = hasHomeGroup() || libraryPrimary == null,
-                                                    focusRevision = searchFocusRevision,
-                                                    modifier = Modifier.weight(1f),
+                                                    onOpenGame = {
+                                                        if (ownsLibraryFocus()) openLibraryGame(it, null, playNow = false)
+                                                    },
+                                                    onStepSystem = { ownsLibraryFocus() && stepSystem(it) },
+                                                    focusOnOpen = !transition.outgoing && (hasHomeGroup() || list.element == null),
+                                                    focusRevision = list.focusRevision,
                                                 )
                                             }
                                         } else {
@@ -1706,6 +1719,15 @@ private fun PythiaRunWithMenu(
         }
     }
 }
+
+private data class ThemedGameListSnapshot(
+    val element: EsDeThemeElement?,
+    val games: List<Card>,
+    val focusedGame: String?,
+    val focusRevision: Int,
+)
+
+private class ThemedGameListHistory(var snapshot: ThemedGameListSnapshot)
 
 private val wideGameArtworkRoles = listOf("background", "banner")
 
