@@ -93,6 +93,7 @@ import dev.droidtop.shell.gamepad.input.onPad
 import dev.droidtop.shell.gamepad.input.ShellMenuState
 import dev.droidtop.shell.gamepad.input.ShellMenus
 import dev.droidtop.shell.gamepad.GamingHintBar
+import dev.droidtop.shell.gamepad.GamingSearchPanel
 import dev.droidtop.shell.gamepad.GamingSearchField
 import dev.droidtop.shell.gamepad.QuickSection
 import dev.droidtop.shell.gamepad.GamingScreenshotGallery
@@ -1816,12 +1817,12 @@ internal fun LibraryScreen(
         }
         val focus = remember { FocusRequester() }
         Dialog(onDismissRequest = { themedSearchOpen = false }) {
-            Column(Modifier.background(MenuTokens.OverlaySurface).padding(20.dp)) {
+            GamingSearchPanel(title = "Search") {
                 GamingSearchField(
                     value = draft,
                     onValueChange = { draft = it },
                     placeholder = "Search games",
-                    modifier = Modifier.focusRequester(focus),
+                    modifier = Modifier.padding(top = 12.dp).focusRequester(focus),
                     onSubmit = applySearch,
                 )
                 ShellChip("Search", onClick = applySearch)
