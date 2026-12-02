@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import dev.droidtop.library.settings.GamingQuitPrompt
 import dev.droidtop.shell.gamepad.GamingConfirmation
 import dev.droidtop.shell.gamepad.GamingMenuPanel
 import dev.droidtop.shell.gamepad.LocalShellWindow
@@ -86,9 +87,9 @@ internal fun PythiaQuitGameDialog(
     onReady: (() -> Unit)? = null,
 ) {
     PythiaConfirmationDialog(
-        question = if (title == null) "Quit this game?" else "Quit “$title”?",
-        action = "Quit game",
-        detail = "The game will be asked to close. Unsaved progress may be lost.",
+        question = GamingQuitPrompt.question(title),
+        action = GamingQuitPrompt.ACTION,
+        detail = GamingQuitPrompt.WARNING,
         busy = false,
         onCancel = onCancel,
         onConfirm = onConfirm,
