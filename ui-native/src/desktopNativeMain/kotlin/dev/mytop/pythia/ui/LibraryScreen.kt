@@ -10,6 +10,7 @@ import dev.droidtop.library.theme.EsDeViewTransition
 import dev.droidtop.library.theme.primaryListElement
 import dev.droidtop.library.theme.strOrNull
 import dev.droidtop.shell.gamepad.theme.EsDeAnimatedViews
+import dev.droidtop.shell.gamepad.theme.rememberEsDeViewSnapshot
 import dev.droidtop.shell.gamepad.theme.EsDeTransitionContext
 import dev.droidtop.shell.gamepad.theme.helpRowSlot
 import dev.droidtop.shell.gamepad.theme.handleEsDeGameListFaceAction
@@ -1251,9 +1252,7 @@ internal fun LibraryScreen(
                                                 animations = themeTransitions,
                                                 modifier = Modifier.weight(1f).fillMaxWidth(),
                                             ) { shownGroup, transition ->
-                                                val retained = remember(shownGroup) { ThemedGameListHistory(currentList) }
-                                                val list = if (transition.outgoing) retained.snapshot else currentList
-                                                if (!transition.outgoing) SideEffect { retained.snapshot = currentList }
+                                                val list = rememberEsDeViewSnapshot(currentList, transition.outgoing)
                                                 val restoreTarget = returnFocus.takeUnless { transition.outgoing }
                                                 fun ownsLibraryFocus() = !transition.outgoing && page == "Library" &&
                                                     gamingNav.detailId == null && gamingNav.groupKey.orEmpty() == shownGroup
@@ -1734,8 +1733,6 @@ private data class ThemedBackdropSnapshot(
     val metadata: ThemeGameMetadata?,
 )
 
-private class ThemedBackdropHistory(var snapshot: ThemedBackdropSnapshot)
-
 @Composable
 private fun PythiaLibraryBackdropPass(
     snapshot: ThemedBackdropSnapshot,
@@ -1781,10 +1778,8 @@ private fun PythiaLibraryBackdropPass(
         }
     }
     if (animate) {
-        EsDeAnimatedViews(group, animations, Modifier.fillMaxSize()) { shownGroup, transition ->
-            val retained = remember(shownGroup) { ThemedBackdropHistory(snapshot) }
-            if (!transition.outgoing) SideEffect { retained.snapshot = snapshot }
-            draw(if (transition.outgoing) retained.snapshot else snapshot, transition)
+        EsDeAnimatedViews(group, animations, Modifier.fillMaxSize()) { _, transition ->
+            draw(rememberEsDeViewSnapshot(snapshot, transition.outgoing), transition)
         }
     } else {
         draw(snapshot, null)
@@ -1797,8 +1792,6 @@ private data class ThemedGameListSnapshot(
     val focusedGame: String?,
     val focusRevision: Int,
 )
-
-private class ThemedGameListHistory(var snapshot: ThemedGameListSnapshot)
 
 private val wideGameArtworkRoles = listOf("background", "banner")
 
