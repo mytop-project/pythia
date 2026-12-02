@@ -95,8 +95,7 @@ import dev.droidtop.shell.gamepad.HelpRowClaim
 import dev.droidtop.shell.gamepad.HelpRowOwner
 import dev.droidtop.shell.gamepad.gamingLaunchInput
 import dev.droidtop.shell.gamepad.GamingLaunchPresentation
-import dev.droidtop.shell.gamepad.GamingLaunchScreen
-import dev.droidtop.shell.gamepad.GamingLaunchOverlay
+import dev.droidtop.shell.gamepad.GamingLaunchFeedback
 import dev.droidtop.shell.gamepad.GamingSection
 import dev.droidtop.shell.gamepad.ShellBackStack
 import dev.droidtop.shell.gamepad.ShellPlace
@@ -1507,23 +1506,21 @@ internal fun LibraryScreen(
             val artwork = libraryCards?.firstOrNull { it.id == gameId }?.art.orEmpty()
             var unavailable by remember(gameId, artwork) { mutableStateOf(emptySet<String>()) }
             val artworkRole = (wideGameArtworkRoles + "cover").firstOrNull { it in artwork && it !in unavailable }
-            GamingLaunchOverlay {
-                GamingLaunchScreen(
-                    presentation = launch,
-                    screenOrigin = { it.positionInRoot() },
-                    artwork = { modifier, scale ->
-                        if (artworkRole != null) {
-                            GameCover(
-                                connection, gameId,
-                                role = artworkRole,
-                                imageModifier = modifier,
-                                contentScale = scale,
-                                onImageUnavailable = { unavailable = unavailable + artworkRole },
-                            )
-                        }
-                    },
-                )
-            }
+            GamingLaunchFeedback(
+                presentation = launch,
+                screenOrigin = { it.positionInRoot() },
+                artwork = { modifier, scale ->
+                    if (artworkRole != null) {
+                        GameCover(
+                            connection, gameId,
+                            role = artworkRole,
+                            imageModifier = modifier,
+                            contentScale = scale,
+                            onImageUnavailable = { unavailable = unavailable + artworkRole },
+                        )
+                    }
+                },
+            )
         }
     }
     if (connected && sortingLibrary && page == "Library" && selected == null) {
