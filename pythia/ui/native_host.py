@@ -53,7 +53,8 @@ def _choose_path(title: str, folder: bool) -> str:
             "$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.Encoding]::UTF8; "
             "Add-Type -AssemblyName System.Windows.Forms; " + dialog,
         ]
-    elif sys.platform == "darwin":
+        return _run_picker([command], environment)
+    if sys.platform == "darwin":
         picker = "choose folder" if folder else "choose file"
         script = (
             "on run argv\n"
@@ -66,19 +67,17 @@ def _choose_path(title: str, folder: bool) -> str:
             "end run"
         )
         command = ["/usr/bin/osascript", "-e", script, "--", title]
-    else:
-        commands = []
-        if zenity := shutil.which("zenity", path=environment.get("PATH")):
-            commands.append([zenity, "--file-selection", f"--title={title}", *(["--directory"] if folder else [])])
-        if kdialog := shutil.which("kdialog", path=environment.get("PATH")):
-            commands.append([
-                kdialog, f"--title={title}", "--getexistingdirectory" if folder else "--getopenfilename", str(Path.home())
-            ])
-        if not commands:
-            raise RuntimeError("No desktop file picker is installed. Enter the path directly.")
-        return _run_picker(commands, environment)
+        return _run_picker([command], environment)
 
-    return _run_picker([command], environment)
+    picker_commands = []
+    if zenity := shutil.which("zenity", path=environment.get("PATH")):
+        picker_commands.append([zenity, "--file-selection", f"--title={title}", *(["--directory"] if folder else [])])
+    if kdialog := shutil.which("kdialog", path=environment.get("PATH")):
+        mode = "--getexistingdirectory" if folder else "--getopenfilename"
+        picker_commands.append([kdialog, f"--title={title}", mode, str(Path.home())])
+    if not picker_commands:
+        raise RuntimeError("No desktop file picker is installed. Enter the path directly.")
+    return _run_picker(picker_commands, environment)
 
 
 def _run_picker(commands: list[list[str]], environment: dict[str, str]) -> str:

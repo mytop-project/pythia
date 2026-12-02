@@ -2687,9 +2687,9 @@ class Backend:
             created = False
             try:
                 log_data = source.read_bytes()
-                with copied.open("xb") as output:
+                with copied.open("xb") as log_output:
                     created = True
-                    output.write(log_data)
+                    log_output.write(log_data)
             except OSError:
                 logger.exception("Could not copy the diagnostic log")
                 result["warning"] = "The report was saved, but the diagnostic log could not be copied."
