@@ -1504,7 +1504,8 @@ internal fun LibraryScreen(
         launchPresentation?.let { launch ->
             val gameId = selected ?: return@let
             val artwork = libraryCards?.firstOrNull { it.id == gameId }?.art.orEmpty()
-            val artworkRole = listOf("background", "cover").firstOrNull { it in artwork }
+            var unavailable by remember(gameId, artwork) { mutableStateOf(emptySet<String>()) }
+            val artworkRole = (wideGameArtworkRoles + "cover").firstOrNull { it in artwork && it !in unavailable }
             GamingLaunchOverlay {
                 GamingLaunchScreen(
                     id = gameId,
@@ -1514,7 +1515,13 @@ internal fun LibraryScreen(
                     screenOrigin = { it.positionInRoot() },
                     artwork = { modifier, scale ->
                         if (artworkRole != null) {
-                            GameCover(connection, gameId, role = artworkRole, imageModifier = modifier, contentScale = scale)
+                            GameCover(
+                                connection, gameId,
+                                role = artworkRole,
+                                imageModifier = modifier,
+                                contentScale = scale,
+                                onImageUnavailable = { unavailable = unavailable + artworkRole },
+                            )
                         }
                     },
                 )
@@ -1680,6 +1687,8 @@ private fun PythiaRunWithMenu(
         }
     }
 }
+
+private val wideGameArtworkRoles = listOf("background", "banner")
 
 private data class LaunchPresentation(val title: String, val origin: Rect?, val runnerName: String?)
 
@@ -2163,7 +2172,7 @@ private fun GamePage(
                         }
                         GamingPageHero(
                             title = game.title,
-                            hero = listOf("background", "banner").firstOrNull { it in available },
+                            hero = wideGameArtworkRoles.firstOrNull { it in available },
                             cover = "cover".takeIf { it in available },
                             logo = "logo".takeIf { it in available },
                             status = { modifier ->
