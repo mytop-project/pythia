@@ -1463,21 +1463,25 @@ internal fun LibraryScreen(
         if (!themedHome && windowLayers.isNotEmpty()) {
             PythiaThemeWindow(windowLayers, themeGeometry.widthDp.dp, themeGeometry.heightDp.dp, shellMenuOpen)
         }
+        val runningCards = remember(connected, runningIds, libraryCards) {
+            if (!connected) emptyList() else {
+                val byId = libraryCards.orEmpty().associateBy(Card::id)
+                runningIds.distinct().mapNotNull(byId::get)
+            }
+        }
+        fun openRunningGame(game: Card) {
+            gamingNav.openSection(GamingSection.PC_GAMES)
+            openLibraryGame(game.id, null, playNow = false)
+            page = "Library"
+        }
         if (menus.leftOpen) {
-            val runningCard = if (connected) {
-                runningIds.firstNotNullOfOrNull { id -> libraryCards?.firstOrNull { it.id == id } }
-            } else null
+            val runningCard = runningCards.firstOrNull()
             PythiaGamingNavigation(
                 page,
                 dismiss = { menus.leftOpen = false },
                 openQuickMenu = if (connected) ::openQuickMenu else null,
                 runningTitle = runningCard?.title,
-                openRunningGame = {
-                    runningCard?.let {
-                        openLibraryGame(it.id, null, playNow = false)
-                        page = "Library"
-                    }
-                },
+                openRunningGame = { runningCard?.let(::openRunningGame) },
             ) { destination ->
                 if (hasHomeGroup()) systemFilter = null
                 pendingPlayId = null
@@ -1498,6 +1502,7 @@ internal fun LibraryScreen(
                 onDismiss = { menus.quickOpen = false },
                 openLeftMenu = ::openLeftMenu,
                 downloadsActive = activeJobs.isNotEmpty(),
+                hasRunningGames = runningCards.isNotEmpty(),
                 startSection = menus.quickStart,
             ) { section, close ->
                 if (section == QuickSection.DOWNLOADS && onQuickDownloadsRendered != null) {
@@ -1512,6 +1517,14 @@ internal fun LibraryScreen(
                     close()
                 }
                 when (section) {
+                    QuickSection.APPS -> Column(verticalArrangement = Arrangement.spacedBy(Space.Sm)) {
+                        for (game in runningCards) {
+                            ShellChip(game.title, onClick = {
+                                openRunningGame(game)
+                                close()
+                            })
+                        }
+                    }
                     QuickSection.DOWNLOADS -> DownloadsPage(
                         connection, folder = downloadFolder, onFolderChange = { downloadFolder = it },
                         onActivity = openActivity,

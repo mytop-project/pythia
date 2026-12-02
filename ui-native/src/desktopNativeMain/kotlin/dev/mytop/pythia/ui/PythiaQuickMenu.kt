@@ -20,6 +20,7 @@ internal fun PythiaQuickMenu(
     onDismiss: () -> Unit,
     openLeftMenu: () -> Unit,
     downloadsActive: Boolean,
+    hasRunningGames: Boolean,
     startSection: QuickSection?,
     content: @Composable (QuickSection, () -> Unit) -> Unit,
 ) {
@@ -38,7 +39,7 @@ internal fun PythiaQuickMenu(
         GamingQuickMenuContents(
             window = window,
             panelWidth = panelWidth,
-            sections = desktopQuickSections,
+            sections = if (hasRunningGames) listOf(QuickSection.APPS) + desktopQuickSections else desktopQuickSections,
             preferredSection = QuickSection.SYSTEM,
             startSection = startSection,
             close = close,
