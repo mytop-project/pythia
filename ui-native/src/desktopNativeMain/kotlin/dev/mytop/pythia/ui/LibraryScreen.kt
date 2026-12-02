@@ -777,11 +777,13 @@ internal fun LibraryScreen(
                 )
             }
         } else EsDeGameSelections(listOfNotNull(themeGame))
-        val background = remember(themeLayers) { themeLayers.filter { it.pass == EsDeViewLayer.BELOW_PRIMARY } }
-        if (!themedHome && background.isNotEmpty()) {
-            PythiaThemeBackdrop(
-                background, themeGeometry.widthDp.dp, themeGeometry.heightDp.dp,
-                connection, themeGames, shellMenuOpen, themeSystemContext, gameMetadata = themeMetadata,
+        val backdrop = ThemedBackdropSnapshot(themeLayers, themeGames, themeSystemContext, themeMetadata)
+        val animateLibraryBackdrop = page == "Library" && selected == null && libraryTheme != null
+        val backdropGroup = gamingNav.groupKey.orEmpty()
+        if (!themedHome) {
+            PythiaLibraryBackdropPass(
+                backdrop, EsDeViewLayer.BELOW_PRIMARY, backdropGroup, animateLibraryBackdrop,
+                themeTransitions, themeGeometry, connection, shellMenuOpen,
             )
         }
         Column(
@@ -1421,14 +1423,11 @@ internal fun LibraryScreen(
                 }
             }
         }
-        if (page == "Library" && selected == null && libraryTheme != null) {
-            val foreground = remember(themeLayers) { themeLayers.filter { it.pass == EsDeViewLayer.ABOVE_PRIMARY } }
-            if (foreground.isNotEmpty()) {
-                PythiaThemeBackdrop(
-                    foreground, themeGeometry.widthDp.dp, themeGeometry.heightDp.dp,
-                    connection, themeGames, shellMenuOpen, themeSystemContext, gameMetadata = themeMetadata,
-                )
-            }
+        if (animateLibraryBackdrop) {
+            PythiaLibraryBackdropPass(
+                backdrop, EsDeViewLayer.ABOVE_PRIMARY, backdropGroup, true,
+                themeTransitions, themeGeometry, connection, shellMenuOpen,
+            )
         }
         val windowLayers = remember(themeLayers) { themeLayers.filter { it.pass == EsDeViewLayer.WINDOW } }
         if (!themedHome && windowLayers.isNotEmpty()) {
@@ -1717,6 +1716,46 @@ private fun PythiaRunWithMenu(
         Dialog(onDismissRequest = onDismiss) {
             sheet(Modifier.width(window.panelWidth(480.dp)))
         }
+    }
+}
+
+private data class ThemedBackdropSnapshot(
+    val layers: List<ThemeBackdropLayer>,
+    val games: EsDeGameSelections<Card>,
+    val system: EsDeSystemContext?,
+    val metadata: ThemeGameMetadata?,
+)
+
+private class ThemedBackdropHistory(var snapshot: ThemedBackdropSnapshot)
+
+@Composable
+private fun PythiaLibraryBackdropPass(
+    snapshot: ThemedBackdropSnapshot,
+    pass: EsDeViewLayer,
+    group: String,
+    animate: Boolean,
+    animations: Map<EsDeViewTransition, EsDeTransitionAnimation>,
+    geometry: ShellWindow,
+    connection: PythiaConnection,
+    menuOpen: Boolean,
+) {
+    val draw: @Composable (ThemedBackdropSnapshot) -> Unit = { view ->
+        val layers = remember(view.layers, pass) { view.layers.filter { it.pass == pass } }
+        if (layers.isNotEmpty()) {
+            PythiaThemeBackdrop(
+                layers, geometry.widthDp.dp, geometry.heightDp.dp,
+                connection, view.games, menuOpen, view.system, gameMetadata = view.metadata,
+            )
+        }
+    }
+    if (animate) {
+        EsDeAnimatedViews(group, animations, Modifier.fillMaxSize()) { shownGroup, transition ->
+            val retained = remember(shownGroup) { ThemedBackdropHistory(snapshot) }
+            if (!transition.outgoing) SideEffect { retained.snapshot = snapshot }
+            draw(if (transition.outgoing) retained.snapshot else snapshot)
+        }
+    } else {
+        draw(snapshot)
     }
 }
 
