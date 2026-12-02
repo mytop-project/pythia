@@ -54,6 +54,8 @@ internal fun DevicesPage(
     var pickingComputer by remember(connection) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val revisions by connection.viewRevisions.collectAsState()
+    val connectionState by connection.state.collectAsState()
+    val connected = connectionState is PythiaState.Ready
     val pairingJobId = (codePairingRequest as? Answer.Ok)?.fields?.get("job")?.text()
     var pairingJob by remember(connection, pairingJobId) { mutableStateOf<JsonObject?>(null) }
     var pairingStatusRetry by remember(connection, pairingJobId) { mutableIntStateOf(0) }
@@ -63,7 +65,7 @@ internal fun DevicesPage(
     val pairingJobState = pairingJob?.get("state")?.text()
     val pairingJobPending = !pairingJobId.isNullOrBlank() &&
         (pairingJobState == "running" || (pairingJobState == null && !pairingStatusUnavailable))
-    LaunchedEffect(connection, pairingJobId, pairingStatusRetry, revisions["jobsChanged"]) {
+    LaunchedEffect(connection, connected, pairingJobId, pairingStatusRetry, revisions["jobsChanged"]) {
         if (!pairingJobId.isNullOrBlank() && pairingJobState != "done" && pairingJobState != "failed") {
             val snapshot = connection.call { getJobs() }
             val matchingJob = snapshot.rows("jobs").firstOrNull { it["id"]?.text() == pairingJobId }
