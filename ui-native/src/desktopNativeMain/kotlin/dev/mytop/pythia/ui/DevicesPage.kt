@@ -451,10 +451,10 @@ internal fun DevicesPage(
         }
     }
     browsingDevice?.let { (id, name) ->
-        DeviceLibraryDialog(connection, id, name, onClose = { browsingDevice = null }, onActivity = onActivity)
+        DeviceLibraryDialog(connection, backendGeneration, id, name, onClose = { browsingDevice = null }, onActivity = onActivity)
     }
     inspectingSync?.let { (id, name) ->
-        DeviceSyncDialog(connection, id, name) { inspectingSync = null }
+        DeviceSyncDialog(connection, backendGeneration, id, name) { inspectingSync = null }
     }
     networkRequest?.let { request ->
         AlertDialog(

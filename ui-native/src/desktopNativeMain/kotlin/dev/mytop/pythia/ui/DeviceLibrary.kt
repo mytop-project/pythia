@@ -16,13 +16,19 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 
 @Composable
-internal fun DeviceSyncDialog(connection: PythiaConnection, deviceId: String, deviceName: String, onClose: () -> Unit) {
+internal fun DeviceSyncDialog(
+    connection: PythiaConnection,
+    backendGeneration: Long?,
+    deviceId: String,
+    deviceName: String,
+    onClose: () -> Unit,
+) {
     var answer by remember(connection, deviceId) { mutableStateOf<Answer.Ok?>(null) }
     var loadError by remember(connection, deviceId) { mutableStateOf<Answer?>(null) }
     var refreshing by remember(connection, deviceId) { mutableStateOf(true) }
     var refresh by remember(connection, deviceId) { mutableIntStateOf(0) }
-    LaunchedEffect(connection, deviceId, refresh) {
-        val response = connection.call { deviceSyncs(deviceId) }
+    LaunchedEffect(connection, backendGeneration, deviceId, refresh) {
+        val response = connection.callForGeneration(backendGeneration) { deviceSyncs(deviceId) }
         if (response is Answer.Ok) {
             val rows = response.fields["rows"] as? JsonArray
             val complete = rows != null && rows.all { item ->
@@ -84,6 +90,7 @@ internal fun DeviceSyncDialog(connection: PythiaConnection, deviceId: String, de
 @Composable
 internal fun DeviceLibraryDialog(
     connection: PythiaConnection,
+    backendGeneration: Long?,
     deviceId: String,
     deviceName: String,
     onClose: () -> Unit,
@@ -98,8 +105,8 @@ internal fun DeviceLibraryDialog(
     var actionResult by remember(deviceId) { mutableStateOf<Pair<String, Answer>?>(null) }
     var search by remember(deviceId) { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(connection, deviceId, retry) {
-        val response = connection.call { deviceOffered(deviceId) }
+    LaunchedEffect(connection, backendGeneration, deviceId, retry) {
+        val response = connection.callForGeneration(backendGeneration) { deviceOffered(deviceId) }
         if (response is Answer.Ok) {
             val offered = response.fields["offered"] as? JsonObject
             val library = (offered?.get("library") as? JsonPrimitive)?.booleanOrNull
@@ -178,7 +185,7 @@ internal fun DeviceLibraryDialog(
                             actionResult = null
                             scope.launch {
                                 try {
-                                    val result = connection.call { acceptOfferedGame(deviceId, key, title) }
+                                    val result = connection.callForGeneration(backendGeneration) { acceptOfferedGame(deviceId, key, title) }
                                     if (result is Answer.Ok) {
                                         onClose()
                                         onActivity()
@@ -199,7 +206,7 @@ internal fun DeviceLibraryDialog(
                                 actionResult = null
                                 scope.launch {
                                     try {
-                                        val result = connection.call { playOnDevice(deviceId, key, title) }
+                                        val result = connection.callForGeneration(backendGeneration) { playOnDevice(deviceId, key, title) }
                                         actionResult = key to result
                                         if (result !is Answer.Ok) {
                                             refreshing = true
