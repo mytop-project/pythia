@@ -370,7 +370,7 @@ internal fun SettingsPage(
                     TextButton(enabled = !busy && level != "debug", onClick = { change { connection.callForGeneration(backendGeneration) { setLogLevel("debug") } } }) { Text("Debug") }
                 }
             } else if (config is Answer.Ok) Text("Log settings are unavailable. Refresh to try again.")
-            DiagnosticActions(connection)
+            DiagnosticActions(connection, backendGeneration)
         }
         item {
             OutlinedButton(enabled = !busy && !quitting, onClick = {
@@ -571,11 +571,11 @@ internal fun DiagnosticLog(connection: PythiaConnection) {
 }
 
 @Composable
-internal fun DiagnosticActions(connection: PythiaConnection) {
+internal fun DiagnosticActions(connection: PythiaConnection, backendGeneration: Long) = key(connection, backendGeneration) {
     var appInfo by remember(connection) { mutableStateOf<Answer?>(null) }
     var infoRetry by remember(connection) { mutableIntStateOf(0) }
     LaunchedEffect(connection, infoRetry) {
-        appInfo = connection.call { getAppInfo() }
+        appInfo = connection.callForGeneration(backendGeneration) { getAppInfo() }
     }
     when (val info = appInfo) {
         is Answer.Ok -> {
@@ -604,7 +604,7 @@ internal fun DiagnosticActions(connection: PythiaConnection) {
         rebuildResult = null
         scope.launch {
             try {
-                rebuildResult = connection.call { rebuildIndex(timeoutMs = 120_000) }
+                rebuildResult = connection.callForGeneration(backendGeneration) { rebuildIndex(timeoutMs = 120_000) }
             } finally {
                 rebuilding = false
             }
@@ -612,12 +612,17 @@ internal fun DiagnosticActions(connection: PythiaConnection) {
     }) { Text("Rebuild library index") }
     if (rebuilding) LoadingStatus("Rebuilding the library index…")
     rebuildResult?.let { AnswerMessage(it, "Library index rebuilt.") }
-    if (showLog) DiagnosticLogDialog(connection, onClose = { showLog = false })
-    if (showExport) ExportReportDialog(connection, diagnostics = true, onClose = { showExport = false })
+    if (showLog) DiagnosticLogDialog(connection, backendGeneration, onClose = { showLog = false })
+    if (showExport) ExportReportDialog(connection, backendGeneration, diagnostics = true, onClose = { showExport = false })
 }
 
 @Composable
-internal fun ExportReportDialog(connection: PythiaConnection, diagnostics: Boolean, onClose: () -> Unit) {
+internal fun ExportReportDialog(
+    connection: PythiaConnection,
+    backendGeneration: Long,
+    diagnostics: Boolean,
+    onClose: () -> Unit,
+) = key(connection, backendGeneration) {
     var path by remember { mutableStateOf("") }
     var result by remember { mutableStateOf<Answer?>(null) }
     var working by remember { mutableStateOf<String?>(null) }
@@ -655,7 +660,7 @@ internal fun ExportReportDialog(connection: PythiaConnection, diagnostics: Boole
                         result = null
                         scope.launch {
                             try {
-                                when (val picked = connection.call { pickFolder("Choose a destination", timeoutMs = 120_000) }) {
+                                when (val picked = connection.callForGeneration(backendGeneration) { pickFolder("Choose a destination", timeoutMs = 120_000) }) {
                                     is Answer.Ok -> picked.fields["value"]?.text()?.takeIf { it.isNotEmpty() }?.let { path = it }
                                     else -> result = picked
                                 }
@@ -675,7 +680,7 @@ internal fun ExportReportDialog(connection: PythiaConnection, diagnostics: Boole
                         working = "Opening export folder…"
                         openResult = null
                         scope.launch {
-                            try { openResult = connection.call { openPath(exportFolder) } }
+                            try { openResult = connection.callForGeneration(backendGeneration) { openPath(exportFolder) } }
                             finally { working = null }
                         }
                     }) { Text("Open export folder") }
@@ -697,7 +702,7 @@ internal fun ExportReportDialog(connection: PythiaConnection, diagnostics: Boole
                 result = null
                 scope.launch {
                     try {
-                        val exported = connection.call {
+                        val exported = connection.callForGeneration(backendGeneration) {
                             if (diagnostics) exportDiagnostics(destination) else exportLibraryReport(destination)
                         }
                         result = if (exported is Answer.Ok && exported.fields[reportField]?.text().isNullOrBlank()) {
@@ -717,13 +722,13 @@ internal fun ExportReportDialog(connection: PythiaConnection, diagnostics: Boole
 }
 
 @Composable
-private fun DiagnosticLogDialog(connection: PythiaConnection, onClose: () -> Unit) {
+private fun DiagnosticLogDialog(connection: PythiaConnection, backendGeneration: Long, onClose: () -> Unit) {
     var answer by remember { mutableStateOf<Answer?>(null) }
     var refresh by remember { mutableStateOf(0) }
     var returnedEntries by remember(connection) { mutableStateOf<JsonArray?>(null) }
     LaunchedEffect(connection, refresh) {
         answer = null
-        val snapshot = connection.call { getUiLog() }
+        val snapshot = connection.callForGeneration(backendGeneration) { getUiLog() }
         (snapshot as? Answer.Ok)?.fields?.get("entries")?.let {
             if (it is JsonArray) returnedEntries = it
         }

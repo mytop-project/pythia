@@ -83,7 +83,7 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
     var focusSearchOnReturn by remember { mutableStateOf(false) }
     var saveSearch by remember { mutableStateOf("") }
     var saveKeys by remember { mutableStateOf(emptySet<String>()) }
-    var downloadFolder by remember(connection) { mutableStateOf("") }
+    var downloadFolder by remember(connection, backendGeneration) { mutableStateOf("") }
     val search = query.trim()
     var automaticUpdate by remember(connection, backendGeneration) { mutableStateOf<Answer.Ok?>(null) }
     var dismissedUpdate by remember(connection, backendGeneration) { mutableStateOf<String?>(null) }
@@ -126,7 +126,7 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
             .conflate()
             .collect {
                 loadingCollections = true
-                val loaded = connection.call { getCollections().asAnswer() }
+                val loaded = connection.callForGeneration(backendGeneration) { getCollections().asAnswer() }
                 if (loaded is Answer.Ok) {
                     collections = loaded.rows("collections")
                     collectionError = null
@@ -137,7 +137,7 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
     }
     LaunchedEffect(connection, backendGeneration) {
         if (connected && !startupConfigRead) {
-            val config = connection.call { getUiConfig() } as? Answer.Ok
+            val config = connection.callForGeneration(backendGeneration) { getUiConfig() } as? Answer.Ok
             if (config != null) {
                 startupConfigRead = true
                 if (config.fields["error_console"]?.text() == "true" && page == "Library" && selected == null) {
@@ -442,15 +442,15 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text("Diagnostics", style = MaterialTheme.typography.titleLarge)
-                    DiagnosticActions(connection)
+                    DiagnosticActions(connection, s.generation)
                     DiagnosticLog(connection)
-                    var refresh by remember(connection) { mutableIntStateOf(0) }
-                    var refreshedInfo by remember(connection) { mutableStateOf<Answer?>(null) }
-                    var openingFolder by remember(connection) { mutableStateOf(false) }
-                    var folderResult by remember(connection) { mutableStateOf<Answer?>(null) }
-                    val diagnosticsScope = rememberCoroutineScope()
-                    LaunchedEffect(connection, refresh) {
-                        if (refresh > 0) refreshedInfo = connection.call { getSystemInfo() }
+                    var refresh by remember(connection, s.generation) { mutableIntStateOf(0) }
+                    var refreshedInfo by remember(connection, s.generation) { mutableStateOf<Answer?>(null) }
+                    var openingFolder by remember(connection, s.generation) { mutableStateOf(false) }
+                    var folderResult by remember(connection, s.generation) { mutableStateOf<Answer?>(null) }
+                    val diagnosticsScope = key(connection, s.generation) { rememberCoroutineScope() }
+                    LaunchedEffect(connection, s.generation, refresh) {
+                        if (refresh > 0) refreshedInfo = connection.callForGeneration(s.generation) { getSystemInfo() }
                     }
                     val info = if (refresh == 0) s.systemInfo else refreshedInfo
                     when (info) {
@@ -467,7 +467,7 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
                                     folderResult = null
                                     diagnosticsScope.launch {
                                         try {
-                                            folderResult = connection.call { openPath(path) }
+                                            folderResult = connection.callForGeneration(s.generation) { openPath(path) }
                                         } finally {
                                             openingFolder = false
                                         }
@@ -1945,7 +1945,7 @@ private fun FoldersPage(connection: PythiaConnection, backendGeneration: Long?, 
         item { Text("Stopping tracking leaves the folder, its files and games already added untouched.") }
     }
     if (importing) AddGameDialog(connection, backendGeneration, onClose = { importing = false }, onActivity = onActivity)
-    if (exportingLibrary) ExportReportDialog(connection, diagnostics = false, onClose = { exportingLibrary = false })
+    if (exportingLibrary) ExportReportDialog(connection, backendGeneration, diagnostics = false, onClose = { exportingLibrary = false })
     if (reviewingStoreInstalls) StoreInstallReviewDialog(connection, backendGeneration, onClose = { reviewingStoreInstalls = false })
     if (reviewingDuplicates) DuplicateReviewDialog(connection, backendGeneration, onClose = { reviewingDuplicates = false }, onActivity = onActivity)
 }
