@@ -91,6 +91,7 @@ import dev.droidtop.shell.gamepad.pc.gamingPageTabs
 import dev.droidtop.shell.gamepad.pc.handleGamingPageShortcut
 import dev.droidtop.shell.gamepad.pc.PageTab
 import dev.droidtop.shell.gamepad.pc.pageTabIndex
+import dev.droidtop.shell.gamepad.pc.pageButtons
 import dev.droidtop.shell.gamepad.pc.PageButton
 import dev.droidtop.shell.gamepad.pc.StripFact
 import dev.mytop.pythia.ui.backend.Card
@@ -1536,7 +1537,7 @@ private fun GamePage(
                         detailText = primary.reason.orEmpty(),
                         pressable = playAvailable,
                         favourite = game.favourite,
-                        buttons = listOf(PageButton.PRIMARY, PageButton.RUN_WITH, PageButton.OPTIONS, PageButton.FAVOURITE),
+                        buttons = pageButtons(hasEditMetadata = false, hasRunWith = true),
                         selectedButton = null,
                         useComposeFocus = true,
                         strip = if (runner.isBlank()) emptyList() else listOf(StripFact("Runs with", runner)),
