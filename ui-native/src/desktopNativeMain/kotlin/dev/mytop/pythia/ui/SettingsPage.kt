@@ -271,7 +271,9 @@ internal fun SettingsPage(
                             Text("Windowcast game streaming requires Pythia’s sync service to be running.")
                         }
                         "false" -> Text("Game streaming is unavailable on this computer.")
-                        else -> Unit
+                        else -> if (servingState == "serving") {
+                            Text("Pythia could not confirm Windowcast streaming support.")
+                        }
                     }
                 }
                 null -> Unit

@@ -2782,14 +2782,18 @@ class Backend:
         if not droidtop.available():
             return self._agent_unavailable("get_agent_status")
         from pythia.droidtop import launch, pair, service, store, takeover
-        from pythia.droidtop.native import submodule
+        from pythia.droidtop.native import AgentError, submodule
 
         serving = service.serving()
         remote_play = None
         if serving.get("state") == "serving":
-            supports_remote_play = getattr(submodule("agent"), "supports_remote_play", None)
-            if supports_remote_play is not None:
-                remote_play = supports_remote_play()
+            try:
+                supports_remote_play = getattr(submodule("agent"), "supports_remote_play", None)
+                if supports_remote_play is not None:
+                    remote_play = supports_remote_play()
+            except AgentError:
+                # Pairing status remains useful even when the optional stream probe fails.
+                pass
         return _jsonable(
             {
                 "status": "ok",
