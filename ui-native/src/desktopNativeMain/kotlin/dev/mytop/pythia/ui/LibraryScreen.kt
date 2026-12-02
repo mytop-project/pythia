@@ -1165,7 +1165,8 @@ private fun GamePage(
     var showFolders by remember(id) { mutableStateOf(false) }
     var folderActionError by remember(id) { mutableStateOf<Pair<String, Answer>?>(null) }
     var runningQuittable by remember(id) { mutableStateOf<Boolean?>(null) }
-    var launchStatusChecks by remember(id) { mutableIntStateOf(0) }
+    var launchStatusChecks by remember(connection, id) { mutableIntStateOf(0) }
+    var pendingLaunch by remember(connection, id) { mutableStateOf<Answer.Ok?>(null) }
     var quitRequest by remember(id) { mutableStateOf<Answer.Ok?>(null) }
     var runningStatusError by remember(id) { mutableStateOf<Answer?>(null) }
     var refreshingControls by remember(id) { mutableStateOf(true) }
@@ -1175,13 +1176,20 @@ private fun GamePage(
     val scope = rememberCoroutineScope()
     val gameLauncher = remember(connection) { PythiaGameLauncher(connection) }
     val reloadLock = remember(connection, id) { Mutex() }
+    fun finishLaunchCheck(message: String? = null) {
+        val request = pendingLaunch ?: return
+        pendingLaunch = null
+        launchStatusChecks = 0
+        onLaunching(null)
+        if (message != null && gameActionResult?.first === request) gameActionResult = request to message
+    }
     suspend fun refreshRunningStatus() {
         when (val active = connection.runningGames()) {
             is TypedAnswer.Ok -> {
                 runningStatusError = null
                 val runningEntries = active.value.games.filter { it.gameId == id }
                 runningQuittable = runningEntries.takeIf { it.isNotEmpty() }?.any { it.quittable }
-                if (runningEntries.isNotEmpty()) launchStatusChecks = 0
+                if (runningEntries.isNotEmpty()) finishLaunchCheck("Game is running.")
                 if (runningEntries.isEmpty()) {
                     quitRequest?.let { answer ->
                         if (gameActionResult?.first === answer) gameActionResult = answer to "Game closed."
@@ -1205,7 +1213,10 @@ private fun GamePage(
             reloadLock.withLock {
                 if (launchStatusChecks > 0) {
                     refreshRunningStatus()
-                    if (launchStatusChecks > 0) launchStatusChecks--
+                    if (launchStatusChecks > 0 && --launchStatusChecks == 0) {
+                        val message = if (runningStatusError == null) "Launch requested. The game hasn’t appeared yet." else null
+                        finishLaunchCheck(message)
+                    }
                 }
             }
         }
@@ -1218,7 +1229,7 @@ private fun GamePage(
             detail = loadedDetail
             if (loadedDetail !is TypedAnswer.Ok) {
                 play = null
-                launchStatusChecks = 0
+                finishLaunchCheck()
                 runningQuittable = null
                 runningStatusError = null
                 return@withLock
@@ -1327,11 +1338,7 @@ private fun GamePage(
         }
         scope.launch {
             try {
-                val launched = try {
-                    gameLauncher.launch(id)
-                } finally {
-                    if (playing) onLaunching(null)
-                }
+                val launched = gameLauncher.launch(id)
                 val launchFields = (launched as? Answer.Ok)?.fields
                 val feedback = when {
                     (launchFields?.get("install") as? JsonPrimitive)?.booleanOrNull == true ->
@@ -1345,11 +1352,17 @@ private fun GamePage(
                     else -> gameActionResult = launched to feedback
                 }
                 if (launched is Answer.Ok) {
-                    if (playing) launchStatusChecks = 5
+                    if (playing) {
+                        pendingLaunch = launched
+                        launchStatusChecks = 5
+                    }
                     connection.refreshGames()
                     reload()
                 }
-            } finally { busy = false }
+            } finally {
+                if (playing && pendingLaunch == null) onLaunching(null)
+                busy = false
+            }
         }
     }
     LaunchedEffect(playOnOpen, refreshingControls, detail, busy) {
