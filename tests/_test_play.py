@@ -3,8 +3,9 @@ decisions 1 and 2 in docs/SPEC.md)."""
 
 import os
 from pathlib import Path
+from queue import Queue
 from tempfile import TemporaryDirectory
-from threading import Lock
+from threading import Event, Lock
 from unittest import TestCase, mock
 
 from pythia import play, running_external
@@ -121,20 +122,37 @@ class PlayTest(TestCase):
             result = Backend.play_game(backend, "g1")
             self.assertEqual(result, {"status": "error", "message": "Steam did not open. Is it installed?"})
 
-    def test_second_launch_is_rejected_while_first_is_handed_off(self):
+    def test_second_launch_is_rejected_while_first_worker_is_handed_off(self):
         backend = Backend.__new__(Backend)
         backend._lock = Lock()
         backend._launching_games = set()
-        backend._answer_later = mock.Mock(side_effect=lambda _slot, call: call())
+        backend._async_requests = 0
+        settled = Queue()
+        backend.asyncResult.connect(settled.put)
+        started = Event()
+        release = Event()
 
-        def handoff(game_id):
-            duplicate = backend.play_game(game_id)
-            self.assertEqual(duplicate["status"], "error")
-            self.assertIn("already in progress", duplicate["message"])
+        def handoff(_game_id):
+            started.set()
+            if not release.wait(5):
+                raise TimeoutError("The test did not release the first launch worker.")
             return {"status": "ok"}
 
         backend._play_game = mock.Mock(side_effect=handoff)
-        self.assertEqual(backend.play_game("g1")["status"], "ok")
+        first = backend.play_game("g1")
+        try:
+            self.assertEqual(first["status"], "pending")
+            self.assertTrue(started.wait(5))
+            second = backend.play_game("g1")
+            self.assertEqual(second["status"], "pending")
+            rejection = settled.get(timeout=5)
+            self.assertEqual(rejection["request"], second["request"])
+            self.assertEqual(rejection["status"], "error")
+            self.assertIn("already in progress", rejection["message"])
+        finally:
+            release.set()
+
+        self.assertEqual(settled.get(timeout=5), {"status": "ok", "request": first["request"]})
         backend._play_game.assert_called_once_with("g1")
         self.assertEqual(backend._launching_games, set())
 
