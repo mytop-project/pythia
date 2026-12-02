@@ -36,10 +36,10 @@ internal fun SettingsPage(
     var result by remember { mutableStateOf<Answer?>(null) }
     var startupResult by remember { mutableStateOf<Answer?>(null) }
     var serviceResult by remember { mutableStateOf<Answer?>(null) }
-    var syncResult by remember { mutableStateOf<Answer?>(null) }
     var agentStatus by remember(connection) { mutableStateOf<Answer?>(null) }
     val connectionState by connection.state.collectAsState()
     val backendGeneration = (connectionState as? PythiaState.Ready)?.generation
+    var syncResult by remember(connection, backendGeneration) { mutableStateOf<Answer?>(null) }
     var agentStatusBackend by remember(connection) { mutableStateOf<Long?>(null) }
     var showWineStatus by remember(connection) { mutableStateOf(false) }
     var wineStatus by remember(connection) { mutableStateOf<Answer?>(null) }
@@ -47,7 +47,7 @@ internal fun SettingsPage(
     var confirmWineSetup by remember(connection) { mutableStateOf(false) }
     var wineSetupBusy by remember(connection) { mutableStateOf(false) }
     var wineRefresh by remember(connection) { mutableIntStateOf(0) }
-    var confirmSync by remember { mutableStateOf<Boolean?>(null) }
+    var confirmSync by remember(connection, backendGeneration) { mutableStateOf<Boolean?>(null) }
     var busy by remember { mutableStateOf(false) }
     var confirmation by remember { mutableStateOf<String?>(null) }
     var confirmQuit by remember { mutableStateOf(false) }
@@ -93,7 +93,7 @@ internal fun SettingsPage(
         modes = refreshedModes
         config = refreshedConfig
         val syncSettings = (refreshedModes as? Answer.Ok)?.fields?.get("sync") as? JsonObject
-        agentStatus = if (syncSettings?.get("available")?.text() == "true") connection.call { getAgentStatus() } else null
+        agentStatus = if (syncSettings?.get("available")?.text() == "true") connection.callForGeneration(backendGeneration) { getAgentStatus() } else null
         agentStatusBackend = backendGeneration
     }
     fun change(onResult: (Answer?) -> Unit = { result = it }, action: suspend () -> Answer) {
@@ -427,7 +427,7 @@ internal fun SettingsPage(
                 TextButton(enabled = !busy, onClick = {
                     confirmSync = null
                     change(onResult = { syncResult = it }) {
-                        connection.call { if (enable) serveFromPythiaAgain() else turnAgentBackOn() }
+                        connection.callForGeneration(backendGeneration) { if (enable) serveFromPythiaAgain() else turnAgentBackOn() }
                     }
                 }) { Text(if (enable) "Turn on" else "Turn off") }
             },
