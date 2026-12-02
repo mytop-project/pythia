@@ -256,13 +256,13 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
                             LaunchedEffect(answer.value.version) { uiLog("ui: rendered library games=${answer.value.games.size}") }
                             val platforms = remember(answer.value) { libraryFilterOptions(answer.value.games.flatMap { it.platforms }) }
                             val systems = remember(answer.value) { libraryFilterOptions(answer.value.games.flatMap { it.systems }) }
-                            var systemNames by remember(connection) { mutableStateOf(emptyMap<String, String>()) }
-                            var systemNamesFailed by remember(connection) { mutableStateOf(false) }
-                            var systemNamesRetry by remember(connection) { mutableIntStateOf(0) }
-                            LaunchedEffect(connection, answer.value.version, systemNamesRetry) {
+                            var systemNames by remember(connection, s.generation) { mutableStateOf(emptyMap<String, String>()) }
+                            var systemNamesFailed by remember(connection, s.generation) { mutableStateOf(false) }
+                            var systemNamesRetry by remember(connection, s.generation) { mutableIntStateOf(0) }
+                            LaunchedEffect(connection, s.generation, answer.value.version, systemNamesRetry) {
                                 systemNamesFailed = false
                                 if (systems.isEmpty()) return@LaunchedEffect
-                                val loaded = connection.gameSystems()
+                                val loaded = connection.gameSystems(s.generation)
                                 if (loaded is TypedAnswer.Ok) {
                                     systemNames = loaded.value.systems.associate { it.systemId to it.systemName }
                                 } else systemNamesFailed = true

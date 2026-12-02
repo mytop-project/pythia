@@ -136,7 +136,7 @@ class PythiaConnection(
 
     suspend fun gameDetail(id: String, generation: Long? = null) = read(generation) { getGameDetail(id) }
 
-    suspend fun gameSystems() = read { getGameSystems() }
+    suspend fun gameSystems(generation: Long? = null) = read(generation) { getGameSystems() }
 
     suspend fun runningGames(generation: Long? = null) = read(generation) { getRunningGames() }
 
