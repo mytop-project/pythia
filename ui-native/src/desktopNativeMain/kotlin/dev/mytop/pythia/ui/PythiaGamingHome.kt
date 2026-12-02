@@ -31,6 +31,7 @@ import dev.droidtop.shell.gamepad.LocalHelpRowOwner
 import dev.droidtop.shell.gamepad.LocalShellWindow
 import dev.droidtop.shell.gamepad.ShellWindow
 import dev.droidtop.shell.gamepad.requestFocusWhenAttached
+import dev.droidtop.shell.gamepad.OwnShoulders
 import dev.droidtop.shell.gamepad.input.GamepadAction
 import dev.droidtop.shell.gamepad.input.PadModality
 import dev.droidtop.shell.gamepad.input.onPad
@@ -154,6 +155,7 @@ internal fun PythiaGamingHome(
     fun selectStripTab(index: Int) {
         shelfState.activityCursor.selectTab(index, tabs.size)
     }
+    OwnShoulders { step -> selectStripTab(shelfState.activityCursor.tab + step) }
     fun openStripCard(index: Int) {
         val card = tabs[shelfState.activityCursor.tab].cards.getOrNull(index) ?: return
         if (shelfState.activityCursor.tab == 0) onOpenGame(card.id, "home-strip", null, false)
@@ -228,8 +230,6 @@ internal fun PythiaGamingHome(
                                                 val step = if (press.action == GamepadAction.LEFT) -1 else 1
                                                 shelfState.activityCursor.stepCard(step, stripCards.size)
                                             }
-                                            GamepadAction.L -> selectStripTab(shelfState.activityCursor.tab - 1)
-                                            GamepadAction.R -> selectStripTab(shelfState.activityCursor.tab + 1)
                                             GamepadAction.A -> openStripCard(stripIndex)
                                             GamepadAction.UP, GamepadAction.DOWN -> {
                                                 val shelf = shown.getOrNull(if (press.action == GamepadAction.UP) 0 else 1)

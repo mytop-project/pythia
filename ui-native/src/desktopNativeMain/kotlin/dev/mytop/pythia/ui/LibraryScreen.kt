@@ -100,6 +100,8 @@ import dev.droidtop.shell.gamepad.Space
 import dev.droidtop.shell.gamepad.ShellChip
 import dev.droidtop.shell.gamepad.rememberGridPad
 import dev.droidtop.shell.gamepad.gridDirection
+import dev.droidtop.shell.gamepad.LocalShoulderStrips
+import dev.droidtop.shell.gamepad.ShoulderStripRegistry
 import dev.droidtop.shell.gamepad.input.GamepadAction
 import dev.droidtop.shell.gamepad.input.PadModality
 import dev.droidtop.shell.gamepad.requestFocusWhenAttached
@@ -516,6 +518,7 @@ internal fun LibraryScreen(
     }
     fun openQuickMenu() = openQuickMenuAt(null)
     fun openQuickDownloads() = openQuickMenuAt(QuickSection.DOWNLOADS)
+    val shoulderStrips = remember { ShoulderStripRegistry() }
     val shellMenus = ShellMenus(::openLeftMenu, ::openQuickMenu)
     LaunchedEffect(shellMenuOpen) {
         if (shellMenuOpen) return@LaunchedEffect
@@ -666,6 +669,8 @@ internal fun LibraryScreen(
                 return@onPad themedGameAction(press.action, game)
             }
             GamepadAction.B, GamepadAction.BACK -> return@onPad goBackFromLibrary()
+            GamepadAction.L, GamepadAction.R ->
+                return@onPad shoulderStrips.handle(press.action, detailOpen = selected != null)
             else -> return@onPad false
         }
         true
@@ -867,30 +872,32 @@ internal fun LibraryScreen(
                                         )
                                     }
                                 } else {
-                                    PythiaGamingHome(
-                                        connection, libraryCards, cardSize, namesUnderImages,
-                                        shelfState = homeShelves,
-                                        restoreFocus = gamingNav.focusHere?.takeUnless(::isHomeSystemGroup),
-                                        restoreShelfId = homeFocusShelfId,
-                                        onFocusRestored = { gamingNav.rememberFocus(null) },
-                                        onOpenGame = { gameId, shelfId, origin, playNow ->
-                                            pendingPlayId = gameId.takeIf { playNow }
-                                            detailOrigin = origin
-                                            leavingDetail = false
-                                            homeFocusShelfId = shelfId
-                                            gamingNav.openSection(GamingSection.HOME)
-                                            gamingNav.rememberFocus(gameId)
-                                            gamingNav.openDetail(gameId)
-                                            page = "Library"
-                                        },
-                                        onOpenQuickMenu = ::openQuickMenu,
-                                        onOpenQuickDownloads = ::openQuickDownloads,
-                                        onOpenDownloads = ::openDownloads,
-                                        onOpenLibrary = {
-                                            gamingNav.openSection(GamingSection.PC_GAMES)
-                                            page = "Library"
-                                        },
-                                    )
+                                    CompositionLocalProvider(LocalShoulderStrips provides shoulderStrips) {
+                                        PythiaGamingHome(
+                                            connection, libraryCards, cardSize, namesUnderImages,
+                                            shelfState = homeShelves,
+                                            restoreFocus = gamingNav.focusHere?.takeUnless(::isHomeSystemGroup),
+                                            restoreShelfId = homeFocusShelfId,
+                                            onFocusRestored = { gamingNav.rememberFocus(null) },
+                                            onOpenGame = { gameId, shelfId, origin, playNow ->
+                                                pendingPlayId = gameId.takeIf { playNow }
+                                                detailOrigin = origin
+                                                leavingDetail = false
+                                                homeFocusShelfId = shelfId
+                                                gamingNav.openSection(GamingSection.HOME)
+                                                gamingNav.rememberFocus(gameId)
+                                                gamingNav.openDetail(gameId)
+                                                page = "Library"
+                                            },
+                                            onOpenQuickMenu = ::openQuickMenu,
+                                            onOpenQuickDownloads = ::openQuickDownloads,
+                                            onOpenDownloads = ::openDownloads,
+                                            onOpenLibrary = {
+                                                gamingNav.openSection(GamingSection.PC_GAMES)
+                                                page = "Library"
+                                            },
+                                        )
+                                    }
                                 }
                             }
                             "Library" -> if (selected != null) key(selected) {
