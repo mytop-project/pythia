@@ -333,11 +333,11 @@ internal fun LibraryScreen(
     var favourites by remember { mutableStateOf(false) }
     var updatesOnly by remember { mutableStateOf(false) }
     var unidentifiedOnly by remember { mutableStateOf(false) }
-    var platformFilter by remember { mutableStateOf<String?>(null) }
-    var systemFilter by remember { mutableStateOf<String?>(null) }
-    var storeFilter by remember { mutableStateOf<String?>(null) }
-    var runnerFilter by remember { mutableStateOf<String?>(null) }
-    var collectionFilter by remember(connection) { mutableStateOf<String?>(null) }
+    var platformFilter by remember { mutableStateOf(emptySet<String>()) }
+    var systemFilter by remember { mutableStateOf(emptySet<String>()) }
+    var storeFilter by remember { mutableStateOf(emptySet<String>()) }
+    var runnerFilter by remember { mutableStateOf(emptySet<String>()) }
+    var collectionFilter by remember(connection) { mutableStateOf(emptySet<String>()) }
     var collections by remember(connection, connected) { mutableStateOf(emptyList<JsonObject>()) }
     var collectionError by remember(connection, connected) { mutableStateOf<Answer?>(null) }
     var loadingCollections by remember(connection, connected) { mutableStateOf(true) }
@@ -506,11 +506,11 @@ internal fun LibraryScreen(
         favourites = false
         updatesOnly = false
         unidentifiedOnly = false
-        platformFilter = null
-        systemFilter = null
-        storeFilter = null
-        runnerFilter = null
-        collectionFilter = null
+        platformFilter = emptySet()
+        systemFilter = emptySet()
+        storeFilter = emptySet()
+        runnerFilter = emptySet()
+        collectionFilter = emptySet()
     }
     val refreshCollections = {
         loadingCollections = true
@@ -529,7 +529,7 @@ internal fun LibraryScreen(
                 if (loaded is Answer.Ok) {
                     collections = loaded.rows("collections")
                     collectionError = null
-                    if (collections.none { it["id"]?.text() == collectionFilter }) collectionFilter = null
+                    collectionFilter = collectionFilter.intersect(collections.mapNotNull { it["id"]?.text() }.toSet())
                 } else collectionError = loaded
                 loadingCollections = false
             }
@@ -635,7 +635,7 @@ internal fun LibraryScreen(
             switchSystemView(EsDeViewTransition.GAMELIST_TO_SYSTEM) {
                 if (keyboardSmoke != null) keyboardSystemReturnTarget = gamingNav.groupKey
                 gamingNav.back()
-                systemFilter = null
+                systemFilter = emptySet()
                 returnFocus = null
                 auxiliaryPage = null
             }
@@ -700,9 +700,10 @@ internal fun LibraryScreen(
         if (themeSystem == null) cards else cards.filter { themeSystem in it.systems }
     }
     val collectionMembers = remember(collections, collectionFilter) {
-        collections.firstOrNull { it["id"]?.text() == collectionFilter }?.let { row ->
-            (row["game_ids"] as? JsonArray).orEmpty().map { it.text() }.toSet()
-        }
+        if (collectionFilter.isEmpty()) null else collections
+            .filter { it["id"]?.text()?.let(collectionFilter::contains) == true }
+            .flatMap { (it["game_ids"] as? JsonArray).orEmpty().map { id -> id.text() } }
+            .toSet()
     }
     val sortedLibraryCards = remember(page, systemCards, installed, favourites, updatesOnly, unidentifiedOnly, sort, sortReversed, systemFilter, platformFilter, storeFilter, runnerFilter, collectionMembers) {
         if (page != "Library") return@remember emptyList()
@@ -711,10 +712,10 @@ internal fun LibraryScreen(
             (!installed || game.installed) && (!favourites || game.favourite) &&
                 (!updatesOnly || game.hasUpdate) &&
                 (!unidentifiedOnly || game.unidentified == true) &&
-                systemFilter?.let { it in game.systems } != false &&
-                platformFilter?.let { it in game.platforms } != false &&
-                storeFilter?.let { it in game.stores } != false &&
-                runnerFilter?.let { it in game.runners } != false &&
+                (systemFilter.isEmpty() || game.systems.any { it in systemFilter }) &&
+                (platformFilter.isEmpty() || game.platforms.any { it in platformFilter }) &&
+                (storeFilter.isEmpty() || game.stores.any { it in storeFilter }) &&
+                (runnerFilter.isEmpty() || game.runners.any { it in runnerFilter }) &&
                 (collectionMembers == null || game.id in collectionMembers)
         }
         fun inOrder(order: Comparator<Card>) = if (sortReversed) order.reversed() else order
@@ -943,7 +944,7 @@ internal fun LibraryScreen(
         val themeGames = if (themeView == "gamelist" && librarySelectors.isNotEmpty()) {
             remember(systemCards, systemFilter, librarySelectors) {
                 GameSelector.selectForView(
-                    systemCards.filter { card -> systemFilter?.let { it in card.systems } != false },
+                    systemCards.filter { card -> systemFilter.isEmpty() || card.systems.any { it in systemFilter } },
                     librarySelectors,
                     lastPlayed = Card::lastPlayed,
                     playCount = Card::playcount,
@@ -1239,7 +1240,7 @@ internal fun LibraryScreen(
                                             }
                                         }
                                         val filterCount = listOf(installed, favourites, updatesOnly, unidentifiedOnly).count { it } +
-                                            listOfNotNull(platformFilter, systemFilter, storeFilter, runnerFilter, collectionFilter).size
+                                            listOf(platformFilter, systemFilter, storeFilter, runnerFilter, collectionFilter).sumOf { it.size }
                                         GamingLibraryControls(
                                             filterCount = filterCount,
                                             sortLabel = sort.label,
@@ -1725,7 +1726,7 @@ internal fun LibraryScreen(
                 runningTitle = runningCard?.title,
                 openRunningGame = { runningCard?.let(::openRunningGame) },
             ) { destination ->
-                if (hasHomeGroup()) systemFilter = null
+                if (hasHomeGroup()) systemFilter = emptySet()
                 pendingPlayId = null
                 if (destination != "Library" || selected == null) returnFocus = null
                 when (destination) {
