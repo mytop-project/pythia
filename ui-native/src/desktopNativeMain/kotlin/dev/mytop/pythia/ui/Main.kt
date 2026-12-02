@@ -172,17 +172,28 @@ fun main(args: Array<String>) {
                         bundledThemeFile ?: portraitThemeFile
                     }
                     val effectiveThemeFile = themeFile ?: bundledDefault
-                    LaunchedEffect(effectiveThemeFile, ratio) {
+                    LaunchedEffect(effectiveThemeFile, bundledDefault, ratio) {
                         val path = effectiveThemeFile
-                        if (path == null) loadedTheme = null
-                        else if (loadedTheme?.path != path || loadedTheme?.ratio != ratio) {
-                            readTheme(path)?.let { loadedTheme = LoadedGamingTheme(path, ratio, it) }
+                        if (path == null) {
+                            loadedTheme = null
+                        } else if (loadedTheme?.path != path || loadedTheme?.ratio != ratio) {
+                            val appearance = readTheme(path)
+                            if (appearance != null) {
+                                loadedTheme = LoadedGamingTheme(path, ratio, appearance)
+                            } else if (bundledDefault != null && bundledDefault != path &&
+                                (loadedTheme?.path != bundledDefault || loadedTheme?.ratio != ratio)
+                            ) {
+                                readTheme(bundledDefault)?.let {
+                                    loadedTheme = LoadedGamingTheme(bundledDefault, ratio, it)
+                                }
+                            }
                         }
                     }
-                    val theme = loadedTheme?.takeIf { it.path == effectiveThemeFile }?.appearance
+                    val activeTheme = loadedTheme?.takeIf { effectiveThemeFile != null }
+                    val theme = activeTheme?.appearance
                     if (smoke && bundledDefault != null) {
-                        LaunchedEffect(theme, effectiveThemeFile) {
-                            if (effectiveThemeFile == bundledDefault &&
+                        LaunchedEffect(activeTheme, bundledDefault) {
+                            if (activeTheme?.path == bundledDefault &&
                                 theme?.views?.keys?.containsAll(listOf("system", "gamelist")) == true
                             ) {
                                 uiLog("ui: loaded bundled Gaming Mode theme")
@@ -229,7 +240,7 @@ fun main(args: Array<String>) {
                                 themeBackdrops = theme?.backdrops.orEmpty(),
                                 themeViews = theme?.views.orEmpty(),
                                 themeTransitions = theme?.transitions.orEmpty(),
-                                themeSource = loadedTheme?.takeIf { it.path == effectiveThemeFile }?.let {
+                                themeSource = activeTheme?.let {
                                     PythiaThemeSource(it.path, it.ratio)
                                 },
                                 selectedThemeFile = themeFile,
@@ -241,9 +252,9 @@ fun main(args: Array<String>) {
                                         val result = connection.call { setGamingThemeFile(path.orEmpty()) }
                                         if (result is Answer.Ok) {
                                             themeChanged = true
-                                            loadedTheme = if (path != null && appearance != null) {
-                                                LoadedGamingTheme(path, ratio, appearance)
-                                            } else null
+                                            if (path != null && appearance != null) {
+                                                loadedTheme = LoadedGamingTheme(path, ratio, appearance)
+                                            }
                                             themeFile = path
                                         }
                                         result
