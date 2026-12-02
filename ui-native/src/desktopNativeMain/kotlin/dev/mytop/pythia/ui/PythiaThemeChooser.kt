@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 internal fun PythiaThemeChooser(
     connection: PythiaConnection,
     path: String?,
+    selectedThemeLabel: String?,
     bundledThemes: Map<String, String>,
     selectTheme: suspend (String?) -> Answer,
 ) {
@@ -35,6 +36,7 @@ internal fun PythiaThemeChooser(
 
     GamingThemeSelection(
         selectedTheme = path,
+        selectedThemeLabel = selectedThemeLabel,
         bundledThemes = bundledThemes,
         busy = busy,
         onSelectTheme = { candidate -> changeTheme { selectTheme(candidate) } },

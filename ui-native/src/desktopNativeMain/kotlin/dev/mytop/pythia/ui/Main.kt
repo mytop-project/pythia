@@ -41,6 +41,7 @@ import dev.droidtop.shell.gamepad.DroidtopTypography
 import dev.droidtop.shell.gamepad.GamingModeTheme
 import dev.droidtop.shell.gamepad.GamingMode
 import dev.droidtop.library.theme.GamingBundledThemes
+import dev.droidtop.library.theme.gamingThemeDisplayName
 import dev.droidtop.shell.gamepad.GamingModeWindow
 import dev.droidtop.shell.gamepad.ShellWindow
 import dev.droidtop.shell.gamepad.input.GamepadAction
@@ -251,9 +252,11 @@ fun main(args: Array<String>) {
                                     PythiaThemeSource(it.path, it.ratio)
                                 },
                                 selectedThemeFile = themeFile,
+                                selectedThemeLabel = activeTheme?.takeIf { it.path == themeFile }?.appearance?.displayName,
                                 bundledThemes = buildMap {
-                                    bundledThemeFile?.let { put(it, "DEcaffe") }
-                                    portraitThemeFile?.let { put(it, "Slate") }
+                                    bundledThemePaths.forEach { (id, path) ->
+                                        if (path != null) put(path, gamingThemeDisplayName(id))
+                                    }
                                 },
                                 selectThemeFile = { path ->
                                     val appearance = path?.let { readTheme(it) }

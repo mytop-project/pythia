@@ -73,6 +73,7 @@ import dev.droidtop.library.theme.primaryListElement
 import dev.droidtop.library.theme.uintOrNull
 import dev.droidtop.library.theme.strOrNull
 import dev.droidtop.library.theme.EsDeThemeCapabilities
+import dev.droidtop.library.theme.gamingThemeDisplayName
 import dev.droidtop.library.theme.EsDeThemeReader
 import dev.droidtop.library.theme.EsDeTransitionAnimation
 import dev.droidtop.library.theme.EsDeViewTransition
@@ -128,6 +129,7 @@ internal data class PythiaThemeAppearance(
     val views: Map<String, EsDeThemeView>,
     val transitions: Map<EsDeViewTransition, EsDeTransitionAnimation>,
     val navigationCues: Map<String, String>,
+    val displayName: String,
 )
 
 internal fun loadPythiaThemeAppearance(path: String, aspectRatio: Float?): PythiaThemeAppearance {
@@ -162,7 +164,17 @@ internal fun loadPythiaThemeAppearance(path: String, aspectRatio: Float?): Pythi
         )
     }
     val transitions = capabilities.resolveTransitions()
-    return PythiaThemeAppearance(palette, texture, typography, backdrops, theme.views, transitions, navigationSoundPaths(theme))
+    val normalizedPath = path.replace('\\', '/')
+    val filename = normalizedPath.substringAfterLast('/')
+    val themeId = if (filename.equals("theme.xml", ignoreCase = true)) {
+        normalizedPath.substringBeforeLast('/', "").substringAfterLast('/').ifBlank { filename }
+    } else {
+        filename.substringBeforeLast('.')
+    }
+    return PythiaThemeAppearance(
+        palette, texture, typography, backdrops, theme.views, transitions, navigationSoundPaths(theme),
+        gamingThemeDisplayName(themeId, capabilities?.themeName),
+    )
 }
 
 internal fun loadPythiaThemeLayers(

@@ -218,6 +218,7 @@ internal fun LibraryScreen(
     themeSource: PythiaThemeSource? = null,
     themeTransitions: Map<EsDeViewTransition, EsDeTransitionAnimation> = emptyMap(),
     selectedThemeFile: String? = null,
+    selectedThemeLabel: String? = null,
     bundledThemes: Map<String, String> = emptyMap(),
     selectThemeFile: (suspend (String?) -> Answer)? = null,
 ) {
@@ -226,7 +227,9 @@ internal fun LibraryScreen(
     var screensaverSaving by remember(connection) { mutableStateOf(false) }
     var screensaverError by remember(connection) { mutableStateOf<Answer?>(null) }
     val appearance: @Composable () -> Unit = {
-        if (selectThemeFile != null) PythiaThemeChooser(connection, selectedThemeFile, bundledThemes, selectThemeFile)
+        if (selectThemeFile != null) {
+            PythiaThemeChooser(connection, selectedThemeFile, selectedThemeLabel, bundledThemes, selectThemeFile)
+        }
         val scope = rememberCoroutineScope()
         fun save(change: suspend () -> Answer, apply: () -> Unit) {
             if (screensaverSaving) return
