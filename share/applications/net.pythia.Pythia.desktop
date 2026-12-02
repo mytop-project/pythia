@@ -10,3 +10,8 @@ Terminal=false
 Type=Application
 StartupNotify=true
 MimeType=x-scheme-handler/pythia;
+Actions=GamingMode;
+
+[Desktop Action GamingMode]
+Name=Open Gaming Mode
+Exec=pythia --ui native
