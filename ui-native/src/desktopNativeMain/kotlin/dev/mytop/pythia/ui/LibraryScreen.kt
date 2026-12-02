@@ -98,6 +98,7 @@ import dev.droidtop.shell.gamepad.gamingSearchMove
 import dev.droidtop.shell.gamepad.GamingSearchResultRow
 import dev.droidtop.shell.gamepad.GamingSearchField
 import dev.droidtop.shell.gamepad.QuickSection
+import dev.droidtop.shell.gamepad.GamingQuickTile
 import dev.droidtop.shell.gamepad.GamingScreenshotGallery
 import dev.droidtop.shell.gamepad.gamingMetadataFacts
 import dev.droidtop.library.settings.ScreensaverContent
@@ -1749,18 +1750,29 @@ internal fun LibraryScreen(
                         },
                     )
                     QuickSection.PLUGINS -> PluginsPage(connection)
-                    QuickSection.SYSTEM -> SettingsPage(
-                        connection,
-                        offeredUpdate = automaticUpdate,
-                        onUpdateChannelChanged = {
-                            automaticUpdate = null
-                            dismissedUpdate = null
-                            updateChannelRevision++
-                        },
-                        onActivity = openActivity,
-                        appearance = appearance,
-                        header = { PythiaQuickStatusHeader() },
-                    )
+                    QuickSection.SYSTEM -> Column {
+                        PythiaQuickStatusHeader()
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            GamingQuickTile(
+                                label = "Settings",
+                                glyph = QuickGlyph.SETTINGS,
+                                modifier = Modifier.weight(1f),
+                                opens = true,
+                                onClick = {
+                                    gamingNav.back()
+                                    page = "Settings"
+                                    close()
+                                },
+                            )
+                            GamingQuickTile(
+                                label = "Activity",
+                                glyph = QuickGlyph.GAUGE,
+                                modifier = Modifier.weight(1f),
+                                opens = true,
+                                onClick = openActivity,
+                            )
+                        }
+                    }
                     else -> Unit
                 }
             }
