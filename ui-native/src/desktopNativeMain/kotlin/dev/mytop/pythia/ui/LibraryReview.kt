@@ -16,10 +16,8 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.*
 
 @Composable
-internal fun LibraryReview(connection: PythiaConnection, onActivity: () -> Unit) {
+internal fun LibraryReview(connection: PythiaConnection, backendGeneration: Long?, onActivity: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val connectionState by connection.state.collectAsState()
-    val backendGeneration = (connectionState as? PythiaState.Ready)?.generation
     var snapshotBackend by remember(connection) { mutableStateOf<Long?>(null) }
     var snapshot by remember(connection) { mutableStateOf<Answer.Ok?>(null) }
     var refreshError by remember(connection) { mutableStateOf<Answer?>(null) }
@@ -36,7 +34,7 @@ internal fun LibraryReview(connection: PythiaConnection, onActivity: () -> Unit)
             .conflate()
             .collect {
                 refreshing = true
-                val answer = connection.call { getLook() }
+                val answer = connection.callForGeneration(backendGeneration) { getLook() }
                 if (answer is Answer.Ok) {
                     snapshot = answer
                     snapshotBackend = backendGeneration
@@ -73,7 +71,7 @@ internal fun LibraryReview(connection: PythiaConnection, onActivity: () -> Unit)
                         stopping = true
                         stopError = null
                         scope.launch {
-                            val answer = connection.call { cancelJob(job).asAnswer() }
+                            val answer = connection.callForGeneration(backendGeneration) { cancelJob(job).asAnswer() }
                             if (answer !is Answer.Ok) {
                                 stopError = answer
                                 stopping = false
@@ -95,7 +93,7 @@ internal fun LibraryReview(connection: PythiaConnection, onActivity: () -> Unit)
                 fields["root"]?.text()?.takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 ScanNotes(snapshot.rows("errors"), snapshot.rows("skipped"))
                 ReviewProposals(
-                    connection, job, proposals, fields["summary"]?.text(),
+                    connection, backendGeneration, job, proposals, fields["summary"]?.text(),
                     current = current,
                     onActivity = onActivity,
                     onRefresh = ::refreshReview,
@@ -131,6 +129,7 @@ private fun ScanNotes(errors: List<JsonObject>, skipped: List<JsonObject>) {
 @Composable
 private fun ReviewProposals(
     connection: PythiaConnection,
+    backendGeneration: Long?,
     reviewJob: String?,
     proposals: List<JsonObject>,
     summary: String?,
@@ -154,7 +153,7 @@ private fun ReviewProposals(
         result = null
         scope.launch {
             try {
-                val response = connection.call { discardLookReview(reviewJob) }
+                val response = connection.callForGeneration(backendGeneration) { discardLookReview(reviewJob) }
                 if (response is Answer.Ok) onRefresh() else result = response
             } finally {
                 submitting = false
@@ -236,7 +235,7 @@ private fun ReviewProposals(
                     put("review_job", reviewJob)
                     put("rows", rows)
                 }
-                val response = connection.call { addFromLook(request) }
+                val response = connection.callForGeneration(backendGeneration) { addFromLook(request) }
                 if (response is Answer.Ok) onActivity() else result = response
             } finally {
                 submitting = false

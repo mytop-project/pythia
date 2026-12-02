@@ -1795,7 +1795,7 @@ private fun FoldersPage(connection: PythiaConnection, backendGeneration: Long?, 
                     } finally { busy = false }
                 }
             }) { Text("Find installed store games") }
-            LibraryReview(connection, onActivity)
+            LibraryReview(connection, backendGeneration, onActivity)
         }
         item {
             OutlinedTextField(
