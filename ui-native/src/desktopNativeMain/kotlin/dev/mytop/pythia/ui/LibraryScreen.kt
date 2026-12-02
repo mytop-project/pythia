@@ -150,6 +150,7 @@ import dev.mytop.pythia.ui.backend.GetGameDetailResult
 import dev.mytop.pythia.ui.backend.GameFields
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -949,10 +950,13 @@ internal fun LibraryScreen(
                                                 if (keyboardSmoke != null) {
                                                     val group = systemGroup(system)
                                                     uiLog("ui: focused Home system=$group")
-                                                    if (keyboardSystemReturnTarget == group) {
-                                                        keyboardSystemReturnTarget = null
-                                                        uiLog("ui: restored Home system focus=$group")
-                                                        keyboardSmoke.report(GamingSmokeStep.SYSTEM_FOCUS)
+                                                    if (keyboardSystemReturnTarget == group) libraryScope.launch {
+                                                        snapshotFlow { systemViewFade.running }.first { !it }
+                                                        if (page == "Home" && keyboardSystemReturnTarget == group) {
+                                                            keyboardSystemReturnTarget = null
+                                                            uiLog("ui: restored Home system focus=$group")
+                                                            keyboardSmoke.report(GamingSmokeStep.SYSTEM_FOCUS)
+                                                        }
                                                     }
                                                 }
                                             },
@@ -1125,7 +1129,8 @@ internal fun LibraryScreen(
                                         LoadingStatus("Reading your library…")
                                     } else {
                                         val cards = libraryCards
-                                        LaunchedEffect(answer.value.version) {
+                                        LaunchedEffect(answer.value.version, systemViewFade.running) {
+                                            if (systemViewFade.running) return@LaunchedEffect
                                             uiLog("ui: rendered library games=${cards.size}")
                                             if (keyboardSmoke != null) {
                                                 if (hasHomeGroup()) uiLog("ui: opened Home system list=${gamingNav.groupKey}")
