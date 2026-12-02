@@ -29,6 +29,9 @@ internal fun DevicesPage(
     onSubmitPairingCode: (String) -> Unit,
     onActivity: () -> Unit,
 ) {
+    val connectionState by connection.state.collectAsState()
+    val backendGeneration = (connectionState as? PythiaState.Ready)?.generation
+    val connected = backendGeneration != null
     var devices by remember(connection) { mutableStateOf<Answer.Ok?>(null) }
     var devicesError by remember(connection) { mutableStateOf<Answer?>(null) }
     var deviceRefresh by remember(connection) { mutableStateOf(0) }
@@ -44,9 +47,9 @@ internal fun DevicesPage(
     var code by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var confirming by remember { mutableStateOf(false) }
-    var forgetting by remember { mutableStateOf<JsonObject?>(null) }
-    var browsingDevice by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var inspectingSync by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var forgetting by remember(connection, backendGeneration) { mutableStateOf<JsonObject?>(null) }
+    var browsingDevice by remember(connection, backendGeneration) { mutableStateOf<Pair<String, String>?>(null) }
+    var inspectingSync by remember(connection, backendGeneration) { mutableStateOf<Pair<String, String>?>(null) }
     var networkRequest by remember { mutableStateOf<PairingRequest?>(null) }
     var networkResult by remember { mutableStateOf<Answer?>(null) }
     var checkingNetwork by remember { mutableStateOf(false) }
@@ -54,9 +57,6 @@ internal fun DevicesPage(
     var pickingComputer by remember(connection) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val revisions by connection.viewRevisions.collectAsState()
-    val connectionState by connection.state.collectAsState()
-    val backendGeneration = (connectionState as? PythiaState.Ready)?.generation
-    val connected = backendGeneration != null
     var deviceListGeneration by remember(connection) { mutableStateOf<Long?>(null) }
     val pairingJobId = (codePairingRequest as? Answer.Ok)?.fields?.get("job")?.text()
     var pairingJob by remember(connection, pairingJobId) { mutableStateOf<JsonObject?>(null) }
