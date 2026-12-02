@@ -65,8 +65,8 @@ internal fun PythiaThemedGamelist(
     val defaultImage = element.pathOrNull("defaultImage")?.takeIf { it in assets.images }
     val roles = remember(element) {
         if (element == null || element.type == "textlist") emptyList() else
-            EsDeImageTypes.forPrimaryElement(element.strOrNull("imageType"))
-                .ifEmpty { listOf("marquee") }.takeWhile { it != "none" }.flatMap(::pythiaArtworkRoles).distinct()
+            EsDeImageTypes.gamelistLookupOrder(EsDeImageTypes.forPrimaryElement(element.strOrNull("imageType")))
+                .flatMap(::pythiaArtworkRoles).distinct()
     }
     var failedArtwork by remember(element, games) { mutableStateOf(emptySet<String>()) }
     val artwork = remember(games, roles, failedArtwork) {
