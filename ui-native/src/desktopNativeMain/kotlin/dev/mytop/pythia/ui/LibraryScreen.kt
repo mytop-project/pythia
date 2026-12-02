@@ -267,6 +267,28 @@ internal fun LibraryScreen(
     val emptyLibraryActionFocus = remember { FocusRequester() }
     var startingStoreDiscovery by remember(connection) { mutableStateOf(false) }
     var storeDiscoveryError by remember(connection) { mutableStateOf<Answer?>(null) }
+    fun discoverStoreGames() {
+        if (startingStoreDiscovery) return
+        startingStoreDiscovery = true
+        storeDiscoveryError = null
+        libraryScope.launch {
+            try {
+                val started = connection.call { startStoreScan() }
+                if (started is Answer.Ok) {
+                    if (page == "Library" && gamingNav.detailId == null) {
+                        gamingNav.back()
+                        page = "Activity"
+                    }
+                } else {
+                    storeDiscoveryError = started
+                }
+            } finally {
+                startingStoreDiscovery = false
+            }
+        }
+    }
+    val storeDiscoveryLabel = if (startingStoreDiscovery) "Starting store scan…" else "Find installed store games"
+
     var returnFocus by remember { mutableStateOf<String?>(null) }
     var focusedLibraryGame by remember { mutableStateOf<String?>(null) }
     var focusedLibraryCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -817,7 +839,15 @@ internal fun LibraryScreen(
                                         enabled = !s.refreshingGames,
                                         onClick = { libraryScope.launch { libraryFeed.observeGames(rescan = true) } },
                                     )
+                                    if (!libraryCards.isNullOrEmpty()) {
+                                        ShellChip(
+                                            storeDiscoveryLabel,
+                                            enabled = !startingStoreDiscovery,
+                                            onClick = ::discoverStoreGames,
+                                        )
+                                    }
                                 }
+                                if (!libraryCards.isNullOrEmpty()) storeDiscoveryError?.let { AnswerMessage(it) }
                                 s.gamesRefreshError?.let {
                                     Text(
                                         if (s.refreshingGames) "Retrying refresh. Showing the last loaded library."
@@ -947,27 +977,10 @@ internal fun LibraryScreen(
                                         if (cards.isEmpty()) {
                                             GamingLibraryEmptyState(
                                                 message = "Your library is empty.",
-                                                actionLabel = if (startingStoreDiscovery) "Starting store scan…" else "Find installed store games",
+                                                actionLabel = storeDiscoveryLabel,
                                                 actionModifier = Modifier.focusRequester(emptyLibraryActionFocus),
                                                 actionEnabled = !startingStoreDiscovery,
-                                                onAction = discovery@{
-                                                    if (startingStoreDiscovery) return@discovery
-                                                    startingStoreDiscovery = true
-                                                    storeDiscoveryError = null
-                                                    libraryScope.launch {
-                                                        try {
-                                                            val started = connection.call { startStoreScan() }
-                                                            if (started is Answer.Ok) {
-                                                                gamingNav.back()
-                                                                page = "Activity"
-                                                            } else {
-                                                                storeDiscoveryError = started
-                                                            }
-                                                        } finally {
-                                                            startingStoreDiscovery = false
-                                                        }
-                                                    }
-                                                },
+                                                onAction = ::discoverStoreGames,
                                                 extra = {
                                                     ShellChip("Add a folder", onClick = { page = "Folders" })
                                                     storeDiscoveryError?.let { AnswerMessage(it) }
