@@ -156,9 +156,14 @@ fun main(args: Array<String>) {
                     var themeFile by remember { mutableStateOf(initialThemeFile) }
                     var loadedTheme by remember { mutableStateOf<LoadedGamingTheme?>(null) }
                     suspend fun readTheme(path: String): PythiaThemeAppearance? = withContext(blockingDispatcher) {
-                        runCatching { loadPythiaThemeAppearance(path, ratio) }
-                            .onFailure { uiLog("theme: ${it.message}") }
-                            .getOrNull()?.takeIf { it.views.isNotEmpty() }
+                        try {
+                            loadPythiaThemeAppearance(path, ratio).takeIf { it.views.isNotEmpty() }
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            uiLog("theme: ${error.message}")
+                            null
+                        }
                     }
                     var themeChanged by remember { mutableStateOf(false) }
                     LaunchedEffect(connection) {
@@ -171,30 +176,20 @@ fun main(args: Array<String>) {
                             }
                         }
                     }
-                    val bundledDefault = if (maxHeight > maxWidth) {
-                        portraitThemeFile ?: bundledThemeFile
+                    val bundledCandidates = if (maxHeight > maxWidth) {
+                        listOfNotNull(portraitThemeFile, bundledThemeFile)
                     } else {
-                        bundledThemeFile ?: portraitThemeFile
+                        listOfNotNull(bundledThemeFile, portraitThemeFile)
                     }
-                    val effectiveThemeFile = themeFile ?: bundledDefault
-                    LaunchedEffect(effectiveThemeFile, bundledDefault, ratio) {
-                        val path = effectiveThemeFile
-                        if (path == null) {
-                            loadedTheme = null
-                        } else if (loadedTheme?.path != path || loadedTheme?.ratio != ratio) {
-                            val appearance = readTheme(path)
-                            if (appearance != null) {
-                                loadedTheme = LoadedGamingTheme(path, ratio, appearance)
-                            } else if (bundledDefault != null && bundledDefault != path &&
-                                (loadedTheme?.path != bundledDefault || loadedTheme?.ratio != ratio)
-                            ) {
-                                readTheme(bundledDefault)?.let {
-                                    loadedTheme = LoadedGamingTheme(bundledDefault, ratio, it)
-                                }
-                            }
+                    val bundledDefault = bundledCandidates.firstOrNull()
+                    val themeCandidates = (listOfNotNull(themeFile) + bundledCandidates).distinct()
+                    LaunchedEffect(themeCandidates, ratio) {
+                        loadedTheme = themeCandidates.firstNotNullOfOrNull { path ->
+                            loadedTheme?.takeIf { it.path == path && it.ratio == ratio }
+                                ?: readTheme(path)?.let { LoadedGamingTheme(path, ratio, it) }
                         }
                     }
-                    val activeTheme = loadedTheme?.takeIf { effectiveThemeFile != null }
+                    val activeTheme = loadedTheme?.takeIf { it.path in themeCandidates }
                     val theme = activeTheme?.appearance
                     if (smoke && bundledDefault != null) {
                         LaunchedEffect(activeTheme, bundledDefault) {
