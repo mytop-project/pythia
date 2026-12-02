@@ -81,7 +81,6 @@ import dev.droidtop.lib.ui.format.ValueFormat
 import dev.droidtop.shell.gamepad.EsDeHelpRowSlot
 import dev.droidtop.shell.gamepad.esDeHelpRowOwner
 import dev.droidtop.shell.gamepad.GamingDetailSurface
-import dev.droidtop.shell.gamepad.GamingInPlaceTextField
 import dev.droidtop.shell.gamepad.blockGamingPageInput
 import dev.droidtop.shell.gamepad.Corners
 import dev.droidtop.shell.gamepad.GamingLaunchFailure
@@ -103,8 +102,6 @@ import dev.droidtop.shell.gamepad.QuickSection
 import dev.droidtop.shell.gamepad.GamingFactRow
 import dev.droidtop.shell.gamepad.GamingScreenshotGallery
 import dev.droidtop.shell.gamepad.GamingDetailFactRow
-import dev.droidtop.shell.gamepad.LocalValueColumnWidth
-import dev.droidtop.shell.gamepad.rememberGamingValueColumnWidth
 import dev.droidtop.shell.gamepad.gamingMetadataFacts
 import dev.droidtop.library.settings.ScreensaverContent
 import dev.droidtop.library.settings.ScreensaverLook
@@ -154,6 +151,8 @@ import dev.droidtop.shell.gamepad.pc.gamingPageReadiness
 import dev.droidtop.shell.gamepad.pc.PageStatusTone
 import dev.droidtop.shell.gamepad.pc.GamingPageFolderActions
 import dev.droidtop.shell.gamepad.pc.GamingPageFolderControls
+import dev.droidtop.shell.gamepad.pc.GamingDetailMetadata
+import dev.droidtop.shell.gamepad.pc.GamingGameNotes
 import dev.droidtop.shell.gamepad.pc.GamingPagePositions
 import dev.droidtop.shell.gamepad.pc.PageButton
 import dev.droidtop.shell.gamepad.pc.rememberGamingPageFocus
@@ -2849,16 +2848,7 @@ private fun GamePage(
                             genre = game.genre.catalogText(),
                             rating = game.rating.catalogText(),
                         )
-                        if (metadata.isNotEmpty()) item {
-                            val valueWidth = rememberGamingValueColumnWidth(metadata.map { it.second })
-                            CompositionLocalProvider(LocalValueColumnWidth provides valueWidth) {
-                                Column {
-                                    for ((label, value) in metadata) {
-                                        GamingFactRow(label, value)
-                                    }
-                                }
-                            }
-                        }
+                        if (metadata.isNotEmpty()) item(key = "detail:metadata") { GamingDetailMetadata(metadata) }
                         item {
                             TextButton(enabled = !busy, onClick = {
                                 renameResult = null
@@ -2866,46 +2856,37 @@ private fun GamePage(
                             }) { Text("Rename game…") }
                         }
                         item(key = "game-notes") {
-                            Column {
-                                if (editingNotes) {
-                                    GamingInPlaceTextField(
-                                        initial = notesDraft ?: game.notes,
-                                        hint = "Notes on this computer",
-                                        title = "Game notes",
-                                        multiline = true,
-                                        onDone = { text ->
-                                            editingNotes = false
-                                            if (text == game.notes) {
-                                                notesDraft = null
-                                            } else {
-                                                notesDraft = text
-                                                savingNotes = true
-                                                scope.launch {
-                                                    try {
-                                                        val answer = connection.call { saveNotes(id, text) }
-                                                        notesResult = answer
-                                                        if (answer is Answer.Ok) {
-                                                            notesDraft = null
-                                                            reload()
-                                                            connection.refreshGames()
-                                                        }
-                                                    } finally { savingNotes = false }
+                            GamingGameNotes(
+                                text = notesDraft ?: game.notes,
+                                editing = editingNotes,
+                                saving = savingNotes,
+                                enabled = !busy,
+                                onEdit = {
+                                    notesResult = null
+                                    editingNotes = true
+                                },
+                                onDone = { text ->
+                                    editingNotes = false
+                                    if (text == game.notes) {
+                                        notesDraft = null
+                                    } else {
+                                        notesDraft = text
+                                        savingNotes = true
+                                        scope.launch {
+                                            try {
+                                                val answer = connection.call { saveNotes(id, text) }
+                                                notesResult = answer
+                                                if (answer is Answer.Ok) {
+                                                    notesDraft = null
+                                                    reload()
+                                                    connection.refreshGames()
                                                 }
-                                            }
-                                        },
-                                    )
-                                    Text("Press Esc or move focus to save.", style = MaterialTheme.typography.bodySmall)
-                                } else {
-                                    (notesDraft ?: game.notes).takeIf(String::isNotBlank)?.let { Text(it) }
-                                    notesResult?.let { AnswerMessage(it) }
-                                    TextButton(enabled = !busy && !savingNotes, onClick = {
-                                        notesResult = null
-                                        editingNotes = true
-                                    }) {
-                                        Text(if (savingNotes) "Saving…" else "Edit notes on this computer")
+                                            } finally { savingNotes = false }
+                                        }
                                     }
-                                }
-                            }
+                                },
+                                status = { notesResult?.let { AnswerMessage(it) } },
+                            )
                         }
                     }
                     PageTab.THREAD -> {
