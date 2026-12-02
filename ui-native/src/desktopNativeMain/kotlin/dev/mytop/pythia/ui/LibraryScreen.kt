@@ -68,6 +68,7 @@ import dev.droidtop.lib.ui.format.ValueFormat
 import dev.droidtop.shell.gamepad.EsDeHelpRowSlot
 import dev.droidtop.shell.gamepad.esDeHelpRowOwner
 import dev.droidtop.shell.gamepad.GamingDetailSurface
+import dev.droidtop.shell.gamepad.GamingRunningAppAction
 import dev.droidtop.shell.gamepad.GamingRunningAppRow
 import dev.droidtop.shell.gamepad.blockGamingPageInput
 import dev.droidtop.shell.gamepad.Corners
@@ -1576,7 +1577,7 @@ internal fun LibraryScreen(
                                     },
                                 ) {
                                     if (runningGames[game.id] == true) {
-                                        ShellChip(
+                                        GamingRunningAppAction(
                                             if (stopping == game.id) "Closing…" else "Quit",
                                             enabled = stopping == null,
                                             onClick = { stop(game) },
