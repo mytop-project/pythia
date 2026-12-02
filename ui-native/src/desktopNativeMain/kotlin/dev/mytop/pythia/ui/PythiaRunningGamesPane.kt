@@ -18,6 +18,7 @@ import dev.droidtop.shell.gamepad.GamingRunningAppsPane
 import dev.droidtop.shell.gamepad.MenuTokens
 import dev.droidtop.shell.gamepad.QuickGlyph
 import dev.droidtop.shell.gamepad.QuickGlyphIcon
+import dev.droidtop.shell.gamepad.ShellChip
 import dev.mytop.pythia.ui.backend.Card
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -64,6 +65,7 @@ internal fun PythiaRunningGamesPane(
     snapshot: PythiaRunningGamesSnapshot,
     actions: PythiaRunningGameActions,
     keyboardSmoke: GamingSmoke?,
+    onRetry: () -> Unit,
     onQuitAccepted: (String) -> Unit,
     onOpen: (Card) -> Unit,
 ) {
@@ -73,10 +75,13 @@ internal fun PythiaRunningGamesPane(
         empty = snapshot.current && runningGames.isEmpty(),
         loadingLabel = "Reading running games…".takeIf { !snapshot.loaded && snapshot.error == null },
     ) {
-        snapshot.error?.let { AnswerMessage(it) }
+        snapshot.error?.let {
+            AnswerMessage(it)
+            ShellChip("Retry running games", onClick = onRetry)
+        }
         for ((gameId, quittable) in runningGames) key(gameId) {
             val game = cardsById[gameId]
-            if (keyboardSmoke != null) LaunchedEffect(gameId) {
+            if (keyboardSmoke != null && snapshot.current) LaunchedEffect(gameId) {
                 uiLog("ui: Quick Menu running game id=$gameId")
                 keyboardSmoke.report(GamingSmokeStep.RUNNING_GAME)
             }

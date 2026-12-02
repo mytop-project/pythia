@@ -189,6 +189,7 @@ import dev.mytop.pythia.ui.backend.GetGameDetailResult
 import dev.mytop.pythia.ui.backend.GameFields
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -643,10 +644,12 @@ internal fun LibraryScreen(
         }
         return true
     }
-    // Observe while the shell is connected so opening the menu does not race the first running-game snapshot.
+    // Keep the latest snapshot warm for the rest of the shell, and refresh on demand in the Quick Menu.
+    var runningRefresh by remember(connection) { mutableIntStateOf(0) }
     val runningSnapshot by produceState(PythiaRunningGamesSnapshot(), connection, connected) {
         value = PythiaRunningGamesSnapshot()
-        if (connected) connection.libraryRevision.collect {
+        if (!connected) return@produceState
+        combine(connection.libraryRevision, snapshotFlow { runningRefresh }) { _, _ -> Unit }.conflate().collect {
             value = when (val result = connection.runningGames()) {
                 is TypedAnswer.Ok -> PythiaRunningGamesSnapshot(
                     games = result.value.games.groupBy { it.gameId }
@@ -1746,14 +1749,18 @@ internal fun LibraryScreen(
                     close()
                 }
                 when (section) {
-                    QuickSection.APPS -> PythiaRunningGamesPane(
-                        connection, runningCards, runningSnapshot, runningGameActions, keyboardSmoke,
-                        onQuitAccepted = { if (keyboardSmoke != null) quickQuitAccepted = it },
-                        onOpen = { game ->
-                            openRunningGame(game)
-                            close()
-                        },
-                    )
+                    QuickSection.APPS -> {
+                        LaunchedEffect(Unit) { runningRefresh++ }
+                        PythiaRunningGamesPane(
+                            connection, runningCards, runningSnapshot, runningGameActions, keyboardSmoke,
+                            onRetry = { runningRefresh++ },
+                            onQuitAccepted = { if (keyboardSmoke != null) quickQuitAccepted = it },
+                            onOpen = { game ->
+                                openRunningGame(game)
+                                close()
+                            },
+                        )
+                    }
                     QuickSection.DOWNLOADS -> DownloadsPage(
                         connection, folder = downloadFolder, onFolderChange = { downloadFolder = it },
                         onActivity = openActivity,
