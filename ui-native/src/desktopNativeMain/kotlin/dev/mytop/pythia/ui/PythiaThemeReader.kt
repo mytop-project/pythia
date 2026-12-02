@@ -32,6 +32,7 @@ import dev.droidtop.shell.gamepad.DroidtopTypography
 import dev.droidtop.shell.gamepad.gamingTextureBrush
 import dev.droidtop.shell.gamepad.isCapsOnlyFont
 import dev.droidtop.shell.gamepad.withFamilies
+import dev.droidtop.shell.gamepad.theme.navigationSoundPaths
 import dev.droidtop.shell.gamepad.theme.EsDeTiledImage
 import dev.droidtop.shell.gamepad.theme.esDeTileSize
 import dev.droidtop.shell.gamepad.theme.EsDeSystemContext
@@ -553,6 +554,8 @@ internal fun probeGamingTheme(path: String, expectAssets: Boolean = false): Int 
     var capabilities: EsDeThemeCapabilities? = null
     val theme = readPythiaTheme(path) { capabilities = it }
     val transitions = capabilities.resolveTransitions()
+    val navigationCues = navigationSoundPaths(theme)
+    if (navigationCues.isNotEmpty()) println("probe-theme: navigation cues=${navigationCues.keys.joinToString()}")
     transitions.forEach { (view, animation) ->
         println("probe-theme: ${view.tag}=${animation.name.lowercase()}")
     }
