@@ -924,6 +924,12 @@ tab says "Synced by Syncthing (folder <label>)". Ren'Py's two places are
 known by the engine's rule, with no Ludusavi manifest (droidtop-agent
 `saves::engines`).
 
+When both devices change a save set, sync waits for the person's choice.
+Backup timestamps describe the archive. Restoring a selected copy is a
+separate action that keeps the local saves first. If Pythia cannot refresh
+the backup list or check which backups belong to the current game, it
+keeps the previous list visible and pauses restore until a refresh succeeds.
+
 When exporting a game to the Agent, Pythia translates its known local
 engine kinds to the shared engines-database IDs. Existing records and
 plugin IDs keep their local names. The Agent uses the exported ID to find

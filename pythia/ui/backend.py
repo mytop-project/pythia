@@ -3295,7 +3295,7 @@ class Backend:
                         "key": game.get("key"),
                         "title": game.get("title") or "",
                         "game": game.get("title") or "A game from a handheld, with no title known",
-                        "system": ("Newest from " if copy["newest"] else "Older, from ") + copy["device"],
+                        "system": ("Latest backup from " if copy["newest"] else "Earlier backup from ") + copy["device"],
                         "last_snapshot": when,
                         "state": "To look at" if not copy["newest"] and not copy["reviewed"] else "Kept",
                         "size": f"{copy['files']} file{'' if copy['files'] == 1 else 's'}",
