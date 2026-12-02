@@ -40,6 +40,7 @@ import dev.droidtop.lib.ui.tokens.defaultGamingPalette
 import dev.droidtop.shell.gamepad.DroidtopTypography
 import dev.droidtop.shell.gamepad.GamingModeTheme
 import dev.droidtop.shell.gamepad.GamingMode
+import dev.droidtop.library.theme.GamingBundledThemes
 import dev.droidtop.shell.gamepad.GamingModeWindow
 import dev.droidtop.shell.gamepad.ShellWindow
 import dev.droidtop.shell.gamepad.input.GamepadAction
@@ -177,10 +178,12 @@ fun main(args: Array<String>) {
                             }
                         }
                     }
-                    val bundledCandidates = if (maxHeight > maxWidth) {
-                        listOfNotNull(portraitThemeFile, bundledThemeFile)
-                    } else {
-                        listOfNotNull(bundledThemeFile, portraitThemeFile)
+                    val bundledCandidates = GamingBundledThemes.ordered(portrait = maxHeight > maxWidth).mapNotNull {
+                        when (it) {
+                            GamingBundledThemes.LANDSCAPE -> bundledThemeFile
+                            GamingBundledThemes.PORTRAIT -> portraitThemeFile
+                            else -> null
+                        }
                     }
                     val bundledDefault = bundledCandidates.firstOrNull()
                     val themeCandidates = (listOfNotNull(themeFile) + bundledCandidates).distinct()
