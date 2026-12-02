@@ -46,7 +46,10 @@ def run(argv: list[str] | None = None) -> int:
     bundled_ui = bundled_frontend()
     frozen = getattr(sys, "frozen", False)
     # The flat distribution directory or macOS helper signals that this package included the shared UI.
-    bundled_expected = bundled_ui.parent.is_dir() or (sys.platform == "darwin" and bundled_ui.parent.name == "MacOS")
+    # A broken link or a file replacing the directory still indicates a damaged native installation.
+    bundled_expected = os.path.lexists(bundled_ui.parent) or (
+        sys.platform == "darwin" and bundled_ui.parent.name == "MacOS"
+    )
     legacy_available = not frozen or find_spec("pythia.ui.mode") is not None
     if ui_hint == "web" and not legacy_available:
         report_startup_error(
