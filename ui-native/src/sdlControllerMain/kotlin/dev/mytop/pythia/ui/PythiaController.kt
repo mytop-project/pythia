@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import cnames.structs.SDL_Gamepad
 import dev.droidtop.shell.gamepad.input.GamepadAction
-import dev.droidtop.shell.gamepad.input.PadCadence
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
@@ -36,6 +35,7 @@ internal actual fun PythiaController(onLabelsChanged: (Map<GamepadAction, String
         )
         var discoveryTick = 0
         var previousWindow = 0u
+        val directionKeys = mutableMapOf<UInt, Long>()
         try {
             while (isActive) {
                 if (discoveryTick == 0) {
@@ -45,10 +45,14 @@ internal actual fun PythiaController(onLabelsChanged: (Map<GamepadAction, String
                 discoveryTick = (discoveryTick + 1) % 30
                 val window = SDL_GetKeyboardFocus()?.let { SDL_GetWindowID(it) } ?: 0u
                 val sameWindow = window != 0u && window == previousWindow
+                if (!sameWindow && previousWindow != 0u) {
+                    directionKeys.keys.forEach { pushControllerKeyEdge(previousWindow, it, down = false) }
+                    directionKeys.clear()
+                }
                 val now = SDL_GetTicks().toLong()
                 for (pad in pads.values) {
                     val acceptsInput = sameWindow && pad.sampled
-                    updateDirections(pad, window, acceptsInput, now)
+                    sampleDirections(pad, window, acceptsInput)
                     for ((button, scancode) in bindings) {
                         if (SDL_GetGamepadButton(pad.handle, button)) {
                             if (pad.held.add(button) && acceptsInput) {
@@ -70,10 +74,19 @@ internal actual fun PythiaController(onLabelsChanged: (Map<GamepadAction, String
                     }
                     pad.sampled = true
                 }
+                if (window != 0u) {
+                    val held = directionBindings.mapNotNullTo(mutableSetOf()) { (button, scancode) ->
+                        scancode.takeIf { pads.values.any { pad -> pad.directions[button] == window } }
+                    }
+                    routeDirections(window, held, directionKeys, now)
+                }
                 previousWindow = window
                 delay(16)
             }
         } finally {
+            if (previousWindow != 0u) {
+                directionKeys.keys.forEach { pushControllerKeyEdge(previousWindow, it, down = false) }
+            }
             pads.values.forEach { SDL_CloseGamepad(it.handle) }
             SDL_QuitSubSystem(SDL_INIT_GAMEPAD)
         }
@@ -85,7 +98,7 @@ private class OpenPad(val handle: CPointer<SDL_Gamepad>) {
     var sampled = false
     val held = mutableSetOf<Int>()
     val triggers = mutableSetOf<Int>()
-    val directions = mutableMapOf<Int, HeldDirection>()
+    val directions = mutableMapOf<Int, UInt>()
 }
 
 @OptIn(ExperimentalForeignApi::class)
@@ -110,8 +123,6 @@ private fun OpenPad.faceLabels(): Map<GamepadAction, String> {
     )
 }
 
-private data class HeldDirection(val started: Long, var lastStep: Long, var window: UInt)
-
 private data class DirectionBinding(val button: Int, val scancode: UInt, val axis: Int, val sign: Int)
 
 @OptIn(ExperimentalForeignApi::class)
@@ -123,24 +134,35 @@ private val directionBindings = listOf(
 )
 
 @OptIn(ExperimentalForeignApi::class)
-private fun updateDirections(pad: OpenPad, window: UInt, sameWindow: Boolean, now: Long) {
-    for ((button, scancode, axis, sign) in directionBindings) {
-        val held = pad.directions[button]
-        val threshold = if (held == null) 18_000 else 12_000
+private fun sampleDirections(pad: OpenPad, window: UInt, acceptsInput: Boolean) {
+    for ((button, _, axis, sign) in directionBindings) {
+        val owner = pad.directions[button]
+        val threshold = if (owner == null) 18_000 else 12_000
         val down = SDL_GetGamepadButton(pad.handle, button) ||
             sign * SDL_GetGamepadAxis(pad.handle, axis).toInt() >= threshold
         when {
             !down -> pad.directions.remove(button)
-            held == null -> {
-                pad.directions[button] = HeldDirection(now, now, if (sameWindow) window else 0u)
-                if (sameWindow) pushControllerKey(window, scancode)
-            }
-            !sameWindow || held.window != window -> held.window = 0u
-            now - held.lastStep >= PadCadence.CHROME.delayAt(now - held.started) -> {
-                held.lastStep = now
-                pushControllerKey(window, scancode)
-            }
+            owner == null -> pad.directions[button] = if (acceptsInput) window else 0u
+            !acceptsInput || owner != window -> pad.directions[button] = 0u
         }
+    }
+}
+
+@OptIn(ExperimentalForeignApi::class)
+private fun routeDirections(window: UInt, held: Set<UInt>, keys: MutableMap<UInt, Long>, now: Long) {
+    val iterator = keys.iterator()
+    while (iterator.hasNext()) {
+        val (key, started) = iterator.next()
+        if (key !in held) {
+            pushControllerKeyEdge(window, key, down = false)
+            iterator.remove()
+        } else if (now - started >= 500) {
+            // The shared focused control chooses its own cadence from real repeated down edges.
+            pushControllerKeyEdge(window, key, down = true, repeat = true)
+        }
+    }
+    for (key in held) {
+        if (key !in keys && pushControllerKeyEdge(window, key, down = true)) keys[key] = now
     }
 }
 
@@ -173,7 +195,14 @@ private fun updatePads(pads: MutableMap<UInt, OpenPad>) = memScoped {
 }
 
 @OptIn(ExperimentalForeignApi::class)
-private fun pushControllerKey(window: UInt, scancode: UInt) = memScoped {
+private fun pushControllerKey(window: UInt, scancode: UInt) {
+    if (pushControllerKeyEdge(window, scancode, down = true)) {
+        pushControllerKeyEdge(window, scancode, down = false)
+    }
+}
+
+@OptIn(ExperimentalForeignApi::class)
+private fun pushControllerKeyEdge(window: UInt, scancode: UInt, down: Boolean, repeat: Boolean = false): Boolean = memScoped {
     val event = alloc<SDL_Event>()
     val key = event.key
     key.reserved = 0u
@@ -184,12 +213,8 @@ private fun pushControllerKey(window: UInt, scancode: UInt) = memScoped {
     key.key = SDL_GetKeyFromScancode(scancode, 0u.toUShort(), true)
     key.mod = 0u
     key.raw = 0u
-    key.repeat = false
-    key.type = SDL_EVENT_KEY_DOWN
-    key.down = true
-    if (SDL_PushEvent(event.ptr)) {
-        key.type = SDL_EVENT_KEY_UP
-        key.down = false
-        SDL_PushEvent(event.ptr)
-    }
+    key.repeat = repeat
+    key.type = if (down) SDL_EVENT_KEY_DOWN else SDL_EVENT_KEY_UP
+    key.down = down
+    SDL_PushEvent(event.ptr)
 }
