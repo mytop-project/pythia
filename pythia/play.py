@@ -191,14 +191,15 @@ def state(game_id: str, entries: list[dict] | None = None) -> dict:
         from pythia import folder_launch  # noqa: PLC0415
 
         variant, launch = launch_of(own)
+        missing = folder_launch.missing_program(variant["path"], launch) if variant and launch else None
         if _ids(entries, "egs"):
             # Epic's games check for its launcher; started from their folder they mostly quit at once.
             primary = {"action": "play", "enabled": False, "via": None, "reason": NO_EPIC}
-        elif launch and (launch.get("via") != "wine" or folder_launch.wine()):
+        elif launch and not missing and (launch.get("via") != "wine" or folder_launch.wine()):
             primary = {"action": "play", "enabled": True, "via": "folder", "reason": None, "launch": launch}
         else:
             if launch:
-                reason = folder_launch.NO_WINE
+                reason = missing or folder_launch.NO_WINE
             elif variant:
                 reason = folder_launch.why_not(variant["path"], (own or {}).get("canonical_name") or "")
             else:
