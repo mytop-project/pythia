@@ -20,10 +20,9 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.droidtop.lib.ui.contract.Answer
-import dev.droidtop.shell.gamepad.GamingJobProgress
-import dev.droidtop.shell.gamepad.GamingRowTitle
-import dev.droidtop.shell.gamepad.gamingMenuRowFrame
-import androidx.compose.foundation.layout.padding
+import dev.droidtop.shell.gamepad.ActionRow
+import dev.droidtop.shell.gamepad.GamingSheetActionRow
+import dev.droidtop.shell.gamepad.MenuSectionLabel
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 
@@ -102,12 +101,13 @@ internal fun DownloadsPage(
             item { TextButton(onClick = open) { Text("View games with updates") } }
         }
         if (!quickMenuJobs.isNullOrEmpty()) {
-            item { Text("Running jobs", style = MaterialTheme.typography.titleMedium) }
+            item { MenuSectionLabel("Running jobs") }
             items(quickMenuJobs) { job ->
-                Column(Modifier.gamingMenuRowFrame(selected = false).padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    GamingRowTitle(job.pythiaJobTitle())
-                    GamingJobProgress(job.pythiaJobFraction())
-                }
+                GamingSheetActionRow(
+                    action = ActionRow(job.pythiaJobTitle(), progress = job.pythiaJobFraction(), onSelect = null),
+                    selected = false,
+                    activate = null,
+                )
             }
             item { TextButton(onClick = onActivity) { Text("View activity") } }
         }
