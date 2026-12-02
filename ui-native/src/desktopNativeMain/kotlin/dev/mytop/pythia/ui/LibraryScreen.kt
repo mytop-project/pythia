@@ -2542,6 +2542,7 @@ private fun GamePage(
     val pageActions = (detail as? TypedAnswer.Ok)?.value?.fields?.let { game ->
         GamingPageActions(
             onPrimary = { launchGame(game) },
+            primaryAvailable = playAvailable,
             onFavourite = { toggleFavourite(game) },
             onOptions = { openGameOptions(fromButton = true) },
             onRunWith = {
