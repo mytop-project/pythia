@@ -124,6 +124,14 @@ class PlayTest(TestCase):
             run.assert_called_once_with(["xdg-open", "steam://rungameid/620"], check=False, timeout=15)
 
             self.assertEqual(tracker.games(), [], "A successful handoff is not evidence the game is running.")
+            alias_state = Backend.get_play_state(backend, "steam-alias")["primary"]
+            self.assertTrue(alias_state["starting"])
+            self.assertFalse(alias_state["enabled"])
+            alias = Backend.play_game(backend, "steam-alias")
+            self.assertEqual(alias["status"], "error")
+            self.assertIn("still starting", alias["message"])
+            run.assert_called_once()
+
             library = [{"game_id": "g1", "entries": backend._entries_of.return_value}]
             tracker.subscribe(backend._on_running_game)
             tracker.set_external(running_external.detect(library, "me", {"620"}, []))
@@ -132,6 +140,12 @@ class PlayTest(TestCase):
                 [("g1", "steam", False)],
             )
 
+            blocked = Backend.play_game(backend, "g1")
+            self.assertEqual(blocked["status"], "error")
+            self.assertIn("already running", blocked["message"])
+            run.assert_called_once()
+
+            tracker.set_external({})
             run.return_value.returncode = 3
             result = Backend.play_game(backend, "g1")
             self.assertEqual(result, {"status": "error", "message": "Steam did not open. Is it installed?"})

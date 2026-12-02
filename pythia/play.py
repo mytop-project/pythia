@@ -223,6 +223,11 @@ def state(game_id: str, entries: list[dict] | None = None) -> dict:
     return {"status": "ok", "primary": primary, "update": update, "store_url": store_page(entries)}
 
 
+def steam_launch_url(appid: str) -> str:
+    """The play handoff for an app ID validated by steam_appid."""
+    return f"steam://rungameid/{appid}"
+
+
 def play(game_id: str, entries: list[dict] | None = None) -> dict:
     """Starts the game the way state() says. Steam's start is a ``url`` the
     backend hands to the desktop (steam://rungameid/<id>); a runner start runs Pythia's
@@ -240,7 +245,7 @@ def play(game_id: str, entries: list[dict] | None = None) -> dict:
     name = entries[0].get("canonical_name") or game_id
     if primary["via"] == "steam":
         logger.info("Starting %s through Steam", name)
-        return {"status": "ok", "via": "steam", "url": f"steam://rungameid/{primary['appid']}"}
+        return {"status": "ok", "via": "steam", "url": steam_launch_url(primary["appid"])}
     if primary["via"] == "folder":
         return _play_folder(game_id, name)
     from pythia.droidtop.launch import _run_in_pythia  # noqa: PLC0415

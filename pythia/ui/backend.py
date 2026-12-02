@@ -227,7 +227,7 @@ class Backend:
         self._lock = threading.Lock()
         self._preparing_games: set[str] = set()
         self._launching_games: set[str] = set()
-        self._steam_launch_until: dict[str, float] = {}
+        self._steam_launch_until: dict[str, tuple[str, float]] = {}
         self._app_update_running = False
         self._syncing_accounts: set[str] = set()
         from pythia.pairing_offers import PairingOffers
@@ -2092,8 +2092,10 @@ class Backend:
         state = play.state(game_id, self._entries_of(game_id))
         primary = state.get("primary")
         if primary and primary.get("action") == "play" and primary.get("via") == "steam":
+            url = play.steam_launch_url(primary["appid"])
             with self._lock:
-                starting = self._steam_launch_until.get(game_id, 0) > monotonic()
+                now = monotonic()
+                starting = any(uri == url and until > now for uri, until in self._steam_launch_until.values())
             if running.TRACKER.is_running(game_id):
                 state["primary"] = {**primary, "enabled": False, "reason": _STEAM_ALREADY_RUNNING}
             elif starting:
@@ -2222,7 +2224,9 @@ class Backend:
             if game_id in self._launching_games:
                 return {"status": "error", "message": "A launch or install request is already in progress for this game."}
             now = monotonic()
-            self._steam_launch_until = {key: until for key, until in self._steam_launch_until.items() if until > now}
+            self._steam_launch_until = {
+                key: request for key, request in self._steam_launch_until.items() if request[1] > now
+            }
             if game_id in self._steam_launch_until:
                 return {"status": "error", "message": "Steam is still starting this game."}
             self._launching_games.add(game_id)
@@ -2238,15 +2242,19 @@ class Backend:
         result = play.play(game_id, self._entries_of(game_id))
         if result.get("status") == "ok" and result.get("url"):
             starts_steam = result.get("via") == "steam" and not result.get("install")
-            if starts_steam and running.TRACKER.is_running(game_id):
-                return {"status": "error", "message": _STEAM_ALREADY_RUNNING}
+            url = result["url"]
             opened = False
             if starts_steam:
                 # Register before the desktop call so a fast Steam start can clear the pending request.
                 with self._lock:
-                    self._steam_launch_until[game_id] = monotonic() + _STEAM_START_TIMEOUT
+                    now = monotonic()
+                    if any(uri == url and until > now for uri, until in self._steam_launch_until.values()):
+                        return {"status": "error", "message": "Steam is still starting this game."}
+                    self._steam_launch_until[game_id] = (url, now + _STEAM_START_TIMEOUT)
             try:
-                opened = desktop_open.open_store_uri(result["url"])
+                if starts_steam and running.TRACKER.is_running(game_id):
+                    return {"status": "error", "message": _STEAM_ALREADY_RUNNING}
+                opened = desktop_open.open_store_uri(url)
             finally:
                 if starts_steam and not opened:
                     with self._lock:
