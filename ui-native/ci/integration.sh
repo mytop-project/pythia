@@ -71,6 +71,11 @@ if [ "$(uname -s)" = Linux ]; then
     <text name="label"><zIndex>60</zIndex><text>${system.fullName}</text><fontPath>theme-font.ttf</fontPath></text>
     <clock name="time"><format>%H:%M</format><fontPath>theme-font.ttf</fontPath></clock>
   </view>
+  <view name="gamelist">
+    <textlist name="games"><fontPath>theme-font.ttf</fontPath></textlist>
+    <text name="system_name"><text>${system.fullName}</text></text>
+    <image name="system_art"><path>./${system.theme}.png</path></image>
+  </view>
 </theme>
 XML
     "$BIN" --probe-theme "$theme_data/theme.xml" --expect-assets | tee "$OUT/theme-assets.txt"

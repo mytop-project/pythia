@@ -202,7 +202,23 @@ internal data class PythiaThemeSource(val path: String, val aspectRatio: Float?)
             collectionKind = if (systemId == null) EsDeCollectionKind.AUTO else EsDeCollectionKind.NONE,
         )
     }.getOrNull()
+}
 
+internal data class PythiaGamelistAppearance(
+    val view: EsDeThemeView,
+    val layers: List<ThemeBackdropLayer>,
+)
+
+internal fun PythiaThemeSource.gamelistAppearance(systemId: String?, label: String): PythiaGamelistAppearance? {
+    val view = systemTheme(systemId, label)?.views?.get("gamelist") ?: return null
+    val images = mutableMapOf<String, ImageBitmap?>()
+    val fonts = mutableMapOf<String, FontFamily?>()
+    val layers = loadPythiaThemeLayers(
+        view,
+        bitmapForPath = { path -> images.getOrPut(path) { loadThemedHomeImage(path) } },
+        fontForPath = { path -> fonts.getOrPut(path) { loadPythiaThemeFont(path) } },
+    )
+    return PythiaGamelistAppearance(view, layers)
 }
 
 internal fun loadThemedHomeImage(path: String): ImageBitmap? =
@@ -385,6 +401,10 @@ internal fun probeGamingTheme(path: String, expectAssets: Boolean = false): Int 
         check(systemLayers.any { it.element.strOrNull("text") == "Fixture" && it.pass == EsDeViewLayer.ABOVE_PRIMARY }) {
             "No per-system foreground label was read."
         }
+        val gamelist = checkNotNull(PythiaThemeSource(path, 16f / 9f).gamelistAppearance("fixture", "Fixture"))
+        check(gamelist.view.primaryListElement()?.type == "textlist") { "No per-system game browser was read." }
+        check(gamelist.layers.any { it.element.strOrNull("text") == "Fixture" }) { "No per-system game list title was read." }
+        check(gamelist.layers.any { it.element.type == "image" && it.bitmap != null }) { "No per-system game list artwork was decoded." }
         val logo = systemTheme.systemLogoPaths()
             .firstOrNull()?.takeIf { it.endsWith("/fixture.png") }
         check(logo != null && loadThemedHomeImage(logo) != null) { "No system-specific logo was decoded." }

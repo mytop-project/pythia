@@ -5,6 +5,9 @@ import dev.droidtop.library.theme.primaryListElement
 import dev.droidtop.shell.gamepad.theme.helpRowSlot
 import dev.droidtop.shell.gamepad.theme.gameSelectorSpecs
 import dev.droidtop.shell.gamepad.theme.EsDeGameSelections
+import dev.droidtop.shell.gamepad.theme.EsDeSystemContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import dev.droidtop.shell.gamepad.theme.GameSelector
 import dev.droidtop.shell.gamepad.theme.EsDeViewLayer
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -385,7 +388,19 @@ internal fun LibraryScreen(
         focusedLibraryCoordinates = null
         return true
     }
-    val libraryTheme = themeViews["gamelist"]?.takeIf { it.elements.isNotEmpty() }
+    val themeGroup = gamingNav.groupKey?.takeIf { hasHomeGroup() }
+    val themeSystem = themeGroup?.takeIf { it.startsWith("system:") }?.removePrefix("system:")
+    val themeSystemName = themeSystem?.let { systemNames[it] ?: it } ?: "All games"
+    val systemAppearance by key(themeSource, themeGroup, themeSystemName) {
+        produceState<PythiaGamelistAppearance?>(null) {
+            if (themeGroup != null && themeSource != null) {
+                value = withContext(Dispatchers.Default) {
+                    themeSource.gamelistAppearance(themeSystem, themeSystemName)
+                }
+            }
+        }
+    }
+    val libraryTheme = (systemAppearance?.view ?: themeViews["gamelist"])?.takeIf { it.elements.isNotEmpty() }
     val libraryPrimary = libraryTheme?.primaryListElement()
     Box(Modifier.fillMaxSize().gamingLaunchInput(
         showing = launchPresentation != null,
@@ -427,12 +442,19 @@ internal fun LibraryScreen(
         val homePrimary = themeViews["system"]?.primaryListElement()
         val themedHome = page == "Home" && homePrimary != null && libraryCards != null &&
             readyGames !is TypedAnswer.Other && connected
-        val themeLayers = themeView?.let(themeBackdrops::get).orEmpty()
+        val themeLayers = if (themeView == "gamelist" && systemAppearance != null) {
+            systemAppearance?.layers.orEmpty()
+        } else themeView?.let(themeBackdrops::get).orEmpty()
+        val themeSystemContext = if (themeView == "gamelist" && themeGroup != null) {
+            remember(libraryCards, themeSystem, themeSystemName) {
+                val games = libraryCards.orEmpty().filter { themeSystem == null || themeSystem in it.systems }
+                EsDeSystemContext(themeSystemName, games.size, games.count { it.favourite }, countsOnly = false)
+            }
+        } else null
         val themeGeometry = LocalShellWindow.current
         val themeGameId = if (themeView == "gamelist") selected ?: focusedLibraryGame else null
         val themeGame = libraryCards?.firstOrNull { it.id == themeGameId }
-        val libraryThemeView = themeViews["gamelist"]
-        val librarySelectors = remember(libraryThemeView) { libraryThemeView?.gameSelectorSpecs().orEmpty() }
+        val librarySelectors = remember(libraryTheme) { libraryTheme?.gameSelectorSpecs().orEmpty() }
         val themeGames = if (themeView == "gamelist" && librarySelectors.isNotEmpty()) {
             remember(libraryCards, systemFilter, librarySelectors) {
                 GameSelector.selectForView(
@@ -447,7 +469,7 @@ internal fun LibraryScreen(
         if (!themedHome && background.isNotEmpty()) {
             PythiaThemeBackdrop(
                 background, themeGeometry.widthDp.dp, themeGeometry.heightDp.dp,
-                connection, themeGames, shellMenuOpen, null,
+                connection, themeGames, shellMenuOpen, themeSystemContext,
             )
         }
         Column(
@@ -473,7 +495,11 @@ internal fun LibraryScreen(
                 }
             }
             val window = LocalShellWindow.current
-            val helpTheme = themeView?.takeIf { page == "Library" || themedHome }?.let(themeViews::get)
+            val helpTheme = when {
+                page == "Library" -> libraryTheme
+                themedHome -> themeViews["system"]
+                else -> null
+            }
             val helpClaim = when {
                 helpTheme != null -> HelpRowClaim.THEME
                 page == "Home" -> HelpRowClaim.SCREEN
@@ -1001,7 +1027,7 @@ internal fun LibraryScreen(
             if (foreground.isNotEmpty()) {
                 PythiaThemeBackdrop(
                     foreground, themeGeometry.widthDp.dp, themeGeometry.heightDp.dp,
-                    connection, themeGames, shellMenuOpen, null,
+                    connection, themeGames, shellMenuOpen, themeSystemContext,
                 )
             }
         }
