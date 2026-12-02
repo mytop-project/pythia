@@ -674,7 +674,7 @@ private fun GamePage(
         refreshingControls = true
         choices = null
         try {
-            val loadedDetail = connection.gameDetail(id)
+            val loadedDetail = connection.gameDetail(id, detailGeneration)
             detail = loadedDetail
             if (loadedDetail !is TypedAnswer.Ok) {
                 play = null
@@ -684,7 +684,7 @@ private fun GamePage(
             }
             lastLoadedTitle = loadedDetail.value.fields.title
             play = connection.callForGeneration(detailGeneration) { getPlayState(id) }
-            when (val active = connection.runningGames()) {
+            when (val active = connection.runningGames(detailGeneration)) {
                 is TypedAnswer.Ok -> {
                     runningStatusError = null
                     val runningEntries = active.value.games.filter { it.gameId == id }

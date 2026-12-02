@@ -127,14 +127,20 @@ class PythiaConnection(
         body = { session, initial -> session.body(initial) },
     )
 
-    suspend fun gameDetail(id: String) = read { getGameDetail(id) }
+    suspend fun gameDetail(id: String, generation: Long? = null) = read(generation) { getGameDetail(id) }
 
     suspend fun gameSystems() = read { getGameSystems() }
 
-    suspend fun runningGames() = read { getRunningGames() }
+    suspend fun runningGames(generation: Long? = null) = read(generation) { getRunningGames() }
 
-    private suspend fun <T> read(action: suspend PythiaBackend.() -> TypedAnswer<T>): TypedAnswer<T> {
+    private suspend fun <T> read(
+        generation: Long? = null,
+        action: suspend PythiaBackend.() -> TypedAnswer<T>,
+    ): TypedAnswer<T> {
         val current = backend ?: return TypedAnswer.Other(Answer.Unavailable("Pythia is not connected."))
+        if (generation != null && (_state.value as? PythiaState.Ready)?.generation != generation) {
+            return TypedAnswer.Other(Answer.Unavailable("The Pythia connection changed. Refresh and try again."))
+        }
         val answer = current.action()
         return if (backend === current) answer else TypedAnswer.Other(
             Answer.Unavailable("The Pythia connection changed before the result could be confirmed."),
