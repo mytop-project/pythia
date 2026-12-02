@@ -1,5 +1,8 @@
 package dev.mytop.pythia.ui
 
+import dev.droidtop.library.theme.EsDeStationaryMode
+import dev.droidtop.library.theme.EsDeTransitionBehaviour
+import dev.droidtop.library.theme.boolOrNull
 import dev.droidtop.library.theme.EsDeThemeElement
 import dev.droidtop.library.theme.EsDeThemeView
 import dev.droidtop.library.theme.EsDeTransitionAnimation
@@ -7,6 +10,7 @@ import dev.droidtop.library.theme.EsDeViewTransition
 import dev.droidtop.library.theme.primaryListElement
 import dev.droidtop.library.theme.strOrNull
 import dev.droidtop.shell.gamepad.theme.EsDeAnimatedViews
+import dev.droidtop.shell.gamepad.theme.EsDeTransitionContext
 import dev.droidtop.shell.gamepad.theme.helpRowSlot
 import dev.droidtop.shell.gamepad.theme.handleEsDeGameListFaceAction
 import dev.droidtop.shell.gamepad.theme.gameSelectorSpecs
@@ -43,6 +47,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -1740,9 +1745,33 @@ private fun PythiaLibraryBackdropPass(
     connection: PythiaConnection,
     menuOpen: Boolean,
 ) {
-    val draw: @Composable (ThemedBackdropSnapshot) -> Unit = { view ->
+    val draw: @Composable (ThemedBackdropSnapshot, EsDeTransitionContext?) -> Unit = { view, transition ->
         val layers = remember(view.layers, pass) { view.layers.filter { it.pass == pass } }
-        if (layers.isNotEmpty()) {
+        if (transition?.running == true) {
+            layers.forEach { layer ->
+                val stationary = EsDeTransitionBehaviour.isStationary(
+                    EsDeStationaryMode.parse(layer.element.strOrNull("stationary")),
+                    transition.kind,
+                    transition.animation,
+                )
+                val visible = EsDeTransitionBehaviour.rendersDuringTransition(
+                    layer.element.boolOrNull("renderDuringTransitions") ?: true,
+                    transition.kind,
+                    transition.animation,
+                )
+                if (visible && (!stationary || !transition.outgoing)) {
+                    val position = if (stationary) {
+                        Modifier.graphicsLayer { translationY = -transition.displacement * size.height }
+                    } else Modifier
+                    key(layer.element.key) {
+                        PythiaThemeBackdrop(
+                            listOf(layer), geometry.widthDp.dp, geometry.heightDp.dp,
+                            connection, view.games, menuOpen, view.system, position, gameMetadata = view.metadata,
+                        )
+                    }
+                }
+            }
+        } else if (layers.isNotEmpty()) {
             PythiaThemeBackdrop(
                 layers, geometry.widthDp.dp, geometry.heightDp.dp,
                 connection, view.games, menuOpen, view.system, gameMetadata = view.metadata,
@@ -1753,10 +1782,10 @@ private fun PythiaLibraryBackdropPass(
         EsDeAnimatedViews(group, animations, Modifier.fillMaxSize()) { shownGroup, transition ->
             val retained = remember(shownGroup) { ThemedBackdropHistory(snapshot) }
             if (!transition.outgoing) SideEffect { retained.snapshot = snapshot }
-            draw(if (transition.outgoing) retained.snapshot else snapshot)
+            draw(if (transition.outgoing) retained.snapshot else snapshot, transition)
         }
     } else {
-        draw(snapshot)
+        draw(snapshot, null)
     }
 }
 
