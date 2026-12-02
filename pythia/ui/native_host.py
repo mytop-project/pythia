@@ -151,6 +151,7 @@ def run(
         if not wait_for_backend(say):
             return 1
         previous_failure = None
+        requested_diagnostics = args.get("error_console") is True
         with lock:
             if stop.is_set():
                 say(f"The shared Pythia UI backend is stopping or could not start. Log file: {LOG_FILENAME}")
@@ -158,16 +159,20 @@ def run(
             if frontend is not None:
                 previous_status = frontend.poll()
                 if previous_status is None:
-                    backend.showWindowRequested.emit(args.get("error_console") is True)
+                    if requested_diagnostics:
+                        # The frontend may not be subscribed yet. Its startup config also carries the request.
+                        backend._set_frontend_error_console(True)
+                    backend.showWindowRequested.emit(requested_diagnostics)
                     return 0
                 if previous_status:
                     previous_failure = previous_status
             frontend = None
             frontend_log = None
+            backend._set_frontend_error_console(error_console or requested_diagnostics)
             command = [str(executable)]
             if (
                 error_console
-                or args.get("error_console") is True
+                or requested_diagnostics
                 or settings.sio.read_bool_setting("error_console", False)
             ):
                 command.append("--error-console")

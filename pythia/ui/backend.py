@@ -2553,6 +2553,10 @@ class Backend:
             "docs_url": "https://github.com/mytop-project/pythia#readme",
         }
 
+    def _set_frontend_error_console(self, enabled: bool) -> None:
+        """Keep the diagnostics request available until the frontend reads startup config."""
+        self._error_console = enabled
+
     @method(returns="answer")
     @_guarded
     def get_ui_config(self):
