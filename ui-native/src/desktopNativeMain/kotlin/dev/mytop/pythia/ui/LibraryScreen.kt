@@ -1588,22 +1588,29 @@ private fun PythiaRunWithMenu(
     val complete = fields?.get("candidates") is JsonArray && fields["vias"] is JsonArray &&
         (fields["windows"] as? JsonPrimitive)?.booleanOrNull != null
     val options = if (complete) launchOptions(choices) else emptyList()
-    val actions = buildList<Pair<String, () -> Unit>> {
-        if (!busy && choices != null && !complete) add("Retry launch options" to retry)
+    val actions = buildList<ActionRow> {
+        if (!busy && choices != null && !complete) add(ActionRow("Retry launch options", onSelect = retry))
         if (!busy) {
             options.distinct().forEach { option ->
                 val currentOption = option.exe == currentExe && option.via == currentVia
                 val method = if (option.via == "wine") "with Wine" else "natively"
                 if (!manual || !currentOption) {
                     val label = if (currentOption) "Keep ${option.exe} $method as my choice" else "Choose ${option.exe} $method"
-                    add(label to { save(option.exe, option.via) })
+                    add(ActionRow(label) { save(option.exe, option.via) })
                 }
             }
-            if (complete && manual) add("Use automatic choice" to { save("", "native") })
+            if (complete && manual) add(ActionRow("Use automatic choice") { save("", "native") })
         }
     }
-    PythiaAnchoredMenu("How it runs", onDismiss, actions, dismissOnSelect = false) {
-        Column(Modifier.padding(horizontal = 16.dp)) {
+    val window = LocalShellWindow.current
+    PythiaMenuPopup(onDismiss) {
+        GamingActionSheet(
+            title = dev.droidtop.shell.gamepad.pc.RUN_WITH,
+            actions = actions,
+            onDismiss = onDismiss,
+            modifier = Modifier.width(window.panelWidth(GamingAnchoredMenuSize.width))
+                .heightIn(max = GamingAnchoredMenuSize.maxHeight(window.pressTarget, MenuTokens.RowSpacing)),
+        ) {
             when {
                 busy -> LoadingStatus("Saving launch choice…")
                 choices == null -> LoadingStatus("Reading launch options…")
