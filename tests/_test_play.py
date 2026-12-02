@@ -105,6 +105,7 @@ class PlayTest(TestCase):
         backend = Backend.__new__(Backend)
         backend._lock = Lock()
         backend._launching_games = set()
+        backend._steam_launch_until = {}
         backend._answer_later = mock.Mock(side_effect=lambda _slot, call: call())
         backend._record = mock.Mock()
         backend._entries_of = mock.Mock()
@@ -124,6 +125,7 @@ class PlayTest(TestCase):
 
             self.assertEqual(tracker.games(), [], "A successful handoff is not evidence the game is running.")
             library = [{"game_id": "g1", "entries": backend._entries_of.return_value}]
+            tracker.subscribe(backend._on_running_game)
             tracker.set_external(running_external.detect(library, "me", {"620"}, []))
             self.assertEqual(
                 [(game["game_id"], game["via"], game["quittable"]) for game in tracker.games()],
@@ -138,6 +140,7 @@ class PlayTest(TestCase):
         backend = Backend.__new__(Backend)
         backend._lock = Lock()
         backend._launching_games = set()
+        backend._steam_launch_until = {}
         backend._async_requests = 0
         settled = Queue()
         backend.asyncResult.connect(settled.put)

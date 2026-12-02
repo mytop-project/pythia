@@ -148,6 +148,8 @@ def check_steam_fixture() -> None:
                 # A failed desktop handoff must release the per-game request guard.
                 launched = client.call("play_game", [game_id])
                 assert launched["via"] == "steam" and launched["url"] == "steam://rungameid/620", launched
+                duplicate = client.call("play_game", [game_id])
+                assert duplicate["status"] == "error" and "Steam is still starting" in duplicate["message"], duplicate
                 assert [call.args for call in handoff.call_args_list] == [("steam://rungameid/620",)] * 2
                 assert client.call("get_running_games")["games"] == []
 

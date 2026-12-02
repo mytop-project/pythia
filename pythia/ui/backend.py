@@ -34,6 +34,7 @@ import threading
 import uuid
 from collections.abc import Callable
 from pathlib import Path
+from time import monotonic
 from typing import Any
 
 from pythia import (
@@ -59,6 +60,7 @@ _UI_LOG_LIMIT = 500
 _JOB_LIMIT = 100
 _JOB_LOG_LINES = 40
 _JOB_LOG_LINE_LENGTH = 256
+_STEAM_START_TIMEOUT = 60
 # Slot arguments that are secrets: never written to the log, shown as "***".
 _SECRET_ARG_SLOTS = {"set_account_credential": {2}}
 
@@ -224,6 +226,7 @@ class Backend:
         self._lock = threading.Lock()
         self._preparing_games: set[str] = set()
         self._launching_games: set[str] = set()
+        self._steam_launch_until: dict[str, float] = {}
         self._app_update_running = False
         self._syncing_accounts: set[str] = set()
         from pythia.pairing_offers import PairingOffers
@@ -2206,6 +2209,10 @@ class Backend:
         with self._lock:
             if game_id in self._launching_games:
                 return {"status": "error", "message": "A launch or install request is already in progress for this game."}
+            now = monotonic()
+            self._steam_launch_until = {key: until for key, until in self._steam_launch_until.items() if until > now}
+            if game_id in self._steam_launch_until:
+                return {"status": "error", "message": "Steam is still starting this game."}
             self._launching_games.add(game_id)
         try:
             return self._play_game(game_id)
@@ -2218,7 +2225,19 @@ class Backend:
 
         result = play.play(game_id, self._entries_of(game_id))
         if result.get("status") == "ok" and result.get("url"):
-            if not desktop_open.open_store_uri(result["url"]):
+            starts_steam = result.get("via") == "steam" and not result.get("install")
+            opened = False
+            if starts_steam:
+                # Register before the desktop call so a fast Steam start can clear the pending request.
+                with self._lock:
+                    self._steam_launch_until[game_id] = monotonic() + _STEAM_START_TIMEOUT
+            try:
+                opened = desktop_open.open_store_uri(result["url"])
+            finally:
+                if starts_steam and not opened:
+                    with self._lock:
+                        self._steam_launch_until.pop(game_id, None)
+            if not opened:
                 store = {"steam": "Steam", "gog": "GOG Galaxy", "egs": "The Epic Games Launcher"}.get(
                     result.get("via") or "", "Its launcher"
                 )
@@ -4134,6 +4153,9 @@ class Backend:
 
     # ---- running games ----------------------------------------------------------------------------------------------
     def _on_running_game(self, kind: str, info: dict):
+        if kind == "started" and info.get("via") == "steam":
+            with self._lock:
+                self._steam_launch_until.pop(info["game_id"], None)
         (self.gameStarted if kind == "started" else self.gameStopped).emit(_jsonable(info))
 
     @method(returns="answer")
