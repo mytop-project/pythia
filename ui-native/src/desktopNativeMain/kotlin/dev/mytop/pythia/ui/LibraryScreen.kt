@@ -268,6 +268,7 @@ internal fun LibraryScreen(
     val libraryScroll = rememberLazyGridState()
     val libraryPad = rememberGridPad(libraryScroll)
     val searchFocus = remember { FocusRequester() }
+    var searchSubmitted by remember(connection) { mutableStateOf(false) }
     val emptyLibraryActionFocus = remember { FocusRequester() }
     var startingStoreDiscovery by remember(connection) { mutableStateOf(false) }
     var storeDiscoveryError by remember(connection) { mutableStateOf<Answer?>(null) }
@@ -790,9 +791,17 @@ internal fun LibraryScreen(
                                         query = it
                                     },
                                     placeholder = "Search games",
-                                    modifier = Modifier.focusRequester(searchFocus).onFocusChanged {
-                                        if (!it.isFocused) gridFollow.flush()?.let { pending -> search = pending }
-                                    },
+                                    modifier = Modifier
+                                        .focusRequester(searchFocus)
+                                        .onFocusChanged {
+                                            if (!it.isFocused) gridFollow.flush()?.let { pending -> search = pending }
+                                        }
+                                        .onPad(preview = true) { press ->
+                                            if (press.action != GamepadAction.A) return@onPad false
+                                            gridFollow.flush()?.let { search = it }
+                                            searchSubmitted = true
+                                            true
+                                        },
                                 )
                                 LaunchedEffect(focusSearchOnReturn) {
                                     if (focusSearchOnReturn) {
@@ -963,6 +972,17 @@ internal fun LibraryScreen(
                                                     byTitle, inOrder(compareByDescending<Card> { it.playtimeHours }),
                                                 ) { it.playtimeHours.isFinite() && it.playtimeHours > 0 }
                                             })
+                                        }
+                                        LaunchedEffect(searchSubmitted, games) {
+                                            if (searchSubmitted) {
+                                                searchSubmitted = false
+                                                val first = games.firstOrNull()
+                                                if (first != null) {
+                                                    returnFocus = first.id
+                                                } else {
+                                                    requestFocusWhenAttached(emptyLibraryActionFocus, "Library search empty state")
+                                                }
+                                            }
                                         }
                                         val gameIndices = remember(games) { games.withIndex().associate { (index, game) -> game.id to index } }
                                         val removedFocus = focusedLibraryGame?.takeIf { returnFocus == null && it !in gameIndices }
