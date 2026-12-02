@@ -124,7 +124,7 @@ def check_steam_fixture() -> None:
     with (
         patch.object(config, "STEAM_DATA_DIRS", (str(steam),)),
         patch.object(running_external, "_steam_registry_files", return_value=[registry]),
-        patch.object(desktop_open, "open_store_uri", return_value=True) as handoff,
+        patch.object(desktop_open, "open_store_uri", side_effect=[False, True]) as handoff,
     ):
         server = host.start(Backend(), where=address)
         assert server is not None, "Pythia did not start its backend channel"
@@ -141,9 +141,14 @@ def check_steam_fixture() -> None:
                 assert [card["id"] for card in refreshed["games"]] == [game_id], refreshed
                 ready = client.call("get_play_state", [game_id])
                 assert ready["primary"]["appid"] == "620" and ready["primary"]["enabled"], ready
+                refused = client.call("play_game", [game_id])
+                assert refused["status"] == "error" and "Steam did not open" in refused["message"], refused
+                assert client.call("get_running_games")["games"] == []
+
+                # A failed desktop handoff must release the per-game request guard.
                 launched = client.call("play_game", [game_id])
                 assert launched["via"] == "steam" and launched["url"] == "steam://rungameid/620", launched
-                handoff.assert_called_once_with("steam://rungameid/620")
+                assert [call.args for call in handoff.call_args_list] == [("steam://rungameid/620",)] * 2
                 assert client.call("get_running_games")["games"] == []
 
                 state = {"Registry": {"HKCU": {"Software": {"Valve": {"Steam": {"RunningAppID": "620"}}}}}}
