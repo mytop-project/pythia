@@ -116,8 +116,11 @@ internal fun PythiaGamingHome(
         return
     }
     val shown = home.shelves
-    val keepTab = HomeTabKind.DOWNLOADS.takeIf { shelfState.activityCursor.tab == 1 }
-    val tabKinds = homeActivityTabs(friendsAvailable = false, hasDownloads = activeJobs.isNotEmpty(), keep = keepTab)
+    val tabKinds = homeActivityTabs(
+        friendsAvailable = false,
+        hasDownloads = activeJobs.isNotEmpty(),
+        keep = shelfState.activityCursor.tab,
+    )
     val tabs = remember(home.news, activeJobs, tabKinds) {
         tabKinds.map { kind ->
             when (kind) {
@@ -144,7 +147,7 @@ internal fun PythiaGamingHome(
     val libraryFocus = remember { FocusRequester() }
     var stripFocused by remember { mutableStateOf(false) }
     var stripPending by remember { mutableStateOf(false) }
-    val stripTab = shelfState.activityCursor.tab.coerceIn(tabs.indices)
+    val stripTab = shelfState.activityCursor.tabIndex(tabKinds)
     val stripCards = tabs[stripTab].cards
     val cardIds = remember(stripCards) { stripCards.map { it.id } }
     LaunchedEffect(stripTab, cardIds) { shelfState.activityCursor.reconcileCards(cardIds) }
@@ -152,7 +155,7 @@ internal fun PythiaGamingHome(
     val restoringStrip = restoreNewsId != null && restoreFocus != null
     LaunchedEffect(restoringStrip, restoreNewsId, home.news) {
         if (restoringStrip) {
-            shelfState.activityCursor.selectTab(0, tabs.size)
+            shelfState.activityCursor.selectTab(0, tabKinds)
             val newsIds = tabs.first().cards.map { it.id }
             shelfState.activityCursor.reconcileCards(newsIds)
             shelfState.activityCursor.card = newsIds.indexOf(restoreNewsId).coerceAtLeast(0)
@@ -173,13 +176,13 @@ internal fun PythiaGamingHome(
         if (stripCards.isNotEmpty()) shelfState.strip.keepInView(stripIndex)
     }
     fun selectStripTab(index: Int) {
-        shelfState.activityCursor.selectTab(index, tabs.size)
+        shelfState.activityCursor.selectTab(index, tabKinds)
     }
-    val stepStripTab: (Int) -> Unit = { step -> shelfState.activityCursor.stepTab(step, tabs.size) }
+    val stepStripTab: (Int) -> Unit = { step -> shelfState.activityCursor.stepTab(step, tabKinds) }
     OwnShoulders(stepStripTab)
     fun openStripCard(index: Int) {
-        val card = tabs.getOrNull(shelfState.activityCursor.tab)?.cards?.getOrNull(index) ?: return
-        if (tabKinds.getOrNull(shelfState.activityCursor.tab) != HomeTabKind.WHATS_NEW) {
+        val card = tabs.getOrNull(shelfState.activityCursor.tabIndex(tabKinds))?.cards?.getOrNull(index) ?: return
+        if (shelfState.activityCursor.tab != HomeTabKind.WHATS_NEW) {
             onOpenDownloads()
             return
         }
