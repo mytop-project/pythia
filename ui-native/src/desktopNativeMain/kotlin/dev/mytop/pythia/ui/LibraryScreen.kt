@@ -99,7 +99,6 @@ import dev.droidtop.shell.gamepad.GamingHintBar
 import dev.droidtop.shell.gamepad.GamingSearchField
 import dev.droidtop.shell.gamepad.QuickSection
 import dev.droidtop.shell.gamepad.GamingScreenshotGallery
-import dev.droidtop.shell.gamepad.GamingDetailFactRow
 import dev.droidtop.shell.gamepad.gamingMetadataFacts
 import dev.droidtop.library.settings.ScreensaverContent
 import dev.droidtop.library.settings.ScreensaverLook
@@ -153,6 +152,8 @@ import dev.droidtop.shell.gamepad.pc.GamingPagePositions
 import dev.droidtop.shell.gamepad.pc.PageButton
 import dev.droidtop.shell.gamepad.pc.rememberGamingPageFocus
 import dev.droidtop.shell.gamepad.pc.GamingPageActions
+import dev.droidtop.shell.gamepad.pc.GamingEditableStoreLink
+import dev.droidtop.shell.gamepad.pc.gamingPageStoreLinks
 import dev.droidtop.shell.gamepad.pc.gamingSourceLinkFact
 import dev.droidtop.shell.gamepad.pc.gamingFocusedDetailFacts
 import dev.droidtop.shell.gamepad.pc.gamingExtraFact
@@ -2826,23 +2827,21 @@ private fun GamePage(
                 notesStatus = { notesResult?.let { AnswerMessage(it) } },
             )
             PageTab.THREAD -> {
-                item {
-                    Text("Store links", style = MaterialTheme.typography.titleMedium)
-                    val localLinks = game.localStoreLinks.orEmpty()
-                    game.stores.distinctBy { it.platform to it.id }.filterNot { it in localLinks }.forEach { link ->
-                        GamingDetailFactRow(gamingSourceLinkFact(storeLinkLabel(link.platform, link.id)))
-                    }
-                    localLinks.distinctBy { it.platform }.forEach { link ->
-                        GamingDetailFactRow(gamingSourceLinkFact(storeLinkLabel(link.platform, link.id)))
-                        TextButton(enabled = !busy && !savingStore, onClick = {
-                            storeResult = null
-                            storeFolder = ""
-                            removingStore = link.platform
-                        }) { Text("Remove ${storeLabel(link.platform)} link…") }
-                    }
-                    val url = (play as? Answer.Ok)?.fields?.get("store_url")?.text().orEmpty()
-                    if (url.isNotBlank()) {
-                        val open: (() -> Unit)? = if (busy || openingStore) null else ({
+                fun removeLink(folder: String, platform: String) {
+                    storeResult = null
+                    storeFolder = folder
+                    removingStore = platform
+                }
+                fun editableLink(folder: String, platform: String, id: String) = GamingEditableStoreLink(
+                    storeLinkLabel(platform, id), storeLabel(platform), { removeLink(folder, platform) },
+                )
+                val localLinks = game.localStoreLinks.orEmpty()
+                val url = (play as? Answer.Ok)?.fields?.get("store_url")?.text().orEmpty()
+                val openPage = url.takeIf(String::isNotBlank)?.let {
+                    gamingSourceLinkFact(
+                        title = "Open store page",
+                        tip = url,
+                        onActivate = if (busy || openingStore) null else ({
                             if (!openingStore) {
                                 openingStore = true
                                 openStoreError = null
@@ -2855,46 +2854,37 @@ private fun GamePage(
                                     }
                                 }
                             }
-                        })
-                        val link = gamingSourceLinkFact("Open store page", tip = url, onActivate = open)
-                        GamingDetailFactRow(link, onSelect = link.onActivate, useComposeFocus = true)
+                        }),
+                    )
+                }
+                gamingPageStoreLinks(
+                    reportedLinks = game.stores.distinctBy { it.platform to it.id }.filterNot { it in localLinks }
+                        .map { storeLinkLabel(it.platform, it.id) },
+                    editableLinks = localLinks.distinctBy { it.platform }.map { editableLink("", it.platform, it.id) },
+                    folderLinks = game.localStoreFolders.orEmpty().mapValues { (folder, links) ->
+                        links.distinctBy { it.platform }.map { editableLink(folder, it.platform, it.id) }
+                    },
+                    showFolders = showFolders,
+                    canAdd = !busy,
+                    canEdit = !busy && !savingStore,
+                    onOpenPage = openPage,
+                    onToggleFolders = { showFolders = !showFolders },
+                    onAdd = { folder ->
+                        storeResult = null
+                        storeFolder = folder
+                        storeDraft = ""
+                    },
+                    openStatus = {
                         if (openingStore) LoadingStatus("Opening store page…")
                         openStoreError?.let { AnswerMessage(it) }
-                    }
-                    TextButton(enabled = !busy, onClick = {
-                        storeResult = null
-                        storeFolder = ""
-                        storeDraft = ""
-                    }) { Text("Link a store page…") }
-                    if (storeDraft == null && removingStore == null) {
-                        storeResult?.let { AnswerMessage(it, storeSuccess) }
-                    }
-                }
-                val folderLinks = game.localStoreFolders.orEmpty()
-                if (folderLinks.isNotEmpty()) item {
-                    TextButton(onClick = { showFolders = !showFolders }) {
-                        Text(if (showFolders) "Hide folder store links" else "Show folder store links")
-                    }
-                }
-                if (showFolders) items(folderLinks.entries.toList(), key = { "store-folder:${it.key}" }) { (folder, links) ->
-                    Column {
-                        Text(folder)
-                        if (localFolders.none { it.path == folder }) LocalFolderActions(folder)
-                        TextButton(enabled = !busy && !savingStore, onClick = {
-                            storeResult = null
-                            storeFolder = folder
-                            storeDraft = ""
-                        }) { Text("Link a store page to this folder…") }
-                        links.distinctBy { it.platform }.forEach { link ->
-                            GamingDetailFactRow(gamingSourceLinkFact(storeLinkLabel(link.platform, link.id)))
-                            TextButton(enabled = !busy && !savingStore, onClick = {
-                                storeResult = null
-                                storeFolder = folder
-                                removingStore = link.platform
-                            }) { Text("Remove ${storeLabel(link.platform)} link…") }
+                    },
+                    editStatus = {
+                        if (storeDraft == null && removingStore == null) {
+                            storeResult?.let { AnswerMessage(it, storeSuccess) }
                         }
-                    }
-                }
+                    },
+                    folderActions = { folder -> if (localFolders.none { it.path == folder }) LocalFolderActions(folder) },
+                )
             }
         }
     }
