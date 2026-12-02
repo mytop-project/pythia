@@ -101,6 +101,7 @@ import dev.droidtop.shell.gamepad.gamingMetadataFacts
 import dev.droidtop.library.settings.ScreensaverContent
 import dev.droidtop.library.settings.ScreensaverLook
 import dev.droidtop.library.settings.ScreensaverMode
+import dev.droidtop.shell.gamepad.GamingIdleScreensaver
 import dev.droidtop.shell.gamepad.GamingIdleTimer
 import dev.droidtop.shell.gamepad.GamingScreensaver
 import dev.droidtop.shell.gamepad.GamingScreensaverSettings
@@ -756,18 +757,18 @@ internal fun LibraryScreen(
     val screensaverAllowed = windowFocused && connected && runningIds.isEmpty() && !shellMenuOpen &&
         launchPresentation == null && selected == null && !filteringLibrary && !sortingLibrary && !libraryOptionsOpen && !themedSearchOpen &&
         !managingCollections && (page == "Home" || page == "Library")
-    LaunchedEffect(screensaverAllowed, screensaverMode) {
-        if (!screensaverAllowed || screensaverMode == ScreensaverMode.OFF) {
-            screensaverShowing = false
-            return@LaunchedEffect
-        }
-        idleTimer.collectIdle(screensaverMode.idleSeconds) {
+    GamingIdleScreensaver(
+        timer = idleTimer,
+        mode = screensaverMode,
+        allowed = screensaverAllowed,
+        onIdle = {
             if (!screensaverShowing) {
                 screensaverSavedFocus = pageFocus.saveFocusedChild()
                 screensaverShowing = true
             }
-        }
-    }
+        },
+        onUnavailable = { screensaverShowing = false },
+    )
     val captureSystemView = systemViewSlide.running || (
         (page == "Home" || (page == "Library" && hasHomeGroup() && selected == null)) &&
             themeViews["system"]?.primaryListElement() != null &&
