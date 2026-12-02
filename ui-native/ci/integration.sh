@@ -50,9 +50,14 @@ trap stop_server EXIT
 
 if [ "$(uname -s)" = Linux ]; then
   echo "== Backend launch and running-state check"
-  launch_data=$(mktemp -d "$TMP/pythia-launch.XXXXXX")
-  PYTHIA_DATA_DIR="$launch_data" PYTHIA_DATADIR_OVERRIDE="$launch_data/datadir" \
+  (
+    launch_data=$(mktemp -d "$TMP/pythia-launch.XXXXXX")
+    trap 'rm -rf -- "$launch_data"' EXIT
+    export PYTHIA_DATA_DIR="$launch_data" PYTHIA_DATADIR_OVERRIDE="$launch_data/datadir"
+    export XDG_CONFIG_HOME="$launch_data/config" XDG_DATA_HOME="$launch_data/data"
+    export XDG_CACHE_HOME="$launch_data/cache" XDG_STATE_HOME="$launch_data/state"
     python -I "$ROOT/ui-native/ci/check_folder_launch.py" | tee "$OUT/folder-launch.txt"
+  )
 fi
 
 echo "== 1. no Pythia has run here"
