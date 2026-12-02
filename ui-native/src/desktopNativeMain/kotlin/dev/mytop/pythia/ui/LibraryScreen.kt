@@ -1799,7 +1799,11 @@ private fun GamePage(
                 if (launchStatusChecks > 0) {
                     refreshRunningStatus()
                     if (launchStatusChecks > 0 && --launchStatusChecks == 0) {
-                        val message = if (runningStatusError == null) "Launch requested. The game hasn’t appeared yet." else null
+                        val message = if (runningStatusError != null) null else {
+                            val via = pendingLaunch?.fields?.get("via")?.text()
+                            if (via == "steam") "Launch requested in Steam. The game hasn’t appeared yet."
+                            else "Launch requested. The game hasn’t appeared yet."
+                        }
                         finishLaunchCheck(message)
                     }
                 }
@@ -1942,7 +1946,8 @@ private fun GamePage(
                 if (launched is Answer.Ok) {
                     if (playing) {
                         pendingLaunch = launched
-                        launchStatusChecks = 5
+                        // Steam may be starting its client or preparing the game before it reports an active app.
+                        launchStatusChecks = if (launchFields?.get("via")?.text() == "steam") 15 else 5
                     }
                     connection.refreshGames()
                     reload()
