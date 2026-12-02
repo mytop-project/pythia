@@ -8,6 +8,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -169,18 +170,18 @@ class PythiaConnection(
         retry.trySend(Unit)
     }
 
-    private suspend fun run() {
+    private suspend fun run(): Unit = coroutineScope {
         _state.value = PythiaState.Connecting
         while (true) {
             val ended = CompletableDeferred<String>()
-            when (val opened = BackendChannel.open(scope, where) { ended.complete(it) }) {
+            when (val opened = BackendChannel.open(this, where) { ended.complete(it) }) {
                 is Opened.Down -> _state.value = PythiaState.Unavailable(opened.reason)
                 is Opened.Up -> {
                     // Events describe one backend session. Keep the sequence monotonic for UI consumers.
                     _events.value = emptyList()
                     val current = PythiaBackend(opened.channel)
                     backend = current
-                    val collecting = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    val collecting = launch(start = CoroutineStart.UNDISPATCHED) {
                         current.events.collect { e ->
                             val event = LoggedEvent(++counter, e.name, eventPreview(e.args))
                             _events.update { listOf(event) + it.take(MAX_EVENTS - 1) }
@@ -200,11 +201,11 @@ class PythiaConnection(
                     var readingInfo: Job? = null
                     try {
                         _state.value = PythiaState.Ready(opened.hello, null, generation = ++generation)
-                        refreshing = scope.launch {
+                        refreshing = launch {
                             updateGames(current)
                             for (ignored in refresh) updateGames(current)
                         }
-                        readingInfo = scope.launch {
+                        readingInfo = launch {
                             val info = current.getSystemInfo()
                             if (backend === current) _state.update { state ->
                                 if (state is PythiaState.Ready) state.copy(systemInfo = info) else state
