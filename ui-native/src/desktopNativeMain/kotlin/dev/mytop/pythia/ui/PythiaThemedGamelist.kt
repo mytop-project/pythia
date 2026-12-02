@@ -22,6 +22,9 @@ import dev.droidtop.library.theme.EsDeThemeElement
 import dev.droidtop.library.theme.pathOrNull
 import dev.droidtop.library.theme.strOrNull
 import dev.droidtop.shell.gamepad.requestFocusWhenAttached
+import dev.droidtop.shell.gamepad.input.GamepadAction
+import dev.droidtop.shell.gamepad.input.PadCadence
+import dev.droidtop.shell.gamepad.input.onPad
 import dev.droidtop.shell.gamepad.theme.EsDePrimaryEntry
 import dev.droidtop.shell.gamepad.theme.EsDePrimaryImage
 import dev.droidtop.shell.gamepad.theme.EsDePrimaryList
@@ -40,6 +43,8 @@ internal fun PythiaThemedGamelist(
     onFocusRestored: () -> Unit,
     onFocusGame: (String?) -> Unit,
     onOpenGame: (String) -> Unit,
+    onStepSystem: (Int) -> Boolean,
+    focusOnOpen: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val assets by produceState(GamelistThemeAssets(), element) {
@@ -91,7 +96,15 @@ internal fun PythiaThemedGamelist(
         val initialIndex = ids.indexOf(restoreFocus ?: initialGame).coerceAtLeast(0)
         var cursor by remember { mutableStateOf(initialIndex) }
         var hasFocus by remember { mutableStateOf(false) }
-        BoxWithConstraints(modifier.fillMaxSize()) {
+        BoxWithConstraints(
+            modifier.fillMaxSize().onPad(cadence = PadCadence.THEMED_LIST, mapAction = { it.gamingAction() }) { press ->
+                when (press.action) {
+                    GamepadAction.LEFT -> onStepSystem(-1)
+                    GamepadAction.RIGHT -> onStepSystem(1)
+                    else -> false
+                }
+            },
+        ) {
             EsDePrimaryList(
                 element = element,
                 items = items,
@@ -127,10 +140,9 @@ internal fun PythiaThemedGamelist(
             }
         }
         LaunchedEffect(focus, restoreFocus) {
-            if (restoreFocus != null && restoreFocus in ids) {
-                requestFocusWhenAttached(focus, "Themed game list")
-                onFocusRestored()
-            }
+            val restoring = restoreFocus != null && restoreFocus in ids
+            if (focusOnOpen || restoring) requestFocusWhenAttached(focus, "Themed game list")
+            if (restoring) onFocusRestored()
         }
     }
 }

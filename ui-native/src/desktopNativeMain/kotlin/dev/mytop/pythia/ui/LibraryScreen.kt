@@ -72,6 +72,7 @@ import dev.droidtop.shell.gamepad.GamingLaunchOverlay
 import dev.droidtop.shell.gamepad.GamingSection
 import dev.droidtop.shell.gamepad.ShellBackStack
 import dev.droidtop.shell.gamepad.ShellPlace
+import dev.droidtop.shell.gamepad.adjacentGamingGroup
 import dev.droidtop.shell.gamepad.Space
 import dev.droidtop.shell.gamepad.ShellChip
 import dev.droidtop.shell.gamepad.rememberGridPad
@@ -367,6 +368,23 @@ internal fun LibraryScreen(
         }
     }
     var launchPresentation by remember(connection, selected) { mutableStateOf<LaunchPresentation?>(null) }
+    val homeSystems = remember(libraryCards) {
+        libraryCards.orEmpty().flatMap { it.systems }
+            .filter(String::isNotBlank).distinct().sortedBy(String::lowercase)
+    }
+    val homeSystemGroups = remember(homeSystems) { (listOf(null) + homeSystems).map(::systemGroup) }
+    fun stepSystem(direction: Int): Boolean {
+        if (navigationOpen || quickMenuOpen || !hasHomeGroup()) return false
+        val current = gamingNav.groupKey ?: return false
+        val next = adjacentGamingGroup(homeSystemGroups, current, direction) ?: return false
+        clearLibraryFilters()
+        systemFilter = next.takeIf { it.startsWith("system:") }?.removePrefix("system:")
+        gamingNav.openGroup(next)
+        returnFocus = gamingNav.focusHere
+        focusedLibraryGame = null
+        focusedLibraryCoordinates = null
+        return true
+    }
     val libraryPrimary = themeViews["gamelist"]?.primaryListElement()
     Box(Modifier.fillMaxSize().gamingLaunchInput(
         showing = launchPresentation != null,
@@ -519,15 +537,11 @@ internal fun LibraryScreen(
                         is PythiaState.Ready -> when (screenKey) {
                             "Home" -> {
                                 val games = s.games
-                                val systems = remember(libraryCards) {
-                                    libraryCards.orEmpty().flatMap { it.systems }
-                                        .filter(String::isNotBlank).distinct().sortedBy(String::lowercase)
-                                }
                                 if (games is TypedAnswer.Other) {
                                     AnswerMessage(games.answer)
                                     TextButton(onClick = connection::refreshGames) { Text("Retry loading games") }
                                 } else if (homePrimary != null && libraryCards != null) {
-                                    key(systems) {
+                                    key(homeSystems) {
                                         PythiaThemedHome(
                                             primary = homePrimary,
                                             connection = connection,
@@ -535,7 +549,7 @@ internal fun LibraryScreen(
                                             rootLayers = themeLayers,
                                             rootSelectors = themeViews["system"]?.gameSelectorSpecs().orEmpty(),
                                             menuOpen = shellMenuOpen,
-                                            systems = systems,
+                                            systems = homeSystems,
                                             systemNames = systemNames,
                                             themeSource = themeSource,
                                             currentSystem = gamingNav.focusIn(homePlace)?.takeIf { it.startsWith("system:") }
@@ -814,20 +828,25 @@ internal fun LibraryScreen(
                                                 },
                                             )
                                         } else if (libraryPrimary != null) {
-                                            PythiaThemedGamelist(
-                                                element = libraryPrimary,
-                                                connection = connection,
-                                                games = games,
-                                                initialGame = focusedLibraryGame,
-                                                restoreFocus = returnFocus,
-                                                onFocusRestored = { returnFocus = null },
-                                                onFocusGame = {
-                                                    focusedLibraryGame = it
-                                                    focusedLibraryCoordinates = null
-                                                },
-                                                onOpenGame = { openLibraryGame(it, null, playNow = false) },
-                                                modifier = Modifier.weight(1f),
-                                            )
+                                            key(gamingNav.groupKey) {
+                                                PythiaThemedGamelist(
+                                                    element = libraryPrimary,
+                                                    connection = connection,
+                                                    games = games,
+                                                    initialGame = focusedLibraryGame,
+                                                    restoreFocus = returnFocus,
+                                                    onFocusRestored = { returnFocus = null },
+                                                    onFocusGame = {
+                                                        focusedLibraryGame = it
+                                                        focusedLibraryCoordinates = null
+                                                        if (it != null && hasHomeGroup()) gamingNav.rememberFocus(it)
+                                                    },
+                                                    onOpenGame = { openLibraryGame(it, null, playNow = false) },
+                                                    onStepSystem = ::stepSystem,
+                                                    focusOnOpen = hasHomeGroup(),
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                            }
                                         } else {
                                             GamingLibraryGrid(
                                                 entries = games,
