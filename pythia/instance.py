@@ -22,7 +22,7 @@ import tempfile
 import threading
 import time
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager
 from multiprocessing.connection import Client, Listener
 from pathlib import Path
 
@@ -52,12 +52,17 @@ def key_path() -> Path:
 
 
 @contextmanager
-def _unix_lock(path: Path) -> Iterator[None]:
-    import fcntl  # noqa: PLC0415 -- only available on Unix
-
+def _startup_lock(path: Path) -> Iterator[None]:
     fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
+        if os.name == "nt":
+            import msvcrt  # noqa: PLC0415 -- only available on Windows
+
+            msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl  # noqa: PLC0415 -- only available on Unix
+
+            fcntl.flock(fd, fcntl.LOCK_EX)
         yield
     finally:
         os.close(fd)
@@ -78,8 +83,7 @@ def _key(create: bool) -> bytes | None:
     if existing is not None or not create:
         return existing
     path.parent.mkdir(parents=True, exist_ok=True)
-    lock = nullcontext() if os.name == "nt" else _unix_lock(path.with_suffix(".key.lock"))
-    with lock:
+    with _startup_lock(path.with_suffix(".key.lock")):
         existing = _read_key(path)
         if existing is not None:
             return existing
@@ -110,11 +114,13 @@ class Instance:
 
     def start(self) -> bool:
         """Starts listening; False when another Pythia already does (this one should not run)."""
+        # Serialize the check for an existing listener and starting a new one.
         if os.name == "nt":
-            return self._start_listener()
-
-        # Serialize the stale-socket check and bind among simultaneous launches.
-        with _unix_lock(Path(f"{self._where}.lock")):
+            lock_path = key_path().with_name("instance.listener.lock")
+            lock_path.parent.mkdir(parents=True, exist_ok=True)
+        else:
+            lock_path = Path(f"{self._where}.lock")
+        with _startup_lock(lock_path):
             return self._start_listener()
 
     def _start_listener(self) -> bool:
