@@ -69,9 +69,9 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
     var storeFilter by remember { mutableStateOf<String?>(null) }
     var runnerFilter by remember { mutableStateOf<String?>(null) }
     var collectionFilter by remember(connection) { mutableStateOf<String?>(null) }
-    var collections by remember(connection, connected) { mutableStateOf(emptyList<JsonObject>()) }
-    var collectionError by remember(connection, connected) { mutableStateOf<Answer?>(null) }
-    var loadingCollections by remember(connection, connected) { mutableStateOf(true) }
+    var collections by remember(connection, backendGeneration) { mutableStateOf(emptyList<JsonObject>()) }
+    var collectionError by remember(connection, backendGeneration) { mutableStateOf<Answer?>(null) }
+    var loadingCollections by remember(connection, backendGeneration) { mutableStateOf(true) }
     var collectionRefresh by remember(connection) { mutableIntStateOf(0) }
     var managingCollections by remember(connection, connected) { mutableStateOf(false) }
     var sort by remember { mutableStateOf(LibrarySort.Title) }
@@ -482,8 +482,10 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
         }
     }
     if (connected && managingCollections) {
-        ManageCollectionsDialog(connection, collections, collectionError, loadingCollections, onRefresh = refreshCollections) {
-            managingCollections = false
+        key(backendGeneration) {
+            ManageCollectionsDialog(connection, backendGeneration, collections, collectionError, loadingCollections, onRefresh = refreshCollections) {
+                managingCollections = false
+            }
         }
     }
 }

@@ -16,6 +16,7 @@ import kotlinx.serialization.json.JsonPrimitive
 @Composable
 internal fun ManageCollectionsDialog(
     connection: PythiaConnection,
+    backendGeneration: Long?,
     collections: List<JsonObject>,
     loadError: Answer?,
     loading: Boolean,
@@ -109,11 +110,11 @@ internal fun ManageCollectionsDialog(
         confirmButton = {
             when {
                 deleting && target != null -> TextButton(enabled = !saving, onClick = {
-                    save { connection.call { deleteCollection(target.first).asAnswer() } }
+                    save { connection.callForGeneration(backendGeneration) { deleteCollection(target.first).asAnswer() } }
                 }) { Text("Delete collection") }
                 name != null -> TextButton(enabled = !saving && name.isNotBlank(), onClick = {
                     save {
-                        connection.call {
+                        connection.callForGeneration(backendGeneration) {
                             if (target == null) createCollection(name.trim()).asAnswer()
                             else renameCollection(target.first, name.trim()).asAnswer()
                         }
