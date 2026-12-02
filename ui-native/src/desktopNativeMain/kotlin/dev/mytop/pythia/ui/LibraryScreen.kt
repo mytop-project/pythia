@@ -68,6 +68,7 @@ import dev.droidtop.shell.gamepad.HelpRowClaim
 import dev.droidtop.shell.gamepad.HelpRowOwner
 import dev.droidtop.shell.gamepad.gamingLaunchInput
 import dev.droidtop.shell.gamepad.GamingLaunchScreen
+import dev.droidtop.shell.gamepad.GamingLaunchOverlay
 import dev.droidtop.shell.gamepad.GamingSection
 import dev.droidtop.shell.gamepad.ShellBackStack
 import dev.droidtop.shell.gamepad.Space
@@ -362,6 +363,7 @@ internal fun LibraryScreen(
         }
     }
     var launchPresentation by remember(connection, selected) { mutableStateOf<LaunchPresentation?>(null) }
+    val libraryPrimary = themeViews["gamelist"]?.primaryListElement()
     Box(Modifier.fillMaxSize().gamingLaunchInput(
         showing = launchPresentation != null,
         isBack = { event ->
@@ -374,6 +376,12 @@ internal fun LibraryScreen(
         when (press.action) {
             GamepadAction.START, GamepadAction.R2 ->
                 return@onPad shellMenus.handle(press.action, quickAvailable = connected)
+            GamepadAction.X -> {
+                if (page != "Library" || selected != null || libraryPrimary == null) return@onPad false
+                val game = libraryCards?.firstOrNull { it.id == focusedLibraryGame && it.installed }
+                    ?: return@onPad false
+                openLibraryGame(game.id, null, playNow = true)
+            }
             GamepadAction.B, GamepadAction.BACK -> when {
                 selected != null -> goBackFromDetail()
                 page == "Library" && libraryFromThemedHome -> {
@@ -393,7 +401,6 @@ internal fun LibraryScreen(
             else -> null
         }
         val homePrimary = themeViews["system"]?.primaryListElement()
-        val libraryPrimary = themeViews["gamelist"]?.primaryListElement()
         val themedHome = page == "Home" && homePrimary != null && libraryCards != null &&
             readyGames !is TypedAnswer.Other && connected
         val themeLayers = themeView?.let(themeBackdrops::get).orEmpty()
@@ -568,31 +575,11 @@ internal fun LibraryScreen(
                                 val artworkRoles = remember(libraryCards, gameId) {
                                     libraryCards?.firstOrNull { it.id == gameId }?.art.orEmpty()
                                 }
-                                val launch = launchPresentation
                                 GamingDetailSurface(
                                     from = detailOrigin,
                                     leaving = leavingDetail,
                                     onLeft = ::closeGame,
                                     screenOrigin = { it.positionInRoot() },
-                                    launchContent = if (launch == null) null else {
-                                        {
-                                            GamingLaunchScreen(
-                                                id = gameId,
-                                                title = launch.title,
-                                                via = launch.runnerName,
-                                                origin = launch.origin,
-                                                screenOrigin = { it.positionInRoot() },
-                                                artwork = { modifier, scale ->
-                                                    if ("cover" in artworkRoles) GameCover(
-                                                        connection,
-                                                        gameId,
-                                                        imageModifier = modifier,
-                                                        contentScale = scale,
-                                                    )
-                                                },
-                                            )
-                                        }
-                                    },
                                 ) {
                                     GamePage(connection, gameId, artworkRoles,
                                         playOnOpen = pendingPlayId == gameId && !leavingDetail,
@@ -1062,6 +1049,25 @@ internal fun LibraryScreen(
                     )
                     else -> Unit
                 }
+            }
+        }
+        launchPresentation?.let { launch ->
+            val gameId = selected ?: return@let
+            val artwork = libraryCards?.firstOrNull { it.id == gameId }?.art.orEmpty()
+            val artworkRole = listOf("background", "cover").firstOrNull { it in artwork }
+            GamingLaunchOverlay {
+                GamingLaunchScreen(
+                    id = gameId,
+                    title = launch.title,
+                    via = launch.runnerName,
+                    origin = launch.origin,
+                    screenOrigin = { it.positionInRoot() },
+                    artwork = { modifier, scale ->
+                        if (artworkRole != null) {
+                            GameCover(connection, gameId, role = artworkRole, imageModifier = modifier, contentScale = scale)
+                        }
+                    },
+                )
             }
         }
     }
