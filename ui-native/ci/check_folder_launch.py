@@ -2,7 +2,11 @@
 
 import os
 from pathlib import Path
-from queue import Queue
+from time import monotonic, sleep
+
+from pythia import instance
+from pythia.ipc import host
+from pythia.ipc.client import Client
 
 from pythia.database.games import save_entry_and_sync_cache
 from pythia.database.schema import syncdb
@@ -26,30 +30,46 @@ def main() -> None:
             "versions": [{"version": "1", "variants": [{"id": "launch-fixture-variant", "path": str(game_dir)}]}],
         }
     )
-    backend = Backend()
-    answers: Queue = Queue()
-    started: Queue = Queue()
-    stopped: Queue = Queue()
-    backend.asyncResult.connect(answers.put)
-    backend.gameStarted.connect(started.put)
-    backend.gameStopped.connect(stopped.put)
+    address = str(game_dir.parent / "launch.sock")
+    server = host.start(Backend(), where=address)
+    assert server is not None, "Pythia did not start its backend channel"
+    try:
+        with Client(instance.channel_key(), where=address) as client:
+            check_launch(client, game_id)
+    finally:
+        server.stop()
+    print("Pythia discovered, launched, tracked and stopped the Linux folder fixture over its backend channel.")
 
-    assert [card["id"] for card in backend.get_games()["games"]] == [game_id]
-    pending = backend.get_play_state(game_id)
-    ready = answers.get(timeout=5)
-    assert ready["request"] == pending["request"] and ready["primary"]["enabled"], ready
+
+def check_launch(client: Client, game_id: str) -> None:
+    assert client.hello["status"] == "ok", client.hello
+    games = client.call("get_games")
+    assert [card["id"] for card in games["games"]] == [game_id], games
+    ready = client.call("get_play_state", [game_id])
+    assert ready["status"] == "ok" and ready["primary"]["enabled"], ready
 
     try:
-        launched = backend.play_game(game_id)
+        launched = client.call("play_game", [game_id])
         assert launched["status"] == "ok" and launched["via"] == "folder", launched
-        assert started.get(timeout=5)["game_id"] == game_id
-        assert [game["game_id"] for game in backend.get_running_games()["games"]] == [game_id]
+        running = client.call("get_running_games")
+        assert [game["game_id"] for game in running["games"]] == [game_id], running
     finally:
-        quit_result = backend.quit_game(game_id)
+        quit_result = client.call("quit_game", [game_id])
     assert quit_result["status"] == "ok", quit_result
-    assert stopped.get(timeout=10)["game_id"] == game_id
-    assert not backend.get_running_games()["games"]
-    print("Pythia discovered, launched, tracked and stopped the Linux folder fixture.")
+
+    deadline = monotonic() + 10
+    while monotonic() < deadline:
+        running = client.call("get_running_games")
+        assert running["status"] == "ok", running
+        events = {
+            event["event"]
+            for event in client.events
+            if event["event"] in {"gameStarted", "gameStopped"} and event["args"][0]["game_id"] == game_id
+        }
+        if not running["games"] and events == {"gameStarted", "gameStopped"}:
+            return
+        sleep(0.1)
+    raise AssertionError("The launched game did not clear from the running list and publish both lifecycle events.")
 
 
 if __name__ == "__main__":
