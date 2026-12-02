@@ -115,7 +115,7 @@ internal fun DevicesPage(
         }
         retryingDevices = true
         val requestedRefresh = deviceRefresh
-        val snapshot = connection.call { getHandhelds() }
+        val snapshot = connection.callForGeneration(backendGeneration) { getHandhelds() }
         devicesError = snapshot.takeUnless { it is Answer.Ok }
         if (snapshot is Answer.Ok) {
             devices = snapshot
@@ -417,7 +417,7 @@ internal fun DevicesPage(
                         deviceChangeResult = null
                         scope.launch {
                             try {
-                                val answer = connection.call { if (key == "launch") setHandheldLaunch(id, !on) else setDeviceOffer(id, key, !on) }
+                                val answer = connection.callForGeneration(backendGeneration) { if (key == "launch") setHandheldLaunch(id, !on) else setDeviceOffer(id, key, !on) }
                                 deviceChangeResult = id to answer
                                 if (answer is Answer.Ok) {
                                     sharingRefresh = ++deviceRefresh
@@ -505,7 +505,7 @@ internal fun DevicesPage(
                     forgetError = null
                     scope.launch {
                         try {
-                            val answer = connection.call { forgetHandheld(deviceId) }
+                            val answer = connection.callForGeneration(backendGeneration) { forgetHandheld(deviceId) }
                             if (answer is Answer.Ok) {
                                 forgetting = null
                                 deviceRefresh++

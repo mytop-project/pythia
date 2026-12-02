@@ -100,6 +100,14 @@ class PythiaConnection(
         return if (backend === current) answer else Answer.Unavailable("The Pythia connection changed before the result could be confirmed.")
     }
 
+    /** Dispatch an action only to the connection that supplied its UI state. */
+    suspend fun callForGeneration(expected: Long?, action: suspend PythiaBackend.() -> Answer): Answer {
+        if (expected == null || (_state.value as? PythiaState.Ready)?.generation != expected) {
+            return Answer.Unavailable("The Pythia connection changed. Refresh and try again.")
+        }
+        return call(action)
+    }
+
     /** Own an offer through startup, polling and withdrawal, serializing rapid page/mode changes. */
     suspend fun withPairingSession(compare: Boolean, body: suspend PythiaSession.(Answer) -> Unit): Boolean = pairing.run(
         start = { session -> session.call { if (compare) startPairOffer() else showPairingCode() } },
