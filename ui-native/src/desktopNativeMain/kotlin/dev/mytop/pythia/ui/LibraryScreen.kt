@@ -124,6 +124,7 @@ import dev.droidtop.shell.gamepad.pc.GamingPageStatus
 import dev.droidtop.shell.gamepad.pc.GamingPageStatusRow
 import dev.droidtop.shell.gamepad.pc.gamingPageReadiness
 import dev.droidtop.shell.gamepad.pc.PageStatusTone
+import dev.droidtop.shell.gamepad.pc.GAMING_PAGE_ACTIONS_KEY
 import dev.droidtop.shell.gamepad.pc.GamingPageList
 import dev.droidtop.shell.gamepad.pc.gamingPageChrome
 import dev.droidtop.shell.gamepad.pc.GamingPageActions
@@ -1976,7 +1977,25 @@ private fun GamePage(
         val requester = menuReturnFocus
         if (requester != null && !menuOrDialogOpen && !busy) {
             androidx.compose.runtime.withFrameNanos { }
-            val target = if (requester === playFocus && !playAvailable) optionsFocus else requester
+            val target = when {
+                detail !is TypedAnswer.Ok -> backFocus
+                requester === playFocus && !playAvailable -> optionsFocus
+                else -> requester
+            }
+            val coordinates = when (target) {
+                playFocus -> playCoordinates
+                runWithFocus -> runWithCoordinates
+                optionsFocus -> optionsCoordinates
+                else -> null
+            }
+            if (target !== backFocus && coordinates.visibleMenuAnchor() == null) {
+                val visibleBand = detailPageState.layoutInfo.visibleItemsInfo
+                    .firstOrNull { it.key == GAMING_PAGE_ACTIONS_KEY }
+                // The desktop page starts with Back and the shared artwork item before the action band.
+                detailPageState.scrollToItem(visibleBand?.index ?: 2)
+            } else if (target === backFocus) {
+                detailPageState.scrollToItem(0)
+            }
             requestFocusWhenAttached(target, "Game page action")
             menuReturnFocus = null
         }
