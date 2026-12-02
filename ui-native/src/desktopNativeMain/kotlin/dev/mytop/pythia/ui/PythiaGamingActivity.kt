@@ -15,7 +15,11 @@ import kotlinx.serialization.json.JsonObject
 
 @Composable
 internal fun PythiaGamingActivity(connection: PythiaConnection, openActivity: () -> Unit) {
-    val active = rememberPythiaActiveJobs(connection)
+    PythiaGamingActivity(rememberPythiaActiveJobs(connection), openActivity)
+}
+
+@Composable
+internal fun PythiaGamingActivity(active: List<JsonObject>, openActivity: () -> Unit) {
     val job = active.firstOrNull() ?: return
     val title = job.pythiaJobTitle()
     val description = if (active.size > 1) "$title, ${active.size} running jobs" else title
