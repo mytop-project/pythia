@@ -210,6 +210,7 @@ fun main(args: Array<String>) {
                                 onLibraryFiltersRendered = if (keyboardSmoke) ({ smokeFiltersReady = true }) else null,
                                 themeBackdrops = theme?.backdrops.orEmpty(),
                                 themeViews = theme?.views.orEmpty(),
+                                themeTransitions = theme?.transitions.orEmpty(),
                                 themeSource = loadedTheme?.takeIf { it.path == effectiveThemeFile }?.let {
                                     PythiaThemeSource(it.path, it.ratio)
                                 },

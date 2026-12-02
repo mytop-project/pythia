@@ -1,5 +1,7 @@
 package dev.mytop.pythia.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -11,10 +13,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontFamily
+import dev.droidtop.library.theme.boolOrNull
 import dev.droidtop.library.theme.EsDeThemeElement
+import dev.droidtop.library.theme.EsDeTransitionAnimation
 import dev.droidtop.library.theme.EsDeSystemSlide
 import dev.droidtop.library.theme.strOrNull
 import dev.droidtop.library.theme.systemLogoPaths
@@ -29,6 +34,7 @@ import dev.droidtop.shell.gamepad.theme.GameSelector
 import dev.droidtop.shell.gamepad.theme.gameSelectorSpecs
 import dev.droidtop.shell.gamepad.theme.EsDeSystemLayer
 import dev.droidtop.shell.gamepad.theme.EsDeViewLayer
+import dev.droidtop.shell.gamepad.theme.rememberEsDeSystemFade
 import dev.mytop.pythia.ui.backend.Card
 import dev.droidtop.shell.gamepad.theme.EsDePrimaryImage
 import kotlinx.coroutines.Dispatchers
@@ -45,6 +51,7 @@ internal fun PythiaThemedHome(
     systems: List<String>,
     systemNames: Map<String, String>,
     themeSource: PythiaThemeSource?,
+    systemTransition: EsDeTransitionAnimation,
     currentSystem: String?,
     onFocusSystem: (String?) -> Unit,
     onOpenSystem: (String?) -> Unit,
@@ -100,6 +107,7 @@ internal fun PythiaThemedHome(
     }
     val focus = remember { FocusRequester() }
     val initialIndex = systemsWithAllGames.indexOf(currentSystem).coerceAtLeast(0)
+    val fade = rememberEsDeSystemFade(initialIndex, systemTransition)
     val camera = remember { mutableFloatStateOf(initialIndex.toFloat()) }
     val onFocus: (Int) -> Unit = { index ->
         if (primary.type != "carousel") camera.floatValue = index.toFloat()
@@ -132,8 +140,9 @@ internal fun PythiaThemedHome(
     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
         val width = maxWidth
         val height = maxHeight
+        val fadeAbovePrimary = primary.boolOrNull("fadeAbovePrimary") == true
         val drawPass: @Composable (EsDeViewLayer) -> Unit = { pass ->
-            EsDeSystemLayer(camera, items.size) { index, displacement ->
+            val drawSystem: @Composable (Int, () -> Float) -> Unit = { index, displacement ->
                 val system = systemsWithAllGames[index]
                 val layers = assets.systems[system]?.layers ?: rootLayers
                 val passLayers = remember(layers, pass) { layers.filter { it.pass == pass } }
@@ -145,14 +154,23 @@ internal fun PythiaThemedHome(
                     PythiaThemeBackdrop(
                         passLayers, width, height, connection, selections.getValue(system), menuOpen, context,
                         modifier = Modifier.graphicsLayer {
+                            if (pass == EsDeViewLayer.ABOVE_PRIMARY && fadeAbovePrimary) alpha = 1f - fade.opacity.value
                             if (slideHorizontal) translationX = displacement() * size.width
                             else translationY = displacement() * size.height
                         },
                     )
                 }
             }
+            if (systemTransition == EsDeTransitionAnimation.SLIDE) {
+                EsDeSystemLayer(camera, items.size, render = drawSystem)
+            } else {
+                drawSystem(fade.elementIndex.coerceIn(items.indices)) { 0f }
+            }
         }
         drawPass(EsDeViewLayer.BELOW_PRIMARY)
+        if (systemTransition == EsDeTransitionAnimation.FADE) {
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = fade.opacity.value }.background(Color.Black))
+        }
         EsDePrimaryList(
             element = primary,
             items = items,
@@ -167,7 +185,7 @@ internal fun PythiaThemedHome(
             image = image,
         )
         drawPass(EsDeViewLayer.ABOVE_PRIMARY)
-        val focusedLayers = assets.systems[systemsWithAllGames[initialIndex]]?.layers ?: rootLayers
+        val focusedLayers = assets.systems[systemsWithAllGames[fade.elementIndex.coerceIn(items.indices)]]?.layers ?: rootLayers
         val windowLayers = remember(focusedLayers) { focusedLayers.filter { it.pass == EsDeViewLayer.WINDOW } }
         PythiaThemeWindow(windowLayers, width, height, menuOpen)
         LaunchedEffect(focus) { requestFocusWhenAttached(focus, "Themed Home system list") }

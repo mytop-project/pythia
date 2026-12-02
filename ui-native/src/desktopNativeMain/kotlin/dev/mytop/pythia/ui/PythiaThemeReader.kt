@@ -67,6 +67,9 @@ import dev.droidtop.library.theme.primaryListElement
 import dev.droidtop.library.theme.uintOrNull
 import dev.droidtop.library.theme.strOrNull
 import dev.droidtop.library.theme.EsDeThemeReader
+import dev.droidtop.library.theme.EsDeTransitionAnimation
+import dev.droidtop.library.theme.EsDeViewTransition
+import dev.droidtop.library.theme.esDeTransitionAnimations
 import dev.droidtop.library.theme.EsDeThemeValue
 import dev.droidtop.library.theme.EsDeXmlCursor
 import dev.droidtop.library.theme.EsDeXmlEvent
@@ -114,6 +117,7 @@ internal data class PythiaThemeAppearance(
     val typography: Typography,
     val backdrops: Map<String, List<ThemeBackdropLayer>>,
     val views: Map<String, EsDeThemeView>,
+    val transitions: Map<EsDeViewTransition, EsDeTransitionAnimation>,
 )
 
 internal fun loadPythiaThemeAppearance(path: String, aspectRatio: Float?): PythiaThemeAppearance {
@@ -146,7 +150,13 @@ internal fun loadPythiaThemeAppearance(path: String, aspectRatio: Float?): Pythi
             },
         )
     }
-    return PythiaThemeAppearance(palette, texture, typography, backdrops, theme.views)
+    val capabilities = ThemeFile(path).parent.resolve("capabilities.xml").takeIf { it.isFile }
+        ?.let { EsDeThemeReader(::openXml) { "en" to "US" }.parseCapabilities(it) }
+    val transitions = esDeTransitionAnimations(
+        profiles = capabilities?.transitions.orEmpty(),
+        suppressedProfiles = capabilities?.suppressedTransitionProfiles.orEmpty(),
+    )
+    return PythiaThemeAppearance(palette, texture, typography, backdrops, theme.views, transitions)
 }
 
 internal fun loadPythiaThemeLayers(

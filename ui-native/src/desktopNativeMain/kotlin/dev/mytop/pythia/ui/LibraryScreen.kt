@@ -1,6 +1,8 @@
 package dev.mytop.pythia.ui
 
 import dev.droidtop.library.theme.EsDeThemeView
+import dev.droidtop.library.theme.EsDeTransitionAnimation
+import dev.droidtop.library.theme.EsDeViewTransition
 import dev.droidtop.library.theme.primaryListElement
 import dev.droidtop.library.theme.strOrNull
 import dev.droidtop.shell.gamepad.theme.helpRowSlot
@@ -160,6 +162,7 @@ internal fun LibraryScreen(
     themeBackdrops: Map<String, List<ThemeBackdropLayer>> = emptyMap(),
     themeViews: Map<String, EsDeThemeView> = emptyMap(),
     themeSource: PythiaThemeSource? = null,
+    themeTransitions: Map<EsDeViewTransition, EsDeTransitionAnimation> = emptyMap(),
     selectedThemeFile: String? = null,
     selectThemeFile: (suspend (String?) -> Answer)? = null,
 ) {
@@ -848,6 +851,8 @@ internal fun LibraryScreen(
                                             systems = homeSystems,
                                             systemNames = systemNames,
                                             themeSource = themeSource,
+                                            systemTransition = themeTransitions[EsDeViewTransition.SYSTEM_TO_SYSTEM]
+                                                ?: EsDeTransitionAnimation.INSTANT,
                                             currentSystem = gamingNav.focusIn(homePlace)?.takeIf { it.startsWith("system:") }
                                                 ?.removePrefix("system:"),
                                             onFocusSystem = { gamingNav.rememberFocus(systemGroup(it)) },
