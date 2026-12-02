@@ -21,7 +21,7 @@ internal fun probeLaunch(gameId: String, steam: Boolean = false): Int = runBlock
     val connection = PythiaConnection(this)
     try {
         val expectedLauncher = if (steam) "steam" else "folder"
-        withTimeout(if (steam) 90_000 else 30_000) {
+        val launchedAppId = withTimeout(if (steam) 90_000 else 30_000) {
             connection.start()
             val ready = connection.state.first { it is PythiaState.Ready && it.games is TypedAnswer.Ok } as PythiaState.Ready
             val games = ready.games as? TypedAnswer.Ok
@@ -34,19 +34,27 @@ internal fun probeLaunch(gameId: String, steam: Boolean = false): Int = runBlock
                 "Game $gameId is not configured to launch through $expectedLauncher."
             }
 
-            suspend fun gameRunning(): Boolean {
+            suspend fun gameRunning(requireSteam: Boolean = false): Boolean {
                 val running = connection.runningGames()
                 check(running is TypedAnswer.Ok) { "Pythia could not read the running games: $running" }
-                return running.value.games.any { it.gameId == gameId }
+                return running.value.games.any {
+                    it.gameId == gameId && (!requireSteam || (it.via == "steam" && !it.quittable))
+                }
             }
 
+            val appId = if (steam) {
+                primary?.get("appid")?.text()?.takeIf { id -> id.toLongOrNull()?.let { it > 0 } == true }
+                    ?: error("Pythia did not report a usable Steam app ID for $gameId.")
+            } else null
             check(!gameRunning()) { "Game $gameId was already running before the probe." }
             val answer = PythiaGameLauncher(connection).launch(gameId)
             check(answer is Answer.Ok) { "Pythia refused the launch: $answer" }
-            if (steam) {
-                check(answer.fields["via"]?.text() == "steam") { "The launch did not report a Steam handoff." }
-                withTimeout(60_000) { while (!gameRunning()) delay(500) }
-                return@withTimeout
+            if (appId != null) {
+                check(answer.fields["via"]?.text() == "steam" &&
+                    answer.fields["url"]?.text() == "steam://rungameid/$appId"
+                ) { "The launch did not report a Steam play handoff for app $appId." }
+                withTimeout(60_000) { while (!gameRunning(requireSteam = true)) delay(500) }
+                return@withTimeout appId
             }
             var failure: Throwable? = null
             try {
@@ -71,8 +79,9 @@ internal fun probeLaunch(gameId: String, steam: Boolean = false): Int = runBlock
                 }
             }
             while (gameRunning()) delay(100)
+            null
         }
-        if (steam) println("probe-launch: Steam game $gameId is running")
+        if (launchedAppId != null) println("probe-launch: Steam app $launchedAppId for game $gameId is running")
         else println("probe-launch: the desktop launch adapter started the fixture and read its running state")
         0
     } finally {
