@@ -19,7 +19,8 @@ import kotlinx.serialization.json.*
 internal fun LibraryReview(connection: PythiaConnection, onActivity: () -> Unit) {
     val scope = rememberCoroutineScope()
     val connectionState by connection.state.collectAsState()
-    val connected = connectionState is PythiaState.Ready
+    val backendGeneration = (connectionState as? PythiaState.Ready)?.generation
+    var snapshotBackend by remember(connection) { mutableStateOf<Long?>(null) }
     var snapshot by remember(connection) { mutableStateOf<Answer.Ok?>(null) }
     var refreshError by remember(connection) { mutableStateOf<Answer?>(null) }
     var refreshing by remember(connection) { mutableStateOf(true) }
@@ -28,7 +29,7 @@ internal fun LibraryReview(connection: PythiaConnection, onActivity: () -> Unit)
         refreshing = true
         refresh++
     }
-    LaunchedEffect(connection, connected, refresh) {
+    LaunchedEffect(connection, backendGeneration, refresh) {
         connection.viewRevisions
             .map { it["lookChanged"] }
             .distinctUntilChanged()
@@ -36,7 +37,10 @@ internal fun LibraryReview(connection: PythiaConnection, onActivity: () -> Unit)
             .collect {
                 refreshing = true
                 val answer = connection.call { getLook() }
-                if (answer is Answer.Ok) snapshot = answer
+                if (answer is Answer.Ok) {
+                    snapshot = answer
+                    snapshotBackend = backendGeneration
+                }
                 refreshError = answer.takeUnless { it is Answer.Ok }
                 refreshing = false
             }
@@ -51,7 +55,8 @@ internal fun LibraryReview(connection: PythiaConnection, onActivity: () -> Unit)
         AnswerMessage(it)
         TextButton(onClick = ::refreshReview) { Text("Retry loading review") }
     }
-    val current = connected && !refreshing && refreshError == null
+    val current = backendGeneration != null && snapshotBackend == backendGeneration &&
+        !refreshing && refreshError == null
     when {
         fields == null -> Unit
         state == "looking" -> {
@@ -63,8 +68,8 @@ internal fun LibraryReview(connection: PythiaConnection, onActivity: () -> Unit)
             var stopError by remember(job) { mutableStateOf<Answer?>(null) }
             LoadingStatus(if (stopping) "Stopping the scan…" else "Looking for games… $folders folders checked, $games games found.")
             if (job != null) {
-                TextButton(enabled = connected && !stopping && refreshError == null, onClick = {
-                    if (connected && !stopping && refreshError == null) {
+                TextButton(enabled = current && !stopping, onClick = {
+                    if (current && !stopping) {
                         stopping = true
                         stopError = null
                         scope.launch {

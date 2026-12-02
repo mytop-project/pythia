@@ -50,7 +50,10 @@ internal fun DownloadsPage(
     var program by remember(connection) { mutableStateOf("") }
     val revisions by connection.viewRevisions.collectAsState()
     val connectionState by connection.state.collectAsState()
-    val connected = connectionState is PythiaState.Ready
+    val backendGeneration = (connectionState as? PythiaState.Ready)?.generation
+    val connected = backendGeneration != null
+    var intakeBackend by remember(connection) { mutableStateOf<Long?>(null) }
+    var downloaderBackend by remember(connection) { mutableStateOf<Long?>(null) }
     val scope = key(connection) { rememberCoroutineScope() }
     suspend fun reload() {
         val generation = ++loadGeneration
@@ -58,7 +61,10 @@ internal fun DownloadsPage(
         val snapshot = connection.call { getIntake() }
         // Watch events can start a refresh while an action is already refreshing the list.
         if (generation == loadGeneration) {
-            if (snapshot is Answer.Ok) intake = snapshot
+            if (snapshot is Answer.Ok) {
+                intake = snapshot
+                intakeBackend = backendGeneration
+            }
             loadError = snapshot.takeUnless { it is Answer.Ok }
             loadingIntake = false
         }
@@ -74,10 +80,11 @@ internal fun DownloadsPage(
             try { action() } finally { busy = false }
         }
     }
-    LaunchedEffect(connection, connected, retry, revisions["intakeChanged"]) { reload() }
-    LaunchedEffect(connection, connected, downloaderRetry) {
+    LaunchedEffect(connection, backendGeneration, retry, revisions["intakeChanged"]) { reload() }
+    LaunchedEffect(connection, backendGeneration, downloaderRetry) {
         loadingDownloaders = true
         downloaders = connection.call { getDownloaderPlugins() }
+        downloaderBackend = backendGeneration
         loadingDownloaders = false
     }
     val downloaderNames = downloaders.rows("value").filter { it["enabled"]?.text() == "true" }
@@ -85,12 +92,13 @@ internal fun DownloadsPage(
             val id = row["id"]?.text()?.takeIf(String::isNotBlank) ?: return@mapNotNull null
             id to (row["display_name"]?.text() ?: id)
         }.toMap()
-    val canUseDownloader = downloader.isEmpty() || (!loadingDownloaders && downloader in downloaderNames)
+    val canUseDownloader = downloader.isEmpty() || (!loadingDownloaders && downloaderBackend == backendGeneration && downloader in downloaderNames)
     val watcher = (intake as? Answer.Ok)?.fields?.get("watcher") as? JsonObject
     val detected = intake.rows("detected")
         .mapNotNull { it["path"]?.text()?.takeIf(String::isNotBlank) }
         .distinct()
-    fun hasCurrentIntake() = connected && intake is Answer.Ok && loadError == null && !loadingIntake
+    fun hasCurrentIntake() = connected && intakeBackend == backendGeneration &&
+        intake is Answer.Ok && loadError == null && !loadingIntake
     val intakeCurrent = hasCurrentIntake()
 
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
