@@ -53,6 +53,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -63,6 +65,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import dev.droidtop.lib.ui.contract.Answer
@@ -742,7 +746,9 @@ internal fun LibraryScreen(
                 themeTransitions[EsDeViewTransition.GAMELIST_TO_SYSTEM] == EsDeTransitionAnimation.SLIDE)
         )
     val slideSurface = if (captureSystemView) with(systemViewSlide) { Modifier.slideSurface(captureLayer) } else Modifier
-    Box(Modifier.fillMaxSize().blockGamingPageInput(systemViewTransitionRunning).onPreviewKeyEvent {
+    var shellOrigin by remember { mutableStateOf(Offset.Zero) }
+    Box(Modifier.fillMaxSize().onGloballyPositioned { shellOrigin = it.positionInRoot() }
+        .blockGamingPageInput(systemViewTransitionRunning).onPreviewKeyEvent {
         if (screensaverMode != ScreensaverMode.OFF) idleTimer.noteInput()
         false
     }.then(
@@ -802,6 +808,8 @@ internal fun LibraryScreen(
         val homePrimary = themeViews["system"]?.primaryListElement()
         val themedHome = page == "Home" && homePrimary != null && libraryCards != null &&
             readyGames !is TypedAnswer.Other && connected
+        var homeWindowLayers by remember(themedHome, themeSource) { mutableStateOf(emptyList<ThemeBackdropLayer>()) }
+        var homeWindowBounds by remember(themedHome, themeSource) { mutableStateOf<Pair<Offset, DpSize>?>(null) }
         val themeLayers = if (themeView == "gamelist" && systemAppearance != null) {
             systemAppearance?.layers.orEmpty()
         } else themeView?.let(themeBackdrops::get).orEmpty()
@@ -986,6 +994,12 @@ internal fun LibraryScreen(
                                                     if (page == "Home" && gamingNav.place == homePlace) {
                                                         gamingNav.rememberFocus(systemGroup(it))
                                                     }
+                                                },
+                                                drawWindow = { layers, width, height ->
+                                                    SideEffect { homeWindowLayers = layers }
+                                                    Box(Modifier.size(width, height).onGloballyPositioned {
+                                                        homeWindowBounds = it.positionInRoot() to DpSize(width, height)
+                                                    })
                                                 },
                                                 onInitialSystemFocus = { system ->
                                                     if (keyboardSmoke != null) {
@@ -1547,7 +1561,18 @@ internal fun LibraryScreen(
             }
         }
         val windowLayers = remember(themeLayers) { themeLayers.filter { it.pass == EsDeViewLayer.WINDOW } }
-        if (!themedHome && windowLayers.isNotEmpty()) {
+        if (themedHome) {
+            homeWindowBounds?.let { (origin, size) ->
+                val offset = origin - shellOrigin
+                Box(
+                    Modifier.absoluteOffset { IntOffset(offset.x.roundToInt(), offset.y.roundToInt()) }
+                        .size(size.width, size.height)
+                        .clipToBounds(),
+                ) {
+                    PythiaThemeWindow(homeWindowLayers, size.width, size.height, shellMenuOpen)
+                }
+            }
+        } else if (windowLayers.isNotEmpty()) {
             PythiaThemeWindow(windowLayers, themeGeometry.widthDp.dp, themeGeometry.heightDp.dp, shellMenuOpen)
         }
         if (systemViewFade.running) {

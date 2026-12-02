@@ -6,6 +6,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Dp
 import dev.droidtop.library.theme.EsDeThemeElement
 import dev.droidtop.library.theme.EsDeTransitionAnimation
 import dev.droidtop.library.theme.systemLogoPaths
@@ -38,6 +39,7 @@ internal fun PythiaThemedHome(
     currentSystem: String?,
     onFocusSystem: (String?) -> Unit,
     onOpenSystem: (String?) -> Unit,
+    drawWindow: @Composable (List<ThemeBackdropLayer>, Dp, Dp) -> Unit,
     onInitialSystemFocus: (String?) -> Unit = {},
 ) {
     val defaultPath = primary.pathOrNull("defaultImage").takeUnless { primary.type == "textlist" }
@@ -133,7 +135,7 @@ internal fun PythiaThemedHome(
                 layers, width, height, connection, selections.getValue(system), menuOpen, context, modifier,
             )
         },
-        drawWindow = { layers, width, height -> PythiaThemeWindow(layers, width, height, menuOpen) },
+        drawWindow = drawWindow,
         onInitialFocus = { onInitialSystemFocus(systemsWithAllGames[it]) },
     )
 }
