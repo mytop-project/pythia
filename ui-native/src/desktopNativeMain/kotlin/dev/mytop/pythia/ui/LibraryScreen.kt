@@ -101,7 +101,7 @@ import dev.droidtop.shell.gamepad.LocalGamingHintLabels
 import dev.droidtop.shell.gamepad.GamingSearchField
 import dev.droidtop.shell.gamepad.QuickSection
 import dev.droidtop.shell.gamepad.GamingFactRow
-import dev.droidtop.shell.gamepad.GamingOverviewFactRow
+import dev.droidtop.shell.gamepad.GamingDetailFactRow
 import dev.droidtop.shell.gamepad.LocalValueColumnWidth
 import dev.droidtop.shell.gamepad.rememberGamingValueColumnWidth
 import dev.droidtop.shell.gamepad.gamingMetadataFacts
@@ -157,6 +157,7 @@ import dev.droidtop.shell.gamepad.pc.rememberGamingPageFocus
 import dev.droidtop.shell.gamepad.pc.GamingGamePageLayout
 import dev.droidtop.shell.gamepad.pc.GamingPageActions
 import dev.droidtop.shell.gamepad.pc.gamePageHints
+import dev.droidtop.shell.gamepad.pc.gamingVersionPreferenceFacts
 import dev.droidtop.shell.gamepad.pc.gamingOverviewFacts
 import dev.droidtop.shell.gamepad.input.activeHintPairs
 import dev.droidtop.shell.gamepad.input.SystemBrowserHints
@@ -2699,7 +2700,7 @@ private fun GamePage(
                             installed = if (primary.action == GameAction.INSTALL) false else null,
                         )
                         for (fact in overview) item(key = "overview:${fact.title}") {
-                            GamingOverviewFactRow(fact, showFullDescription = true)
+                            GamingDetailFactRow(fact, showFullDescription = true)
                         }
                         if (systemsAndRunners.isEmpty() && overview.isEmpty()) {
                             item(key = "empty:${detailTab.name}") { GamingEmptyPageTab(detailTab) }
@@ -2714,31 +2715,16 @@ private fun GamePage(
                                 .filter { it.kind !in setOf("mod", "patch", "translation") }
                                 .map { it.version.orEmpty() }.toSet()
                             val launchVersions = baseVersions.takeIf { it.isNotEmpty() } ?: localVersions
-                            val selectableVersions = versions.filter { it.isNotBlank() && (launchVersions == null || it in launchVersions) }
                             item {
                                 Text("Versions", style = MaterialTheme.typography.titleMedium)
                                 versionResult?.let { AnswerMessage(it, "Version preference saved.") }
-                                if (currentVersion.isNotBlank()) {
-                                    TextButton(enabled = !busy, onClick = { chooseVersion("") }) {
-                                        Text("Choose version automatically")
-                                    }
-                                }
                             }
-                            items(versions) { version ->
-                                Column {
-                                    Text(version.ifBlank { "Version not recorded" })
-                                    if (localVersions != null && version !in localVersions) {
-                                        Text("No local folder recorded", style = MaterialTheme.typography.bodySmall)
-                                    }
-                                    if (version.isNotBlank() && version == currentVersion) {
-                                        val label = if (version in selectableVersions) "Preferred version" else "Saved preference unavailable"
-                                        Text(label, style = MaterialTheme.typography.labelMedium)
-                                    } else if (version in selectableVersions) {
-                                        TextButton(enabled = !busy, onClick = { chooseVersion(version) }) {
-                                            Text("Prefer $version")
-                                        }
-                                    }
-                                }
+                            val versionFacts = gamingVersionPreferenceFacts(
+                                versions, currentVersion, localVersions, launchVersions,
+                                choose = if (busy) null else ::chooseVersion,
+                            )
+                            items(versionFacts) { fact ->
+                                GamingDetailFactRow(fact, onSelect = fact.onActivate, useComposeFocus = true)
                             }
                         }
                         val baseVersions = localFolders.filter { it.kind == "game" }.mapNotNull { it.version }
