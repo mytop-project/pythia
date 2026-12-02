@@ -146,6 +146,8 @@ import dev.droidtop.shell.gamepad.pc.gamingPageReadiness
 import dev.droidtop.shell.gamepad.pc.PageStatusTone
 import dev.droidtop.shell.gamepad.pc.GamingPageFolderActions
 import dev.droidtop.shell.gamepad.pc.GamingPageFolderControls
+import dev.droidtop.shell.gamepad.pc.GamingPageLaunchStatus
+import dev.droidtop.shell.gamepad.pc.GamingPageRunningStatus
 import dev.droidtop.shell.gamepad.pc.GamingFocusedGamePage
 import dev.droidtop.shell.gamepad.pc.gamingFocusedGameDetails
 import dev.droidtop.shell.gamepad.pc.GamingPagePositions
@@ -2530,6 +2532,21 @@ private fun GamePage(
         runningStatusError = null
         detailRetry++
     }
+    fun requestGameQuit() {
+        if (busy || refreshingControls || runningStatusError != null || runningQuittable != true) return
+        busy = true
+        gameActionResult = null
+        scope.launch {
+            try {
+                val stopped = connection.call { quitGame(id).asAnswer() }
+                if (stopped is Answer.Ok) quitRequest = stopped
+                gameActionResult = stopped to "Quit requested."
+                reload()
+            } finally {
+                busy = false
+            }
+        }
+    }
     fun openGameOptions(fromButton: Boolean = false) {
         if (busy || detail !is TypedAnswer.Ok) return
         returnToOptionsButton = fromButton
@@ -2633,51 +2650,30 @@ private fun GamePage(
         },
         launchStatus = {
             val playState = play
-            when (playState) {
-                null -> LoadingStatus("Reading launch options…")
-                is Answer.Ok -> Unit
-                else -> AnswerMessage(playState)
-            }
-            runningStatusError?.let {
-                Text("Could not check whether the game is running.")
-                AnswerMessage(it)
-            }
-            if (primary.retryable || runningStatusError != null) {
-                TextButton(enabled = !busy && !refreshingControls, onClick = ::retryGameControls) {
-                    Text("Retry game controls")
-                }
-            }
-            val launch = (play as? Answer.Ok)?.fields?.get("primary") as? JsonObject
-            launch?.get("folder")?.text()?.takeIf(String::isNotBlank)?.let { folder ->
-                Text("Selected game folder: $folder", style = MaterialTheme.typography.bodySmall)
-            }
-            launch?.get("fallback_from_version")?.text()?.takeIf(String::isNotBlank)?.let { preferred ->
-                Text("Using a different folder than preferred version $preferred.", style = MaterialTheme.typography.bodySmall)
-            }
-            if (launch?.get("fix")?.text() == "wine") {
-                TextButton(enabled = !busy, onClick = { confirmWineSetup = true }) { Text("Set up Windows games…") }
-            }
+            val launch = (playState as? Answer.Ok)?.fields?.get("primary") as? JsonObject
+            GamingPageLaunchStatus(
+                checking = playState == null,
+                runningStatusUnavailable = runningStatusError != null,
+                selectedFolder = launch?.get("folder")?.text()?.takeIf(String::isNotBlank),
+                preferredVersion = launch?.get("fallback_from_version")?.text()?.takeIf(String::isNotBlank),
+                canRetry = !busy && !refreshingControls,
+                canSetUpRunner = !busy,
+                onRetry = if (primary.retryable || runningStatusError != null) ::retryGameControls else null,
+                onSetUpRunner = if (launch?.get("fix")?.text() == "wine") ({ confirmWineSetup = true }) else null,
+                loading = { LoadingStatus(it) },
+                launchError = { if (playState != null && playState !is Answer.Ok) AnswerMessage(playState) },
+                runningError = { runningStatusError?.let { AnswerMessage(it) } },
+            )
         },
         actionStatus = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (runningQuittable == true) Button(enabled = !busy && !refreshingControls && runningStatusError == null, onClick = quit@{
-                    if (busy || refreshingControls || runningStatusError != null || runningQuittable != true) return@quit
-                    busy = true
-                    gameActionResult = null
-                    scope.launch {
-                        try {
-                            val stopped = connection.call { quitGame(id).asAnswer() }
-                            if (stopped is Answer.Ok) quitRequest = stopped
-                            gameActionResult = stopped to "Quit requested."
-                            reload()
-                        } finally { busy = false }
-                    }
-                }) { Text(if (quitRequest != null) "Request quit again" else "Quit game") }
-            }
-            if (runningQuittable == false && runningStatusError == null) {
-                Text("This game is running. Quit it from the game or its launcher.")
-            }
-            gameActionResult?.let { (answer, message) -> AnswerMessage(answer, message) }
+            GamingPageRunningStatus(
+                runningQuittable = runningQuittable,
+                runningStatusUnavailable = runningStatusError != null,
+                quitRequested = quitRequest != null,
+                canQuit = !busy && !refreshingControls,
+                onQuit = ::requestGameQuit,
+                result = { gameActionResult?.let { (answer, message) -> AnswerMessage(answer, message) } },
+            )
         },
         unavailable = {
             lastLoadedTitle?.let { Text(it, style = MaterialTheme.typography.headlineMedium) }
