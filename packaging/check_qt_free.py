@@ -11,10 +11,34 @@ from multiprocessing.connection import Client
 from pathlib import Path
 
 
+def require_packaged_themes(executable: Path, environment: dict[str, str]) -> None:
+    """Probe the packaged files directly so a checkout or user override cannot satisfy this check."""
+    for variable, directory in (
+        ("PYTHIA_BUNDLED_GAMING_THEME", "decaffe-es-de"),
+        ("PYTHIA_BUNDLED_PORTRAIT_THEME", "slate-es-de"),
+    ):
+        theme = executable.parent / "themes" / directory / "theme.xml"
+        assert theme.is_file(), f"Missing packaged Gaming Mode theme: {theme}"
+        subprocess.run(
+            [str(executable), "--probe-theme", str(theme)],
+            cwd=executable.parent,
+            env=environment,
+            check=True,
+            timeout=30,
+        )
+        environment[variable] = str(theme)
+    environment.pop("PYTHIA_GAMING_THEME", None)
+
+
 def check_window(executable: Path) -> None:
     from pythia.ipc import host
     from pythia.ui.backend import Backend
     from pythia.ui.native_host import _frontend_environment
+
+    environment = _frontend_environment(executable)
+    check_themes = os.environ.get("PYTHIA_REQUIRE_PACKAGED_THEMES") == "1"
+    if check_themes:
+        require_packaged_themes(executable, environment)
 
     backend = Backend()
     server = host.start(backend)
@@ -31,7 +55,7 @@ def check_window(executable: Path) -> None:
         completed = subprocess.run(
             [str(executable), "--smoke"],
             cwd=executable.parent,
-            env=_frontend_environment(executable),
+            env=environment,
             capture_output=True,
             text=True,
             timeout=150,
@@ -41,6 +65,8 @@ def check_window(executable: Path) -> None:
         print(completed.stderr, file=sys.stderr, flush=True)
         assert completed.returncode == 0, completed.returncode
         assert "ui: rendered library games=" in completed.stdout
+        if check_themes:
+            assert "ui: loaded bundled Gaming Mode theme" in completed.stdout
         assert "smoke: ok" in completed.stdout
     finally:
         stop.set()
