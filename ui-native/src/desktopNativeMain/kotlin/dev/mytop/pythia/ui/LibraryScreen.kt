@@ -100,6 +100,7 @@ import dev.droidtop.shell.gamepad.GamingSection
 import dev.droidtop.shell.gamepad.ShellBackStack
 import dev.droidtop.shell.gamepad.ShellPlace
 import dev.droidtop.shell.gamepad.adjacentGamingGroup
+import dev.droidtop.shell.gamepad.orderGamingSystems
 import dev.droidtop.shell.gamepad.Space
 import dev.droidtop.shell.gamepad.ShellChip
 import dev.droidtop.shell.gamepad.rememberGridPad
@@ -587,9 +588,9 @@ internal fun LibraryScreen(
             }
         }
     }
-    val homeSystems = remember(libraryCards) {
-        libraryCards.orEmpty().flatMap { it.systems }
-            .filter(String::isNotBlank).distinct().sortedBy(String::lowercase)
+    val homeSystems = remember(libraryCards, systemNames) {
+        val ids = libraryCards.orEmpty().flatMap { it.systems }.filter(String::isNotBlank).distinct()
+        orderGamingSystems(ids) { systemNames[it] ?: it }
     }
     val homeSystemGroups = remember(homeSystems) { (listOf(null) + homeSystems).map(::systemGroup) }
     fun stepSystem(direction: Int): Boolean {
