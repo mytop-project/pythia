@@ -22,6 +22,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -81,6 +82,7 @@ fun main(args: Array<String>) {
     var smokePassed = false
     application {
         val scope = rememberCoroutineScope()
+        var smokeThemeReady by remember { mutableStateOf(bundledThemeFile == null) }
         val connection = remember { PythiaConnection(scope) }
         LaunchedEffect(connection) { connection.start() }
         if (smoke) {
@@ -88,8 +90,8 @@ fun main(args: Array<String>) {
             // a few seconds for the screenshot, and leave.
             LaunchedEffect(connection) {
                 val seen = withTimeoutOrNull(120_000) {
-                    combine(connection.state, connection.events) { state, events ->
-                        state is PythiaState.Ready && state.games is TypedAnswer.Ok && events.isNotEmpty()
+                    combine(connection.state, connection.events, snapshotFlow { smokeThemeReady }) { state, events, themeReady ->
+                        state is PythiaState.Ready && state.games is TypedAnswer.Ok && events.isNotEmpty() && themeReady
                     }.first { it }
                 }
                 if (seen == null) {
@@ -145,6 +147,16 @@ fun main(args: Array<String>) {
                         }
                     }
                     val theme = loadedTheme?.takeIf { it.path == effectiveThemeFile }?.appearance
+                    if (smoke && bundledThemeFile != null) {
+                        LaunchedEffect(theme, effectiveThemeFile) {
+                            if (effectiveThemeFile == bundledThemeFile &&
+                                theme?.views?.keys?.containsAll(listOf("system", "gamelist")) == true
+                            ) {
+                                uiLog("ui: loaded bundled Gaming Mode theme")
+                                smokeThemeReady = true
+                            }
+                        }
+                    }
                     val palette = remember(theme, lightAppearance) {
                         theme?.palette?.takeIf { it.declared } ?: defaultGamingPalette(lightAppearance)
                     }

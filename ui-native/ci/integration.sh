@@ -161,6 +161,7 @@ if [ "$WINDOW" = "--window" ]; then
   PYTHIA_SERVE_EMIT=gamesChanged start_server "$DATA" "$OUT/server-window.log"
   export PYTHIA_DATA_DIR="$DATA" LIBGL_ALWAYS_SOFTWARE=1 SDL_VIDEODRIVER=x11
   export OUT BIN
+  export PYTHIA_BUNDLED_GAMING_THEME="$ROOT/ui-native/vendor/mytop-ui/gaming-ui/src/main/assets/themes/decaffe-es-de/theme.xml"
   xvfb-run -a -s "-screen 0 1280x800x24" bash -c '
     "$BIN" --smoke >"$OUT/ui.log" 2>&1 &
     app=$!
@@ -177,6 +178,7 @@ if [ "$WINDOW" = "--window" ]; then
   cat "$OUT/ui.log"
   cat "$OUT/ui.exit"
   grep -q '^ui: rendered library games=[0-9]' "$OUT/ui.log"
+  grep -q '^ui: loaded bundled Gaming Mode theme$' "$OUT/ui.log"
   grep -q '^smoke: ok' "$OUT/ui.log"
   # The patched compose-native ends the window cleanly (the stock one raised BadWindow on teardown, exit 1).
   grep -q '^exit=0' "$OUT/ui.exit"
