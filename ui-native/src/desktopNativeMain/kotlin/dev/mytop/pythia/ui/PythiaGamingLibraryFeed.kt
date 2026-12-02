@@ -28,3 +28,6 @@ internal class PythiaGamingLibraryFeed(
     private fun cards(state: PythiaState): List<Card>? =
         ((state as? PythiaState.Ready)?.games as? TypedAnswer.Ok)?.value?.games
 }
+
+/** Card shortcuts are available before opening details; the detail page still checks Play with the backend. */
+internal fun Card.canPlayFromLibrary(runningIds: Set<String>): Boolean = installed && id !in runningIds

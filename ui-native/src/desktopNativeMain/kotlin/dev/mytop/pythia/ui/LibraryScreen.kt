@@ -1003,7 +1003,7 @@ internal fun LibraryScreen(
                     else -> buildList {
                         if (showingDetail) addAll(detailHints.filter { it.first != GamepadAction.B })
                         if (selected == null && focusedCard != null) add(GamepadAction.A to "Open")
-                        if (selected == null && focusedCard?.installed == true) add(GamepadAction.X to "Play now")
+                        if (selected == null && focusedCard?.canPlayFromLibrary(runningIds) == true) add(GamepadAction.X to "Play now")
                         if (page == "Library" && selected == null) {
                             add(GamepadAction.Y to "Sort")
                             add(GamepadAction.SELECT to "Filter")
@@ -1018,7 +1018,7 @@ internal fun LibraryScreen(
                     handleGamingLibraryEntryAction(
                         action,
                         onOpen = { openLibraryGame(card.id, origin, playNow = false) },
-                        onPlay = if (card.installed) ({ openLibraryGame(card.id, origin, playNow = true) }) else null,
+                        onPlay = if (card.canPlayFromLibrary(runningIds)) ({ openLibraryGame(card.id, origin, playNow = true) }) else null,
                     )
                 }
                 val pressHint: (GamepadAction) -> Unit = pressHint@{ action ->
@@ -1126,7 +1126,7 @@ internal fun LibraryScreen(
                                         }
                                     } else {
                                         PythiaGamingHome(
-                                            connection, libraryCards, cardSize, namesUnderImages, systemNames,
+                                            connection, libraryCards, runningIds, cardSize, namesUnderImages, systemNames,
                                             shelfState = homeShelves,
                                             restoreFocus = gamingNav.focusHere?.takeUnless(::isHomeSystemGroup),
                                             restoreShelfId = homeFocusShelfId,
@@ -1524,6 +1524,8 @@ internal fun LibraryScreen(
                                                 ) { index, game, width ->
                                                     LibraryCapsule(
                                                         connection, game, width, requester = libraryPad.requester(index),
+                                                        running = game.id in runningIds,
+                                                        canPlay = game.canPlayFromLibrary(runningIds),
                                                         namesUnderImages = namesUnderImages,
                                                         restoreFocus = returnFocus == game.id,
                                                         restored = { acknowledgeLibraryFocus(game.id) },
@@ -1974,6 +1976,8 @@ private fun LibraryCapsule(
     game: Card,
     width: androidx.compose.ui.unit.Dp,
     requester: FocusRequester,
+    running: Boolean,
+    canPlay: Boolean,
     namesUnderImages: Boolean,
     restoreFocus: Boolean,
     restored: () -> Unit,
@@ -1988,7 +1992,7 @@ private fun LibraryCapsule(
         }
     }
     val caption = listOfNotNull(
-        if (game.installed) "Installed" else "Not installed",
+        if (running) "Running" else if (game.installed) "Installed" else "Not installed",
         "Not identified".takeIf { game.unidentified == true },
         "Update found".takeIf { game.hasUpdate },
     ).joinToString(" · ")
@@ -1999,7 +2003,7 @@ private fun LibraryCapsule(
         selected = focused,
         width = width,
         onOpen = { origin -> open(origin, false) },
-        onPlay = if (game.installed) {
+        onPlay = if (canPlay) {
             { origin -> open(origin, true) }
         } else null,
         modifier = Modifier.focusRequester(requester)

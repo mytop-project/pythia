@@ -83,6 +83,7 @@ internal class PythiaHomeShelfState {
 internal fun PythiaGamingHome(
     connection: PythiaConnection,
     cards: List<Card>?,
+    runningIds: Set<String>,
     cardSize: CardSize,
     namesUnderImages: Boolean,
     systemNames: Map<String, String>,
@@ -316,7 +317,7 @@ internal fun PythiaGamingHome(
                                 selected = selected,
                                 width = width,
                                 onOpen = open,
-                                onPlay = if (card.installed) {
+                                onPlay = if (card.canPlayFromLibrary(runningIds)) {
                                     { origin -> onOpenGame(card.id, shelfId, origin, true) }
                                 } else null,
                                 modifier = Modifier.onPad(preview = true) { press ->
@@ -358,7 +359,7 @@ internal fun PythiaGamingHome(
                     )
                 }
                 val target = focusedGame?.takeIf { focused != null && !stripFocused }
-                val canPlay = focused?.let { (shelf, item) -> shown[shelf].games[item].installed } == true
+                val canPlay = focused?.let { (shelf, item) -> shown[shelf].games[item].canPlayFromLibrary(runningIds) } == true
                 if (LocalHelpRowOwner.current == HelpRowOwner.SCREEN) {
                     GamingHintBar(
                         hints = buildList {
