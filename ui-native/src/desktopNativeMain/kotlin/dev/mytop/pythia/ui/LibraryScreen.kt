@@ -98,7 +98,6 @@ import dev.droidtop.shell.gamepad.input.ShellMenus
 import dev.droidtop.shell.gamepad.GamingHintBar
 import dev.droidtop.shell.gamepad.GamingSearchField
 import dev.droidtop.shell.gamepad.QuickSection
-import dev.droidtop.shell.gamepad.GamingFactRow
 import dev.droidtop.shell.gamepad.GamingScreenshotGallery
 import dev.droidtop.shell.gamepad.GamingDetailFactRow
 import dev.droidtop.shell.gamepad.gamingMetadataFacts
@@ -142,7 +141,6 @@ import dev.droidtop.shell.gamepad.pc.GamingPrimaryAction
 import dev.droidtop.shell.gamepad.QuickGlyph
 import dev.droidtop.shell.gamepad.QuickGlyphIcon
 import dev.droidtop.shell.gamepad.pc.GamingPageHero
-import dev.droidtop.shell.gamepad.pc.GamingEmptyPageTab
 import dev.droidtop.shell.gamepad.pc.gamingPageStatus
 import dev.droidtop.shell.gamepad.pc.GamingPageStatusRow
 import dev.droidtop.shell.gamepad.pc.gamingPageReadiness
@@ -157,6 +155,7 @@ import dev.droidtop.shell.gamepad.pc.PageButton
 import dev.droidtop.shell.gamepad.pc.rememberGamingPageFocus
 import dev.droidtop.shell.gamepad.pc.GamingPageActions
 import dev.droidtop.shell.gamepad.pc.gamingSourceLinkFact
+import dev.droidtop.shell.gamepad.pc.gamingFocusedDetailFacts
 import dev.droidtop.shell.gamepad.pc.gamingExtraFact
 import dev.droidtop.shell.gamepad.pc.gamingActivityFact
 import dev.droidtop.shell.gamepad.pc.gamingPageActivity
@@ -2678,22 +2677,15 @@ private fun GamePage(
         val game = game ?: return@tabContent
         val localFolders = game.localFolders.orEmpty().distinctBy { it.path }
         when (detailTab) {
-            PageTab.OVERVIEW -> {
-                val systemsAndRunners = (game.platforms + game.runners).distinct()
-                if (systemsAndRunners.isNotEmpty()) item {
-                    GamingFactRow("Platforms and runners", systemsAndRunners.joinToString(" · "))
-                }
-                val overview = gamingOverviewFacts(
+            PageTab.OVERVIEW -> gamingFocusedDetailFacts(
+                detailTab,
+                gamingOverviewFacts(
                     game.description.catalogText(),
                     installed = if (primary.action == GameAction.INSTALL) false else null,
-                )
-                for (fact in overview) item(key = "overview:${fact.title}") {
-                    GamingDetailFactRow(fact, showFullDescription = true)
-                }
-                if (systemsAndRunners.isEmpty() && overview.isEmpty()) {
-                    item(key = "empty:${detailTab.name}") { GamingEmptyPageTab(detailTab) }
-                }
-            }
+                    platformsAndRunners = game.platforms + game.runners,
+                ),
+                showFullDescription = true,
+            )
             PageTab.VERSIONS -> {
                 val localVersions = game.localFolders?.map { it.version.orEmpty() }?.toSet()
                 val launchVersions = game.localFolders.orEmpty()
@@ -2782,15 +2774,13 @@ private fun GamePage(
                     onFindBackups = { onFindBackups(game.title, game.saveKeys.orEmpty().toSet()) },
                 )
             }
-            PageTab.EXTRAS -> {
-                val extras = listOf(
+            PageTab.EXTRAS -> gamingFocusedDetailFacts(
+                detailTab,
+                listOf(
                     gamingExtraFact("Screenshots…", onActivate = { showingScreenshots = true }),
                     gamingExtraFact("Edit collections…", onActivate = { editingCollections = true }),
-                )
-                items(extras, key = { "extras:${it.title}" }) { fact ->
-                    GamingDetailFactRow(fact, onSelect = fact.onActivate, useComposeFocus = true)
-                }
-            }
+                ),
+            )
             PageTab.DETAILS -> {
                 val metadata = gamingMetadataFacts(
                     developer = game.developer.catalogText(),
