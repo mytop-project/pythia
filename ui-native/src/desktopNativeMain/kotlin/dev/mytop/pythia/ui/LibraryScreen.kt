@@ -87,7 +87,6 @@ import dev.droidtop.shell.gamepad.GamingLibraryJumpMenu
 import dev.droidtop.shell.gamepad.GamingLibraryOptionsBody
 import dev.droidtop.shell.gamepad.gamingLibraryLetterTargets
 import dev.droidtop.shell.gamepad.GamingGameActionMenu
-import dev.droidtop.shell.gamepad.GamingConfirmation
 import dev.droidtop.shell.gamepad.GamingMenuPanel
 import dev.droidtop.shell.gamepad.MenuTokens
 import dev.droidtop.shell.gamepad.input.onPad
@@ -3053,13 +3052,11 @@ private fun GamePage(
         }
     }
     removeTitle?.let { title ->
-        val dismiss = { if (!removing) removeTitle = null }
-        val window = LocalShellWindow.current
-        GamingConfirmation(
+        PythiaConfirmationDialog(
             question = "Remove “$title” from the library?",
             action = "Remove",
             detail = "This removes this computer’s library record. Game files are kept.",
-            onCancel = dismiss,
+            onCancel = { removeTitle = null },
             busy = removing,
             feedback = {
                 if (removing) LoadingStatus("Removing library record…")
@@ -3081,15 +3078,7 @@ private fun GamePage(
                     }
                 }
             },
-        ) { handlePad, content ->
-            Dialog(onDismissRequest = dismiss) {
-                GamingMenuPanel(
-                    modifier = Modifier.width(window.panelWidth(400.dp)),
-                    focusLabel = "Confirm",
-                    onPad = handlePad,
-                ) { content() }
-            }
-        }
+        )
     }
     if (showingScreenshots) {
         GameScreenshotsDialog(connection, id, onClose = {
@@ -3124,37 +3113,39 @@ private fun GamePage(
         returnExtrasFocus = collectionsFocus
     }
     removingStore?.let { platform ->
-        AlertDialog(
-            onDismissRequest = { if (!savingStore) removingStore = null },
-            title = { Text("Remove ${storeLabel(platform)} link?") },
-            text = {
-                Column {
-                    Text(if (storeFolder.isBlank()) "This removes the link from this computer’s record of the game." else "Folder: $storeFolder")
-                    storeResult?.let { AnswerMessage(it) }
-                }
+        PythiaConfirmationDialog(
+            question = "Remove ${storeLabel(platform)} link?",
+            action = "Remove link",
+            detail = if (storeFolder.isBlank()) {
+                "This removes the link from this computer’s record of the game."
+            } else {
+                "Folder: $storeFolder"
             },
-            confirmButton = {
-                TextButton(enabled = !savingStore, onClick = {
-                    if (!savingStore) {
-                        savingStore = true
-                        storeResult = null
-                        scope.launch {
-                            try {
-                                val answer = connection.call { removeStoreLink(id, storeFolder, platform) }
-                                storeResult = answer
-                                if (answer is Answer.Ok) {
-                                    storeSuccess = "Store link removed."
-                                    reload()
-                                    removingStore = null
-                                }
-                            } finally {
-                                savingStore = false
+            busy = savingStore,
+            onCancel = { removingStore = null },
+            feedback = {
+                if (savingStore) LoadingStatus("Removing store link…")
+                storeResult?.let { AnswerMessage(it) }
+            },
+            onConfirm = {
+                if (!savingStore) {
+                    savingStore = true
+                    storeResult = null
+                    scope.launch {
+                        try {
+                            val answer = connection.call { removeStoreLink(id, storeFolder, platform) }
+                            storeResult = answer
+                            if (answer is Answer.Ok) {
+                                storeSuccess = "Store link removed."
+                                reload()
+                                removingStore = null
                             }
+                        } finally {
+                            savingStore = false
                         }
                     }
-                }) { Text(if (savingStore) "Removing…" else "Remove link") }
+                }
             },
-            dismissButton = { TextButton(enabled = !savingStore, onClick = { removingStore = null }) { Text("Cancel") } },
         )
     }
     storeDraft?.let { draft ->

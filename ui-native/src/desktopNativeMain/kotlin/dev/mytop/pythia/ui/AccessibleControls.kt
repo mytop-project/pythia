@@ -10,6 +10,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import dev.droidtop.shell.gamepad.GamingConfirmation
+import dev.droidtop.shell.gamepad.GamingMenuPanel
+import dev.droidtop.shell.gamepad.LocalShellWindow
 import dev.droidtop.shell.gamepad.ShellSwitch
 
 /** ShellSwitch draws the shared visual; the interactive parent owns its role, state and single press action. */
@@ -35,4 +39,36 @@ internal fun WineSetupDialog(onDismiss: () -> Unit, enabled: Boolean, onConfirm:
         confirmButton = { TextButton(enabled = enabled, onClick = onConfirm) { Text("Set up Wine") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+/** Native window adapter for the same Gaming Mode confirmation used on Android. */
+@Composable
+internal fun PythiaConfirmationDialog(
+    question: String,
+    action: String,
+    detail: String,
+    busy: Boolean,
+    onCancel: () -> Unit,
+    feedback: @Composable () -> Unit = {},
+    onConfirm: () -> Unit,
+) {
+    val window = LocalShellWindow.current
+    val cancel: () -> Unit = { if (!busy) onCancel() }
+    GamingConfirmation(
+        question = question,
+        action = action,
+        detail = detail,
+        busy = busy,
+        onCancel = cancel,
+        onConfirm = onConfirm,
+        feedback = feedback,
+    ) { onPad, content ->
+        Dialog(onDismissRequest = cancel) {
+            GamingMenuPanel(
+                modifier = Modifier.width(window.panelWidth(400.dp)),
+                focusLabel = "Confirm",
+                onPad = onPad,
+            ) { content() }
+        }
+    }
 }
