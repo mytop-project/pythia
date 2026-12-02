@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.droidtop.lib.ui.contract.Answer
+import dev.droidtop.shell.gamepad.ShellProgressBar
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 
@@ -29,6 +30,8 @@ internal fun DownloadsPage(
     folder: String,
     onFolderChange: (String) -> Unit,
     onActivity: () -> Unit,
+    quickMenuJobs: List<JsonObject>? = null,
+    onViewUpdates: (() -> Unit)? = null,
 ) {
     var intake by remember(connection) { mutableStateOf<Answer?>(null) }
     var loadError by remember(connection) { mutableStateOf<Answer?>(null) }
@@ -92,8 +95,21 @@ internal fun DownloadsPage(
     val intakeCurrent = hasCurrentIntake()
 
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        onViewUpdates?.let { open ->
+            item { TextButton(onClick = open) { Text("View games with updates") } }
+        }
+        if (!quickMenuJobs.isNullOrEmpty()) {
+            item { Text("Running jobs", style = MaterialTheme.typography.titleMedium) }
+            items(quickMenuJobs) { job ->
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(job.pythiaJobTitle())
+                    ShellProgressBar(job.pythiaJobFraction(), Modifier.fillMaxWidth())
+                }
+            }
+            item { TextButton(onClick = onActivity) { Text("View activity") } }
+        }
         item {
-            Text("Downloads", style = MaterialTheme.typography.titleLarge)
+            if (quickMenuJobs == null) Text("Downloads", style = MaterialTheme.typography.titleLarge)
             val snapshot = intake
             if (loadingIntake && !busy) {
                 LoadingStatus(if (snapshot == null) "Loading downloads…" else "Refreshing downloads…")

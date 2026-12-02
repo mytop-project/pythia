@@ -19,6 +19,7 @@ private val desktopQuickSections = listOf(QuickSection.SYSTEM, QuickSection.DOWN
 internal fun PythiaQuickMenu(
     onDismiss: () -> Unit,
     openLeftMenu: () -> Unit,
+    downloadsActive: Boolean,
     content: @Composable (QuickSection, () -> Unit) -> Unit,
 ) {
     val window = LocalShellWindow.current
@@ -40,6 +41,7 @@ internal fun PythiaQuickMenu(
             preferredSection = QuickSection.SYSTEM,
             close = close,
             openMainMenu = openLeftMenu,
+            unread = if (downloadsActive) setOf(QuickSection.DOWNLOADS) else emptySet(),
             mapAction = { it.gamingAction() },
             onShortcutHandled = { PadModality.padDriving() },
             onBack = close,

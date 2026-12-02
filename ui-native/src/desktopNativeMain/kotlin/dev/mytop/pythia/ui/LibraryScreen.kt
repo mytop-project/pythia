@@ -63,6 +63,7 @@ import dev.droidtop.shell.gamepad.GamingRowSubtitle
 import dev.droidtop.shell.gamepad.GamingRowTitle
 import dev.droidtop.shell.gamepad.gamingMetadataFacts
 import dev.droidtop.shell.gamepad.GamingShellFrame
+import dev.droidtop.shell.gamepad.ShellProgressBar
 import dev.droidtop.shell.gamepad.HelpRowClaim
 import dev.droidtop.shell.gamepad.HelpRowOwner
 import dev.droidtop.shell.gamepad.gamingLaunchInput
@@ -1024,7 +1025,12 @@ internal fun LibraryScreen(
             }
         }
         if (connected && quickMenuOpen) {
-            PythiaQuickMenu(onDismiss = { quickMenuOpen = false }, openLeftMenu = ::openLeftMenu) { section, close ->
+            val activeJobs = rememberPythiaActiveJobs(connection)
+            PythiaQuickMenu(
+                onDismiss = { quickMenuOpen = false },
+                openLeftMenu = ::openLeftMenu,
+                downloadsActive = activeJobs.isNotEmpty(),
+            ) { section, close ->
                 val openActivity = {
                     page = "Activity"
                     gamingNav.back()
@@ -1034,6 +1040,14 @@ internal fun LibraryScreen(
                     QuickSection.DOWNLOADS -> DownloadsPage(
                         connection, folder = downloadFolder, onFolderChange = { downloadFolder = it },
                         onActivity = openActivity,
+                        quickMenuJobs = activeJobs,
+                        onViewUpdates = {
+                            clearLibraryFilters()
+                            updatesOnly = true
+                            gamingNav.openSection(GamingSection.PC_GAMES)
+                            page = "Library"
+                            close()
+                        },
                     )
                     QuickSection.PLUGINS -> PluginsPage(connection)
                     QuickSection.SYSTEM -> SettingsPage(
@@ -3095,9 +3109,8 @@ private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit
                     TextButton(onClick = { submittedReview = null; review = pendingReview }) { Text("Review game match") }
                 }
                 row["detail"]?.text()?.takeIf { it.isNotBlank() }?.let { Text(it) }
-                val percent = row["progress_percent"]?.text()?.toIntOrNull()?.takeIf { it in 0..100 }
-                if (state == "running" && percent != null) {
-                    LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth())
+                if (state == "running") {
+                    ShellProgressBar(row.pythiaJobFraction(), Modifier.fillMaxWidth())
                 }
                 if (workingJob == id) working?.let { LoadingStatus(it) }
                 row["summary"]?.text()?.takeIf { it.isNotBlank() }?.let { Text(it) }
