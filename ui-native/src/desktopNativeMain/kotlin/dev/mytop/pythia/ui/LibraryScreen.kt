@@ -1852,10 +1852,10 @@ private fun GamePage(
     }
     val detailTabs = rememberGamingPageTabsState(id)
     val detailTab = detailTabs.selected
-    fun selectTab(index: Int) {
-        detailTabs.select(index)
-    }
     val detailPageState = rememberLazyListState()
+    fun selectTab(index: Int) {
+        detailTabs.select(index, detailPageState)
+    }
     val configuredRunners = (detail as? TypedAnswer.Ok)?.value?.fields?.runners.orEmpty()
     val primary = primaryAction(play, configuredRunners)
     val alreadyRunning = observedRunning || runningQuittable != null
