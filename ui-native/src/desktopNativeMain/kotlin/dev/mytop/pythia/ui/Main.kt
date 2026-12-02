@@ -53,6 +53,20 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.system.exitProcess
 
+internal enum class GamingSmokeStep {
+    LIBRARY, QUICK_DOWNLOADS, FILTERS, FILTER_FOCUS, VERSIONS, LAUNCH, GAME_FOCUS, RUNNING_GAME, AFTER_QUIT,
+}
+
+internal class GamingSmoke(val keyboard: Boolean) {
+    private val expected = if (keyboard) GamingSmokeStep.entries.toSet() else setOf(GamingSmokeStep.LIBRARY)
+    private var reached by mutableStateOf(emptySet<GamingSmokeStep>())
+    val pending: Set<GamingSmokeStep> get() = expected - reached
+
+    fun report(step: GamingSmokeStep) {
+        reached = reached + step
+    }
+}
+
 private data class LoadedGamingTheme(val path: String, val ratio: Float?, val appearance: PythiaThemeAppearance)
 
 /**
@@ -88,15 +102,7 @@ fun main(args: Array<String>) {
     var smokePassed = false
     application {
         val scope = rememberCoroutineScope()
-        var smokeLibraryReady by remember { mutableStateOf(false) }
-        var smokeDownloadsReady by remember { mutableStateOf(false) }
-        var smokeQuickGameStopNavigationReady by remember { mutableStateOf(false) }
-        var smokeQuickRunningGameReady by remember { mutableStateOf(false) }
-        var smokeGameReturnFocusRestored by remember { mutableStateOf(false) }
-        var smokeGameLaunchObserved by remember { mutableStateOf(false) }
-        var smokeGameVersionsReady by remember { mutableStateOf(false) }
-        var smokeFilterFocusRestored by remember { mutableStateOf(false) }
-        var smokeFiltersReady by remember { mutableStateOf(false) }
+        val gamingSmoke = remember { if (smoke) GamingSmoke(keyboardSmoke) else null }
         var smokeThemeReady by remember { mutableStateOf(bundledThemeFile == null && portraitThemeFile == null) }
         val connection = remember { PythiaConnection(scope) }
         LaunchedEffect(connection) { connection.start() }
@@ -114,17 +120,14 @@ fun main(args: Array<String>) {
                 } else {
                     uiLog("smoke: ready")
                     val navigationReached = withTimeoutOrNull(if (keyboardSmoke) 60_000 else 30_000) {
-                        snapshotFlow {
-                            smokeLibraryReady && (!keyboardSmoke || smokeDownloadsReady && smokeFiltersReady && smokeFilterFocusRestored && smokeGameVersionsReady && smokeGameLaunchObserved && smokeGameReturnFocusRestored && smokeQuickRunningGameReady && smokeQuickGameStopNavigationReady)
-                        }.first { it }
+                        snapshotFlow { gamingSmoke?.pending?.isEmpty() == true }.first { it }
                     } == true
                     if (navigationReached) {
                         delay(3_000)
                         uiLog("smoke: ok")
                         smokePassed = true
                     } else {
-                        val expected = if (keyboardSmoke) "Library, Quick Menu Downloads, and Library filter focus restoration, game Versions, a backend-confirmed launch, focus restored to the game, and Quick Menu navigation after quitting" else "Library"
-                        uiLog("smoke: timed out waiting for $expected")
+                        uiLog("smoke: timed out waiting for ${gamingSmoke?.pending?.joinToString()}")
                     }
                 }
                 exitApplication()
@@ -232,15 +235,7 @@ fun main(args: Array<String>) {
                                 connection,
                                 startInDiagnostics = "--error-console" in args,
                                 startInLibrary = smoke && !keyboardSmoke,
-                                onLibraryRendered = { smokeLibraryReady = true },
-                                onQuickDownloadsRendered = if (keyboardSmoke) ({ smokeDownloadsReady = true }) else null,
-                                onLibraryFiltersRendered = if (keyboardSmoke) ({ smokeFiltersReady = true }) else null,
-                                onLibraryFilterFocusRestored = if (keyboardSmoke) ({ smokeFilterFocusRestored = true }) else null,
-                                onGameVersionsRendered = if (keyboardSmoke) ({ smokeGameVersionsReady = true }) else null,
-                                onGameLaunchObserved = if (keyboardSmoke) ({ smokeGameLaunchObserved = true }) else null,
-                                onGameReturnFocusRestored = if (keyboardSmoke) ({ smokeGameReturnFocusRestored = true }) else null,
-                                onQuickRunningGameRendered = if (keyboardSmoke) ({ smokeQuickRunningGameReady = true }) else null,
-                                onQuickGameStopped = if (keyboardSmoke) ({ smokeQuickGameStopNavigationReady = true }) else null,
+                                gamingSmoke = gamingSmoke,
                                 themeBackdrops = theme?.backdrops.orEmpty(),
                                 themeViews = theme?.views.orEmpty(),
                                 themeTransitions = theme?.transitions.orEmpty(),

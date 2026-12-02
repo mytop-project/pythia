@@ -175,15 +175,7 @@ internal fun LibraryScreen(
     connection: PythiaConnection,
     startInDiagnostics: Boolean = false,
     startInLibrary: Boolean = false,
-    onLibraryRendered: () -> Unit = {},
-    onQuickDownloadsRendered: (() -> Unit)? = null,
-    onLibraryFiltersRendered: (() -> Unit)? = null,
-    onLibraryFilterFocusRestored: (() -> Unit)? = null,
-    onGameVersionsRendered: (() -> Unit)? = null,
-    onGameLaunchObserved: (() -> Unit)? = null,
-    onGameReturnFocusRestored: (() -> Unit)? = null,
-    onQuickRunningGameRendered: (() -> Unit)? = null,
-    onQuickGameStopped: (() -> Unit)? = null,
+    gamingSmoke: GamingSmoke? = null,
     themeBackdrops: Map<String, List<ThemeBackdropLayer>> = emptyMap(),
     themeViews: Map<String, EsDeThemeView> = emptyMap(),
     themeSource: PythiaThemeSource? = null,
@@ -288,9 +280,10 @@ internal fun LibraryScreen(
     var pendingPlayId by remember { mutableStateOf<String?>(null) }
     var detailOrigin by remember { mutableStateOf<Rect?>(null) }
     var leavingDetail by remember { mutableStateOf(false) }
+    val keyboardSmoke = gamingSmoke?.takeIf { it.keyboard }
     var keyboardReturnTarget by remember { mutableStateOf<String?>(null) }
     fun closeGame() {
-        if (onGameReturnFocusRestored != null) keyboardReturnTarget = gamingNav.detailId
+        if (keyboardSmoke != null) keyboardReturnTarget = gamingNav.detailId
         pendingPlayId = null
         leavingDetail = false
         detailOrigin = null
@@ -325,9 +318,9 @@ internal fun LibraryScreen(
     LaunchedEffect(restoreFilterFocus) {
         if (restoreFilterFocus) {
             requestFocusWhenAttached(filterFocus, "Library filters")
-            if (filterFocused && onLibraryFilterFocusRestored != null) {
+            if (filterFocused && keyboardSmoke != null) {
                 uiLog("ui: restored Library filter focus")
-                onLibraryFilterFocusRestored()
+                keyboardSmoke?.report(GamingSmokeStep.FILTER_FOCUS)
             }
             restoreFilterFocus = false
         }
@@ -400,7 +393,7 @@ internal fun LibraryScreen(
 
     var returnFocus by remember { mutableStateOf<String?>(null) }
     var focusedLibraryGame by remember { mutableStateOf<String?>(null) }
-    if (onGameVersionsRendered != null) {
+    if (keyboardSmoke != null) {
         LaunchedEffect(focusedLibraryGame) {
             focusedLibraryGame?.let { uiLog("ui: focused library game=$it") }
         }
@@ -409,10 +402,10 @@ internal fun LibraryScreen(
     fun acknowledgeLibraryFocus(target: String?) {
         if (target == null || returnFocus != target) return
         returnFocus = null
-        if (keyboardReturnTarget == target && onGameReturnFocusRestored != null) {
+        if (keyboardReturnTarget == target && keyboardSmoke != null) {
             keyboardReturnTarget = null
             uiLog("ui: restored game focus id=$target")
-            onGameReturnFocusRestored()
+            keyboardSmoke?.report(GamingSmokeStep.GAME_FOCUS)
         }
     }
     fun openLibraryGame(id: String, origin: Rect?, playNow: Boolean) {
@@ -603,7 +596,7 @@ internal fun LibraryScreen(
         }
     }
     var quickQuitAccepted by remember(connection) { mutableStateOf<String?>(null) }
-    if (onQuickGameStopped != null) {
+    if (keyboardSmoke != null) {
         LaunchedEffect(quickQuitAccepted, runningGames) {
             val gameId = quickQuitAccepted
             if (gameId != null && gameId !in runningGames) {
@@ -614,13 +607,13 @@ internal fun LibraryScreen(
     val runningIds = runningGames.keys
     var launchPresentation by remember(connection, selected) { mutableStateOf<GamingLaunchPresentation?>(null) }
     var launchFeedbackStarted by remember(connection, selected) { mutableStateOf(false) }
-    if (onGameLaunchObserved != null) {
+    if (keyboardSmoke != null) {
         LaunchedEffect(selected, runningIds, launchPresentation, launchFeedbackStarted) {
             val gameId = selected
             if (gameId != null && gameId in runningIds && launchFeedbackStarted && launchPresentation == null) {
                 uiLog("ui: backend reports running game id=$gameId")
                 uiLog("ui: launch feedback cleared id=$gameId")
-                onGameLaunchObserved()
+                keyboardSmoke?.report(GamingSmokeStep.LAUNCH)
             }
         }
     }
@@ -985,8 +978,7 @@ internal fun LibraryScreen(
                                     screenOrigin = { it.positionInRoot() },
                                 ) {
                                     GamePage(connection, gameId, artworkRoles,
-                                        onVersionsRendered = onGameVersionsRendered,
-                                        reportKeyboardLaunchReadiness = onGameLaunchObserved != null,
+                                        keyboardSmoke = keyboardSmoke,
                                         observedRunning = gameId in runningIds,
                                         playOnOpen = pendingPlayId == gameId && !leavingDetail,
                                         playOnOpenOrigin = detailOrigin,
@@ -1107,7 +1099,7 @@ internal fun LibraryScreen(
                                         val cards = libraryCards
                                         LaunchedEffect(answer.value.version) {
                                             uiLog("ui: rendered library games=${cards.size}")
-                                            onLibraryRendered()
+                                            gamingSmoke?.report(GamingSmokeStep.LIBRARY)
                                         }
                                         val platforms = remember(systemCards) { libraryFilterOptions(systemCards.flatMap { it.platforms }) }
                                         val systems = remember(systemCards) { libraryFilterOptions(systemCards.flatMap { it.systems }) }
@@ -1126,9 +1118,9 @@ internal fun LibraryScreen(
                                         }
                                         TextButton(onClick = { managingCollections = true }) { Text("Manage collections…") }
                                         if (filteringLibrary) {
-                                            if (onLibraryFiltersRendered != null) LaunchedEffect(Unit) {
+                                            if (keyboardSmoke != null) LaunchedEffect(Unit) {
                                                 uiLog("ui: reached Library filters")
-                                                onLibraryFiltersRendered()
+                                                keyboardSmoke?.report(GamingSmokeStep.FILTERS)
                                             }
                                             PythiaLibraryFilters(
                                                 facets = listOf(
@@ -1520,14 +1512,14 @@ internal fun LibraryScreen(
                 downloadsActive = activeJobs.isNotEmpty(),
                 startSection = menus.quickStart,
             ) { section, close ->
-                if (section == QuickSection.DOWNLOADS && onQuickDownloadsRendered != null) {
+                if (section == QuickSection.DOWNLOADS && keyboardSmoke != null) {
                     LaunchedEffect(Unit) {
                         uiLog("ui: reached Quick Menu Downloads")
-                        onQuickDownloadsRendered()
+                        keyboardSmoke?.report(GamingSmokeStep.QUICK_DOWNLOADS)
                         val stoppedGame = quickQuitAccepted
-                        if (onQuickGameStopped != null && stoppedGame != null && stoppedGame !in runningGames) {
+                        if (keyboardSmoke != null && stoppedGame != null && stoppedGame !in runningGames) {
                             uiLog("ui: Quick Menu returned to Downloads after stopping id=$stoppedGame")
-                            onQuickGameStopped()
+                            keyboardSmoke?.report(GamingSmokeStep.AFTER_QUIT)
                         }
                     }
                 }
@@ -1548,7 +1540,7 @@ internal fun LibraryScreen(
                                 try {
                                     val response = connection.call { quitGame(game.id).asAnswer() }
                                     result = game.id to response
-                                    if (response is Answer.Ok && onQuickGameStopped != null) quickQuitAccepted = game.id
+                                    if (response is Answer.Ok && keyboardSmoke != null) quickQuitAccepted = game.id
                                 } finally {
                                     stopping = null
                                 }
@@ -1560,9 +1552,9 @@ internal fun LibraryScreen(
                         ) {
                             if (runningCards.isEmpty()) Text("Nothing running")
                             for (game in runningCards) {
-                                if (onQuickRunningGameRendered != null) LaunchedEffect(game.id) {
+                                if (keyboardSmoke != null) LaunchedEffect(game.id) {
                                     uiLog("ui: Quick Menu running game id=${game.id}")
-                                    onQuickRunningGameRendered()
+                                    keyboardSmoke?.report(GamingSmokeStep.RUNNING_GAME)
                                 }
                                 GamingRunningAppRow(
                                     title = game.title,
@@ -1577,7 +1569,7 @@ internal fun LibraryScreen(
                                         stop(game)
                                         true
                                     }.onFocusChanged { focus ->
-                                        if (focus.isFocused && onQuickGameStopped != null) {
+                                        if (focus.isFocused && keyboardSmoke != null) {
                                             uiLog("ui: Quick Menu focused running game id=${game.id}")
                                         }
                                     },
@@ -1901,8 +1893,7 @@ private fun GamePage(
     id: String,
     artworkRoles: List<String>,
     observedRunning: Boolean,
-    onVersionsRendered: (() -> Unit)? = null,
-    reportKeyboardLaunchReadiness: Boolean = false,
+    keyboardSmoke: GamingSmoke? = null,
     playOnOpen: Boolean,
     playOnOpenOrigin: Rect?,
     onPlayOnOpenHandled: () -> Unit,
@@ -2288,13 +2279,13 @@ private fun GamePage(
         )
     }
     val tabHintLabels: (GamepadAction) -> String = LocalGamingHintLabels.current ?: { it.name }
-    if (onVersionsRendered != null && detail is TypedAnswer.Ok) {
+    if (keyboardSmoke != null && detail is TypedAnswer.Ok) {
         LaunchedEffect(id, detailTab) {
             uiLog("ui: rendered game detail id=$id tab=${detailTab.name}")
-            if (detailTab == PageTab.VERSIONS) onVersionsRendered()
+            if (detailTab == PageTab.VERSIONS) keyboardSmoke.report(GamingSmokeStep.VERSIONS)
         }
     }
-    if (reportKeyboardLaunchReadiness) {
+    if (keyboardSmoke != null) {
         LaunchedEffect(id, readyToFocusPlay) {
             if (readyToFocusPlay) uiLog("ui: game ready to launch id=$id")
         }
