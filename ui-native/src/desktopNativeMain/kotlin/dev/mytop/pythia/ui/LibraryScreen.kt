@@ -94,6 +94,7 @@ import dev.droidtop.shell.gamepad.input.ShellMenuState
 import dev.droidtop.shell.gamepad.input.ShellMenus
 import dev.droidtop.shell.gamepad.GamingHintBar
 import dev.droidtop.shell.gamepad.GamingSearchPanel
+import dev.droidtop.shell.gamepad.GamingLibraryChoiceRow
 import dev.droidtop.shell.gamepad.GamingSearchField
 import dev.droidtop.shell.gamepad.QuickSection
 import dev.droidtop.shell.gamepad.GamingScreenshotGallery
@@ -685,6 +686,38 @@ internal fun LibraryScreen(
         val cards = libraryCards.orEmpty()
         if (themeSystem == null) cards else cards.filter { themeSystem in it.systems }
     }
+    val collectionMembers = remember(collections, collectionFilter) {
+        collections.firstOrNull { it["id"]?.text() == collectionFilter }?.let { row ->
+            (row["game_ids"] as? JsonArray).orEmpty().map { it.text() }.toSet()
+        }
+    }
+    val sortedLibraryCards = remember(page, systemCards, installed, favourites, updatesOnly, unidentifiedOnly, sort, sortReversed, systemFilter, platformFilter, storeFilter, runnerFilter, collectionMembers) {
+        if (page != "Library") return@remember emptyList()
+        val byTitle = compareBy<Card> { it.sortName.lowercase() }.thenBy { it.id }
+        val filtered = systemCards.filter { game ->
+            (!installed || game.installed) && (!favourites || game.favourite) &&
+                (!updatesOnly || game.hasUpdate) &&
+                (!unidentifiedOnly || game.unidentified == true) &&
+                systemFilter?.let { it in game.systems } != false &&
+                platformFilter?.let { it in game.platforms } != false &&
+                storeFilter?.let { it in game.stores } != false &&
+                runnerFilter?.let { it in game.runners } != false &&
+                (collectionMembers == null || game.id in collectionMembers)
+        }
+        fun inOrder(order: Comparator<Card>) = if (sortReversed) order.reversed() else order
+        filtered.sortedWith(when (sort) {
+            LibrarySort.Title -> inOrder(byTitle)
+            LibrarySort.RecentlyPlayed -> gamingLibrarySort(
+                byTitle, inOrder(compareByDescending<Card> { it.lastPlayed }),
+            ) { it.lastPlayed != null }
+            LibrarySort.MostPlayed -> gamingLibrarySort(
+                byTitle, inOrder(compareByDescending<Card> { it.playcount }),
+            ) { it.playcount > 0 }
+            LibrarySort.Playtime -> gamingLibrarySort(
+                byTitle, inOrder(compareByDescending<Card> { it.playtimeHours }),
+            ) { it.playtimeHours.isFinite() && it.playtimeHours > 0 }
+        })
+    }
     val systemAppearance by key(themeSource, themeGroup, themeSystemName) {
         produceState<PythiaGamelistAppearance?>(null) {
             if (themeGroup != null && themeSource != null) {
@@ -1248,11 +1281,6 @@ internal fun LibraryScreen(
                                                     id to row["name"]?.text().orEmpty().ifBlank { id }
                                                 }.toMap()
                                             }
-                                            val collectionMembers = remember(collections, collectionFilter) {
-                                                collections.firstOrNull { it["id"]?.text() == collectionFilter }?.let { row ->
-                                                    (row["game_ids"] as? JsonArray).orEmpty().map { it.text() }.toSet()
-                                                }
-                                            }
                                             if (!themedGroupList) TextButton(onClick = { managingCollections = true }) { Text("Manage collections…") }
                                             if (filteringLibrary) {
                                                 if (keyboardSmoke != null) LaunchedEffect(Unit) {
@@ -1300,33 +1328,9 @@ internal fun LibraryScreen(
                                                 AnswerMessage(it)
                                                 TextButton(onClick = refreshCollections) { Text("Retry loading collections") }
                                             }
-                                            val games = remember(systemCards, search, installed, favourites, updatesOnly, unidentifiedOnly, sort, sortReversed, systemFilter, platformFilter, storeFilter, runnerFilter, collectionMembers) {
-                                                val byTitle = compareBy<Card> { it.sortName.lowercase() }.thenBy { it.id }
-                                                val textFilter = GamingSearch(search, normalize = ::normalizeSearchText)
-                                                val filtered = systemCards.filter { game ->
-                                                    textFilter.matches(game.title) &&
-                                                        (!installed || game.installed) && (!favourites || game.favourite) &&
-                                                        (!updatesOnly || game.hasUpdate) &&
-                                                        (!unidentifiedOnly || game.unidentified == true) &&
-                                                        systemFilter?.let { it in game.systems } != false &&
-                                                        platformFilter?.let { it in game.platforms } != false &&
-                                                        storeFilter?.let { it in game.stores } != false &&
-                                                        runnerFilter?.let { it in game.runners } != false &&
-                                                        (collectionMembers == null || game.id in collectionMembers)
-                                                }
-                                                fun inOrder(order: Comparator<Card>) = if (sortReversed) order.reversed() else order
-                                                filtered.sortedWith(when (sort) {
-                                                    LibrarySort.Title -> inOrder(byTitle)
-                                                    LibrarySort.RecentlyPlayed -> gamingLibrarySort(
-                                                        byTitle, inOrder(compareByDescending<Card> { it.lastPlayed }),
-                                                    ) { it.lastPlayed != null }
-                                                    LibrarySort.MostPlayed -> gamingLibrarySort(
-                                                        byTitle, inOrder(compareByDescending<Card> { it.playcount }),
-                                                    ) { it.playcount > 0 }
-                                                    LibrarySort.Playtime -> gamingLibrarySort(
-                                                        byTitle, inOrder(compareByDescending<Card> { it.playtimeHours }),
-                                                    ) { it.playtimeHours.isFinite() && it.playtimeHours > 0 }
-                                                })
+                                            val games = remember(sortedLibraryCards, search) {
+                                                val filter = GamingSearch(search, normalize = ::normalizeSearchText)
+                                                sortedLibraryCards.filter { filter.matches(it.title) }
                                             }
                                             if (libraryOptionsOpen && libraryTheme != null) {
                                                 PythiaListOptions(
@@ -1807,25 +1811,59 @@ internal fun LibraryScreen(
     }
     if (themedSearchOpen && themedGroupList) {
         var draft by remember { mutableStateOf(query) }
-        val applySearch = {
+        val matches = remember(sortedLibraryCards, draft.text) {
+            if (draft.text.isBlank()) emptyList()
+            else {
+                val filter = GamingSearch(draft.text.trim(), normalize = ::normalizeSearchText)
+                sortedLibraryCards.asSequence().filter { filter.matches(it.title) }.take(12).toList()
+            }
+        }
+        var result by remember(draft.text, matches) { mutableStateOf(-1) }
+        fun applySearch(game: Card? = null) {
             gridFollow.typed(draft.text.trim(), searchClock.elapsedNow().inWholeMilliseconds)
             gridFollow.flush()?.let { search = it }
             query = draft
             menuReturnPage = null
-            searchSubmitted = true
+            searchSubmitted = game == null
             themedSearchOpen = false
+            if (game != null) openLibraryGame(game.id, origin = null, playNow = false)
         }
         val focus = remember { FocusRequester() }
         Dialog(onDismissRequest = { themedSearchOpen = false }) {
-            GamingSearchPanel(title = "Search") {
+            GamingSearchPanel(
+                title = "Search",
+                modifier = Modifier.onPad(preview = true) { press ->
+                    when (press.action) {
+                        GamepadAction.DOWN -> {
+                            if (matches.isEmpty()) return@onPad false
+                            result = (result + 1).coerceAtMost(matches.lastIndex)
+                        }
+                        GamepadAction.UP -> {
+                            if (result < 0) return@onPad false
+                            result--
+                        }
+                        GamepadAction.A -> applySearch(matches.getOrNull(result))
+                        GamepadAction.B, GamepadAction.BACK -> themedSearchOpen = false
+                        else -> return@onPad false
+                    }
+                    true
+                },
+            ) {
                 GamingSearchField(
                     value = draft,
                     onValueChange = { draft = it },
                     placeholder = "Search games",
                     modifier = Modifier.padding(top = 12.dp).focusRequester(focus),
-                    onSubmit = applySearch,
+                    onSubmit = { applySearch(matches.getOrNull(result)) },
+                    submitWithConfirm = false,
                 )
-                ShellChip("Search", onClick = applySearch)
+                ShellChip("Search", onClick = { applySearch() })
+                if (draft.text.isNotBlank() && matches.isEmpty()) {
+                    Text("No games match your search", color = MenuTokens.OnSurfaceMuted)
+                }
+                matches.forEachIndexed { index, game ->
+                    GamingLibraryChoiceRow(game.title, null, result == index) { applySearch(game) }
+                }
             }
             LaunchedEffect(focus) { requestFocusWhenAttached(focus, "Themed game search") }
         }
