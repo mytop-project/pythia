@@ -16,6 +16,8 @@ import getpass
 import os
 import re
 import secrets
+import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -127,8 +129,25 @@ class Instance:
         if request("ping", where=self._where, key=self._key) is not None:
             return False
         if os.name != "nt":
-            # A socket file left by a Pythia that did not end cleanly; nothing answers it (asked just above).
-            Path(self._where).unlink(missing_ok=True)
+            path = Path(self._where)
+            try:
+                entry = path.lstat()
+            except FileNotFoundError:
+                pass
+            else:
+                if not stat.S_ISSOCK(entry.st_mode):
+                    raise FileExistsError(f"Pythia command address is not a socket: {path}")
+                # An authentication failure alone does not make a socket stale.
+                with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as probe:
+                    probe.settimeout(1)
+                    try:
+                        probe.connect(str(path))
+                    except ConnectionRefusedError:
+                        path.unlink(missing_ok=True)
+                    except FileNotFoundError:
+                        pass
+                    else:
+                        return False
         listener = Listener(self._where, authkey=self._key)
         self._listener = listener
         try:
