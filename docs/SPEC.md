@@ -924,6 +924,11 @@ tab says "Synced by Syncthing (folder <label>)". Ren'Py's two places are
 known by the engine's rule, with no Ludusavi manifest (droidtop-agent
 `saves::engines`).
 
+When exporting a game to the Agent, Pythia translates its known local
+engine kinds to the shared engines-database IDs. Existing records and
+plugin IDs keep their local names. The Agent uses the exported ID to find
+the engine's save rules.
+
 ### 8.8 Play for a game added from a folder (mytop-project/tracker#629)
 
 A folder game has no Lutris runner. Play starts its own program, picked

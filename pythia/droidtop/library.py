@@ -28,6 +28,18 @@ STORE_KEYS = {"steam": "steam", "gog": "gog", "itch": "itch", "egs": "epic"}
 # Source kinds that name a store or say nothing, not an engine.
 NOT_ENGINES = {"unknown", "steam", "gog", "egs", "itch", "f95", "amazon", "dlsite"}
 
+# Local and legacy Pythia kinds whose IDs differ in mytop-engines' database.
+# Translate at export so existing records and plugin lookups keep their kinds.
+ENGINE_EXPORT_IDS = {
+    "flash": "flash-air",
+    "flash_air": "flash-air",
+    "rpgmaker_mv": "rpgmaker-mv",
+    "rpgmaker_mz": "rpgmaker-mz",
+    "rpgmaker_vx": "rpgmaker-vx",
+    "rpgmaker_vxace": "rpgmaker-vxace",
+    "twine": "html",
+}
+
 
 def title_key(title: str) -> str:
     """The key every device gives a game without a store id: `title2:` and the
@@ -111,7 +123,7 @@ def scanned_games(entries: list[dict], system_uuid: str) -> list[dict]:
         # (Ren'Py's save folders need no Ludusavi manifest; mytop-project/tracker#538).
         engine = (variant.get("source") or {}).get("kind")
         if engine and engine not in NOT_ENGINES:
-            game["engine"] = engine
+            game["engine"] = ENGINE_EXPORT_IDS.get(engine, engine)
         out.append(game)
     return out
 
