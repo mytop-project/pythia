@@ -19,7 +19,9 @@ import dev.droidtop.library.theme.EsDeThemeElement
 import dev.droidtop.library.theme.pathOrNull
 import dev.droidtop.shell.gamepad.requestFocusWhenAttached
 import dev.droidtop.shell.gamepad.theme.EsDeCarousel
-import dev.droidtop.shell.gamepad.theme.EsDeCarouselEntry
+import dev.droidtop.shell.gamepad.theme.EsDePrimaryEntry
+import dev.droidtop.shell.gamepad.theme.EsDePrimaryImage
+import dev.droidtop.shell.gamepad.theme.EsDeTextList
 import dev.droidtop.shell.gamepad.theme.positionOf
 import dev.droidtop.shell.gamepad.theme.sizeOf
 import kotlinx.coroutines.Dispatchers
@@ -33,46 +35,53 @@ internal fun PythiaThemedHome(
     onFocusSystem: (String?) -> Unit,
     onOpenSystem: (String?) -> Unit,
 ) {
-    val defaultPath = primary.pathOrNull("defaultImage")
-    val bitmap by produceState<ImageBitmap?>(null, defaultPath) {
-        value = withContext(Dispatchers.Default) {
-            defaultPath?.let(::loadThemedHomeImage)
+    val textList = primary.type == "textlist"
+    val imagePath = primary.pathOrNull(if (textList) "selectorImagePath" else "defaultImage")
+    val bitmap by produceState<ImageBitmap?>(null, imagePath) {
+        value = withContext(Dispatchers.Default) { imagePath?.let(::loadThemedHomeImage) }
+    }
+    val systemsWithAllGames = listOf(null) + systems
+    val items = systemsWithAllGames.map { system ->
+        EsDePrimaryEntry(
+            key = system?.let { "system:$it" } ?: "all-games",
+            label = system ?: "All games",
+            logoPath = imagePath.takeIf { bitmap != null && !textList },
+            onSelect = { onOpenSystem(system) },
+        )
+    }
+    val focus = remember { FocusRequester() }
+    val onFocus: (Int) -> Unit = { onFocusSystem(systemsWithAllGames.getOrNull(it)) }
+    val image: @Composable (EsDePrimaryImage) -> Unit = { request ->
+        bitmap?.takeIf { request.path == imagePath }?.let {
+            val painter = remember(it, request.filterQuality) { BitmapPainter(it, filterQuality = request.filterQuality) }
+            Image(
+                painter = painter,
+                contentDescription = null,
+                modifier = request.modifier,
+                alignment = request.alignment,
+                contentScale = request.contentScale,
+                colorFilter = request.colorFilter,
+            )
         }
     }
-    val entries = listOf(null) + systems
-    val focus = remember { FocusRequester() }
+    val initialIndex = systemsWithAllGames.indexOf(currentSystem).coerceAtLeast(0)
     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
         val (width, height) = sizeOf(primary, maxWidth, maxHeight)
         val (x, y) = positionOf(primary, maxWidth, maxHeight, width, height)
-        EsDeCarousel(
-            element = primary,
-            items = entries.map { system ->
-                EsDeCarouselEntry(
-                    key = system?.let { "system:$it" } ?: "all-games",
-                    label = system ?: "All games",
-                    logoPath = defaultPath.takeIf { bitmap != null },
-                    onSelect = { onOpenSystem(system) },
-                )
-            },
-            firstItemFocus = focus,
-            modifier = Modifier.absoluteOffset(x = x, y = y).size(width, height),
-            onFocusedIndexChanged = { onFocusSystem(entries.getOrNull(it)) },
-            screenWidth = maxWidth,
-            screenHeight = maxHeight,
-            initialFocusIndex = entries.indexOf(currentSystem).coerceAtLeast(0),
-        ) { request ->
-            bitmap?.let {
-                val painter = remember(it, request.filterQuality) { BitmapPainter(it, filterQuality = request.filterQuality) }
-                Image(
-                    painter = painter,
-                    contentDescription = null,
-                    modifier = request.modifier,
-                    alignment = request.alignment,
-                    contentScale = request.contentScale,
-                    colorFilter = request.colorFilter,
-                )
-            }
+        val modifier = Modifier.absoluteOffset(x = x, y = y).size(width, height)
+        if (textList) {
+            EsDeTextList(
+                primary, items, focus, modifier, onFocus, maxWidth, maxHeight,
+                initialFocusIndex = initialIndex,
+                image = image,
+            )
+        } else {
+            EsDeCarousel(
+                primary, items, focus, modifier, onFocus, maxWidth, maxHeight,
+                initialFocusIndex = initialIndex,
+                image = image,
+            )
         }
-        LaunchedEffect(focus) { requestFocusWhenAttached(focus, "Themed Home carousel") }
+        LaunchedEffect(focus) { requestFocusWhenAttached(focus, "Themed Home system list") }
     }
 }
