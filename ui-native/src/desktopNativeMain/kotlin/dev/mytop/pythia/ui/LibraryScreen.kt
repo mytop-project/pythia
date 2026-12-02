@@ -590,13 +590,15 @@ internal fun LibraryScreen(
         return true
     }
     // Observe while the shell is connected so opening the menu does not race the first running-game snapshot.
-    val runningIds by produceState(emptyList<String>(), connection, connected) {
-        value = emptyList()
+    val runningGames by produceState(emptyMap<String, Boolean>(), connection, connected) {
+        value = emptyMap()
         if (connected) connection.libraryRevision.collect {
             val result = connection.runningGames()
-            value = (result as? TypedAnswer.Ok)?.value?.games?.map { it.gameId }.orEmpty()
+            value = (result as? TypedAnswer.Ok)?.value?.games.orEmpty()
+                .groupBy { it.gameId }.mapValues { (_, records) -> records.any { it.quittable } }
         }
     }
+    val runningIds = runningGames.keys
     var launchPresentation by remember(connection, selected) { mutableStateOf<GamingLaunchPresentation?>(null) }
     var launchFeedbackStarted by remember(connection, selected) { mutableStateOf(false) }
     if (onGameLaunchObserved != null) {
@@ -1518,16 +1520,51 @@ internal fun LibraryScreen(
                     close()
                 }
                 when (section) {
-                    QuickSection.APPS -> Column(verticalArrangement = Arrangement.spacedBy(Space.Sm)) {
-                        for (game in runningCards) {
-                            if (onQuickRunningGameRendered != null) LaunchedEffect(game.id) {
-                                uiLog("ui: Quick Menu running game id=${game.id}")
-                                onQuickRunningGameRendered()
+                    QuickSection.APPS -> {
+                        var stopping by remember { mutableStateOf<String?>(null) }
+                        var result by remember { mutableStateOf<Answer?>(null) }
+                        val actions = rememberCoroutineScope()
+                        fun stop(game: Card) {
+                            if (stopping != null || runningGames[game.id] != true) return
+                            stopping = game.id
+                            result = null
+                            actions.launch {
+                                try {
+                                    result = connection.call { quitGame(game.id).asAnswer() }
+                                } finally {
+                                    stopping = null
+                                }
                             }
-                            ShellChip(game.title, onClick = {
-                                openRunningGame(game)
-                                close()
-                            })
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(Space.Sm)) {
+                            for (game in runningCards) {
+                                if (onQuickRunningGameRendered != null) LaunchedEffect(game.id) {
+                                    uiLog("ui: Quick Menu running game id=${game.id}")
+                                    onQuickRunningGameRendered()
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(Space.Sm)) {
+                                    ShellChip(
+                                        game.title,
+                                        modifier = Modifier.weight(1f).onPad(preview = true) { press ->
+                                            if (press.action != GamepadAction.X || runningGames[game.id] != true) return@onPad false
+                                            stop(game)
+                                            true
+                                        },
+                                        onClick = {
+                                            openRunningGame(game)
+                                            close()
+                                        },
+                                    )
+                                    if (runningGames[game.id] == true) {
+                                        ShellChip(
+                                            if (stopping == game.id) "Closing…" else "Quit",
+                                            enabled = stopping == null,
+                                            onClick = { stop(game) },
+                                        )
+                                    }
+                                }
+                            }
+                            result?.let { AnswerMessage(it, "Quit requested.") }
                         }
                     }
                     QuickSection.DOWNLOADS -> DownloadsPage(
