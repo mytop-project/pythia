@@ -149,9 +149,9 @@ internal fun PythiaGamingHome(
         if (stripPending) {
             val index = if (shown.isEmpty()) 0 else 1
             if (column.layoutInfo.visibleItemsInfo.none { it.key == "home-strip" }) column.scrollToItem(index)
-            requestFocusWhenAttached(stripFocus, "Home activity")
+            val focused = requestFocusWhenAttached(stripFocus, "Home activity")
             stripPending = false
-            if (restoringStrip) onFocusRestored()
+            if (focused && restoringStrip) onFocusRestored()
         }
     }
     val stripTab = shelfState.activityCursor.tab.coerceIn(tabs.indices)
@@ -256,8 +256,7 @@ internal fun PythiaGamingHome(
                         destinations = { modifier ->
                             LaunchedEffect(restoreFocus, shown.isEmpty()) {
                                 if (restoreFocus != null && !restoringStrip && shown.isEmpty()) {
-                                    requestFocusWhenAttached(libraryFocus, "Home library shortcut")
-                                    onFocusRestored()
+                                    if (requestFocusWhenAttached(libraryFocus, "Home library shortcut")) onFocusRestored()
                                 }
                             }
                             TextButton(onClick = onOpenLibrary, modifier = modifier.focusRequester(libraryFocus)) {
