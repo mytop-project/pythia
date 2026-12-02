@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 internal fun PythiaThemeChooser(
     connection: PythiaConnection,
     path: String?,
+    bundledThemes: Map<String, String>,
     selectTheme: suspend (String?) -> Answer,
 ) {
     val scope = rememberCoroutineScope()
@@ -34,7 +35,9 @@ internal fun PythiaThemeChooser(
 
     GamingThemeSelection(
         selectedTheme = path,
+        bundledThemes = bundledThemes,
         busy = busy,
+        onSelectTheme = { candidate -> changeTheme { selectTheme(candidate) } },
         onPickTheme = {
             changeTheme {
                 val result = connection.call { pickFile("Choose an ES-DE theme.xml", timeoutMs = 120_000) }

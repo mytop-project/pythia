@@ -245,6 +245,10 @@ fun main(args: Array<String>) {
                                     PythiaThemeSource(it.path, it.ratio)
                                 },
                                 selectedThemeFile = themeFile,
+                                bundledThemes = buildMap {
+                                    bundledThemeFile?.let { put(it, "DEcaffe") }
+                                    portraitThemeFile?.let { put(it, "Slate") }
+                                },
                                 selectThemeFile = { path ->
                                     val appearance = path?.let { readTheme(it) }
                                     if (path != null && appearance == null) {
