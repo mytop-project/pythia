@@ -55,6 +55,7 @@ import dev.droidtop.shell.gamepad.esDeHelpRowOwner
 import dev.droidtop.shell.gamepad.GamingDetailSurface
 import dev.droidtop.shell.gamepad.Corners
 import dev.droidtop.shell.gamepad.GamingLaunchFailure
+import dev.droidtop.shell.gamepad.GamingActionSheet
 import dev.droidtop.shell.gamepad.GamingConfirmation
 import dev.droidtop.shell.gamepad.GamingMenuPanel
 import dev.droidtop.shell.gamepad.MenuTokens
@@ -1862,21 +1863,31 @@ private fun GamePage(
                         },
                         optionsMenu = {
                             if (gameOptionsOpen) {
-                                PythiaAnchoredMenu(
-                                    title = "Options",
-                                    onDismiss = {
-                                        gameOptionsOpen = false
-                                        menuReturnFocus = optionsFocus
-                                    },
-                                    actions = listOf(
-                                        "Open in game manager…" to { choosingManager = true },
-                                        "Engine compatibility…" to { showingCompatibility = true },
-                                        "Remove from library…" to {
-                                            removeError = null
-                                            removeTitle = game.title
+                                val dismiss = {
+                                    gameOptionsOpen = false
+                                    menuReturnFocus = optionsFocus
+                                }
+                                val window = LocalShellWindow.current
+                                Dialog(onDismissRequest = dismiss) {
+                                    GamingActionSheet(
+                                        title = "Game options",
+                                        actions = listOf(
+                                            "Open in game manager…" to { choosingManager = true },
+                                            "Engine compatibility…" to { showingCompatibility = true },
+                                            "Remove from library…" to {
+                                                removeError = null
+                                                removeTitle = game.title
+                                            },
+                                        ).map { (label, action) ->
+                                            label to {
+                                                dismiss()
+                                                action()
+                                            }
                                         },
-                                    ),
-                                )
+                                        onDismiss = dismiss,
+                                        modifier = Modifier.width(window.panelWidth(480.dp)),
+                                    )
+                                }
                             }
                         },
                     )
