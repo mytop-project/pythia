@@ -1,6 +1,7 @@
 package dev.mytop.pythia.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -144,7 +145,12 @@ fun main(args: Array<String>) {
                                 )
                             },
                         ) {
-                            LibraryScreen(connection, startInDiagnostics = "--error-console" in args)
+                            Box {
+                                theme?.backdrop?.takeIf { it.isNotEmpty() }?.let {
+                                    PythiaThemeBackdrop(it, maxWidth, maxHeight)
+                                }
+                                LibraryScreen(connection, startInDiagnostics = "--error-console" in args)
+                            }
                         }
                     }
                 }

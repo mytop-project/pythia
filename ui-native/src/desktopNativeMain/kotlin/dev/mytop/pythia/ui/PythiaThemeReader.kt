@@ -1,6 +1,16 @@
 package dev.mytop.pythia.ui
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Typography
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.text.font.FontFamily
@@ -10,6 +20,9 @@ import dev.droidtop.shell.gamepad.DroidtopTypography
 import dev.droidtop.shell.gamepad.gamingTextureBrush
 import dev.droidtop.shell.gamepad.isCapsOnlyFont
 import dev.droidtop.shell.gamepad.withFamilies
+import dev.droidtop.shell.gamepad.theme.EsDeGradientImage
+import dev.droidtop.shell.gamepad.theme.esDeImageGradient
+import dev.droidtop.shell.gamepad.theme.positionOf
 import dev.droidtop.shell.gamepad.theme.EsDeViewLayer
 import dev.droidtop.shell.gamepad.theme.EsDeViewLayers
 import org.jetbrains.skia.Data
@@ -17,7 +30,12 @@ import org.jetbrains.skia.Font as SkiaFont
 import org.jetbrains.skia.FontMgr
 import org.jetbrains.skia.Image as SkiaImage
 import dev.droidtop.library.theme.EsDeTheme
+import dev.droidtop.library.theme.EsDeThemeElement
 import dev.droidtop.library.theme.EsDeThemeFile
+import dev.droidtop.library.theme.esDeImageArea
+import dev.droidtop.library.theme.floatOrNull
+import dev.droidtop.library.theme.pairOrNull
+import dev.droidtop.library.theme.pathOrNull
 import dev.droidtop.library.theme.EsDeThemeReader
 import dev.droidtop.library.theme.EsDeXmlCursor
 import dev.droidtop.library.theme.EsDeXmlEvent
@@ -39,6 +57,7 @@ internal data class PythiaThemeAppearance(
     val palette: ThemePalette,
     val texture: Brush?,
     val typography: Typography,
+    val backdrop: List<ThemeBackdropImage>,
 )
 
 internal fun loadPythiaThemeAppearance(path: String, aspectRatio: Float?): PythiaThemeAppearance {
@@ -63,7 +82,52 @@ internal fun loadPythiaThemeAppearance(path: String, aspectRatio: Float?): Pythi
     val display = if (palette.displayFontPath == palette.bodyFontPath) body
     else palette.displayFontPath?.let { loadThemeFont(it, assets[it], measureCaps = false) }
     val typography = DroidtopTypography.withFamilies(body?.family, display?.family, capsOnly = body?.capsOnly == true)
-    return PythiaThemeAppearance(palette, texture, typography)
+    val backdropBitmaps = mutableMapOf<String, ImageBitmap?>()
+    val backdrop = theme.views["system"]?.let { view ->
+        EsDeViewLayers(view).elements(EsDeViewLayer.BELOW_PRIMARY)
+            .filter { it.type == "image" && esDeImageGradient(it) != null }
+            .map { element ->
+                val bitmap = element.pathOrNull("path")?.let { asset ->
+                    backdropBitmaps.getOrPut(asset) {
+                        assets.getOrPut(asset) { readFileBytes(asset, 4 * 1024 * 1024) }?.let(::decodeBackdrop)
+                    }
+                }
+                ThemeBackdropImage(element, bitmap)
+            }
+    }.orEmpty()
+    return PythiaThemeAppearance(palette, texture, typography, backdrop)
+}
+
+internal data class ThemeBackdropImage(val element: EsDeThemeElement, val bitmap: ImageBitmap?)
+
+private fun decodeBackdrop(bytes: ByteArray): ImageBitmap? = runCatching {
+    val image = SkiaImage.makeFromEncoded(bytes)
+    try {
+        if (image.width in 1..4096 && image.height in 1..4096) image.toComposeImageBitmap() else null
+    } finally {
+        image.close()
+    }
+}.getOrNull()
+
+@Composable
+internal fun PythiaThemeBackdrop(layers: List<ThemeBackdropImage>, width: Dp, height: Dp) {
+    Box(Modifier.fillMaxSize().clipToBounds()) {
+        layers.forEach { (element, bitmap) ->
+            val gradient = esDeImageGradient(element) ?: return@forEach
+            val area = esDeImageArea(
+                element.pairOrNull("size"), element.pairOrNull("maxSize"), element.pairOrNull("cropSize"),
+                width.value, height.value,
+            )
+            val (x, y) = positionOf(element, width, height, area.width.dp, area.height.dp)
+            EsDeGradientImage(
+                gradient, x, y, area.width.dp, area.height.dp,
+                opacity = (element.floatOrNull("opacity") ?: 1f).coerceIn(0f, 1f),
+                path = element.pathOrNull("path").takeIf { bitmap != null },
+            ) { _, modifier ->
+                if (bitmap != null) Image(bitmap, contentDescription = null, modifier = modifier, contentScale = ContentScale.FillBounds)
+            }
+        }
+    }
 }
 
 private data class ThemeFont(val family: FontFamily, val capsOnly: Boolean)
