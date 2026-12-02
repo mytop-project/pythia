@@ -6,6 +6,7 @@ import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.key
 import dev.droidtop.shell.gamepad.input.GamepadAction
 import dev.droidtop.shell.gamepad.input.GamingKeyboard
+import dev.droidtop.shell.gamepad.input.PadModality
 import dev.droidtop.shell.gamepad.input.directionLabel
 
 /** Translates desktop shortcuts and Compose controller key events into shared shell actions. */
@@ -14,8 +15,12 @@ internal fun KeyEvent.gamingAction(): GamepadAction? = GamingKeyboard.actionFor(
 internal val LocalPythiaControllerLabels = staticCompositionLocalOf<Map<GamepadAction, String>?> { null }
 
 @Composable
+internal fun pythiaActiveControllerLabels(): Map<GamepadAction, String>? =
+    LocalPythiaControllerLabels.current.takeUnless { PadModality.keyboardActive }
+
+@Composable
 internal fun pythiaHintLabels(): (GamepadAction) -> String {
-    val controller = LocalPythiaControllerLabels.current
+    val controller = pythiaActiveControllerLabels()
     return { action ->
         controller?.get(action) ?: if (controller != null) {
             when (action) {

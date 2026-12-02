@@ -4,21 +4,48 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import cnames.structs.SDL_Gamepad
 import dev.droidtop.shell.gamepad.input.GamepadAction
+import dev.droidtop.shell.gamepad.input.PadModality
+import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
+import kotlinx.cinterop.StableRef
+import kotlinx.cinterop.asStableRef
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
+import kotlinx.cinterop.pointed
+import kotlinx.cinterop.staticCFunction
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.value
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import sdl3.*
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+
+// Synthetic gamepad events share the SDL keyboard queue with hardware events.
+private const val CONTROLLER_KEYBOARD_ID = UInt.MAX_VALUE
+private const val NO_INPUT = 0
+private const val KEYBOARD_INPUT = 1
+private const val CONTROLLER_INPUT = 2
+
+@OptIn(ExperimentalForeignApi::class, ExperimentalAtomicApi::class)
+private val watchInput = staticCFunction { context: COpaquePointer?, event: CPointer<SDL_Event>? ->
+    if (context != null && event != null && event.pointed.type == SDL_EVENT_KEY_DOWN) {
+        val key = event.pointed.key
+        // Held buttons and keys should not steal the hints from a newer press.
+        if (key.windowID != 0u && !key.repeat) {
+            val source = if (key.which == CONTROLLER_KEYBOARD_ID) CONTROLLER_INPUT else KEYBOARD_INPUT
+            context.asStableRef<AtomicInt>().get().store(source)
+        }
+    }
+    true
+}
 
 /** Delivers controller presses through the SDL window that already owns Compose keyboard input. */
-@OptIn(ExperimentalForeignApi::class)
+@OptIn(ExperimentalForeignApi::class, ExperimentalAtomicApi::class)
 @Composable
 internal actual fun PythiaController(onLabelsChanged: (Map<GamepadAction, String>?) -> Unit) {
     LaunchedEffect(Unit) {
@@ -40,6 +67,10 @@ internal actual fun PythiaController(onLabelsChanged: (Map<GamepadAction, String
         var labelPad: OpenPad? = null
         var currentLabels: Map<GamepadAction, String>? = null
         val directionKeys = mutableMapOf<UInt, Long>()
+        val inputSource = AtomicInt(NO_INPUT)
+        val watchContext = StableRef.create(inputSource)
+        val watching = SDL_AddEventWatch(watchInput, watchContext.asCPointer())
+        var previousSource = NO_INPUT
         try {
             while (isActive) {
                 val discover = discoveryTick == 0
@@ -95,10 +126,20 @@ internal actual fun PythiaController(onLabelsChanged: (Map<GamepadAction, String
                         onLabelsChanged(labels)
                     }
                 }
+                val source = inputSource.load()
+                if (source != previousSource) {
+                    when (source) {
+                        KEYBOARD_INPUT -> PadModality.keyboardDriving()
+                        CONTROLLER_INPUT -> PadModality.controllerDriving()
+                    }
+                    previousSource = source
+                }
                 previousWindow = window
                 delay(16)
             }
         } finally {
+            if (watching) SDL_RemoveEventWatch(watchInput, watchContext.asCPointer())
+            watchContext.dispose()
             if (previousWindow != 0u) {
                 directionKeys.keys.forEach { pushControllerKeyEdge(previousWindow, it, down = false) }
             }
@@ -228,7 +269,7 @@ private fun pushControllerKeyEdge(window: UInt, scancode: UInt, down: Boolean, r
     key.reserved = 0u
     key.timestamp = 0uL
     key.windowID = window
-    key.which = 0u
+    key.which = CONTROLLER_KEYBOARD_ID
     key.scancode = scancode
     key.key = SDL_GetKeyFromScancode(scancode, 0u.toUShort(), true)
     key.mod = 0u

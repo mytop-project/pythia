@@ -32,7 +32,7 @@ internal fun PythiaThemedHelp(
     val font by produceState<FontFamily?>(null, element) {
         value = withContext(Dispatchers.Default) { loadPythiaThemeFont(element) }
     }
-    val controller = LocalPythiaControllerLabels.current
+    val controller = pythiaActiveControllerLabels()
     val family = when (controller?.get(GamepadAction.A)) {
         "A" -> EsDeControllerFamily.XBOX
         "B" -> EsDeControllerFamily.SWITCH_PRO
