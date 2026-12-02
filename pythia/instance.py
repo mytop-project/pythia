@@ -18,9 +18,11 @@ import re
 import secrets
 import subprocess
 import sys
+import tempfile
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, nullcontext
 from multiprocessing.connection import Client, Listener
 from pathlib import Path
 
@@ -49,20 +51,47 @@ def key_path() -> Path:
     return app_data_dir() / "instance.key"
 
 
+@contextmanager
+def _unix_lock(path: Path) -> Iterator[None]:
+    import fcntl  # noqa: PLC0415 -- only available on Unix
+
+    fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
+def _read_key(path: Path) -> bytes | None:
+    try:
+        key = bytes.fromhex(path.read_text("ascii").strip())
+    except (OSError, ValueError):
+        return None
+    return key if len(key) == 32 else None
+
+
 def _key(create: bool) -> bytes | None:
     """The channel's key, readable by this person alone; made by the running app when there is none."""
     path = key_path()
-    try:
-        return bytes.fromhex(path.read_text("ascii").strip())
-    except (OSError, ValueError):
-        if not create:
-            return None
+    existing = _read_key(path)
+    if existing is not None or not create:
+        return existing
     path.parent.mkdir(parents=True, exist_ok=True)
-    key = secrets.token_bytes(32)
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="ascii") as f:
-        f.write(key.hex())
-    return key
+    lock = nullcontext() if os.name == "nt" else _unix_lock(path.with_suffix(".key.lock"))
+    with lock:
+        existing = _read_key(path)
+        if existing is not None:
+            return existing
+        key = secrets.token_bytes(32)
+        with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", encoding="ascii", delete=False) as file:
+            temporary = Path(file.name)
+        try:
+            temporary.write_text(key.hex(), encoding="ascii")
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
+        return key
 
 
 def channel_key() -> bytes:
@@ -84,15 +113,9 @@ class Instance:
         if os.name == "nt":
             return self._start_listener()
 
-        import fcntl
-
         # Serialize the stale-socket check and bind among simultaneous launches.
-        lock = os.open(f"{self._where}.lock", os.O_CREAT | os.O_RDONLY, 0o600)
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+        with _unix_lock(Path(f"{self._where}.lock")):
             return self._start_listener()
-        finally:
-            os.close(lock)
 
     def _start_listener(self) -> bool:
         if request("ping", where=self._where, key=self._key) is not None:
