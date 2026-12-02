@@ -156,8 +156,9 @@ class PythiaConnection(
         )
     }
 
-    fun refreshGames() {
-        active.value?.refresh?.trySend(Unit)
+    fun refreshGames(expected: Long?) {
+        val session = active.value ?: return
+        if (session.generation == expected) session.refresh.trySend(Unit)
     }
 
     private suspend fun updateGames(current: PythiaBackend) = snapshotLock.withLock {

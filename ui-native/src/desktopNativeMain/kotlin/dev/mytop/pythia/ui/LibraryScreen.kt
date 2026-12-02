@@ -230,7 +230,7 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
                                 }
                             }
                         }
-                        TextButton(enabled = !s.refreshingGames, onClick = connection::refreshGames) {
+                        TextButton(enabled = !s.refreshingGames, onClick = { connection.refreshGames(s.generation) }) {
                             Text(
                                 when {
                                     s.refreshingGames -> "Refreshing…"
@@ -843,7 +843,7 @@ private fun GamePage(
                                     }
                                     gameActionResult = launched to feedback
                                     if (launched is Answer.Ok) {
-                                        connection.refreshGames()
+                                        connection.refreshGames(detailGeneration)
                                         reload()
                                     }
                                 } finally { busy = false }
@@ -955,7 +955,7 @@ private fun GamePage(
                                     gameActionResult = changed to message
                                     if (changed is Answer.Ok) {
                                         reload()
-                                        connection.refreshGames()
+                                        connection.refreshGames(detailGeneration)
                                     }
                                 } finally { busy = false }
                             }
@@ -1293,7 +1293,7 @@ private fun GamePage(
                             val outcome = connection.callForGeneration(detailGeneration) { forgetGame(id) }
                             if (outcome is Answer.Ok) {
                                 removeTitle = null
-                                connection.refreshGames()
+                                connection.refreshGames(detailGeneration)
                                 onRemoved()
                             } else removeError = outcome
                         } finally { removing = false }
@@ -1450,7 +1450,7 @@ private fun GamePage(
                             val renamed = connection.callForGeneration(detailGeneration) { renameGame(id, draft.trim()) }
                             if (renamed is Answer.Ok) {
                                 reload()
-                                connection.refreshGames()
+                                connection.refreshGames(detailGeneration)
                                 renameDraft = null
                             } else renameResult = renamed
                         } finally { renaming = false }
@@ -1482,7 +1482,7 @@ private fun GamePage(
                             if (answer is Answer.Ok) {
                                 notesDraft = null
                                 reload()
-                                connection.refreshGames()
+                                connection.refreshGames(detailGeneration)
                             }
                         } finally { savingNotes = false }
                     }
@@ -1839,7 +1839,7 @@ private fun FoldersPage(connection: PythiaConnection, backendGeneration: Long?, 
                             }
                             path = ""
                             refreshFolders()
-                            connection.refreshGames()
+                            connection.refreshGames(backendGeneration)
                         }
                     } finally { busy = false }
                 }

@@ -92,7 +92,7 @@ internal fun StoreInstallReviewDialog(connection: PythiaConnection, backendGener
                                                 addedName = name
                                                 snapshot = null
                                                 refresh++
-                                                connection.refreshGames()
+                                                connection.refreshGames(backendGeneration)
                                             }
                                         } finally { recording = false }
                                     }
