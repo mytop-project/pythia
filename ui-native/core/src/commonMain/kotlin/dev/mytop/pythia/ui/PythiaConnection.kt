@@ -93,7 +93,11 @@ class PythiaConnection(
 
     private val active = MutableStateFlow<ActiveBackend?>(null)
     private val backend: PythiaBackend? get() = active.value?.backend
-    private val pairing = PairingLifecycle { backend?.let { current -> PythiaSession(current) { backend === current } } }
+    private val pairing = PairingLifecycle {
+        active.value?.let { current ->
+            current.generation to PythiaSession(current.backend) { active.value === current }
+        }
+    }
     private val refresh = Channel<Unit>(Channel.CONFLATED)
     private val snapshotLock = Mutex()
 
@@ -124,10 +128,10 @@ class PythiaConnection(
         compare: Boolean,
         body: suspend PythiaSession.(Answer) -> Unit,
     ): Boolean = pairing.run(
-        eligible = { (_state.value as? PythiaState.Ready)?.generation == generation },
-        start = { session -> session.call { if (compare) startPairOffer() else showPairingCode() } },
-        stop = { session -> session.call { if (compare) stopPairOffer() else cancelPairing() }; Unit },
-        body = { session, initial -> session.body(initial) },
+        eligible = { (capturedGeneration, _) -> capturedGeneration == generation },
+        start = { (_, session) -> session.call { if (compare) startPairOffer() else showPairingCode() } },
+        stop = { (_, session) -> session.call { if (compare) stopPairOffer() else cancelPairing() }; Unit },
+        body = { (_, session), initial -> session.body(initial) },
     )
 
     suspend fun gameDetail(id: String, generation: Long? = null) = read(generation) { getGameDetail(id) }
