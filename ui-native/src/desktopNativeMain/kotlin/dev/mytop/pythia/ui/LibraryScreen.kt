@@ -42,9 +42,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -103,6 +101,7 @@ import dev.droidtop.library.settings.ScreensaverLook
 import dev.droidtop.library.settings.ScreensaverMode
 import dev.droidtop.shell.gamepad.GamingIdleScreensaver
 import dev.droidtop.shell.gamepad.GamingIdleTimer
+import dev.droidtop.shell.gamepad.observeGamingIdlePointer
 import dev.droidtop.shell.gamepad.GamingScreensaver
 import dev.droidtop.shell.gamepad.GamingScreensaverSettings
 import dev.droidtop.shell.gamepad.GamingScreensaverSlide
@@ -785,25 +784,15 @@ internal fun LibraryScreen(
         if (it.type == KeyEventType.KeyDown && it.gamingAction() != null) PadModality.padDriving()
         if (screensaverMode != ScreensaverMode.OFF) idleTimer.noteInput()
         false
-    }.then(
-        Modifier.pointerInput(Unit) {
-            awaitPointerEventScope {
-                while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    if (event.type == PointerEventType.Press) PadModality.touched()
-                    if (screensaverMode == ScreensaverMode.OFF) continue
-                    if (screensaverShowing && event.type == PointerEventType.Move &&
-                        event.changes.any { it.position != it.previousPosition }
-                    ) {
-                        event.changes.forEach { it.consume() }
-                        dismissScreensaver()
-                    } else {
-                        idleTimer.noteInput()
-                    }
-                }
-            }
-        },
-    ).gamingLaunchInput(
+    }.observeGamingIdlePointer(idleTimer, enabled = screensaverMode != ScreensaverMode.OFF) { event ->
+        if (event.type == PointerEventType.Press) PadModality.touched()
+        if (screensaverShowing && event.type == PointerEventType.Move &&
+            event.changes.any { it.position != it.previousPosition }
+        ) {
+            event.changes.forEach { it.consume() }
+            dismissScreensaver()
+        }
+    }.gamingLaunchInput(
         showing = launchPresentation != null,
         dismiss = { launchPresentation = null },
     ).onPad(preview = true) { press ->
