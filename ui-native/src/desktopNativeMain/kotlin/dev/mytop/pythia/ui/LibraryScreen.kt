@@ -2686,7 +2686,6 @@ private fun GamePage(
                 canSetUpRunner = !busy,
                 onRetry = if (primary.retryable || runningStatusError != null) ::retryGameControls else null,
                 onSetUpRunner = if (launch?.get("fix")?.text() == "wine") ({ confirmWineSetup = true }) else null,
-                loading = { LoadingStatus(it) },
                 launchError = { if (playState != null && playState !is Answer.Ok) AnswerMessage(playState) },
                 runningError = { runningStatusError?.let { AnswerMessage(it) } },
             )
@@ -2712,7 +2711,6 @@ private fun GamePage(
                     detail = null
                     detailRetry++
                 },
-                loadingIndicator = { LoadingStatus(it) },
                 errorMessage = { error?.let { AnswerMessage(it) } },
             )
         },
