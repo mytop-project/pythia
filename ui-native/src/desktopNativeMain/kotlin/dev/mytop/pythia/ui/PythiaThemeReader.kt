@@ -1,10 +1,16 @@
 package dev.mytop.pythia.ui
 
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import dev.droidtop.lib.ui.tokens.ThemePalette
+import dev.droidtop.shell.gamepad.gamingTextureBrush
+import org.jetbrains.skia.Image as SkiaImage
 import dev.droidtop.library.theme.EsDeTheme
 import dev.droidtop.library.theme.EsDeThemeFile
 import dev.droidtop.library.theme.EsDeThemeReader
 import dev.droidtop.library.theme.EsDeXmlCursor
 import dev.droidtop.library.theme.EsDeXmlEvent
+import dev.droidtop.library.theme.mapEsDeGamingPalette
 import nl.adaptivity.xmlutil.EventType
 import nl.adaptivity.xmlutil.xmlStreaming
 
@@ -18,6 +24,29 @@ internal fun readPythiaTheme(path: String, screenAspectRatio: Float? = null): Es
     return reader.parseWithCapabilities(ThemeFile(path), screenAspectRatio = screenAspectRatio, deviceLocale = locale)
 }
 
+internal data class PythiaThemeAppearance(val palette: ThemePalette, val texture: Brush?)
+
+internal fun loadPythiaThemeAppearance(path: String, aspectRatio: Float?): PythiaThemeAppearance {
+    val theme = readPythiaTheme(path, aspectRatio)
+    val assets = mutableMapOf<String, ByteArray?>()
+    val palette = mapEsDeGamingPalette(theme, isFile = { asset ->
+        assets.getOrPut(asset) { readFileBytes(asset, 4 * 1024 * 1024) }?.isNotEmpty() == true
+    })
+    val texture = palette.textureImagePath?.let { assets[it] }?.let { encoded ->
+        runCatching {
+            val image = SkiaImage.makeFromEncoded(encoded)
+            try {
+                if (image.width in 1..1024 && image.height in 1..1024) {
+                    gamingTextureBrush(image.toComposeImageBitmap())
+                } else null
+            } finally {
+                image.close()
+            }
+        }.getOrNull()
+    }
+    return PythiaThemeAppearance(palette, texture)
+}
+
 internal fun probeGamingTheme(path: String): Int = runCatching {
     val theme = readPythiaTheme(path)
     check(theme.views.values.any { it.elements.isNotEmpty() }) { "No view elements were read." }
@@ -29,7 +58,7 @@ internal fun probeGamingTheme(path: String): Int = runCatching {
 }
 
 private class ThemeFile(override val path: String) : EsDeThemeFile {
-    private val contents by lazy { readTextFile(path) }
+    private val contents by lazy { readFileBytes(path, 4 * 1024 * 1024)?.decodeToString() }
     override val isFile: Boolean get() = !contents.isNullOrEmpty()
     override val parent: EsDeThemeFile get() = ThemeFile(path.substringBeforeLast('/', ".").ifEmpty { "/" })
     override fun resolve(relativePath: String): EsDeThemeFile = ThemeFile(normalizeThemePath("$path/$relativePath"))

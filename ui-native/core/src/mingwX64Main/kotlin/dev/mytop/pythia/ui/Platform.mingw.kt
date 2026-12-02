@@ -48,22 +48,34 @@ actual val isWindowsHost: Boolean = true
 
 actual fun environmentVariable(name: String): String? = getenv(name)?.toKString()
 
-actual fun readTextFile(path: String): String? {
-    val file = fopen(path, "r") ?: return null
-    var bytes = ByteArray(0)
+actual fun readTextFile(path: String): String? = readFileBytes(path, Int.MAX_VALUE)?.decodeToString()
+
+actual fun readFileBytes(path: String, maxBytes: Int): ByteArray? {
+    require(maxBytes >= 0)
+    val file = fopen(path, "rb") ?: return null
+    val chunks = mutableListOf<ByteArray>()
+    var length = 0
     try {
         memScoped {
             val buf = allocArray<ByteVar>(4096)
             while (true) {
                 val n = fread(buf, 1u, 4096u, file).toInt()
-                if (n <= 0) break
-                bytes += buf.readBytes(n)
+                if (n == 0) break
+                if (n > maxBytes - length) return null
+                chunks += buf.readBytes(n)
+                length += n
             }
         }
     } finally {
         fclose(file)
     }
-    return bytes.decodeToString()
+    return ByteArray(length).also { result ->
+        var offset = 0
+        for (chunk in chunks) {
+            chunk.copyInto(result, offset)
+            offset += chunk.size
+        }
+    }
 }
 
 private const val ERROR_FILE_NOT_FOUND = 2

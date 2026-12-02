@@ -33,8 +33,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
-import dev.droidtop.library.theme.EsDeTheme
-import dev.droidtop.library.theme.mapEsDeGamingPalette
 import dev.droidtop.lib.ui.contract.Answer
 import dev.droidtop.lib.ui.format.ValueFormat
 import dev.droidtop.lib.ui.tokens.ThemePalette
@@ -114,23 +112,22 @@ fun main(args: Array<String>) {
                 PythiaController { controllerLabels = it }
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val ratio = (maxWidth.value / maxHeight.value).takeIf { it.isFinite() && it > 0f }
-                    val theme by produceState<EsDeTheme?>(null, themeFile, ratio) {
+                    val theme by produceState<PythiaThemeAppearance?>(null, themeFile, ratio) {
                         value = themeFile?.let { path ->
                             withContext(blockingDispatcher) {
-                                runCatching { readPythiaTheme(path, ratio) }
+                                runCatching { loadPythiaThemeAppearance(path, ratio) }
                                     .onFailure { uiLog("theme: ${it.message}") }
                                     .getOrNull()
                             }
                         }
                     }
                     val palette = remember(theme, lightAppearance) {
-                        val themed = theme?.let { mapEsDeGamingPalette(it) }
-                        themed?.takeIf { it.declared } ?: defaultGamingPalette(lightAppearance)
+                        theme?.palette?.takeIf { it.declared } ?: defaultGamingPalette(lightAppearance)
                     }
                     val geometry = ShellWindow(maxWidth.value.toInt(), maxHeight.value.toInt(), padPresent = controllerLabels != null)
                     CompositionLocalProvider(LocalPythiaControllerLabels provides controllerLabels) {
                         GamingMode(
-                            theme = { body -> GamingModeTheme(palette, content = body) },
+                            theme = { body -> GamingModeTheme(palette, texture = theme?.texture, content = body) },
                             window = {
                                 GamingModeWindow(
                                     geometry = geometry,
