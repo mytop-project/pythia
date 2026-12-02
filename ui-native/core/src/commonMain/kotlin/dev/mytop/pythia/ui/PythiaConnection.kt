@@ -170,7 +170,7 @@ class PythiaConnection(
                             when (e.name) {
                                 "collectionsChanged", "libraryFoldersChanged", "jobsChanged", "intakeChanged",
                                 "platformEnableComplete", "modesChanged", "handheldsChanged", "lookChanged",
-                                "accountSyncComplete", "uiLog" ->
+                                "accountSyncComplete", "frontendActivationRequested", "uiLog" ->
                                     _viewRevisions.update { it + (e.name to event.number) }
                             }
                             if (e.name in setOf("gamesChanged", "gameStarted", "gameStopped")) {

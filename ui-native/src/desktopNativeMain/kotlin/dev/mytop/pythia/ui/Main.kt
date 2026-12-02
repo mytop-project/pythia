@@ -114,11 +114,17 @@ fun main(args: Array<String>) {
                 exitApplication()
             }
         }
+        val windowTitle = "Pythia"
+        val revisions by connection.viewRevisions.collectAsState()
         Window(
             onCloseRequest = ::exitApplication,
-            title = "Pythia",
+            title = windowTitle,
             state = rememberWindowState(size = DpSize(760.dp, 640.dp)),
         ) {
+            val activation = revisions["frontendActivationRequested"]
+            LaunchedEffect(activation) {
+                if (activation != null) raisePythiaWindow(windowTitle)
+            }
             val diagnostics = "--diagnostics" in args
             val lightAppearance = !diagnostics && !isSystemInDarkTheme()
             if (diagnostics) {

@@ -11,6 +11,7 @@ import kotlinx.cinterop.alloc
 import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
+import kotlinx.cinterop.toKString
 import kotlinx.cinterop.value
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -217,4 +218,22 @@ private fun pushControllerKeyEdge(window: UInt, scancode: UInt, down: Boolean, r
     key.type = if (down) SDL_EVENT_KEY_DOWN else SDL_EVENT_KEY_UP
     key.down = down
     SDL_PushEvent(event.ptr)
+}
+
+
+@OptIn(ExperimentalForeignApi::class)
+internal actual fun raisePythiaWindow(title: String): Unit = memScoped {
+    val count = alloc<IntVar>()
+    val windows = SDL_GetWindows(count.ptr) ?: return@memScoped
+    try {
+        for (index in 0 until count.value) {
+            val window = windows[index] ?: continue
+            if (SDL_GetWindowTitle(window)?.toKString() == title) {
+                SDL_RaiseWindow(window)
+                break
+            }
+        }
+    } finally {
+        SDL_free(windows)
+    }
 }

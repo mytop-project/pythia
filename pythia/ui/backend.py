@@ -166,6 +166,7 @@ class Backend:
     onboardComplete = Event("any")
     scanComplete = Event("any")
     gamesChanged = Event()
+    frontendActivationRequested = Event()
     downloadDetected = Event("string")  # a new file's path, from a watched Downloads folder
     mergeCandidatesReady = Event("any")
     mergeComplete = Event("any")

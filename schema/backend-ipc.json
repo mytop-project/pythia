@@ -2454,6 +2454,10 @@
       ]
     },
     {
+      "name": "frontendActivationRequested",
+      "params": []
+    },
+    {
       "name": "gameStarted",
       "params": [
         {
