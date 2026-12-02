@@ -186,13 +186,13 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
                 Button(onClick = connection::retryNow) { Text("Try again") }
             }
             is PythiaState.Ready -> when (page) {
-                "Library" -> if (selected != null) key(selected) {
+                "Library" -> if (selected != null) key(connection, s.generation, selected) {
                     val gameId = selected!!
                     val knownCover = remember(s.games, gameId) {
                         (s.games as? TypedAnswer.Ok)?.value?.games
                             ?.firstOrNull { it.id == gameId }?.art?.contains("cover") == true
                     }
-                    GamePage(connection, gameId, knownCover, onBack = { selected = null }, onRemoved = {
+                    GamePage(connection, s.generation, gameId, knownCover, onBack = { selected = null }, onRemoved = {
                         returnFocus = null
                         focusSearchOnReturn = true
                         selected = null
@@ -602,6 +602,7 @@ private fun GameRow(
 @Composable
 private fun GamePage(
     connection: PythiaConnection,
+    detailGeneration: Long,
     id: String,
     knownCover: Boolean,
     onBack: () -> Unit,
@@ -609,8 +610,6 @@ private fun GamePage(
     onActivity: () -> Unit,
     onFindBackups: (String, Set<String>) -> Unit,
 ) {
-    val detailConnectionState by connection.state.collectAsState()
-    val detailGeneration = (detailConnectionState as? PythiaState.Ready)?.generation
     var detail by remember(id, detailGeneration) { mutableStateOf<TypedAnswer<GetGameDetailResult>?>(null) }
     var lastLoadedTitle by remember(id) { mutableStateOf<String?>(null) }
     var detailRetry by remember(id) { mutableIntStateOf(0) }
@@ -637,7 +636,7 @@ private fun GamePage(
     var folderLinkResult by remember(connection, id) { mutableStateOf<Answer?>(null) }
     var folderVocabulary by remember(connection) { mutableStateOf<Answer?>(null) }
     var storeMetadata by remember(connection) { mutableStateOf<Answer?>(null) }
-    LaunchedEffect(connection) { storeMetadata = connection.call { describeStoreLinks() } }
+    LaunchedEffect(connection) { storeMetadata = connection.callForGeneration(detailGeneration) { describeStoreLinks() } }
     val storeFields = (storeMetadata as? Answer.Ok)?.fields
     val storeNames = storeFields?.get("stores") as? JsonObject
     val updateStores = (storeFields?.get("update_checks") as? JsonArray)?.map { it.text() }?.toSet()
@@ -684,7 +683,7 @@ private fun GamePage(
                 return@withLock
             }
             lastLoadedTitle = loadedDetail.value.fields.title
-            play = connection.call { getPlayState(id) }
+            play = connection.callForGeneration(detailGeneration) { getPlayState(id) }
             when (val active = connection.runningGames()) {
                 is TypedAnswer.Ok -> {
                     runningStatusError = null
@@ -705,13 +704,13 @@ private fun GamePage(
         } finally {
             refreshingControls = false
         }
-        if (showChoices) choices = connection.call { getLaunchChoices(id) }
+        if (showChoices) choices = connection.callForGeneration(detailGeneration) { getLaunchChoices(id) }
     }
     fun refreshLaunchChoices() {
         choices = null
         scope.launch {
             reloadLock.withLock {
-                if (showChoices) choices = connection.call { getLaunchChoices(id) }
+                if (showChoices) choices = connection.callForGeneration(detailGeneration) { getLaunchChoices(id) }
             }
         }
     }
@@ -721,7 +720,7 @@ private fun GamePage(
         launchChoiceResult = null
         scope.launch {
             try {
-                val changed = connection.call { setLaunch(id, executable, method) }
+                val changed = connection.callForGeneration(detailGeneration) { setLaunch(id, executable, method) }
                 launchChoiceResult = changed
                 if (changed is Answer.Ok) reload()
             } finally {
@@ -735,7 +734,7 @@ private fun GamePage(
         folderLinkResult = null
         scope.launch {
             try {
-                val changed = connection.call { setVariantDetails(id, path, kind, language) }
+                val changed = connection.callForGeneration(detailGeneration) { setVariantDetails(id, path, kind, language) }
                 folderLinkResult = changed
                 if (changed is Answer.Ok) reload()
             } finally { busy = false }
@@ -746,7 +745,7 @@ private fun GamePage(
         versionResult = null
         scope.launch {
             try {
-                val changed = connection.call { setCurrentVersion(id, version) }
+                val changed = connection.callForGeneration(detailGeneration) { setCurrentVersion(id, version) }
                 versionResult = changed
                 if (changed is Answer.Ok) reload()
             } finally { busy = false }
@@ -760,7 +759,7 @@ private fun GamePage(
         pendingFolderAction = path to if (rescan) "Starting folder rescan…" else "Opening folder…"
         scope.launch {
             try {
-                val answer = connection.call { if (rescan) startOnboard(path) else openPath(path) }
+                val answer = connection.callForGeneration(detailGeneration) { if (rescan) startOnboard(path) else openPath(path) }
                 if (answer !is Answer.Ok) folderActionError = path to answer
                 else if (rescan) onActivity()
             } finally {
@@ -826,7 +825,7 @@ private fun GamePage(
                             gameActionResult = null
                             scope.launch {
                                 try {
-                                    val launched = connection.call { playGame(id) }
+                                    val launched = connection.callForGeneration(detailGeneration) { playGame(id) }
                                     val launchFields = (launched as? Answer.Ok)?.fields
                                     val feedback = when {
                                         (launchFields?.get("install") as? JsonPrimitive)?.booleanOrNull == true ->
@@ -943,7 +942,7 @@ private fun GamePage(
                             val favourite = !game.favourite
                             scope.launch {
                                 try {
-                                    val changed = connection.call { setFavourite(id, favourite) }
+                                    val changed = connection.callForGeneration(detailGeneration) { setFavourite(id, favourite) }
                                     val message = if (favourite) "Added to favourites." else "Removed from favourites."
                                     gameActionResult = changed to message
                                     if (changed is Answer.Ok) {
@@ -959,7 +958,7 @@ private fun GamePage(
                             gameActionResult = null
                             scope.launch {
                                 try {
-                                    val stopped = connection.call { quitGame(id).asAnswer() }
+                                    val stopped = connection.callForGeneration(detailGeneration) { quitGame(id).asAnswer() }
                                     if (stopped is Answer.Ok) quitRequest = stopped
                                     gameActionResult = stopped to "Quit requested."
                                     reload()
@@ -1102,7 +1101,7 @@ private fun GamePage(
                                 LaunchedEffect(connection, languageMenu) {
                                     if (languageMenu && folderVocabulary !is Answer.Ok) {
                                         folderVocabulary = null
-                                        folderVocabulary = connection.call { getFolderVocabulary() }
+                                        folderVocabulary = connection.callForGeneration(detailGeneration) { getFolderVocabulary() }
                                     }
                                 }
                                 TextButton(enabled = !busy, onClick = { languageMenu = true }) {
@@ -1146,7 +1145,7 @@ private fun GamePage(
                                                         folderLinkResult = null
                                                         scope.launch {
                                                             try {
-                                                                val changed = connection.call { linkVariantToVersion(id, folder.path, version) }
+                                                                val changed = connection.callForGeneration(detailGeneration) { linkVariantToVersion(id, folder.path, version) }
                                                                 folderLinkResult = changed
                                                                 if (changed is Answer.Ok) reload()
                                                             } finally { busy = false }
@@ -1188,7 +1187,7 @@ private fun GamePage(
                                 updateLinkError = null
                                 scope.launch {
                                     try {
-                                        val outcome = connection.call { openUrl("https://f95zone.to/threads/$thread/") }
+                                        val outcome = connection.callForGeneration(detailGeneration) { openUrl("https://f95zone.to/threads/$thread/") }
                                         if (outcome !is Answer.Ok) updateLinkError = outcome
                                     } finally { updateLinkBusy = false }
                                 }
@@ -1218,7 +1217,7 @@ private fun GamePage(
                             openStoreError = null
                             scope.launch {
                                 try {
-                                    val answer = connection.call { openUrl(url) }
+                                    val answer = connection.callForGeneration(detailGeneration) { openUrl(url) }
                                     if (answer !is Answer.Ok) openStoreError = answer
                                 } finally {
                                     openingStore = false
@@ -1283,7 +1282,7 @@ private fun GamePage(
                     removeError = null
                     scope.launch {
                         try {
-                            val outcome = connection.call { forgetGame(id) }
+                            val outcome = connection.callForGeneration(detailGeneration) { forgetGame(id) }
                             if (outcome is Answer.Ok) {
                                 removeTitle = null
                                 connection.refreshGames()
@@ -1314,7 +1313,7 @@ private fun GamePage(
             gameActionResult = null
             scope.launch {
                 try {
-                    val started = connection.call { setUpWindowsGames() }
+                    val started = connection.callForGeneration(detailGeneration) { setUpWindowsGames() }
                     if (started is Answer.Ok) onActivity()
                     else gameActionResult = started to "Windows game setup requested."
                 } finally {
@@ -1341,7 +1340,7 @@ private fun GamePage(
                         storeResult = null
                         scope.launch {
                             try {
-                                val answer = connection.call { removeStoreLink(id, storeFolder, platform) }
+                                val answer = connection.callForGeneration(detailGeneration) { removeStoreLink(id, storeFolder, platform) }
                                 storeResult = answer
                                 if (answer is Answer.Ok) {
                                     storeSuccess = "Store link removed."
@@ -1401,7 +1400,7 @@ private fun GamePage(
                     storeResult = null
                     scope.launch {
                         try {
-                            val linked = connection.call { setStoreLink(id, storeFolder, draft.trim()) }
+                            val linked = connection.callForGeneration(detailGeneration) { setStoreLink(id, storeFolder, draft.trim()) }
                             storeResult = linked
                             if (linked is Answer.Ok) {
                                 val details = linked.fields["link"] as? JsonObject
@@ -1440,7 +1439,7 @@ private fun GamePage(
                     renaming = true
                     scope.launch {
                         try {
-                            val renamed = connection.call { renameGame(id, draft.trim()) }
+                            val renamed = connection.callForGeneration(detailGeneration) { renameGame(id, draft.trim()) }
                             if (renamed is Answer.Ok) {
                                 reload()
                                 connection.refreshGames()
@@ -1470,7 +1469,7 @@ private fun GamePage(
                     scope.launch {
                         savingNotes = true
                         try {
-                            val answer = connection.call { saveNotes(id, draft) }
+                            val answer = connection.callForGeneration(detailGeneration) { saveNotes(id, draft) }
                             notesResult = answer
                             if (answer is Answer.Ok) {
                                 notesDraft = null
