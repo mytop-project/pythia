@@ -78,8 +78,8 @@ def main() -> None:
         path
         for path in package.rglob("*")
         if (
-            path.is_file() and ("pyside" in path.name.lower() or path.name.lower().startswith(("qt6", "libqt6")))
-            or path.is_dir() and path.name.lower().startswith("qt") and path.suffix.lower() == ".framework"
+            (path.is_file() and ("pyside" in path.name.lower() or path.name.lower().startswith(("qt6", "libqt6"))))
+            or (path.is_dir() and path.name.lower().startswith("qt") and path.suffix.lower() == ".framework")
         )
     ]
     assert not forbidden, forbidden

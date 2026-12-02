@@ -45,6 +45,7 @@ from pythia.identity import datadir_path, get_system_uuid
 
 _write_lock = threading.Lock()
 
+
 def _credentials_dir():
     d = datadir_path() / "credentials"
     d.mkdir(parents=True, exist_ok=True)

@@ -36,11 +36,7 @@ def _snapshot(watch_dir: Path) -> set[str]:
     paths = list(watch_dir.iterdir())
     # Some browsers create both a placeholder and a partial file beside it.
     # Ignore the placeholder until the browser removes the partial file.
-    incomplete = {
-        path.name[:-len(suffix)]
-        for path in paths
-        if (suffix := path.suffix.lower()) in _PARTIAL_SUFFIXES
-    }
+    incomplete = {path.name[: -len(suffix)] for path in paths if (suffix := path.suffix.lower()) in _PARTIAL_SUFFIXES}
     return {
         path.name
         for path in paths
@@ -49,7 +45,13 @@ def _snapshot(watch_dir: Path) -> set[str]:
 
 
 def _poll(
-    watch_dir: Path, seen: set[str] | None, on_new_file, poll_interval: float, stop_event, proc=None, stop_when_process_exits=True,
+    watch_dir: Path,
+    seen: set[str] | None,
+    on_new_file,
+    poll_interval: float,
+    stop_event,
+    proc=None,
+    stop_when_process_exits=True,
     on_read_error=None,
 ):
     """The folder poll both entry points share: report files not in `seen` (the

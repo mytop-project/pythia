@@ -144,7 +144,11 @@ def read_info(out):
         path = os.path.join(out, name)
         if not isinstance(asset, dict) or asset.get("name") != name:
             sys.exit(f"{INFO} must name {name} for {kind}; refusing to publish")
-        if not os.path.isfile(path) or os.path.getsize(path) != asset.get("size") or sha256(path) != asset.get("sha256"):
+        if (
+            not os.path.isfile(path)
+            or os.path.getsize(path) != asset.get("size")
+            or sha256(path) != asset.get("sha256")
+        ):
             sys.exit(f"{name} does not match {INFO}; refusing to publish")
     return document
 

@@ -49,7 +49,11 @@ def _choose_path(title: str, folder: bool) -> str:
             "if ($d.ShowDialog() -eq 'OK') { [Console]::WriteLine($d.FileName) }"
         )
         command = [
-            str(powershell), "-NoProfile", "-NonInteractive", "-STA", "-Command",
+            str(powershell),
+            "-NoProfile",
+            "-NonInteractive",
+            "-STA",
+            "-Command",
             "$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.Encoding]::UTF8; "
             "Add-Type -AssemblyName System.Windows.Forms; " + dialog,
         ]
@@ -88,7 +92,12 @@ def _run_picker(commands: list[list[str]], environment: dict[str, str]) -> str:
             raise RuntimeError("The file picker timed out. Choose Browse again or enter the path directly.")
         try:
             completed = subprocess.run(
-                command, env=environment, capture_output=True, encoding="utf-8", errors="replace", timeout=remaining,
+                command,
+                env=environment,
+                capture_output=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=remaining,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
         except subprocess.TimeoutExpired:
@@ -105,8 +114,12 @@ def _run_picker(commands: list[list[str]], environment: dict[str, str]) -> str:
 
 
 def run(
-    executable: Path, *, error_console: bool = False, background: bool = False,
-    native_only: bool = False, preview_path: str | None = None,
+    executable: Path,
+    *,
+    error_console: bool = False,
+    background: bool = False,
+    native_only: bool = False,
+    preview_path: str | None = None,
 ) -> int:
     stop = threading.Event()
     startup_finished = threading.Event()
@@ -210,13 +223,22 @@ def run(
             return 1
         return check_frontend(args, say) or show(args, say)
 
-    running = instance.Instance({
-        "show": show, "show_native": show, "show_native_preview": show_preview,
-        "check_native_frontend": check_frontend, "quit": quit_app, **commands.HANDLERS,
-    })
+    running = instance.Instance(
+        {
+            "show": show,
+            "show_native": show,
+            "show_native_preview": show_preview,
+            "check_native_frontend": check_frontend,
+            "quit": quit_app,
+            **commands.HANDLERS,
+        }
+    )
     if not running.start():
         result = request_existing_window(
-            native_only=native_only, preview_path=preview_path, background=background, error_console=error_console,
+            native_only=native_only,
+            preview_path=preview_path,
+            background=background,
+            error_console=error_console,
         )
         return result if result is not None else 1
 

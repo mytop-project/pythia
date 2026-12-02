@@ -28,10 +28,15 @@ def _become_the_running_pythia(app, tray_only: bool) -> bool:
     def check_web(_args, _say):
         return 0
 
-    running = instance.Instance({
-        "show": show, "show_web": show, "check_web_frontend": check_web,
-        "quit": quit_app, **commands.HANDLERS,
-    })
+    running = instance.Instance(
+        {
+            "show": show,
+            "show_web": show,
+            "check_web_frontend": check_web,
+            "quit": quit_app,
+            **commands.HANDLERS,
+        }
+    )
     if not running.start():
         return False
     app.aboutToQuit.connect(running.stop)
@@ -66,7 +71,9 @@ def launch(error_console: bool = False, tray_only: bool = False, web_only: bool 
     if not _become_the_running_pythia(app, tray_only):
         result = request_existing_window(web_only=web_only, background=tray_only)
         if result is None:
-            report_startup_error("Pythia could not reach the other instance. Try opening it again.", background=tray_only)
+            report_startup_error(
+                "Pythia could not reach the other instance. Try opening it again.", background=tray_only
+            )
             return 1
         return result
 

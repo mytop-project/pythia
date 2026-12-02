@@ -234,9 +234,11 @@ def run_update_check(log=None, should_cancel=None) -> dict:
                     continue
                 saved = entry.get("available_updates") or []
                 remaining = [
-                    update for update in saved
+                    update
+                    for update in saved
                     if (
-                        update.get("source") != "f95checker" or update.get("for") != scope
+                        update.get("source") != "f95checker"
+                        or update.get("for") != scope
                         or update.get("thread_id") not in (None, thread_id)
                         or _has_version_update(installed_version, update.get("version"))
                     )

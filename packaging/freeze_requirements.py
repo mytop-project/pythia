@@ -21,7 +21,9 @@ def main() -> int:
     data = tomllib.loads((Path(__file__).resolve().parent.parent / "pyproject.toml").read_text("utf-8"))
     project = data["project"]
     requirements = list(project["dependencies"])
-    qt_free = "--qt-free" in sys.argv[1:] or os.environ.get("PYTHIA_QT_FREE", "0" if sys.platform == "darwin" else "1") == "1"
+    qt_free = (
+        "--qt-free" in sys.argv[1:] or os.environ.get("PYTHIA_QT_FREE", "0" if sys.platform == "darwin" else "1") == "1"
+    )
     if not qt_free:
         requirements.extend(project["optional-dependencies"]["legacy-qt"])
     for requirement in requirements:
