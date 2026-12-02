@@ -143,6 +143,7 @@ internal fun LibraryScreen(
     connection: PythiaConnection,
     startInDiagnostics: Boolean = false,
     onLibraryRendered: () -> Unit = {},
+    onQuickDownloadsRendered: (() -> Unit)? = null,
     themeBackdrops: Map<String, List<ThemeBackdropLayer>> = emptyMap(),
     themeViews: Map<String, EsDeThemeView> = emptyMap(),
     themeSource: PythiaThemeSource? = null,
@@ -1177,6 +1178,12 @@ internal fun LibraryScreen(
                 downloadsActive = activeJobs.isNotEmpty(),
                 startSection = menus.quickStart,
             ) { section, close ->
+                if (section == QuickSection.DOWNLOADS && onQuickDownloadsRendered != null) {
+                    LaunchedEffect(Unit) {
+                        uiLog("ui: reached Quick Menu Downloads")
+                        onQuickDownloadsRendered()
+                    }
+                }
                 val openActivity = {
                     page = "Activity"
                     gamingNav.back()

@@ -1,10 +1,11 @@
 """Drive the real native window with keyboard events in the isolated Xvfb session."""
 
 import ctypes as c
+import sys
 import time
 
 
-def main() -> None:
+def main(keys: list[str]) -> None:
     x11 = c.CDLL("libX11.so.6")
     xtest = c.CDLL("libXtst.so.6")
     display_type = c.c_void_p
@@ -56,10 +57,10 @@ def main() -> None:
             raise RuntimeError("Could not find the Pythia window.")
         x11.XSetInputFocus(display, window, 2, 0)
         x11.XSync(display, 0)
-        for key in (b"F1", b"Down", b"Return"):
-            code = x11.XKeysymToKeycode(display, x11.XStringToKeysym(key))
+        for key in keys:
+            code = x11.XKeysymToKeycode(display, x11.XStringToKeysym(key.encode("ascii")))
             if not code or not all(xtest.XTestFakeKeyEvent(display, code, edge, 0) for edge in (1, 0)):
-                raise RuntimeError(f"Could not send {key.decode()} to Pythia.")
+                raise RuntimeError(f"Could not send {key} to Pythia.")
             x11.XSync(display, 0)
             time.sleep(0.3)
     finally:
@@ -67,4 +68,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1:])

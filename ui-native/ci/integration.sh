@@ -177,17 +177,22 @@ if [ "$WINDOW" = "--window" ]; then
       sleep 1
     done
     if grep -q "^smoke: ready" "$OUT/ui.log"; then
-      if ! python -I "$ROOT/ui-native/ci/select_library.py"; then
+      drive_keyboard() {
+        if python -I "$ROOT/ui-native/ci/select_library.py" "$@"; then return; fi
         kill "$app" 2>/dev/null || true
         wait "$app" 2>/dev/null || true
         echo "Keyboard driver failed" >"$OUT/ui.exit"
         exit 0
-      fi
-      for _ in $(seq 1 300); do
+      }
+      drive_keyboard F1 Down Return
+      for _ in $(seq 1 150); do
         grep -q "^ui: rendered library games=" "$OUT/ui.log" && break
         kill -0 "$app" 2>/dev/null || break
         sleep 0.1
       done
+      if grep -q "^ui: rendered library games=" "$OUT/ui.log"; then
+        drive_keyboard F2 Page_Down
+      fi
     fi
     import -window root "$OUT/screen.png" || true
     set +e
@@ -198,6 +203,7 @@ if [ "$WINDOW" = "--window" ]; then
   cat "$OUT/ui.exit"
   grep -q '^ui: rendered library games=[0-9]' "$OUT/ui.log"
   grep -q '^ui: loaded bundled Gaming Mode theme$' "$OUT/ui.log"
+  grep -q '^ui: reached Quick Menu Downloads$' "$OUT/ui.log"
   grep -q '^smoke: ok' "$OUT/ui.log"
   # The patched compose-native ends the window cleanly (the stock one raised BadWindow on teardown, exit 1).
   grep -q '^exit=0' "$OUT/ui.exit"
