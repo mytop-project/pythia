@@ -23,7 +23,10 @@ class GameActionsTest {
     }
 
     @Test fun launchFeedbackUsesTheBackendsSelectedRunner() {
-        assertEquals("Steam", primaryAction(answer("""{"primary":{"action":"play","enabled":true,"via":"steam"}}""")).runnerName)
+        val runner = answer("""{"primary":{"action":"play","enabled":true,"via":"runner"}}""")
+        assertEquals("Wine", primaryAction(runner, listOf("Wine")).runnerName)
+        assertNull(primaryAction(runner, listOf("Wine", "DOSBox")).runnerName)
+        assertEquals("Steam", primaryAction(answer("""{"primary":{"action":"play","enabled":true,"via":"steam"}}"""), listOf("Wine")).runnerName)
         assertEquals("Wine", primaryAction(answer("""{"primary":{"action":"play","enabled":true,"via":"folder","launch":{"via":"wine"}}}""")).runnerName)
         assertNull(primaryAction(answer("""{"primary":{"action":"install","enabled":true,"via":"steam"}}""")).runnerName)
         assertNull(primaryAction(answer("""{"primary":{"action":"play","enabled":false,"via":"steam"}}""")).runnerName)

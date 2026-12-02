@@ -15,7 +15,7 @@ data class PrimaryAction(
     val label: String get() = action.label
 }
 
-fun primaryAction(answer: Answer?): PrimaryAction {
+fun primaryAction(answer: Answer?, configuredRunners: List<String> = emptyList()): PrimaryAction {
     if (answer !is Answer.Ok) return PrimaryAction(GameAction.PLAY, false, when (answer) {
         is Answer.Error -> answer.message
         is Answer.Unavailable -> answer.message
@@ -34,6 +34,7 @@ fun primaryAction(answer: Answer?): PrimaryAction {
     val runnerName = if (action == GameAction.PLAY && enabled) {
         when ((primary["via"] as? JsonPrimitive)?.contentOrNull) {
             "steam" -> "Steam"
+            "runner" -> configuredRunners.filter(String::isNotBlank).distinct().singleOrNull()
             "folder" -> {
                 val launch = primary["launch"] as? JsonObject
                 "Wine".takeIf { (launch?.get("via") as? JsonPrimitive)?.contentOrNull == "wine" }

@@ -1602,7 +1602,8 @@ private fun GamePage(
         detailTabs.select(index)
     }
     val detailPageState = rememberLazyListState()
-    val primary = primaryAction(play)
+    val configuredRunners = (detail as? TypedAnswer.Ok)?.value?.fields?.runners.orEmpty()
+    val primary = primaryAction(play, configuredRunners)
     val alreadyRunning = observedRunning || runningQuittable != null
     fun canLaunch() = !busy && !refreshingControls && runningStatusError == null && !alreadyRunning && launchStatusChecks == 0 && primary.enabled
     fun launchGame(game: GameFields, shortcutOrigin: Rect? = null) {
@@ -1768,7 +1769,6 @@ private fun GamePage(
                         val available = roles - unavailable
                         val statuses = buildList {
                             if (play is Answer.Ok && !refreshingControls && runningStatusError == null) {
-                                val primary = primaryAction(play)
                                 val playing = alreadyRunning
                                 val ready = primary.enabled && primary.action == GameAction.PLAY
                                 val label = when {
@@ -1808,7 +1808,6 @@ private fun GamePage(
                         }
                     },
                 ) {
-                    val runner = game.runners.distinct().joinToString(" · ")
                     GamingPageActionBand(
                         verb = when {
                             busy -> "Working…"
@@ -1824,7 +1823,7 @@ private fun GamePage(
                         buttons = pageButtons(hasEditMetadata = false, hasRunWith = true),
                         selectedButton = null,
                         useComposeFocus = true,
-                        strip = if (runner.isBlank()) emptyList() else listOf(StripFact("Runs with", runner)),
+                        strip = listOfNotNull(primary.runnerName?.let { StripFact("Runs with", it) }),
                         portrait = LocalShellWindow.current.portrait,
                         secondaryEnabled = !busy,
                         primaryModifier = Modifier.focusRequester(playFocus),
