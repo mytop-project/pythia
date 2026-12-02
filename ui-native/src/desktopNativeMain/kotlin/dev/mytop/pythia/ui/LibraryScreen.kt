@@ -118,6 +118,7 @@ import dev.droidtop.shell.gamepad.pc.GamingPageHero
 import dev.droidtop.shell.gamepad.pc.GamingEmptyPageTab
 import dev.droidtop.shell.gamepad.pc.GamingPageStatus
 import dev.droidtop.shell.gamepad.pc.GamingPageStatusRow
+import dev.droidtop.shell.gamepad.pc.gamingPageReadiness
 import dev.droidtop.shell.gamepad.pc.PageStatusTone
 import dev.droidtop.shell.gamepad.pc.GamingPageList
 import dev.droidtop.shell.gamepad.pc.gamingPageChrome
@@ -2033,14 +2034,13 @@ private fun GamePage(
                         val available = roles - unavailable
                         val statuses = buildList {
                             if (play is Answer.Ok && !refreshingControls && runningStatusError == null) {
-                                val playing = alreadyRunning
-                                val ready = primary.enabled && primary.action == GameAction.PLAY
-                                val label = when {
-                                    playing -> "Running"
-                                    ready -> primary.runnerName?.let { "Ready to play with $it" } ?: "Ready to play"
-                                    else -> primary.reason ?: "Not ready to play"
-                                }
-                                add(GamingPageStatus(label, if (ready || playing) PageStatusTone.GOOD else PageStatusTone.WAITING) { tint, size ->
+                                val readiness = gamingPageReadiness(
+                                    ready = primary.enabled && primary.action == GameAction.PLAY,
+                                    runner = primary.runnerName,
+                                    reason = primary.reason,
+                                    running = alreadyRunning,
+                                )
+                                add(GamingPageStatus(readiness.label, readiness.tone) { tint, size ->
                                     QuickGlyphIcon(QuickGlyph.GAMEPAD, tint, Modifier.size(size))
                                 })
                             }
