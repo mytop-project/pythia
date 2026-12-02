@@ -1,12 +1,7 @@
 package dev.mytop.pythia.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -19,10 +14,10 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.unit.dp
 import dev.droidtop.lib.ui.contract.Answer
 import dev.droidtop.shell.gamepad.GamingRunningAppRow
+import dev.droidtop.shell.gamepad.GamingRunningAppsPane
 import dev.droidtop.shell.gamepad.MenuTokens
 import dev.droidtop.shell.gamepad.QuickGlyph
 import dev.droidtop.shell.gamepad.QuickGlyphIcon
-import dev.droidtop.shell.gamepad.Space
 import dev.mytop.pythia.ui.backend.Card
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -65,11 +60,7 @@ internal fun PythiaRunningGamesPane(
     onOpen: (Card) -> Unit,
 ) {
     val cardsById = remember(runningCards) { runningCards.associateBy(Card::id) }
-    Column(
-        modifier = Modifier.verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(Space.Sm),
-    ) {
-        if (runningGames.isEmpty()) Text("Nothing running")
+    GamingRunningAppsPane(empty = runningGames.isEmpty()) {
         for ((gameId, quittable) in runningGames) key(gameId) {
             val game = cardsById[gameId]
             if (keyboardSmoke != null) LaunchedEffect(gameId) {
