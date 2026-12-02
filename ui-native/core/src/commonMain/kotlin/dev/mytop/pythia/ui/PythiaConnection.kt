@@ -21,6 +21,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 
 /** What the front end knows of Pythia right now. */
 sealed interface PythiaState {
@@ -216,8 +217,14 @@ class PythiaConnection(
                             when (e.name) {
                                 "collectionsChanged", "libraryFoldersChanged", "jobsChanged", "intakeChanged",
                                 "platformEnableComplete", "modesChanged", "handheldsChanged", "lookChanged",
-                                "accountSyncComplete", "uiLog", "showWindowRequested" ->
+                                "accountSyncComplete", "uiLog" ->
                                     _viewRevisions.update { it + (e.name to event.number) }
+                                "showWindowRequested" -> _viewRevisions.update { previous ->
+                                    val raised = previous + (e.name to event.number)
+                                    if ((e.args.firstOrNull() as? JsonPrimitive)?.booleanOrNull == true) {
+                                        raised + ("showDiagnosticsRequested" to event.number)
+                                    } else raised
+                                }
                             }
                             if (e.name in setOf("gamesChanged", "gameStarted", "gameStopped")) {
                                 _libraryRevision.value = event.number

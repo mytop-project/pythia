@@ -159,7 +159,7 @@ class _UiLogHandler(logging.Handler):
 
 class Backend:
     logLine = Event("string")
-    showWindowRequested = Event()
+    showWindowRequested = Event("boolean")
     # Dict and list payloads are declared as QVariant, not a bare Python object:
     # QWebChannel (the web UI) can only serialize QVariant values, and QML reads
     # both the same way.

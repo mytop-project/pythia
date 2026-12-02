@@ -94,7 +94,15 @@ fun main(args: Array<String>) {
                 }
             }
             PythiaTheme(ThemePalette.DEFAULT) {
-                if ("--diagnostics" in args) PythiaScreen(connection) else LibraryScreen(connection, startInDiagnostics = "--error-console" in args)
+                if ("--diagnostics" in args) {
+                    PythiaScreen(connection)
+                } else {
+                    LibraryScreen(
+                        connection,
+                        startInDiagnostics = "--error-console" in args,
+                        diagnosticsRequest = viewRevisions["showDiagnosticsRequested"],
+                    )
+                }
             }
         }
     }

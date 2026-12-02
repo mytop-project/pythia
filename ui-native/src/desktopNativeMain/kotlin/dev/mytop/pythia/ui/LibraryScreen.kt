@@ -48,7 +48,11 @@ private enum class LibrarySort(val label: String) {
 /** The native library calls the existing core; it never opens game files or guesses an action's result. */
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
-fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = false) {
+fun LibraryScreen(
+    connection: PythiaConnection,
+    startInDiagnostics: Boolean = false,
+    diagnosticsRequest: Long? = null,
+) {
     val state by connection.state.collectAsState()
     val backendGeneration = (state as? PythiaState.Ready)?.generation
     val connected = backendGeneration != null
@@ -99,6 +103,13 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
             automaticUpdate = checked?.takeIf { it.fields["state"]?.text() == "newer" }
             if (checked?.fields?.get("available")?.text() == "false") break
             delay(6 * 60 * 60 * 1_000L)
+        }
+    }
+    LaunchedEffect(diagnosticsRequest) {
+        if (diagnosticsRequest != null) {
+            selected = null
+            returnFocus = null
+            page = "Diagnostics"
         }
     }
     val clearLibraryFilters = {

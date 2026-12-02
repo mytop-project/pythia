@@ -2555,7 +2555,11 @@
     },
     {
       "name": "showWindowRequested",
-      "params": []
+      "params": [
+        {
+          "type": "boolean"
+        }
+      ]
     },
     {
       "name": "uiLog",
