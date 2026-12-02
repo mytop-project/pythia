@@ -94,6 +94,7 @@ import dev.droidtop.shell.gamepad.ShellProgressBar
 import dev.droidtop.shell.gamepad.HelpRowClaim
 import dev.droidtop.shell.gamepad.HelpRowOwner
 import dev.droidtop.shell.gamepad.gamingLaunchInput
+import dev.droidtop.shell.gamepad.GamingLaunchPresentation
 import dev.droidtop.shell.gamepad.GamingLaunchScreen
 import dev.droidtop.shell.gamepad.GamingLaunchOverlay
 import dev.droidtop.shell.gamepad.GamingSection
@@ -575,7 +576,7 @@ internal fun LibraryScreen(
             value = (result as? TypedAnswer.Ok)?.value?.games?.map { it.gameId }.orEmpty()
         }
     }
-    var launchPresentation by remember(connection, selected) { mutableStateOf<LaunchPresentation?>(null) }
+    var launchPresentation by remember(connection, selected) { mutableStateOf<GamingLaunchPresentation?>(null) }
     var launchFeedbackStarted by remember(connection, selected) { mutableStateOf(false) }
     if (onGameLaunchObserved != null) {
         LaunchedEffect(selected, runningIds, launchPresentation, launchFeedbackStarted) {
@@ -1502,16 +1503,13 @@ internal fun LibraryScreen(
             }
         }
         launchPresentation?.let { launch ->
-            val gameId = selected ?: return@let
+            val gameId = launch.id
             val artwork = libraryCards?.firstOrNull { it.id == gameId }?.art.orEmpty()
             var unavailable by remember(gameId, artwork) { mutableStateOf(emptySet<String>()) }
             val artworkRole = (wideGameArtworkRoles + "cover").firstOrNull { it in artwork && it !in unavailable }
             GamingLaunchOverlay {
                 GamingLaunchScreen(
-                    id = gameId,
-                    title = launch.title,
-                    via = launch.runnerName,
-                    origin = launch.origin,
+                    presentation = launch,
                     screenOrigin = { it.positionInRoot() },
                     artwork = { modifier, scale ->
                         if (artworkRole != null) {
@@ -1690,8 +1688,6 @@ private fun PythiaRunWithMenu(
 
 private val wideGameArtworkRoles = listOf("background", "banner")
 
-private data class LaunchPresentation(val title: String, val origin: Rect?, val runnerName: String?)
-
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 private fun GamePage(
@@ -1704,7 +1700,7 @@ private fun GamePage(
     playOnOpen: Boolean,
     playOnOpenOrigin: Rect?,
     onPlayOnOpenHandled: () -> Unit,
-    onLaunching: (LaunchPresentation?) -> Unit,
+    onLaunching: (GamingLaunchPresentation?) -> Unit,
     backLabel: String,
     onBack: () -> Unit,
     onRemoved: () -> Unit,
@@ -1949,7 +1945,7 @@ private fun GamePage(
         val playing = primary.action == GameAction.PLAY
         if (playing) {
             val origin = shortcutOrigin ?: playCoordinates.visibleBoundsInRoot()
-            onLaunching(LaunchPresentation(game.title, origin, primary.runnerName))
+            onLaunching(GamingLaunchPresentation(id, game.title, primary.runnerName, origin))
         }
         scope.launch {
             try {
