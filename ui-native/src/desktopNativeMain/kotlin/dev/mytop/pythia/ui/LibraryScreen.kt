@@ -180,6 +180,7 @@ internal fun LibraryScreen(
     onGameVersionsRendered: (() -> Unit)? = null,
     onGameLaunchObserved: (() -> Unit)? = null,
     onGameReturnFocusRestored: (() -> Unit)? = null,
+    onQuickRunningGameRendered: (() -> Unit)? = null,
     themeBackdrops: Map<String, List<ThemeBackdropLayer>> = emptyMap(),
     themeViews: Map<String, EsDeThemeView> = emptyMap(),
     themeSource: PythiaThemeSource? = null,
@@ -1519,6 +1520,10 @@ internal fun LibraryScreen(
                 when (section) {
                     QuickSection.APPS -> Column(verticalArrangement = Arrangement.spacedBy(Space.Sm)) {
                         for (game in runningCards) {
+                            if (onQuickRunningGameRendered != null) LaunchedEffect(game.id) {
+                                uiLog("ui: Quick Menu running game id=${game.id}")
+                                onQuickRunningGameRendered()
+                            }
                             ShellChip(game.title, onClick = {
                                 openRunningGame(game)
                                 close()
