@@ -7,6 +7,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import dev.droidtop.library.settings.HeldJobProgress
 import dev.droidtop.library.settings.JobLook
+import dev.droidtop.library.settings.selectActivityJob
 import dev.droidtop.lib.ui.contract.Answer
 import dev.droidtop.shell.gamepad.GamingActivitySpot
 import dev.droidtop.shell.gamepad.GamingQuickStatusHeader
@@ -25,10 +26,14 @@ internal fun PythiaGamingStatus(active: List<JsonObject>, openQuickMenu: () -> U
     val clock = rememberPythiaClock()
     val progress = remember { HeldJobProgress() }
     val activity = remember(active) {
-        val selected = progress.jobId?.let { id -> active.firstOrNull { it["id"]?.text() == id } }
-            ?: active.firstOrNull()
+        val selected = selectActivityJob(
+            active,
+            keep = progress.jobId,
+            priority = { if (it["kind"]?.text() in downloadJobKinds) 0 else 1 },
+            id = JsonObject::activityJobId,
+        )
         val fraction = progress.update(
-            selected?.get("id")?.text()?.takeIf(String::isNotBlank),
+            selected?.activityJobId(),
             selected?.pythiaJobFraction() ?: -1f,
         )
         selected?.let { it to fraction }
@@ -39,7 +44,7 @@ internal fun PythiaGamingStatus(active: List<JsonObject>, openQuickMenu: () -> U
                 val title = job.pythiaJobTitle()
                 val description = if (active.size > 1) "$title, ${active.size} running jobs" else title
                 val glyph = when (job["kind"]?.text()) {
-                    "intake", "download" -> QuickGlyph.DOWNLOAD
+                    in downloadJobKinds -> QuickGlyph.DOWNLOAD
                     "updates" -> QuickGlyph.UPDATE
                     else -> QuickGlyph.GENERIC
                 }
@@ -93,3 +98,7 @@ internal fun JsonObject.pythiaJobTitle(): String =
 
 internal fun JsonObject.pythiaJobFraction(): Float =
     get("progress_percent")?.text()?.toIntOrNull()?.takeIf { it in 0..100 }?.div(100f) ?: -1f
+
+private val downloadJobKinds = setOf("intake", "download")
+
+private fun JsonObject.activityJobId(): String? = get("id")?.text()?.takeIf(String::isNotBlank)
