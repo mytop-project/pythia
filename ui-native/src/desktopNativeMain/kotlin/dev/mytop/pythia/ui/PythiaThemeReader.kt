@@ -301,10 +301,19 @@ private fun loadThemeFont(path: String, encoded: ByteArray?, measureCaps: Boolea
     }.getOrNull()
 }
 
-internal fun probeGamingTheme(path: String): Int = runCatching {
+internal fun probeGamingTheme(path: String, expectAssets: Boolean = false): Int = runCatching {
     val theme = readPythiaTheme(path)
     val visibleElements = theme.views.values.sumOf { EsDeViewLayers(it).elements(EsDeViewLayer.ALL).size }
     check(visibleElements > 0) { "No visible view elements were read." }
+    if (expectAssets) {
+        val appearance = loadPythiaThemeAppearance(path, aspectRatio = 16f / 9f)
+        check(appearance.palette.declared) { "The theme fixture did not produce a declared palette." }
+        check(appearance.texture != null) { "The theme fixture texture could not be decoded." }
+        val layers = appearance.backdrops["system"].orEmpty()
+        check(layers.any { it.element.type == "image" && it.bitmap != null }) { "No backdrop image was decoded." }
+        check(layers.any { it.element.type == "text" && it.font != null }) { "No backdrop font was decoded." }
+        check(layers.any { it.element.type == "clock" && it.font != null }) { "No clock font was decoded." }
+    }
     println("probe-theme: read ${theme.views.size} views and $visibleElements visible elements")
     0
 }.getOrElse {

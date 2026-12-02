@@ -52,6 +52,27 @@ if [ "$(uname -s)" = Linux ]; then
   echo "== Shared ES-DE theme reader"
   theme="$ROOT/ui-native/vendor/mytop-ui/gaming-ui/src/main/assets/themes/decaffe-es-de/theme.xml"
   "$BIN" --probe-theme "$theme" | tee "$OUT/theme-probe.txt"
+  (
+    theme_data=$(mktemp -d "$TMP/pythia-theme.XXXXXX")
+    trap 'rm -rf -- "$theme_data"' EXIT
+    cp "$(dirname "$theme")/assets/images/background.png" "$theme_data/pattern.png"
+    cp "$(dirname "$theme")/assets/fonts/bold.ttf" "$theme_data/theme-font.ttf"
+    cat > "$theme_data/theme.xml" <<'XML'
+<theme>
+  <view name="system">
+    <image name="background">
+      <pos>0 0</pos><size>1 1</size><color>202830</color><tile>true</tile><path>pattern.png</path>
+    </image>
+    <image name="panel">
+      <pos>0 0</pos><size>0.3 0.3</size><path>pattern.png</path>
+    </image>
+    <text name="label"><text>Theme fixture</text><fontPath>theme-font.ttf</fontPath></text>
+    <clock name="time"><format>%H:%M</format><fontPath>theme-font.ttf</fontPath></clock>
+  </view>
+</theme>
+XML
+    "$BIN" --probe-theme "$theme_data/theme.xml" --expect-assets | tee "$OUT/theme-assets.txt"
+  )
   echo "== Backend launch and running-state check"
   (
     launch_data=$(mktemp -d "$TMP/pythia-launch.XXXXXX")

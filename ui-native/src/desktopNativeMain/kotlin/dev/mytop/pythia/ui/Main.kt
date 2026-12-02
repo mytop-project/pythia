@@ -60,7 +60,7 @@ import kotlin.system.exitProcess
  */
 fun main(args: Array<String>) {
     if (args.firstOrNull() == "--probe-theme") {
-        exitProcess(args.getOrNull(1)?.let(::probeGamingTheme) ?: 2)
+        exitProcess(args.getOrNull(1)?.let { probeGamingTheme(it, expectAssets = "--expect-assets" in args) } ?: 2)
     }
     if (args.firstOrNull() == "--probe-launch") {
         exitProcess(args.getOrNull(1)?.let(::probeLaunch) ?: 2)
