@@ -43,6 +43,7 @@ import dev.droidtop.shell.gamepad.pc.GamingHomeStripCursor
 import dev.droidtop.shell.gamepad.pc.GamingHomeStripCard
 import dev.droidtop.shell.gamepad.pc.GamingHomeStripTab
 import dev.droidtop.shell.gamepad.pc.HomeTabKind
+import dev.droidtop.shell.gamepad.pc.homeActivityTabs
 import dev.droidtop.shell.gamepad.keepInView
 import dev.droidtop.shell.gamepad.pc.recentGamesShelf
 import dev.droidtop.shell.gamepad.pc.mostPlayedHomeShelf
@@ -106,26 +107,31 @@ internal fun PythiaGamingHome(
         LoadingStatus("Loading games…")
         return
     }
-    val tabs = remember(cards, activeJobs) {
-        listOf(
-            GamingHomeStripTab(
-                HomeTabKind.WHATS_NEW.label(0),
-                cards.orEmpty().filter { it.hasUpdate }.take(20).map { game ->
-                    GamingHomeStripCard(game.id, game.title, "Update available")
-                },
-                HomeTabKind.WHATS_NEW.empty,
-            ),
-            GamingHomeStripTab(
-                HomeTabKind.DOWNLOADS.label(activeJobs.size),
-                activeJobs.mapIndexed { index, job ->
-                    GamingHomeStripCard(
-                        job["id"]?.text()?.takeIf(String::isNotBlank) ?: "job:$index",
-                        job.pythiaJobTitle(), "Running job", progress = job.pythiaJobFraction(),
-                    )
-                },
-                HomeTabKind.DOWNLOADS.empty,
-            ),
-        )
+    val keepTab = HomeTabKind.DOWNLOADS.takeIf { shelfState.activityCursor.tab == 1 }
+    val tabKinds = homeActivityTabs(friendsAvailable = false, hasDownloads = activeJobs.isNotEmpty(), keep = keepTab)
+    val tabs = remember(cards, activeJobs, tabKinds) {
+        tabKinds.map { kind ->
+            when (kind) {
+                HomeTabKind.WHATS_NEW -> GamingHomeStripTab(
+                    kind.label(0),
+                    cards.orEmpty().filter { it.hasUpdate }.take(20).map { game ->
+                        GamingHomeStripCard(game.id, game.title, "Update available")
+                    },
+                    kind.empty,
+                )
+                HomeTabKind.DOWNLOADS -> GamingHomeStripTab(
+                    kind.label(activeJobs.size),
+                    activeJobs.mapIndexed { index, job ->
+                        GamingHomeStripCard(
+                            job["id"]?.text()?.takeIf(String::isNotBlank) ?: "job:$index",
+                            job.pythiaJobTitle(), "Running job", progress = job.pythiaJobFraction(),
+                        )
+                    },
+                    kind.empty,
+                )
+                HomeTabKind.FRIENDS -> GamingHomeStripTab(kind.label(0), emptyList(), kind.empty)
+            }
+        }
     }
     val stripFocus = remember { FocusRequester() }
     val libraryFocus = remember { FocusRequester() }
@@ -148,7 +154,8 @@ internal fun PythiaGamingHome(
             if (restoringStrip) onFocusRestored()
         }
     }
-    val stripCards = tabs[shelfState.activityCursor.tab].cards
+    val stripTab = shelfState.activityCursor.tab.coerceIn(tabs.indices)
+    val stripCards = tabs[stripTab].cards
     val stripIndex = shelfState.activityCursor.card.coerceIn(0, stripCards.lastIndex.coerceAtLeast(0))
     LaunchedEffect(shelfState.activityCursor.tab, stripIndex, stripCards.size) {
         if (stripCards.isNotEmpty()) shelfState.strip.keepInView(stripIndex)
@@ -159,8 +166,8 @@ internal fun PythiaGamingHome(
     val stepStripTab: (Int) -> Unit = { step -> shelfState.activityCursor.stepTab(step, tabs.size) }
     OwnShoulders(stepStripTab)
     fun openStripCard(index: Int) {
-        val card = tabs[shelfState.activityCursor.tab].cards.getOrNull(index) ?: return
-        if (shelfState.activityCursor.tab == 0) onOpenGame(card.id, "home-strip", null, false)
+        val card = tabs.getOrNull(shelfState.activityCursor.tab)?.cards?.getOrNull(index) ?: return
+        if (tabKinds.getOrNull(shelfState.activityCursor.tab) == HomeTabKind.WHATS_NEW) onOpenGame(card.id, "home-strip", null, false)
         else onOpenDownloads()
     }
     fun rememberedIndex(row: PythiaShelf): Int? = rememberedItems[row.id]?.resolve(row.games, Card::id)
@@ -220,7 +227,7 @@ internal fun PythiaGamingHome(
                         homeBand = homeBand,
                         homeStrip = {
                             GamingHomeStrip(
-                                tabs, shelfState.activityCursor.tab, stripIndex.takeIf { stripFocused }, shelfState.strip,
+                                tabs, stripTab, stripIndex.takeIf { stripFocused }, shelfState.strip,
                                 onTab = ::selectStripTab,
                                 onTapCard = ::openStripCard,
                                 modifier = Modifier.focusRequester(stripFocus)
