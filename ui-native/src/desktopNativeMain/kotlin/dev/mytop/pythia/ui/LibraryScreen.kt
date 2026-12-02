@@ -103,6 +103,7 @@ import dev.droidtop.library.settings.ScreensaverLook
 import dev.droidtop.library.settings.ScreensaverMode
 import dev.droidtop.shell.gamepad.GamingIdleTimer
 import dev.droidtop.shell.gamepad.GamingScreensaver
+import dev.droidtop.shell.gamepad.GamingScreensaverSettings
 import dev.droidtop.shell.gamepad.GamingScreensaverSlide
 import dev.droidtop.shell.gamepad.GamingShellFrame
 import dev.droidtop.shell.gamepad.GamingLibrarySortChoices
@@ -218,49 +219,37 @@ internal fun LibraryScreen(
     val appearance: @Composable () -> Unit = {
         if (selectThemeFile != null) PythiaThemeChooser(connection, selectedThemeFile, bundledThemes, selectThemeFile)
         val scope = rememberCoroutineScope()
-        Text("Screensaver", style = MaterialTheme.typography.titleMedium)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ScreensaverMode.entries.forEach { mode ->
-                ShellChip(mode.label, on = screensaverMode == mode, enabled = !screensaverSaving, onClick = {
-                    if (!screensaverSaving && screensaverMode != mode) {
-                        screensaverSaving = true
-                        screensaverError = null
-                        scope.launch {
-                            try {
-                                val result = connection.call { setGamingScreensaver(mode.name) }
-                                if (result is Answer.Ok) screensaverMode = mode else screensaverError = result
-                            } finally {
-                                screensaverSaving = false
-                            }
-                        }
-                    }
-                })
-            }
-        }
-        fun saveLook(look: ScreensaverLook) {
-            if (screensaverSaving || look == screensaverLook) return
+        fun save(change: suspend () -> Answer, apply: () -> Unit) {
+            if (screensaverSaving) return
             screensaverSaving = true
             screensaverError = null
             scope.launch {
                 try {
-                    val result = connection.call { setGamingScreensaverLook(look.content.name, look.dim, look.showName) }
-                    if (result is Answer.Ok) screensaverLook = look else screensaverError = result
+                    val result = change()
+                    if (result is Answer.Ok) apply() else screensaverError = result
                 } finally {
                     screensaverSaving = false
                 }
             }
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ScreensaverContent.entries.forEach { content ->
-                ShellChip(content.label, on = screensaverLook.content == content, enabled = !screensaverSaving,
-                    onClick = { saveLook(screensaverLook.copy(content = content)) })
-            }
-            ShellChip("Dim", on = screensaverLook.dim, enabled = !screensaverSaving,
-                onClick = { saveLook(screensaverLook.copy(dim = !screensaverLook.dim)) })
-            ShellChip("Show game name", on = screensaverLook.showName, enabled = !screensaverSaving,
-                onClick = { saveLook(screensaverLook.copy(showName = !screensaverLook.showName)) })
-        }
-        screensaverError?.let { AnswerMessage(it) }
+
+        GamingScreensaverSettings(
+            mode = screensaverMode,
+            look = screensaverLook,
+            saving = screensaverSaving,
+            onMode = { mode ->
+                if (mode != screensaverMode) {
+                    save({ connection.call { setGamingScreensaver(mode.name) } }) { screensaverMode = mode }
+                }
+            },
+            onLook = { look ->
+                if (look != screensaverLook) {
+                    save({ connection.call { setGamingScreensaverLook(look.content.name, look.dim, look.showName) } }) {
+                        screensaverLook = look
+                    }
+                }
+            },
+        ) { screensaverError?.let { AnswerMessage(it) } }
     }
     val state by connection.state.collectAsState()
     val libraryScope = rememberCoroutineScope()
