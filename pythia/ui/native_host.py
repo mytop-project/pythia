@@ -236,7 +236,16 @@ def run(
             **commands.HANDLERS,
         }
     )
-    if not running.start():
+    try:
+        listening = running.start()
+    except (OSError, RuntimeError):
+        logger.exception("Could not start the Pythia command listener")
+        report_startup_error(
+            f"Could not start Pythia’s command listener. Log file: {LOG_FILENAME}",
+            background=background,
+        )
+        return 1
+    if not listening:
         result = request_existing_window(
             native_only=native_only,
             preview_path=preview_path,

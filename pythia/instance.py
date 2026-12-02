@@ -88,7 +88,11 @@ class Instance:
             Path(self._where).unlink(missing_ok=True)
         listener = Listener(self._where, authkey=self._key)
         self._listener = listener
-        threading.Thread(target=self._accept, args=(listener,), name="pythia-instance", daemon=True).start()
+        try:
+            threading.Thread(target=self._accept, args=(listener,), name="pythia-instance", daemon=True).start()
+        except RuntimeError:
+            self.stop()
+            raise
         return True
 
     def stop(self) -> None:
