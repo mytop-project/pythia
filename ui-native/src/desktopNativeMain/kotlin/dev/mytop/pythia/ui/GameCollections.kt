@@ -133,7 +133,7 @@ internal fun ManageCollectionsDialog(
 }
 
 @Composable
-internal fun GameCollectionsDialog(connection: PythiaConnection, gameId: String, onClose: () -> Unit) {
+internal fun GameCollectionsDialog(connection: PythiaConnection, gameId: String, backendGeneration: Long?, onClose: () -> Unit) {
     var snapshot by remember(connection) { mutableStateOf<Answer?>(null) }
     var loadError by remember(connection) { mutableStateOf<Answer?>(null) }
     var result by remember(connection, gameId) { mutableStateOf<Answer?>(null) }
@@ -142,9 +142,9 @@ internal fun GameCollectionsDialog(connection: PythiaConnection, gameId: String,
     var refresh by remember(connection) { mutableIntStateOf(0) }
     val revisions by connection.viewRevisions.collectAsState()
     val scope = rememberCoroutineScope()
-    LaunchedEffect(connection, refresh, revisions["collectionsChanged"]) {
+    LaunchedEffect(connection, backendGeneration, refresh, revisions["collectionsChanged"]) {
         loading = true
-        val loaded = connection.call { getCollections().asAnswer() }
+        val loaded = connection.callForGeneration(backendGeneration) { getCollections().asAnswer() }
         if (loaded is Answer.Ok) {
             snapshot = loaded
             loadError = null
@@ -178,7 +178,7 @@ internal fun GameCollectionsDialog(connection: PythiaConnection, gameId: String,
                             scope.launch {
                                 try {
                                     val ids = JsonArray(listOf(JsonPrimitive(gameId)))
-                                    result = connection.call {
+                                    result = connection.callForGeneration(backendGeneration) {
                                         if (containsGame) removeFromCollection(id, ids).asAnswer()
                                         else addToCollection(id, ids).asAnswer()
                                     }

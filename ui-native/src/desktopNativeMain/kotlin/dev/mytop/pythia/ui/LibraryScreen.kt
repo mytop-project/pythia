@@ -607,7 +607,9 @@ private fun GamePage(
     onActivity: () -> Unit,
     onFindBackups: (String, Set<String>) -> Unit,
 ) {
-    var detail by remember(id) { mutableStateOf<TypedAnswer<GetGameDetailResult>?>(null) }
+    val detailConnectionState by connection.state.collectAsState()
+    val detailGeneration = (detailConnectionState as? PythiaState.Ready)?.generation
+    var detail by remember(id, detailGeneration) { mutableStateOf<TypedAnswer<GetGameDetailResult>?>(null) }
     var lastLoadedTitle by remember(id) { mutableStateOf<String?>(null) }
     var detailRetry by remember(id) { mutableIntStateOf(0) }
     var play by remember(id) { mutableStateOf<Answer?>(null) }
@@ -619,7 +621,7 @@ private fun GamePage(
     var choosingManager by remember(id) { mutableStateOf(false) }
     var showingCompatibility by remember(id) { mutableStateOf(false) }
     var showingScreenshots by remember(id) { mutableStateOf(false) }
-    var editingCollections by remember(id) { mutableStateOf(false) }
+    var editingCollections by remember(id, detailGeneration) { mutableStateOf(false) }
     var notesDraft by remember(id) { mutableStateOf<String?>(null) }
     var notesResult by remember(id) { mutableStateOf<Answer?>(null) }
     var savingNotes by remember(id) { mutableStateOf(false) }
@@ -775,7 +777,7 @@ private fun GamePage(
         pendingFolderAction?.takeIf { it.first == path }?.let { LoadingStatus(it.second) }
         folderActionError?.takeIf { it.first == path }?.let { AnswerMessage(it.second) }
     }
-    LaunchedEffect(connection, id, detailRetry) {
+    LaunchedEffect(connection, id, detailGeneration, detailRetry) {
         connection.libraryRevision.collect { reload() }
     }
     val backFocus = remember(id) { FocusRequester() }
@@ -1319,7 +1321,7 @@ private fun GamePage(
             }
         }
     }
-    if (editingCollections) GameCollectionsDialog(connection, id) { editingCollections = false }
+    if (editingCollections) GameCollectionsDialog(connection, id, detailGeneration) { editingCollections = false }
     removingStore?.let { platform ->
         AlertDialog(
             onDismissRequest = { if (!savingStore) removingStore = null },
