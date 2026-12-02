@@ -65,7 +65,13 @@ fun main(args: Array<String>) {
         exitProcess(args.getOrNull(1)?.let { probeGamingTheme(it, expectAssets = "--expect-assets" in args) } ?: 2)
     }
     if (args.firstOrNull() == "--probe-launch") {
-        exitProcess(args.getOrNull(1)?.let { probeLaunch(it, steam = args.getOrNull(2) == "--steam") } ?: 2)
+        val gameId = args.getOrNull(1)?.takeIf { it.isNotBlank() && !it.startsWith("-") }
+        val steam = args.size == 3 && args[2] == "--steam"
+        if (gameId == null || (args.size != 2 && !steam)) {
+            println("Usage: pythia-ui --probe-launch <game-id> [--steam]")
+            exitProcess(2)
+        }
+        exitProcess(probeLaunch(gameId, steam = steam))
     }
     if ("--probe" in args) exitProcess(probe())
     if ("--watch" in args) exitProcess(watch())
