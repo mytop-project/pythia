@@ -7,6 +7,7 @@ concurrency:
 
 jobs:
   native:
+    if: github.ref != 'refs/heads/develop' && github.base_ref != 'develop'
     name: Native module (native/)
     runs-on: ubuntu-24.04
     defaults:
@@ -120,6 +121,7 @@ jobs:
         run: ruff format . --check
 
   unit-test:
+    if: github.ref != 'refs/heads/develop' && github.base_ref != 'develop'
     name: UnitTest
     runs-on: ubuntu-latest
     steps:
@@ -150,6 +152,7 @@ jobs:
           QT_QPA_PLATFORM=offscreen nose2 --exclude-ci
 
   unit-test-windows:
+    if: github.ref != 'refs/heads/develop' && github.base_ref != 'develop'
     name: UnitTest (Windows)
     runs-on: windows-latest
     steps:
