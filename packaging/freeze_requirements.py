@@ -1,14 +1,12 @@
 """Prints the dependencies a standalone build installs, one per line, from pyproject.toml.
 
-The standalone builds (packaging/pyinstaller/pythia.spec) leave out PyGObject and dbus-python: Pythia's Qt
-UI does not use them (GTK was removed on 2026-08-04 and every remaining import of them is optional), and
-both need system libraries no frozen program can carry. Environment markers are passed through for pip
+The standalone builds (packaging/pyinstaller/pythia.spec) leave out optional
+GTK and D-Bus bindings that require system libraries. Environment markers are passed through for pip
 to evaluate on the building system.
 
 Usage: python packaging/freeze_requirements.py > requirements.txt
 """
 
-import os
 import sys
 from pathlib import Path
 
@@ -21,11 +19,6 @@ def main() -> int:
     data = tomllib.loads((Path(__file__).resolve().parent.parent / "pyproject.toml").read_text("utf-8"))
     project = data["project"]
     requirements = list(project["dependencies"])
-    qt_free = (
-        "--qt-free" in sys.argv[1:] or os.environ.get("PYTHIA_QT_FREE", "0" if sys.platform == "darwin" else "1") == "1"
-    )
-    if not qt_free:
-        requirements.extend(project["optional-dependencies"]["legacy-qt"])
     for requirement in requirements:
         name = requirement.split(";")[0].strip().split("[")[0]
         for sep in "<>=!~ ":

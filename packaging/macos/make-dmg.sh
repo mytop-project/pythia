@@ -23,8 +23,8 @@ if [ -z "$distribution" ]; then
     elif [ -e "$bundled_flat" ] || [ -L "$bundled_flat" ]; then
         [ -d "$bundled_flat" ] || { echo "invalid native UI directory: $bundled_flat" >&2; exit 1; }
         distribution="$bundled_flat"
-    elif [ "${PYTHIA_QT_FREE:-0}" = 1 ]; then
-        echo "A Qt-free disk image needs a native frontend distribution. Pass its directory as the third argument." >&2
+    else
+        echo "The Pythia disk image needs the shared frontend for $arch. Pass its distribution as the third argument." >&2
         exit 1
     fi
 fi
@@ -75,11 +75,4 @@ candidate="$image_stage/Pythia.dmg"
 hdiutil create -volname "Pythia $version" -srcfolder "$stage" -format UDZO "$candidate"
 hdiutil verify "$candidate"
 mv -f "$candidate" "$image"
-if [ -z "$distribution" ]; then
-    backend='Qt WebEngine'
-elif [ "${PYTHIA_QT_FREE:-0}" = 1 ]; then
-    backend='shared native UI (Qt-free backend build)'
-else
-    backend='shared native UI (Qt fallback included)'
-fi
-printf 'Packaged %s for %s with %s\n' "$image" "$arch" "$backend"
+printf 'Packaged %s for %s with the shared frontend\n' "$image" "$arch"

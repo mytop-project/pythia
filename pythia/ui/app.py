@@ -1,15 +1,14 @@
 """Start Pythia and select a frontend.
 
-With no UI override, frozen installs open their bundled shared UI when present.
-Source installs can point PYTHIA_NATIVE_UI at a separately built executable.
-Use --ui native to require the shared UI explicitly. Use --ui web to open the HTML test UI.
+Pythia opens its bundled shared UI by default. Source installs can point
+PYTHIA_NATIVE_UI at a separately built executable. The HTML test UI is
+available from source with --ui web.
 --tray starts in the background.
 """
 
 import logging
 import os
 import sys
-from importlib.util import find_spec
 from pathlib import Path
 
 from pythia import settings
@@ -50,8 +49,7 @@ def run(argv: list[str] | None = None) -> int:
     bundled_expected = os.path.lexists(bundled_ui.parent) or (
         sys.platform == "darwin" and bundled_ui.parent.name == "MacOS"
     )
-    legacy_available = not frozen or find_spec("pythia.ui.mode") is not None
-    if ui_hint == "web" and not legacy_available:
+    if ui_hint == "web" and frozen:
         report_startup_error(
             "This Pythia installation does not include the HTML test UI. Start Pythia without --ui.",
             background=background,
@@ -73,11 +71,7 @@ def run(argv: list[str] | None = None) -> int:
                 )
                 return 1
             preview_path = str(candidate)
-    native_only = (
-        ui_hint == "native"
-        or preview_path is not None
-        or (ui_hint is None and frozen and (bundled_expected or not legacy_available))
-    )
+    native_only = ui_hint != "web"
     error_console = "--error-console" in argv
     existing = request_existing_window(
         native_only=native_only,
@@ -105,12 +99,11 @@ def run(argv: list[str] | None = None) -> int:
     if executable is None and native_only:
         if frozen:
             message = f"The shared Pythia UI is missing from {bundled_ui}."
-            if bundled_expected or not legacy_available:
-                message += (
-                    " Reinstall the Pythia package for your Mac."
-                    if macos_missing_bundle
-                    else " Reinstall Pythia to restore it."
-                )
+            message += (
+                " Reinstall the Pythia package for your Mac."
+                if macos_missing_bundle
+                else " Reinstall Pythia to restore it."
+            )
             if macos_missing_bundle:
                 message += " For a developer preview, set PYTHIA_NATIVE_UI and launch with --ui native."
         else:

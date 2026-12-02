@@ -51,9 +51,8 @@ from the three release branches.
 Running Pythia
 ==============
 
-Windows and Linux release packages open the shared native UI. macOS disk
-images use the shared native UI when its bundles are available for both
-architectures. Otherwise, they open the HTML frontend through Qt WebEngine. See
+Pythia release packages open the shared native UI. macOS disk images
+require the matching shared frontend for Apple silicon or Intel. See
 `INSTALL.rst <INSTALL.rst>`_ for release packages, source installs, and
 frontend selection.
 

@@ -2,9 +2,8 @@
 
 Every Pythia release is a standalone installer on every system (docs/SPEC.md, decision 11). Each one
 carries its own Python, desktop UI and droidtop agent, so nothing else needs installing first.
-Windows and Linux carry the shared native UI. The macOS build bundles it when
-both architecture-specific frontends are available. Otherwise the disk images
-use the Qt frontend, and the workflow reports the fallback.
+Windows, Linux, and macOS installers require the shared native UI.
+The macOS build needs a matching frontend bundle for each architecture.
 
 | System | What a release offers | Made by |
 |---|---|---|
@@ -15,9 +14,8 @@ use the Qt frontend, and the workflow reports the fallback.
 
 All of them wrap one standalone build, `pyinstaller/pythia.spec`, made from Pythia installed straight into
 the build environment, which compiles `pythia._native` with Cargo, using
-`freeze_requirements.py` to select dependencies. The freezer omits PyGObject and dbus-python and includes
-the legacy Qt dependency for macOS by default. Windows and Linux default to the shared UI build.
-Set `PYTHIA_QT_FREE=0` for both the dependency freezer and PyInstaller when making a legacy preview.
+`freeze_requirements.py` to select dependencies. The freezer omits PyGObject,
+dbus-python, and the source-only HTML test frontend dependencies.
 `.github/workflows/build.yml`
 has one job per system (macOS twice, one per chip), each building, installing and starting what it makes,
 on every push to `unstable`, `testing`, and `stable`, and by hand on a `ci/` branch. No wheels are built; one can still be built from the
@@ -95,8 +93,8 @@ These checks run in disposable data directories.
 The macOS jobs in `.github/workflows/ui-native.yml` build and run the IPC probe
 on Apple silicon and Intel. The pinned patched Compose Native distribution lacks macOS desktop
 artifacts, so that probe does not provide a window executable for the disk
-image. The release job in `.github/workflows/build.yml` still freezes the Qt
-frontend for both Apple silicon and Intel.
+image. Both disk-image jobs require the architecture-specific shared
+frontend before they can produce an installer.
 
 The [pinned mytop Compose Native release](https://github.com/mytop-project/compose-native/releases/tag/v1.13.0-beta01-mytop.1)
 publishes its desktop dependencies for Linux x64, Linux ARM64 and Windows x64.
@@ -118,14 +116,11 @@ signature and executable architecture, then embeds it under
 resources. The script also accepts a directory containing a standalone
 `pythia-ui` and its companion files. It then ad hoc signs and verifies
 the modified bundle. Before creating the disk image, it checks the backend executable architecture
-and verifies the staged app and its nested code when a shared frontend is present.
-For a shared-UI-only preview, set `PYTHIA_QT_FREE=1` when
-running the dependency freezer, PyInstaller, and the disk-image script. The
-disk-image script requires an executable frontend in the app or the supplied
-distribution in this mode.
+and verifies the staged app and its nested code. Provide a frontend distribution
+or place the matching executable in the app bundle before making the disk image.
 
 ```sh
-PYTHIA_QT_FREE=1 sh packaging/macos/make-dmg.sh <version> arm64 /absolute/path/to/Pythia.app
+sh packaging/macos/make-dmg.sh <version> arm64 /absolute/path/to/Pythia.app
 ```
 
 If the macOS app has no bundled native frontend, you can run a matching
