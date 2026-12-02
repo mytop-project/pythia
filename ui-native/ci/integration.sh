@@ -58,6 +58,14 @@ if [ "$(uname -s)" = Linux ]; then
   fi
   test -s "$theme"
   "$BIN" --probe-theme "$theme" | tee "$OUT/theme-probe.txt"
+  grep -qx 'probe-theme: systemToSystem=instant' "$OUT/theme-probe.txt"
+  grep -qx 'probe-theme: systemToGamelist=fade' "$OUT/theme-probe.txt"
+  grep -qx 'probe-theme: gamelistToSystem=fade' "$OUT/theme-probe.txt"
+  slate="${theme%/decaffe-es-de/theme.xml}/slate-es-de/theme.xml"
+  "$BIN" --probe-theme "$slate" | tee "$OUT/theme-probe-slate.txt"
+  grep -qx 'probe-theme: systemToSystem=slide' "$OUT/theme-probe-slate.txt"
+  grep -qx 'probe-theme: systemToGamelist=slide' "$OUT/theme-probe-slate.txt"
+  grep -qx 'probe-theme: gamelistToSystem=slide' "$OUT/theme-probe-slate.txt"
   (
     theme_data=$(mktemp -d "$TMP/pythia-theme.XXXXXX")
     trap 'rm -rf -- "$theme_data"' EXIT

@@ -494,7 +494,12 @@ private fun loadThemeFont(path: String, encoded: ByteArray?, measureCaps: Boolea
 }
 
 internal fun probeGamingTheme(path: String, expectAssets: Boolean = false): Int = runCatching {
-    val theme = readPythiaTheme(path)
+    var capabilities: EsDeThemeCapabilities? = null
+    val theme = readPythiaTheme(path) { capabilities = it }
+    val transitions = capabilities.resolveTransitions()
+    transitions.forEach { (view, animation) ->
+        println("probe-theme: ${view.tag}=${animation.name.lowercase()}")
+    }
     val visibleElements = theme.views.values.sumOf { EsDeViewLayers(it).elements(EsDeViewLayer.ALL).size }
     check(visibleElements > 0) { "No visible view elements were read." }
     if (expectAssets) {
