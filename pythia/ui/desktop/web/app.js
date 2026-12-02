@@ -1136,6 +1136,7 @@ function renderLauncher() {
     else if (!shown.length) $('#launcherState').appendChild(stateBlock({ title: 'No launcher entries match' }));
   }, { what: "This computer's launchers" });
 }
+const noSaveBackups = 'Use Back up now to keep a copy. If both devices change their saves, sync waits for you to choose which copy to keep.';
 function renderSaves() {
   $('#savesSummary').textContent = ''; $('#saveRows').innerHTML = '';
   loadInto($('#savesState'), 'get_save_backups', [], (r) => {
@@ -1153,7 +1154,7 @@ function renderSaves() {
         if (ok(r)) { if (r.files) flash(`Put back ${fmt.n(r.files, 'file')}`); else flash('Nothing in that copy matches where the game keeps its saves; nothing was put back.', 'caution'); renderSaves(); }
       };
     });
-    if (!backups.length) $('#savesState').appendChild(stateBlock({ title: 'No copies of saves kept', body: 'A copy is kept here when a sync with a handheld would overwrite saves that differ.' }));
+    if (!backups.length) $('#savesState').appendChild(stateBlock({ title: 'No copies of saves kept', body: noSaveBackups }));
   }, { what: 'Save backups' });
 }
 
@@ -1752,7 +1753,7 @@ function renderHHSaves() {
       const r2 = await act('restore_save_copy', [b.key || '', b.path, b.title || ''], null, { what: 'Putting the saves back' });
       if (ok(r2)) { flash(r2.files ? `Put back ${fmt.n(r2.files, 'file')}` : 'Nothing in that copy matches where the game keeps its saves; nothing was put back.', r2.files ? 'info' : 'caution'); renderHHSaves(); }
     }));
-    if (!backups.length) h.appendChild(stateBlock({ title: 'No copies of saves kept', body: 'Back up now keeps one; a sync with a handheld keeps one before it overwrites saves that differ.' }));
+    if (!backups.length) h.appendChild(stateBlock({ title: 'No copies of saves kept', body: noSaveBackups }));
   }, { what: 'Save backups' });
 }
 function renderHHLauncher() {
