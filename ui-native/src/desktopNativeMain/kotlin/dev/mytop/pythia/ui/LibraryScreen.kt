@@ -55,6 +55,7 @@ import dev.droidtop.shell.gamepad.esDeHelpRowOwner
 import dev.droidtop.shell.gamepad.GamingDetailSurface
 import dev.droidtop.shell.gamepad.Corners
 import dev.droidtop.shell.gamepad.GamingLaunchFailure
+import dev.droidtop.shell.gamepad.GamingConfirmation
 import dev.droidtop.shell.gamepad.GamingMenuPanel
 import dev.droidtop.shell.gamepad.MenuTokens
 import dev.droidtop.shell.gamepad.input.onPad
@@ -70,7 +71,6 @@ import dev.droidtop.shell.gamepad.gamingMetadataFacts
 import dev.droidtop.shell.gamepad.GamingShellFrame
 import dev.droidtop.shell.gamepad.GamingLibrarySortChoices
 import dev.droidtop.shell.gamepad.GamingSortChoice
-import dev.droidtop.shell.gamepad.GamingMenuPanel
 import dev.droidtop.shell.gamepad.ShellProgressBar
 import dev.droidtop.shell.gamepad.HelpRowClaim
 import dev.droidtop.shell.gamepad.HelpRowOwner
@@ -2288,18 +2288,20 @@ private fun GamePage(
         }
     }
     removeTitle?.let { title ->
-        AlertDialog(
-            onDismissRequest = { if (!removing) removeTitle = null },
-            title = { Text("Remove “$title” from the library?") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("This removes this computer’s library record. Game files are kept.")
-                    if (removing) LoadingStatus("Removing library record…")
-                    removeError?.let { AnswerMessage(it) }
-                }
+        val dismiss = { if (!removing) removeTitle = null }
+        val window = LocalShellWindow.current
+        GamingConfirmation(
+            question = "Remove “$title” from the library?",
+            action = "Remove",
+            detail = "This removes this computer’s library record. Game files are kept.",
+            onCancel = dismiss,
+            busy = removing,
+            feedback = {
+                if (removing) LoadingStatus("Removing library record…")
+                removeError?.let { AnswerMessage(it) }
             },
-            confirmButton = {
-                TextButton(enabled = !removing, onClick = {
+            onConfirm = {
+                if (!removing) {
                     removing = true
                     removeError = null
                     scope.launch {
@@ -2312,12 +2314,17 @@ private fun GamePage(
                             } else removeError = outcome
                         } finally { removing = false }
                     }
-                }) { Text("Remove") }
+                }
             },
-            dismissButton = {
-                TextButton(enabled = !removing, onClick = { removeTitle = null }) { Text("Cancel") }
-            },
-        )
+        ) { handlePad, content ->
+            Dialog(onDismissRequest = dismiss) {
+                GamingMenuPanel(
+                    modifier = Modifier.width(window.panelWidth(400.dp)),
+                    focusLabel = "Confirm",
+                    onPad = handlePad,
+                ) { content() }
+            }
+        }
     }
     if (showingScreenshots) {
         GameScreenshotsDialog(connection, id, onClose = { showingScreenshots = false })
