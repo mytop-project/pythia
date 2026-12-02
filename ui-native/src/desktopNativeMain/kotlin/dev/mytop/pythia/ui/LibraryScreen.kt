@@ -78,7 +78,6 @@ import dev.droidtop.lib.ui.format.GameAction
 import dev.droidtop.lib.ui.format.GamingSearch
 import dev.droidtop.lib.ui.format.gamingLibrarySort
 import dev.droidtop.lib.ui.format.ValueFormat
-import dev.droidtop.shell.gamepad.EsDeHelpRowSlot
 import dev.droidtop.shell.gamepad.esDeHelpRowOwner
 import dev.droidtop.shell.gamepad.GamingDetailSurface
 import dev.droidtop.shell.gamepad.blockGamingPageInput
@@ -1030,8 +1029,7 @@ internal fun LibraryScreen(
                         esDeHelpRowOwner(showHints = true, touchFirst = window.touchFirst, claim = helpClaim)
                     } else HelpRowOwner.NONE,
                     helpClaim = helpClaim,
-                    helpSlot = helpTheme?.helpRowSlot(vertical = window.portrait, dimmed = shellMenuOpen)
-                        ?: EsDeHelpRowSlot.esDeDefault(window.portrait),
+                    helpSlot = helpTheme?.helpRowSlot(vertical = window.portrait, dimmed = shellMenuOpen),
                     helpRow = { background -> GamingHintBar(hints = hints, press = pressHint, background = background) },
                     themedHelpRow = if (helpTheme == null) null else {
                         { PythiaThemedHelp(helpTheme, shellMenuOpen, hints, pressHint) }
