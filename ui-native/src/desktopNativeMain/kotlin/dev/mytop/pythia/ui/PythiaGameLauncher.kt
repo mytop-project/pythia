@@ -10,36 +10,48 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonObject
 
 internal class PythiaGameLauncher(private val connection: PythiaConnection) : GameLauncher<String, Answer> {
     override suspend fun launch(game: String): Answer = connection.call { playGame(game) }
 }
 
-/** Runs the desktop launch adapter against the CI fixture without opening a window. */
-internal fun probeLaunch(gameId: String): Int = runBlocking {
+/** Checks the desktop launch adapter against a folder fixture or an explicitly requested Steam game. */
+internal fun probeLaunch(gameId: String, steam: Boolean = false): Int = runBlocking {
     val connection = PythiaConnection(this)
     try {
-        withTimeout(30_000) {
+        val expectedLauncher = if (steam) "steam" else "folder"
+        withTimeout(if (steam) 90_000 else 30_000) {
             connection.start()
             val ready = connection.state.first { it is PythiaState.Ready && it.games is TypedAnswer.Ok } as PythiaState.Ready
             val games = ready.games as? TypedAnswer.Ok
-            check(games?.value?.games?.any { it.id == gameId } == true) { "Launch fixture is missing from the library." }
-            val play = primaryAction(connection.call { getPlayState(gameId) })
-            check(play.enabled && play.action == GameAction.PLAY) { "Launch fixture cannot play: ${play.reason}" }
+            check(games?.value?.games?.any { it.id == gameId } == true) { "Game $gameId is missing from the library." }
+            val playState = connection.call { getPlayState(gameId) }
+            val play = primaryAction(playState)
+            check(play.enabled && play.action == GameAction.PLAY) { "Game $gameId cannot play: ${play.reason}" }
+            val primary = (playState as? Answer.Ok)?.fields?.get("primary") as? JsonObject
+            check(primary?.get("via")?.text() == expectedLauncher) {
+                "Game $gameId is not configured to launch through $expectedLauncher."
+            }
 
-            suspend fun fixtureRunning(): Boolean {
+            suspend fun gameRunning(): Boolean {
                 val running = connection.runningGames()
                 check(running is TypedAnswer.Ok) { "Pythia could not read the running games: $running" }
                 return running.value.games.any { it.gameId == gameId }
             }
 
-            check(!fixtureRunning()) { "The launch fixture was already running before the probe." }
+            check(!gameRunning()) { "Game $gameId was already running before the probe." }
             val answer = PythiaGameLauncher(connection).launch(gameId)
-            check(answer is Answer.Ok) { "Pythia refused the fixture launch: $answer" }
+            check(answer is Answer.Ok) { "Pythia refused the launch: $answer" }
+            if (steam) {
+                check(answer.fields["via"]?.text() == "steam") { "The launch did not report a Steam handoff." }
+                withTimeout(60_000) { while (!gameRunning()) delay(500) }
+                return@withTimeout
+            }
             var failure: Throwable? = null
             try {
                 withTimeout(10_000) {
-                    while (!fixtureRunning()) delay(100)
+                    while (!gameRunning()) delay(100)
                 }
             } catch (error: Throwable) {
                 failure = error
@@ -58,9 +70,10 @@ internal fun probeLaunch(gameId: String): Int = runBlocking {
                     launchFailure.addSuppressed(cleanup)
                 }
             }
-            while (fixtureRunning()) delay(100)
+            while (gameRunning()) delay(100)
         }
-        println("probe-launch: the desktop launch adapter started the fixture and read its running state")
+        if (steam) println("probe-launch: Steam game $gameId is running")
+        else println("probe-launch: the desktop launch adapter started the fixture and read its running state")
         0
     } finally {
         coroutineContext.cancelChildren()

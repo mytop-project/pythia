@@ -65,7 +65,7 @@ fun main(args: Array<String>) {
         exitProcess(args.getOrNull(1)?.let { probeGamingTheme(it, expectAssets = "--expect-assets" in args) } ?: 2)
     }
     if (args.firstOrNull() == "--probe-launch") {
-        exitProcess(args.getOrNull(1)?.let(::probeLaunch) ?: 2)
+        exitProcess(args.getOrNull(1)?.let { probeLaunch(it, steam = args.getOrNull(2) == "--steam") } ?: 2)
     }
     if ("--probe" in args) exitProcess(probe())
     if ("--watch" in args) exitProcess(watch())
