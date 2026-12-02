@@ -15,6 +15,13 @@ class GameActionsTest {
         assertEquals("Play", state.label)
     }
 
+    @Test fun aPendingSteamHandoffShowsStartingAndCannotPlayAgain() {
+        val state = primaryAction(answer("""{"primary":{"action":"play","enabled":false,"via":"steam","starting":true}}"""))
+        assertTrue(state.starting)
+        assertFalse(state.enabled)
+        assertEquals("Starting…", state.label)
+    }
+
     @Test fun installUsesTheBackendsActionAndUnknownActionsNeverRun() {
         assertEquals(PrimaryAction(GameAction.INSTALL, true, null), primaryAction(answer("""{"primary":{"action":"install","enabled":true}}""")))
         assertFalse(primaryAction(answer("""{"primary":{"action":"erase","enabled":true}}""")).enabled)

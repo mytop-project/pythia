@@ -2088,7 +2088,16 @@ class Backend:
         whether it can run and why not, and the game's store page."""
         from pythia import play
 
-        return play.state(game_id, self._entries_of(game_id))
+        state = play.state(game_id, self._entries_of(game_id))
+        primary = state.get("primary")
+        if primary and primary.get("action") == "play" and primary.get("via") == "steam":
+            with self._lock:
+                starting = self._steam_launch_until.get(game_id, 0) > monotonic()
+            if starting:
+                state["primary"] = {
+                    **primary, "enabled": False, "starting": True, "reason": "Steam is still starting this game.",
+                }
+        return state
 
     @method(returns="answer")
     @_guarded

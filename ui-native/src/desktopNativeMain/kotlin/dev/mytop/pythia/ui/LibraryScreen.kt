@@ -2434,6 +2434,16 @@ private fun GamePage(
     val configuredRunners = (detail as? TypedAnswer.Ok)?.value?.fields?.runners.orEmpty()
     val primary = primaryAction(play, configuredRunners)
     val alreadyRunning = observedRunning || runningQuittable != null
+    val recoveringSteamHandoff = primary.starting && launchStatusChecks == 0 && !alreadyRunning
+    LaunchedEffect(connection, id, recoveringSteamHandoff) {
+        if (!recoveringSteamHandoff) return@LaunchedEffect
+        while (primaryAction(play).starting) {
+            delay(2_000)
+            reloadLock.withLock {
+                if (primaryAction(play).starting) play = connection.call { getPlayState(id) }
+            }
+        }
+    }
     fun canLaunch() = !busy && !refreshingControls && runningStatusError == null && !alreadyRunning && launchStatusChecks == 0 && primary.enabled
     val menuOrDialogOpen = showChoices || gameOptionsOpen || choosingManager ||
         showingCompatibility || showingScreenshots || editingCollections || removeTitle != null || launchFailure != null
