@@ -147,6 +147,8 @@ import dev.droidtop.shell.gamepad.pc.PageStatusTone
 import dev.droidtop.shell.gamepad.pc.GAMING_PAGE_ACTIONS_KEY
 import dev.droidtop.shell.gamepad.pc.GamingGamePageLayout
 import dev.droidtop.shell.gamepad.pc.GamingPageActions
+import dev.droidtop.shell.gamepad.pc.gamePageHints
+import dev.droidtop.shell.gamepad.input.activeHintPairs
 import dev.droidtop.shell.gamepad.pc.PageTab
 import dev.droidtop.shell.gamepad.pc.rememberGamingPageTabsState
 import dev.droidtop.shell.gamepad.pc.pageButtons
@@ -746,6 +748,8 @@ internal fun LibraryScreen(
                 themeTransitions[EsDeViewTransition.GAMELIST_TO_SYSTEM] == EsDeTransitionAnimation.SLIDE)
         )
     val slideSurface = if (captureSystemView) with(systemViewSlide) { Modifier.slideSurface(captureLayer) } else Modifier
+    var detailHints by remember(selected) { mutableStateOf<List<Pair<GamepadAction, String>>>(emptyList()) }
+    var pressDetailHint by remember(selected) { mutableStateOf<((GamepadAction) -> Unit)?>(null) }
     var editingDetailText by remember(selected) { mutableStateOf(false) }
     var shellOrigin by remember { mutableStateOf(Offset.Zero) }
     Box(Modifier.fillMaxSize().onGloballyPositioned { shellOrigin = it.positionInRoot() }
@@ -895,19 +899,20 @@ internal fun LibraryScreen(
                 }
                 val window = LocalShellWindow.current
                 val helpTheme = when {
-                    page == "Library" -> libraryTheme
+                    page == "Library" && selected == null -> libraryTheme
                     themedHome -> themeViews["system"]
                     else -> null
                 }
                 val helpClaim = when {
                     helpTheme != null -> HelpRowClaim.THEME
-                    page == "Home" -> HelpRowClaim.SCREEN
+                    page == "Home" || selected != null -> HelpRowClaim.SCREEN
                     else -> HelpRowClaim.NONE
                 }
                 val focusedCard = focusedLibraryGame
                     ?.takeIf { page == "Library" && selected == null }
                     ?.let { id -> libraryCards?.firstOrNull { it.id == id } }
                 val hints = buildList {
+                    if (selected != null) addAll(detailHints.filter { it.first != GamepadAction.B })
                     if (focusedCard != null) add(GamepadAction.A to "Open")
                     if (focusedCard != null && libraryTheme != null) {
                         add(GamepadAction.Y to "Info")
@@ -923,11 +928,12 @@ internal fun LibraryScreen(
                         GamepadAction.A -> if (focusedCard != null) {
                             openLibraryGame(focusedCard.id, focusedLibraryCoordinates.visibleBoundsInRoot(), playNow = false)
                         }
-                        GamepadAction.Y -> {
+                        GamepadAction.X, GamepadAction.Y, GamepadAction.L2 -> if (selected != null) {
+                            pressDetailHint?.invoke(action)
+                        } else if (action == GamepadAction.Y) {
                             if (libraryTheme == null && page == "Library" && selected == null) sortingLibrary = true
                             else if (focusedCard != null && libraryTheme != null) themedGameAction(action, focusedCard)
-                        }
-                        GamepadAction.X -> if (focusedCard != null) {
+                        } else if (action == GamepadAction.X && focusedCard != null) {
                             if (libraryTheme != null) themedGameAction(action, focusedCard)
                             else if (focusedCard.installed) {
                                 openLibraryGame(focusedCard.id, focusedLibraryCoordinates.visibleBoundsInRoot(), playNow = true)
@@ -1067,6 +1073,10 @@ internal fun LibraryScreen(
                                     ) {
                                         GamePage(connection, gameId, artworkRoles,
                                             onEditingText = { editingDetailText = it },
+                                            publishHints = { hints, press ->
+                                                detailHints = hints
+                                                pressDetailHint = press
+                                            },
                                             keyboardSmoke = keyboardSmoke,
                                             observedRunning = gameId in runningIds,
                                             playOnOpen = pendingPlayId == gameId && !leavingDetail,
@@ -1950,6 +1960,7 @@ private fun GamePage(
     observedRunning: Boolean,
     keyboardSmoke: GamingSmoke? = null,
     onEditingText: (Boolean) -> Unit,
+    publishHints: (List<Pair<GamepadAction, String>>, (GamepadAction) -> Unit) -> Unit,
     playOnOpen: Boolean,
     playOnOpenOrigin: Rect?,
     onPlayOnOpenHandled: () -> Unit,
@@ -2337,6 +2348,24 @@ private fun GamePage(
             },
         )
     }
+    val detailHints = if (pageActions != null && !menuOrDialogOpen && !editingNotes) {
+        activeHintPairs(gamePageHints(
+            primaryVerb = primary.label,
+            primaryAvailable = { playAvailable },
+            confirmAvailable = { false },
+        ))
+    } else emptyList()
+    val currentHintAction by rememberUpdatedState<(GamepadAction) -> Unit> { action ->
+        if (detailHints.any { it.first == action }) {
+            pageActions?.shortcut(
+                action,
+                onStepTab = { selectTab(detailTabs.index + it) },
+                onOptionsShortcut = { openGameOptions() },
+            )
+        }
+    }
+    val pressHint = remember(id) { { action: GamepadAction -> currentHintAction(action) } }
+    SideEffect { publishHints(detailHints, pressHint) }
     val tabHintLabels: (GamepadAction) -> String = LocalGamingHintLabels.current ?: { it.name }
     if (keyboardSmoke != null && detail is TypedAnswer.Ok) {
         LaunchedEffect(id, detailTab) {
