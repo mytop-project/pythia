@@ -6,8 +6,12 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -15,6 +19,7 @@ import dev.droidtop.shell.gamepad.GamingConfirmation
 import dev.droidtop.shell.gamepad.GamingMenuPanel
 import dev.droidtop.shell.gamepad.LocalShellWindow
 import dev.droidtop.shell.gamepad.ShellSwitch
+import kotlinx.coroutines.flow.first
 
 /** ShellSwitch draws the shared visual; the interactive parent owns its role, state and single press action. */
 @Composable
@@ -71,4 +76,31 @@ internal fun PythiaConfirmationDialog(
             ) { content() }
         }
     }
+}
+
+@Composable
+internal fun PythiaQuitGameDialog(
+    title: String?,
+    onCancel: () -> Unit,
+    onConfirm: () -> Unit,
+    onReady: (() -> Unit)? = null,
+) {
+    PythiaConfirmationDialog(
+        question = if (title == null) "Quit this game?" else "Quit “$title”?",
+        action = "Quit game",
+        detail = "The game will be asked to close. Unsaved progress may be lost.",
+        busy = false,
+        onCancel = onCancel,
+        onConfirm = onConfirm,
+        feedback = {
+            if (onReady != null) {
+                val window = LocalWindowInfo.current
+                LaunchedEffect(window) {
+                    snapshotFlow { window.isWindowFocused }.first { it }
+                    withFrameNanos {}
+                    onReady()
+                }
+            }
+        },
+    )
 }

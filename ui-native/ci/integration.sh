@@ -259,6 +259,9 @@ if [ "$WINDOW" = "--window" ]; then
                           drive_keyboard Down
                           if wait_for_ui "^ui: Quick Menu focused running game id=launch-fixture$"; then
                             drive_keyboard F3
+                            if wait_for_ui "^ui: Quick Menu quit confirmation id=launch-fixture$"; then
+                              drive_keyboard --keep-focus Down Return
+                            fi
                             if wait_for_ui "^ui: Quick Menu stopped game id=launch-fixture$"; then
                               drive_keyboard Page_Down Page_Down
                               if wait_for_ui "^ui: Quick Menu returned to Downloads after stopping id=launch-fixture$"; then
@@ -305,6 +308,7 @@ if [ "$WINDOW" = "--window" ]; then
   grep -q '^ui: launch feedback cleared id=launch-fixture$' "$OUT/ui.log"
   grep -q '^ui: restored game focus id=launch-fixture$' "$OUT/ui.log"
   grep -q '^ui: Quick Menu running game id=launch-fixture$' "$OUT/ui.log"
+  grep -q '^ui: Quick Menu quit confirmation id=launch-fixture$' "$OUT/ui.log"
   grep -q '^ui: Quick Menu stopped game id=launch-fixture$' "$OUT/ui.log"
   grep -q '^ui: Quick Menu returned to Downloads after stopping id=launch-fixture$' "$OUT/ui.log"
   grep -q '^ui: Quick Menu focused System tile=Settings$' "$OUT/ui.log"

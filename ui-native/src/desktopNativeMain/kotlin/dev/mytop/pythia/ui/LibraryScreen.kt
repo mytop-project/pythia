@@ -2290,6 +2290,7 @@ private fun GamePage(
     var runningQuittable by remember(id) { mutableStateOf<Boolean?>(null) }
     var launchStatusChecks by remember(connection, id) { mutableIntStateOf(0) }
     var pendingLaunch by remember(connection, id) { mutableStateOf<PendingGameLaunch?>(null) }
+    var confirmQuit by remember(id) { mutableStateOf(false) }
     var quitRequest by remember(id) { mutableStateOf<Answer.Ok?>(null) }
     var runningStatusError by remember(id) { mutableStateOf<Answer?>(null) }
     var refreshingControls by remember(id) { mutableStateOf(true) }
@@ -2534,7 +2535,7 @@ private fun GamePage(
     }
     fun canLaunch() = !busy && !refreshingControls && runningStatusError == null && !alreadyRunning && launchStatusChecks == 0 && primary.enabled
     val menuOrDialogOpen = showChoices || gameOptionsOpen || choosingManager ||
-        showingCompatibility || showingScreenshots || editingCollections || removeTitle != null || launchFailure != null
+        showingCompatibility || showingScreenshots || editingCollections || confirmQuit || removeTitle != null || launchFailure != null
     LaunchedEffect(returnExtrasFocus, menuOrDialogOpen, detailTab, detail is TypedAnswer.Ok) {
         val requester = returnExtrasFocus ?: return@LaunchedEffect
         if (menuOrDialogOpen) return@LaunchedEffect
@@ -2784,7 +2785,7 @@ private fun GamePage(
                 runningStatusUnavailable = runningStatusError != null,
                 quitRequested = quitRequest != null,
                 canQuit = !busy && !refreshingControls && runningGameActions.stopping == null,
-                onQuit = ::requestGameQuit,
+                onQuit = { confirmQuit = true },
                 result = { gameActionResult?.let { (answer, message) -> AnswerMessage(answer, message) } },
             )
         },
@@ -3063,6 +3064,18 @@ private fun GamePage(
                 dialog = { content -> Dialog(onDismissRequest = dismiss) { content() } },
             )
         }
+    }
+    if (confirmQuit && runningQuittable == true && runningStatusError == null) {
+        PythiaQuitGameDialog(
+            title = lastLoadedTitle,
+            onCancel = { confirmQuit = false },
+            onConfirm = {
+                confirmQuit = false
+                requestGameQuit()
+            },
+        )
+    } else if (confirmQuit) {
+        LaunchedEffect(Unit) { confirmQuit = false }
     }
     removeTitle?.let { title ->
         PythiaConfirmationDialog(

@@ -69,6 +69,7 @@ internal fun PythiaRunningGamesPane(
     onQuitAccepted: (String) -> Unit,
     onOpen: (Card) -> Unit,
 ) {
+    var confirmQuitId by remember { mutableStateOf<String?>(null) }
     val cardsById = remember(runningCards) { runningCards.associateBy(Card::id) }
     val runningGames = snapshot.games
     GamingRunningAppsPane(
@@ -101,11 +102,28 @@ internal fun PythiaRunningGamesPane(
                 onOpen = if (game == null) null else ({ onOpen(game) }),
                 closeLabel = if (actions.stopping == gameId) "Closing…" else "Quit",
                 closeEnabled = snapshot.current && actions.stopping == null,
-                onClose = if (quittable) ({ actions.stop(gameId, onQuitAccepted) }) else null,
+                onClose = if (quittable) ({ confirmQuitId = gameId }) else null,
             )
         }
         actions.result?.let { (gameId, answer) ->
             AnswerMessage(answer, if (snapshot.current && gameId !in runningGames) "Game closed." else "Quit requested.")
+        }
+    }
+    confirmQuitId?.let { gameId ->
+        if (snapshot.current && runningGames[gameId] == true) {
+            PythiaQuitGameDialog(
+                title = cardsById[gameId]?.title,
+                onCancel = { confirmQuitId = null },
+                onConfirm = {
+                    confirmQuitId = null
+                    actions.stop(gameId, onQuitAccepted)
+                },
+                onReady = if (keyboardSmoke == null) null else ({
+                    uiLog("ui: Quick Menu quit confirmation id=$gameId")
+                }),
+            )
+        } else {
+            LaunchedEffect(gameId) { confirmQuitId = null }
         }
     }
 }
