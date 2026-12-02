@@ -1,6 +1,7 @@
 package dev.mytop.pythia.ui
 
 import dev.droidtop.library.theme.EsDeThemeView
+import dev.droidtop.library.theme.primaryListElement
 import dev.droidtop.shell.gamepad.theme.helpRowSlot
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -138,6 +139,8 @@ internal fun LibraryScreen(
     var startupConfigRead by remember(connection) { mutableStateOf(false) }
     val gamingNav = remember { ShellBackStack(GamingSection.PC_GAMES) }
     var homeFocusShelfId by remember(connection) { mutableStateOf<String?>(null) }
+    var focusedHomeSystem by remember(connection) { mutableStateOf<String?>(null) }
+    var libraryFromThemedHome by remember(connection) { mutableStateOf(false) }
     val homeShelves = remember(connection) { PythiaHomeShelfState() }
     val selected = gamingNav.detailId
     var pendingPlayId by remember { mutableStateOf<String?>(null) }
@@ -351,7 +354,15 @@ internal fun LibraryScreen(
         when (press.action) {
             GamepadAction.START, GamepadAction.R2 ->
                 return@onPad shellMenus.handle(press.action, quickAvailable = connected)
-            GamepadAction.B, GamepadAction.BACK -> if (selected != null) goBackFromDetail() else return@onPad false
+            GamepadAction.B, GamepadAction.BACK -> when {
+                selected != null -> goBackFromDetail()
+                page == "Library" && libraryFromThemedHome -> {
+                    libraryFromThemedHome = false
+                    gamingNav.openSection(GamingSection.HOME)
+                    page = "Home"
+                }
+                else -> return@onPad false
+            }
             else -> return@onPad false
         }
         true
@@ -361,6 +372,8 @@ internal fun LibraryScreen(
             "Library" -> "gamelist"
             else -> null
         }
+        val homePrimary = themeViews["system"]?.primaryListElement()?.takeIf { it.type == "carousel" }
+        val themedHome = page == "Home" && homePrimary != null && libraryCards != null
         themeView?.let(themeBackdrops::get)?.takeIf { it.isNotEmpty() }?.let { layers ->
             val geometry = LocalShellWindow.current
             val gameId = if (themeView == "gamelist") selected ?: focusedLibraryGame else null
@@ -390,10 +403,10 @@ internal fun LibraryScreen(
                 }
             }
             val window = LocalShellWindow.current
-            val helpTheme = themeView?.takeIf { page == "Library" }?.let(themeViews::get)
+            val helpTheme = themeView?.takeIf { page == "Library" || themedHome }?.let(themeViews::get)
             val helpClaim = when {
-                page == "Home" -> HelpRowClaim.SCREEN
                 helpTheme != null -> HelpRowClaim.THEME
+                page == "Home" -> HelpRowClaim.SCREEN
                 else -> HelpRowClaim.NONE
             }
             GamingShellFrame(
@@ -455,9 +468,29 @@ internal fun LibraryScreen(
                         is PythiaState.Ready -> when (screenKey) {
                             "Home" -> {
                                 val games = s.games
+                                val systems = remember(libraryCards) {
+                                    libraryCards.orEmpty().flatMap { it.systems }
+                                        .filter(String::isNotBlank).distinct().sortedBy(String::lowercase)
+                                }
                                 if (games is TypedAnswer.Other) {
                                     AnswerMessage(games.answer)
                                     TextButton(onClick = connection::refreshGames) { Text("Retry loading games") }
+                                } else if (homePrimary != null && libraryCards != null) {
+                                    key(systems) {
+                                        PythiaThemedHome(
+                                            primary = homePrimary,
+                                            systems = systems,
+                                            currentSystem = focusedHomeSystem,
+                                            onFocusSystem = { focusedHomeSystem = it },
+                                            onOpenSystem = { system ->
+                                                clearLibraryFilters()
+                                                systemFilter = system
+                                                libraryFromThemedHome = true
+                                                gamingNav.openSection(GamingSection.PC_GAMES)
+                                                page = "Library"
+                                            },
+                                        )
+                                    }
                                 } else {
                                     PythiaGamingHome(
                                         connection, libraryCards, cardSize, namesUnderImages,
@@ -919,6 +952,7 @@ internal fun LibraryScreen(
                     }
                 },
             ) { destination ->
+                libraryFromThemedHome = false
                 pendingPlayId = null
                 if (destination != "Library" || selected == null) returnFocus = null
                 page = destination

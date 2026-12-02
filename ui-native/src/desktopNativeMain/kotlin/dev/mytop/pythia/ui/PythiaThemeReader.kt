@@ -163,6 +163,9 @@ internal data class ThemeBackdropLayer(
     val font: FontFamily? = null,
 )
 
+internal fun loadThemedHomeImage(path: String): ImageBitmap? =
+    readFileBytes(path, 4 * 1024 * 1024)?.let(::decodeBackdrop)
+
 private fun decodeBackdrop(bytes: ByteArray): ImageBitmap? = runCatching {
     val image = SkiaImage.makeFromEncoded(bytes)
     try {
