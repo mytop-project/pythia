@@ -158,6 +158,7 @@ def run(
             if frontend is not None:
                 previous_status = frontend.poll()
                 if previous_status is None:
+                    backend.showWindowRequested.emit()
                     return 0
                 if previous_status:
                     previous_failure = previous_status

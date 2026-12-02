@@ -22,6 +22,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpSize
@@ -75,11 +76,23 @@ fun main(args: Array<String>) {
                 exitApplication()
             }
         }
+        val windowState = rememberWindowState(size = DpSize(760.dp, 640.dp))
         Window(
             onCloseRequest = ::exitApplication,
             title = "Pythia",
-            state = rememberWindowState(size = DpSize(760.dp, 640.dp)),
+            state = windowState,
         ) {
+            val viewRevisions by connection.viewRevisions.collectAsState()
+            val showRevision = viewRevisions["showWindowRequested"]
+            LaunchedEffect(window, showRevision) {
+                if (showRevision != null) {
+                    if (windowState.isMinimized) {
+                        windowState.isMinimized = false
+                        withFrameNanos { }
+                    }
+                    window.requestFocus()
+                }
+            }
             PythiaTheme(ThemePalette.DEFAULT) {
                 if ("--diagnostics" in args) PythiaScreen(connection) else LibraryScreen(connection, startInDiagnostics = "--error-console" in args)
             }
