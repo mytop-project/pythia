@@ -148,6 +148,7 @@ import dev.droidtop.shell.gamepad.pc.GamingPageFolderActions
 import dev.droidtop.shell.gamepad.pc.GamingPageFolderControls
 import dev.droidtop.shell.gamepad.pc.GamingPageLaunchStatus
 import dev.droidtop.shell.gamepad.pc.GamingPageRunningStatus
+import dev.droidtop.shell.gamepad.pc.GamingGamePageUnavailable
 import dev.droidtop.shell.gamepad.pc.GamingFocusedGamePage
 import dev.droidtop.shell.gamepad.pc.gamingFocusedGameDetails
 import dev.droidtop.shell.gamepad.pc.GamingPagePositions
@@ -2676,20 +2677,19 @@ private fun GamePage(
             )
         },
         unavailable = {
-            lastLoadedTitle?.let { Text(it, style = MaterialTheme.typography.headlineMedium) }
-            when (val state = detail) {
-                null -> LoadingStatus("Loading game details…")
-                is TypedAnswer.Other -> if ((state.answer as? Answer.Error)?.code == "no-such-game") {
-                    Text("This game is no longer in your library.")
-                } else {
-                    AnswerMessage(state.answer)
-                    TextButton(onClick = {
-                        detail = null
-                        detailRetry++
-                    }) { Text("Try again") }
-                }
-                is TypedAnswer.Ok -> Unit
-            }
+            val state = detail
+            val error = (state as? TypedAnswer.Other)?.answer
+            GamingGamePageUnavailable(
+                title = lastLoadedTitle,
+                loading = state == null,
+                removed = (error as? Answer.Error)?.code == "no-such-game",
+                onRetry = {
+                    detail = null
+                    detailRetry++
+                },
+                loadingIndicator = { LoadingStatus(it) },
+                errorMessage = { error?.let { AnswerMessage(it) } },
+            )
         },
     ) tabContent@{ detailTab ->
         val game = game ?: return@tabContent
