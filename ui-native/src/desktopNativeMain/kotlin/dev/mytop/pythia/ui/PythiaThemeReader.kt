@@ -30,6 +30,7 @@ import dev.droidtop.shell.gamepad.isCapsOnlyFont
 import dev.droidtop.shell.gamepad.withFamilies
 import dev.droidtop.shell.gamepad.theme.EsDeSystemContext
 import dev.droidtop.shell.gamepad.theme.EsDeThemedGamelistInfo
+import dev.droidtop.shell.gamepad.theme.EsDeThemedRating
 import dev.droidtop.shell.gamepad.theme.EsDeGameSelections
 import dev.droidtop.shell.gamepad.theme.EsDeThemeText
 import dev.droidtop.shell.gamepad.theme.resolveThemeText
@@ -162,13 +163,18 @@ internal fun loadPythiaThemeLayers(
         .filter { (_, element) ->
             when (element.type) {
                 "image" -> element.boolOrNull("tile") != true || esDeImageGradient(element) != null
-                "clock", "systemstatus", "gamelistinfo" -> true
+                "clock", "systemstatus", "gamelistinfo", "rating" -> true
                 "text" -> element.strOrNull("metadata") in listOf(null, "name", "favorite", "playtime", "description", "developer", "publisher", "genre") ||
                     element.strOrNull("systemdata") != null
                 else -> false
             }
         }
         .mapNotNull { (pass, element) ->
+            if (element.type == "rating") {
+                val icons = listOfNotNull(element.pathOrNull("filledPath"), element.pathOrNull("unfilledPath"))
+                    .distinct().mapNotNull { path -> bitmapForPath(path)?.let { path to it } }.toMap()
+                return@mapNotNull ThemeBackdropLayer(element, pass = pass, ratingIcons = icons)
+            }
             if (element.type in setOf("text", "clock", "systemstatus", "gamelistinfo")) {
                 val font = element.pathOrNull("fontPath")?.let(fontForPath)
                 return@mapNotNull ThemeBackdropLayer(element, font = font, pass = pass)
@@ -191,6 +197,7 @@ internal data class ThemeBackdropLayer(
     val mediaTypes: List<String> = emptyList(),
     val font: FontFamily? = null,
     val pass: EsDeViewLayer,
+    val ratingIcons: Map<String, ImageBitmap> = emptyMap(),
 )
 
 internal data class PythiaThemeSource(val path: String, val aspectRatio: Float?) {
@@ -234,7 +241,7 @@ private fun decodeBackdrop(bytes: ByteArray): ImageBitmap? = runCatching {
     }
 }.getOrNull()
 
-internal data class ThemeGameMetadata(val gameId: String, val values: Map<String, String>)
+internal data class ThemeGameMetadata(val gameId: String, val values: Map<String, String>, val rating: Float?)
 
 @Composable
 internal fun PythiaThemeBackdrop(
@@ -249,7 +256,8 @@ internal fun PythiaThemeBackdrop(
     gameMetadata: ThemeGameMetadata? = null,
 ) {
     Box(modifier.fillMaxSize().clipToBounds()) {
-        layers.forEach { (element, bitmap, mediaTypes, font) ->
+        layers.forEach { layer ->
+            val (element, bitmap, mediaTypes, font) = layer
             if (element.type == "clock" || element.type == "systemstatus" || !esDeScopeAllows(element, menuOpen)) return@forEach
             if (element.type == "gamelistinfo") {
                 if (system != null) {
@@ -260,6 +268,20 @@ internal fun PythiaThemeBackdrop(
             val index = element.uintOrNull("gameselectorEntry") ?: 0L
             val selection = games.forElement(element)
             val game = index.takeIf { it in 0L until selection.size.toLong() }?.let { selection[it.toInt()] }
+            if (element.type == "rating") {
+                val rating = gameMetadata?.takeIf { it.gameId == game?.id }?.rating ?: return@forEach
+                val icons = layer.ratingIcons
+                val filled = element.pathOrNull("filledPath")
+                val unfilled = element.pathOrNull("unfilledPath")
+                val useIcons = filled != null && unfilled != null && filled in icons && unfilled in icons
+                EsDeThemedRating(element, width, height, rating, useThemeIcons = useIcons) { path, quality, modifier ->
+                    icons[path]?.let { image ->
+                        val painter = remember(image, quality) { BitmapPainter(image, filterQuality = quality) }
+                        Image(painter, null, modifier = modifier, contentScale = ContentScale.Fit)
+                    }
+                }
+                return@forEach
+            }
             if (element.type == "text") {
                 val metadata = element.strOrNull("metadata")
                 val value = when (metadata) {
@@ -417,6 +439,7 @@ internal fun probeGamingTheme(path: String, expectAssets: Boolean = false): Int 
         check(gamelist.layers.any { it.element.strOrNull("text") == "Fixture" }) { "No per-system game list title was read." }
         check(gamelist.layers.any { it.element.type == "image" && it.bitmap != null }) { "No per-system game list artwork was decoded." }
         check(gamelist.layers.any { it.element.type == "gamelistinfo" && it.font != null }) { "No game list info layer was read." }
+        check(gamelist.layers.any { it.element.type == "rating" && it.ratingIcons.size == 2 }) { "No rating icon pair was decoded." }
         val logo = systemTheme.systemLogoPaths()
             .firstOrNull()?.takeIf { it.endsWith("/fixture.png") }
         check(logo != null && loadThemedHomeImage(logo) != null) { "No system-specific logo was decoded." }
