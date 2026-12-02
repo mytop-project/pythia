@@ -84,8 +84,8 @@ import dev.droidtop.shell.gamepad.GamingLaunchFailure
 import dev.droidtop.shell.gamepad.ActionRow
 import dev.droidtop.shell.gamepad.AnchorRect
 import dev.droidtop.shell.gamepad.GamingLibraryJumpMenu
+import dev.droidtop.shell.gamepad.GamingLibraryOptionsBody
 import dev.droidtop.shell.gamepad.gamingLibraryLetterTargets
-import dev.droidtop.shell.gamepad.GamingActionSheet
 import dev.droidtop.shell.gamepad.GamingGameActionMenu
 import dev.droidtop.shell.gamepad.GamingConfirmation
 import dev.droidtop.shell.gamepad.GamingMenuPanel
@@ -1956,20 +1956,28 @@ private fun PythiaListOptions(
                 uiLog("ui: reached Library list options")
             }
         }
-        val actions = if (jumpMenu.pickingLetter) {
-            jumpMenu.letterActions(firstByLetter, jump, onDismiss)
-        } else buildList {
-            add(ActionRow("Filter", null, onSelect = { onDismiss(); onFilter() }))
-            add(ActionRow("Sort by", null, onSelect = { onDismiss(); onSort() }))
-            add(ActionRow("Search", null, onSelect = { onDismiss(); onSearch() }))
+        val actions = buildList {
+            add(ActionRow("Sort by", onSelect = { onDismiss(); onSort() }))
+            add(ActionRow("Filter", onSelect = { onDismiss(); onFilter() }))
+            add(ActionRow("Search", onSelect = { onDismiss(); onSearch() }))
             addAll(jumpMenu.gameActions(games.size, jump, onDismiss))
+            add(ActionRow("Close", onSelect = onDismiss))
         }
-        GamingActionSheet(
-            title = if (jumpMenu.pickingLetter) "Jump to letter" else "List options",
-            focus = jumpMenu.focus,
+        val title = if (jumpMenu.pickingLetter) "Jump to letter" else "List options"
+        GamingLibraryOptionsBody(
+            menu = jumpMenu,
             actions = actions,
-            onDismiss = back,
-            modifier = Modifier.width(LocalShellWindow.current.panelWidth(480.dp)),
+            letters = jumpMenu.letterActions(firstByLetter, jump, onDismiss),
+            onDismiss = onDismiss,
+            panel = { onPad, content ->
+                GamingMenuPanel(
+                    modifier = Modifier.width(LocalShellWindow.current.panelWidth(520.dp)),
+                    focusLabel = title,
+                    title = title,
+                    onPad = onPad,
+                    content = content,
+                )
+            },
         )
     }
 }

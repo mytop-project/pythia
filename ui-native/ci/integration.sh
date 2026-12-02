@@ -231,7 +231,7 @@ if [ "$WINDOW" = "--window" ]; then
         if wait_for_ui "^ui: reached Quick Menu Downloads$"; then
           drive_keyboard Escape F6
           if wait_for_ui "^ui: reached Library list options$"; then
-            drive_keyboard --keep-focus Return
+            drive_keyboard --keep-focus Down Return
           fi
           if wait_for_ui "^ui: reached Library filters$"; then
             drive_keyboard --keep-focus Escape
