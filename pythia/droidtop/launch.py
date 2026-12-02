@@ -62,7 +62,10 @@ def launch_for_handheld(key: str, title: str = "") -> dict | None:
                 if outcome.get("status") != "ok":
                     return {"result": "failed", "message": outcome.get("message", "")}
                 if outcome.get("install"):
-                    return {"result": "failed", "message": f"Install {name} on this computer before starting it remotely"}
+                    return {
+                        "result": "failed",
+                        "message": f"Install {name} on this computer before starting it remotely",
+                    }
                 if outcome.get("url"):
                     return {
                         "result": "failed",
