@@ -373,7 +373,9 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
                         }
                     }
                 }
-                "Folders" -> FoldersPage(connection, onActivity = { page = "Activity" })
+                "Folders" -> key(connection, backendGeneration) {
+                    FoldersPage(connection, backendGeneration, onActivity = { page = "Activity" })
+                }
                 "Downloads" -> DownloadsPage(
                     connection, folder = downloadFolder, onFolderChange = { downloadFolder = it },
                     onActivity = { page = "Activity" },
@@ -1741,7 +1743,7 @@ private fun GameManagerDialog(connection: PythiaConnection, gameId: String, onCl
 }
 
 @Composable
-private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
+private fun FoldersPage(connection: PythiaConnection, backendGeneration: Long?, onActivity: () -> Unit) {
     var answer by remember(connection) { mutableStateOf<Answer?>(null) }
     var lastFolders by remember(connection) { mutableStateOf<Answer.Ok?>(null) }
     var result by remember { mutableStateOf<Answer?>(null) }
@@ -1765,7 +1767,7 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
     }
     LaunchedEffect(connection, retry, foldersChanged) {
         answer = null
-        val loaded = connection.call { getLibraryFolders() }
+        val loaded = connection.callForGeneration(backendGeneration) { getLibraryFolders() }
         if (loaded is Answer.Ok) lastFolders = loaded
         answer = loaded
     }
@@ -1784,7 +1786,7 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
                 result = null
                 scope.launch {
                     try {
-                        val started = connection.call { startStoreScan() }
+                        val started = connection.callForGeneration(backendGeneration) { startStoreScan() }
                         if (started is Answer.Ok) onActivity() else result = started
                     } finally { busy = false }
                 }
@@ -1802,7 +1804,7 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
                 working = "Choose a folder in the system dialog…"
                 scope.launch {
                     try {
-                        when (val picked = connection.call { pickFolder("Choose a library folder", timeoutMs = 120_000) }) {
+                        when (val picked = connection.callForGeneration(backendGeneration) { pickFolder("Choose a library folder", timeoutMs = 120_000) }) {
                             is Answer.Ok -> picked.fields["value"]?.text()?.takeIf { it.isNotEmpty() }?.let { path = it }
                             else -> result = picked
                         }
@@ -1822,7 +1824,7 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
                 success = if (roms) "Console ROM folder added." else "Folder added. Games are being scanned."
                 scope.launch {
                     try {
-                        val added = connection.call { addLibraryFolder(folderPath, folderKind) }
+                        val added = connection.callForGeneration(backendGeneration) { addLibraryFolder(folderPath, folderKind) }
                         result = added
                         if (added is Answer.Ok) {
                             if (added.fields["already_tracked"]?.text() == "true") {
@@ -1878,7 +1880,7 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
                     opening = true
                     folderResult = null
                     scope.launch {
-                        try { folderResult = connection.call { openPath(folderPath) } }
+                        try { folderResult = connection.callForGeneration(backendGeneration) { openPath(folderPath) } }
                         finally { opening = false }
                     }
                 }) { Text("Open folder") }
@@ -1890,7 +1892,7 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
                         working = "Checking the library folder…"
                         scope.launch {
                             try {
-                                val checked = connection.call { checkPath(folderPath, "folder") }
+                                val checked = connection.callForGeneration(backendGeneration) { checkPath(folderPath, "folder") }
                                 if (checked !is Answer.Ok) {
                                     folderResult = checked
                                     return@launch
@@ -1901,7 +1903,7 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
                                     return@launch
                                 }
                                 working = "Starting the library scan…"
-                                val started = connection.call { startLook(folderPath) }
+                                val started = connection.callForGeneration(backendGeneration) { startLook(folderPath) }
                                 if (started is Answer.Ok) folderList.scrollToItem(0) else folderResult = started
                             } finally { busy = false }
                         }
@@ -1917,7 +1919,7 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
                     result = null
                     scope.launch {
                         try {
-                            val removed = connection.call { removeLibraryFolder(folderPath, folderKind) }
+                            val removed = connection.callForGeneration(backendGeneration) { removeLibraryFolder(folderPath, folderKind) }
                             if (removed is Answer.Ok) {
                                 success = "Folder is no longer tracked. Its files remain in place."
                                 result = removed
@@ -1938,7 +1940,7 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
     if (importing) AddGameDialog(connection, onClose = { importing = false }, onActivity = onActivity)
     if (exportingLibrary) ExportReportDialog(connection, diagnostics = false, onClose = { exportingLibrary = false })
     if (reviewingStoreInstalls) StoreInstallReviewDialog(connection, onClose = { reviewingStoreInstalls = false })
-    if (reviewingDuplicates) DuplicateReviewDialog(connection, onClose = { reviewingDuplicates = false }, onActivity = onActivity)
+    if (reviewingDuplicates) DuplicateReviewDialog(connection, backendGeneration, onClose = { reviewingDuplicates = false }, onActivity = onActivity)
 }
 
 @Composable

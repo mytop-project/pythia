@@ -19,7 +19,12 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 @Composable
-internal fun DuplicateReviewDialog(connection: PythiaConnection, onClose: () -> Unit, onActivity: () -> Unit) {
+internal fun DuplicateReviewDialog(
+    connection: PythiaConnection,
+    backendGeneration: Long?,
+    onClose: () -> Unit,
+    onActivity: () -> Unit,
+) {
     var answer by remember(connection) { mutableStateOf<Answer?>(null) }
     var retry by remember(connection) { mutableIntStateOf(0) }
     var selected by remember { mutableStateOf<List<JsonObject>?>(null) }
@@ -29,11 +34,11 @@ internal fun DuplicateReviewDialog(connection: PythiaConnection, onClose: () -> 
     var submitError by remember { mutableStateOf<Answer?>(null) }
     val scope = rememberCoroutineScope()
     val reviewingGroup = selected != null
-    LaunchedEffect(connection, retry, reviewingGroup) {
+    LaunchedEffect(connection, backendGeneration, retry, reviewingGroup) {
         if (!reviewingGroup) {
             connection.libraryRevision.collect {
                 answer = null
-                answer = connection.call { getMergeCandidates(timeoutMs = 120_000) }
+                answer = connection.callForGeneration(backendGeneration) { getMergeCandidates(timeoutMs = 120_000) }
             }
         }
     }
@@ -67,7 +72,7 @@ internal fun DuplicateReviewDialog(connection: PythiaConnection, onClose: () -> 
                                 submitError = null
                                 scope.launch {
                                     try {
-                                        val outcome = connection.call { restoreDismissedMergeGroups() }
+                                        val outcome = connection.callForGeneration(backendGeneration) { restoreDismissedMergeGroups() }
                                         if (outcome is Answer.Ok) {
                                             answer = null
                                             retry++
@@ -135,7 +140,7 @@ internal fun DuplicateReviewDialog(connection: PythiaConnection, onClose: () -> 
                             scope.launch {
                                 try {
                                     val ids = group.mapNotNull { it["game_id"]?.text() }
-                                    val outcome = connection.call { dismissMergeGroup(JsonArray(ids.map(::JsonPrimitive))) }
+                                    val outcome = connection.callForGeneration(backendGeneration) { dismissMergeGroup(JsonArray(ids.map(::JsonPrimitive))) }
                                     if (outcome is Answer.Ok) {
                                         answer = null
                                         selected = null
@@ -167,7 +172,7 @@ internal fun DuplicateReviewDialog(connection: PythiaConnection, onClose: () -> 
                     submitError = null
                     scope.launch {
                         try {
-                            val outcome = connection.call {
+                            val outcome = connection.callForGeneration(backendGeneration) {
                                 if (remove.size == 1) mergeGames(keep, remove.single())
                                 else mergeCluster(keep, JsonArray(remove.map(::JsonPrimitive)))
                             }
