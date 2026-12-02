@@ -285,20 +285,19 @@ internal fun LibraryScreen(
         } else systemNamesFailed = true
     }
     val connected = state is PythiaState.Ready
-    var page by remember {
-        mutableStateOf(
-            when {
-                startInDiagnostics -> "Diagnostics"
-                startInLibrary -> "Library"
-                else -> "Home"
-            },
-        )
-    }
+    var auxiliaryPage by remember { mutableStateOf("Diagnostics".takeIf { startInDiagnostics }) }
     var codePairingRequest by remember(connection, connected) { mutableStateOf<Answer?>(null) }
     var submittingPairingCode by remember(connection, connected) { mutableStateOf(false) }
     val pairingScope = key(connection, connected) { rememberCoroutineScope() }
     var startupConfigRead by remember(connection) { mutableStateOf(false) }
-    val gamingNav = remember(connection) { ShellBackStack(GamingSection.HOME) }
+    val gamingNav = remember(connection) {
+        ShellBackStack(if (startInLibrary) GamingSection.PC_GAMES else GamingSection.HOME)
+    }
+    val page by remember(gamingNav) {
+        derivedStateOf {
+            auxiliaryPage ?: if (gamingNav.place == ShellPlace.Section(GamingSection.HOME)) "Home" else "Library"
+        }
+    }
     val homePlace = ShellPlace.Section(GamingSection.HOME)
     fun systemGroup(system: String?): String = system?.let { "system:$it" } ?: "collection:all"
     fun isHomeSystemGroup(key: String): Boolean = key.startsWith("system:") || key == "collection:all"
@@ -318,7 +317,7 @@ internal fun LibraryScreen(
         leavingDetail = false
         detailOrigin = null
         gamingNav.back()
-        page = if (gamingNav.section == GamingSection.HOME && !hasHomeGroup()) "Home" else "Library"
+        auxiliaryPage = null
     }
     fun requestDetailBack() {
         pendingPlayId = null
@@ -410,7 +409,7 @@ internal fun LibraryScreen(
                 if (started is Answer.Ok) {
                     if (page == "Library" && gamingNav.detailId == null) {
                         gamingNav.back()
-                        page = "Activity"
+                        auxiliaryPage = "Activity"
                     }
                 } else {
                     storeDiscoveryError = started
@@ -553,7 +552,7 @@ internal fun LibraryScreen(
                 )
                 startupConfigRead = true
                 if (config.fields["error_console"]?.text() == "true" && page == "Library" && selected == null) {
-                    page = "Diagnostics"
+                    auxiliaryPage = "Diagnostics"
                 }
             }
         }
@@ -587,10 +586,10 @@ internal fun LibraryScreen(
     val shellMenus = ShellMenus(::openLeftMenu, ::openQuickMenu)
     fun openDownloads() {
         gamingNav.back()
-        page = "Downloads"
+        auxiliaryPage = "Downloads"
     }
     fun goBackFromDetail() {
-        if (page == "Save backups") page = "Library" else requestDetailBack()
+        if (page == "Save backups") auxiliaryPage = null else requestDetailBack()
     }
     val systemViewTransition = remember { EsDeSingleViewTransition() }
     val systemViewFade = systemViewTransition.fade
@@ -626,7 +625,7 @@ internal fun LibraryScreen(
                 gamingNav.back()
                 systemFilter = null
                 returnFocus = null
-                page = "Home"
+                auxiliaryPage = null
             }
         } else {
             return false
@@ -958,7 +957,7 @@ internal fun LibraryScreen(
                         TextButton(onClick = {
                             dismissedUpdate = updateVersion
                             gamingNav.back()
-                            page = "Settings"
+                            auxiliaryPage = "Settings"
                         }) { Text("Review update") }
                         TextButton(onClick = { dismissedUpdate = updateVersion }) { Text("Dismiss") }
                     }
@@ -983,7 +982,7 @@ internal fun LibraryScreen(
                         gamingNav.openSection(GamingSection.HOME)
                         gamingNav.openGroup(systemGroup(system))
                         returnFocus = gamingNav.focusHere
-                        page = "Library"
+                        auxiliaryPage = null
                     }
                 }
                 val focusedHomeSystem = gamingNav.focusIn(homePlace)?.takeIf { it.startsWith("system:") }
@@ -1130,14 +1129,14 @@ internal fun LibraryScreen(
                                                 gamingNav.openSection(GamingSection.HOME)
                                                 gamingNav.rememberFocus(gameId)
                                                 gamingNav.openDetail(gameId)
-                                                page = "Library"
+                                                auxiliaryPage = null
                                             },
                                             onOpenQuickMenu = ::openQuickMenu,
                                             onOpenQuickDownloads = ::openQuickDownloads,
                                             onOpenDownloads = ::openDownloads,
                                             onOpenLibrary = {
                                                 gamingNav.openSection(GamingSection.PC_GAMES)
-                                                page = "Library"
+                                                auxiliaryPage = null
                                             },
                                         )
                                     }
@@ -1170,10 +1169,10 @@ internal fun LibraryScreen(
                                             returnFocus = null
                                             focusSearchOnReturn = true
                                             closeGame()
-                                        }, onActivity = { gamingNav.back(); page = "Activity" }, onFindBackups = { title, keys ->
+                                        }, onActivity = { gamingNav.back(); auxiliaryPage = "Activity" }, onFindBackups = { title, keys ->
                                             saveSearch = title
                                             saveKeys = keys
-                                            page = "Save backups"
+                                            auxiliaryPage = "Save backups"
                                         })
                                     }
                                 } else {
@@ -1415,7 +1414,7 @@ internal fun LibraryScreen(
                                                     actionEnabled = !startingStoreDiscovery,
                                                     onAction = ::discoverStoreGames,
                                                     extra = {
-                                                        ShellChip("Add a folder", onClick = { page = "Folders" })
+                                                        ShellChip("Add a folder", onClick = { auxiliaryPage = "Folders" })
                                                         storeDiscoveryError?.let { AnswerMessage(it) }
                                                     },
                                                 )
@@ -1533,10 +1532,10 @@ internal fun LibraryScreen(
                                         }
                                     }
                                 }
-                                "Folders" -> FoldersPage(connection, onActivity = { page = "Activity" })
+                                "Folders" -> FoldersPage(connection, onActivity = { auxiliaryPage = "Activity" })
                                 "Downloads" -> DownloadsPage(
                                     connection, folder = downloadFolder, onFolderChange = { downloadFolder = it },
-                                    onActivity = { page = "Activity" },
+                                    onActivity = { auxiliaryPage = "Activity" },
                                 )
                                 "Activity" -> {
                                     if (keyboardSmoke != null) LaunchedEffect(Unit) {
@@ -1548,7 +1547,7 @@ internal fun LibraryScreen(
                                         updatesOnly = true
                                         gamingNav.openSection(GamingSection.PC_GAMES)
                                         returnFocus = null
-                                        page = "Library"
+                                        auxiliaryPage = null
                                     })
                                 }
                                 "Accounts" -> AccountsPage(connection)
@@ -1570,12 +1569,12 @@ internal fun LibraryScreen(
                                             }
                                         }
                                     },
-                                    onActivity = { page = "Activity" },
+                                    onActivity = { auxiliaryPage = "Activity" },
                                 )
                                 "Save backups" -> key(selected) {
                                     SaveBackupsPage(
                                         connection, initialQuery = saveSearch, gameKeys = saveKeys, gameId = selected,
-                                        onBack = if (selected != null) ({ page = "Library" }) else null,
+                                        onBack = if (selected != null) ({ auxiliaryPage = null }) else null,
                                         onShowAll = if (selected != null) ({
                                             gamingNav.back()
                                             returnFocus = null
@@ -1592,7 +1591,7 @@ internal fun LibraryScreen(
                                         dismissedUpdate = null
                                         updateChannelRevision++
                                     },
-                                    onActivity = { page = "Activity" },
+                                    onActivity = { auxiliaryPage = "Activity" },
                                     appearance = appearance,
                                 )
                                 "Diagnostics" -> Column(
@@ -1684,7 +1683,7 @@ internal fun LibraryScreen(
         fun openRunningGame(game: Card) {
             gamingNav.openSection(GamingSection.PC_GAMES)
             openLibraryGame(game.id, null, playNow = false)
-            page = "Library"
+            auxiliaryPage = null
         }
         if (menus.leftOpen) {
             val runningCard = runningCards.firstOrNull()
@@ -1698,11 +1697,19 @@ internal fun LibraryScreen(
                 if (hasHomeGroup()) systemFilter = null
                 pendingPlayId = null
                 if (destination != "Library" || selected == null) returnFocus = null
-                page = destination
                 when (destination) {
-                    "Home" -> gamingNav.openSection(GamingSection.HOME)
-                    "Library" -> gamingNav.openSection(GamingSection.PC_GAMES)
-                    else -> gamingNav.back()
+                    "Home" -> {
+                        gamingNav.openSection(GamingSection.HOME)
+                        auxiliaryPage = null
+                    }
+                    "Library" -> {
+                        gamingNav.openSection(GamingSection.PC_GAMES)
+                        auxiliaryPage = null
+                    }
+                    else -> {
+                        gamingNav.back()
+                        auxiliaryPage = destination
+                    }
                 }
                 saveSearch = ""
                 saveKeys = emptySet()
@@ -1731,7 +1738,7 @@ internal fun LibraryScreen(
                     }
                 }
                 val openActivity = {
-                    page = "Activity"
+                    auxiliaryPage = "Activity"
                     gamingNav.back()
                     close()
                 }
@@ -1752,7 +1759,7 @@ internal fun LibraryScreen(
                             clearLibraryFilters()
                             updatesOnly = true
                             gamingNav.openSection(GamingSection.PC_GAMES)
-                            page = "Library"
+                            auxiliaryPage = null
                             close()
                         },
                     )
@@ -1760,7 +1767,7 @@ internal fun LibraryScreen(
                     QuickSection.SYSTEM -> PythiaQuickSystemPane(
                         onSettings = {
                             gamingNav.back()
-                            page = "Settings"
+                            auxiliaryPage = "Settings"
                             close()
                         },
                         onActivity = openActivity,
