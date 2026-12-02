@@ -11,7 +11,7 @@ import dev.droidtop.lib.ui.contract.Answer
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun StoreInstallReviewDialog(connection: PythiaConnection, onClose: () -> Unit) {
+internal fun StoreInstallReviewDialog(connection: PythiaConnection, backendGeneration: Long?, onClose: () -> Unit) {
     var snapshot by remember(connection) { mutableStateOf<Answer?>(null) }
     var refresh by remember(connection) { mutableIntStateOf(0) }
     var search by remember(connection) { mutableStateOf("") }
@@ -21,7 +21,7 @@ internal fun StoreInstallReviewDialog(connection: PythiaConnection, onClose: () 
     var addedName by remember(connection) { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     LaunchedEffect(connection, refresh) {
-        snapshot = connection.call { getLauncherEntries(timeoutMs = 120_000) }
+        snapshot = connection.callForGeneration(backendGeneration) { getLauncherEntries(timeoutMs = 120_000) }
     }
     val entries = snapshot.rows("entries").distinctBy { it["key"]?.text() to it["folder"]?.text() }
     val query = search.trim()
@@ -86,7 +86,7 @@ internal fun StoreInstallReviewDialog(connection: PythiaConnection, onClose: () 
                                     result = null
                                     scope.launch {
                                         try {
-                                            val outcome = connection.call { recordLauncherEntry(folder, key, timeoutMs = 120_000) }
+                                            val outcome = connection.callForGeneration(backendGeneration) { recordLauncherEntry(folder, key, timeoutMs = 120_000) }
                                             result = outcome
                                             if (outcome is Answer.Ok) {
                                                 addedName = name

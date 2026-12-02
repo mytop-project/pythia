@@ -1943,15 +1943,16 @@ private fun FoldersPage(connection: PythiaConnection, backendGeneration: Long?, 
         }
         item { Text("Stopping tracking leaves the folder, its files and games already added untouched.") }
     }
-    if (importing) AddGameDialog(connection, onClose = { importing = false }, onActivity = onActivity)
+    if (importing) AddGameDialog(connection, backendGeneration, onClose = { importing = false }, onActivity = onActivity)
     if (exportingLibrary) ExportReportDialog(connection, diagnostics = false, onClose = { exportingLibrary = false })
-    if (reviewingStoreInstalls) StoreInstallReviewDialog(connection, onClose = { reviewingStoreInstalls = false })
+    if (reviewingStoreInstalls) StoreInstallReviewDialog(connection, backendGeneration, onClose = { reviewingStoreInstalls = false })
     if (reviewingDuplicates) DuplicateReviewDialog(connection, backendGeneration, onClose = { reviewingDuplicates = false }, onActivity = onActivity)
 }
 
 @Composable
 internal fun AddGameDialog(
     connection: PythiaConnection,
+    backendGeneration: Long?,
     onClose: () -> Unit,
     onActivity: () -> Unit,
     detectedPath: String? = null,
@@ -1969,7 +1970,7 @@ internal fun AddGameDialog(
         result = null
         scope.launch {
             try {
-                val picked = connection.call {
+                val picked = connection.callForGeneration(backendGeneration) {
                     if (folder) pickFolder("Choose a game folder", timeoutMs = 120_000)
                     else pickFile("Choose a game archive", timeoutMs = 120_000)
                 }
@@ -2015,7 +2016,7 @@ internal fun AddGameDialog(
                 result = null
                 scope.launch {
                     try {
-                        val checked = connection.call { checkPath(requestedPath, "game") }
+                        val checked = connection.callForGeneration(backendGeneration) { checkPath(requestedPath, "game") }
                         if (checked !is Answer.Ok) {
                             result = checked
                             return@launch
@@ -2026,7 +2027,7 @@ internal fun AddGameDialog(
                             return@launch
                         }
                         working = "Adding game…"
-                        val started = connection.call { startOnboard(requestedPath) }
+                        val started = connection.callForGeneration(backendGeneration) { startOnboard(requestedPath) }
                         if (started is Answer.Ok) {
                             onClose()
                             onActivity()
@@ -2284,7 +2285,7 @@ private fun ActivityPage(connection: PythiaConnection, backendGeneration: Long, 
         )
     }
     copiedFolderToImport?.let { folder ->
-        AddGameDialog(connection, onClose = { copiedFolderToImport = null }, onActivity = { jobsRefresh++ }, detectedPath = folder)
+        AddGameDialog(connection, backendGeneration, onClose = { copiedFolderToImport = null }, onActivity = { jobsRefresh++ }, detectedPath = folder)
     }
     val inspected = jobs.firstOrNull { inspectedJob != null && it["id"]?.text() == inspectedJob }
     if (inspectedJob != null) {
