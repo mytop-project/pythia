@@ -194,7 +194,7 @@ internal fun PythiaGamingHome(
                                 onPlay = if (card.installed) {
                                     { origin -> onOpenGame(card.id, shelfId, origin, true) }
                                 } else null,
-                                modifier = Modifier.onPad(preview = true, mapAction = { it.gamingAction() }) { press ->
+                                modifier = Modifier.onPad(preview = true) { press ->
                                     val target = when (press.action) {
                                         GamepadAction.LEFT -> shown[shelf].games.getOrNull(item - 1)?.let { shelfId to it.id }
                                         GamepadAction.RIGHT -> shown[shelf].games.getOrNull(item + 1)?.let { shelfId to it.id }

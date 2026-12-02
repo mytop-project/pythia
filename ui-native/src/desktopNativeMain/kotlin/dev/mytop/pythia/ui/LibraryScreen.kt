@@ -409,7 +409,7 @@ internal fun LibraryScreen(
             action == GamepadAction.B || action == GamepadAction.BACK
         },
         dismiss = { launchPresentation = null },
-    ).onPad(preview = true, mapAction = { it.gamingAction() }) { press ->
+    ).onPad(preview = true) { press ->
         if (navigationOpen || quickMenuOpen) return@onPad false
         when (press.action) {
             GamepadAction.START, GamepadAction.R2 ->
@@ -881,7 +881,7 @@ internal fun LibraryScreen(
                                                 cardSize = cardSize,
                                                 gridTop = Space.Sm,
                                                 entryKey = { it.id },
-                                                modifier = Modifier.onPad(preview = true, mapAction = { it.gamingAction() }) { press ->
+                                                modifier = Modifier.onPad(preview = true) { press ->
                                                     val direction = gridDirection(press.action) ?: return@onPad false
                                                     val focusedId = focusedLibraryGame ?: return@onPad false
                                                     libraryPad.focused = gameIndices[focusedId] ?: return@onPad false
@@ -1640,7 +1640,7 @@ private fun GamePage(
     val tabHintLabels: (GamepadAction) -> String = LocalGamingHintLabels.current ?: { it.name }
     GamingPageList(
         state = detailPageState,
-        modifier = Modifier.onPad(preview = true, mapAction = { it.gamingAction() }) { press ->
+        modifier = Modifier.onPad(preview = true) { press ->
             if (menuOrDialogOpen) return@onPad false
             val game = (detail as? TypedAnswer.Ok)?.value?.fields ?: return@onPad false
             val handled = handleGamingPageShortcut(

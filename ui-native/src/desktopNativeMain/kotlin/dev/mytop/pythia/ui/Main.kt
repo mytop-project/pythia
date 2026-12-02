@@ -43,6 +43,7 @@ import dev.droidtop.shell.gamepad.GamingMode
 import dev.droidtop.shell.gamepad.GamingModeWindow
 import dev.droidtop.shell.gamepad.ShellWindow
 import dev.droidtop.shell.gamepad.input.GamepadAction
+import dev.droidtop.shell.gamepad.input.LocalGamingPadAction
 import dev.mytop.pythia.ui.backend.GetGamesResult
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
@@ -126,7 +127,10 @@ fun main(args: Array<String>) {
                         theme?.palette?.takeIf { it.declared } ?: defaultGamingPalette(lightAppearance)
                     }
                     val geometry = ShellWindow(maxWidth.value.toInt(), maxHeight.value.toInt(), padPresent = controllerLabels != null)
-                    CompositionLocalProvider(LocalPythiaControllerLabels provides controllerLabels) {
+                    CompositionLocalProvider(
+                        LocalPythiaControllerLabels provides controllerLabels,
+                        LocalGamingPadAction provides { event -> event.gamingAction() },
+                    ) {
                         GamingMode(
                             theme = { body ->
                                 GamingModeTheme(

@@ -59,7 +59,7 @@ internal fun PythiaGameCapsule(
         width = width,
         onTap = open,
         onLongPress = open,
-        modifier = modifier.onGloballyPositioned { coordinates = it }.onPad(mapAction = { it.gamingAction() }) { press ->
+        modifier = modifier.onGloballyPositioned { coordinates = it }.onPad { press ->
             when (press.action) {
                 GamepadAction.A -> open()
                 GamepadAction.X -> {

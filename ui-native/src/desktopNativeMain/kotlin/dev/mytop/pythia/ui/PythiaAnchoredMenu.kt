@@ -103,7 +103,7 @@ internal fun PythiaAnchoredMenu(
                     wrapRows = true,
                     rowKey = { keys[it] },
                     bindInput = { modifier ->
-                        modifier.onPad(preview = true, mapAction = { it.gamingAction() }) { press ->
+                        modifier.onPad(preview = true) { press ->
                             val action = if (press.action == GamepadAction.BACK) GamepadAction.B else press.action
                             PadModality.padDriving()
                             cursor.handle(action, press.repeat, actions.size, false, ::activate, onDismiss, null) { _, _ -> }

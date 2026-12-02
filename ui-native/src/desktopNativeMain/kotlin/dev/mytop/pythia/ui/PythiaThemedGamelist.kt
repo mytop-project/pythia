@@ -98,7 +98,7 @@ internal fun PythiaThemedGamelist(
         var cursor by remember { mutableStateOf(initialIndex) }
         var hasFocus by remember { mutableStateOf(false) }
         BoxWithConstraints(
-            modifier.fillMaxSize().onPad(cadence = PadCadence.THEMED_LIST, mapAction = { it.gamingAction() }) { press ->
+            modifier.fillMaxSize().onPad(cadence = PadCadence.THEMED_LIST) { press ->
                 when (press.action) {
                     GamepadAction.LEFT -> onStepSystem(-1)
                     GamepadAction.RIGHT -> onStepSystem(1)

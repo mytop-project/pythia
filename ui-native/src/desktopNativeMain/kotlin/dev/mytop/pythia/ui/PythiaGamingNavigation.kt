@@ -84,7 +84,7 @@ internal fun PythiaGamingNavigation(
             destinationLabel = { it },
             isCurrent = { it == page },
             bindInput = { modifier ->
-                modifier.onPad(preview = true, mapAction = { it.gamingAction() }) { press ->
+                modifier.onPad(preview = true) { press ->
                     PadModality.padDriving()
                     dispatch(press.action, close, repeat = press.repeat)
                 }

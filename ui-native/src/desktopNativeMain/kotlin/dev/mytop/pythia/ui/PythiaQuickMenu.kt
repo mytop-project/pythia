@@ -42,7 +42,6 @@ internal fun PythiaQuickMenu(
             close = close,
             openMainMenu = openLeftMenu,
             unread = if (downloadsActive) setOf(QuickSection.DOWNLOADS) else emptySet(),
-            mapAction = { it.gamingAction() },
             onShortcutHandled = { PadModality.padDriving() },
             onBack = close,
             capturePanelFocus = true,
