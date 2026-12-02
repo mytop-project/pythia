@@ -71,7 +71,7 @@ class StateTest(TestCase):
 
 class PlayTest(TestCase):
     def test_steam_starts_by_its_link_and_a_runner_by_pythias_own_process(self):
-        steam = {"status": "ok", "primary": {"action": "play", "enabled": True, "via": "steam"}}
+        steam = {"status": "ok", "primary": {"action": "play", "enabled": True, "via": "steam", "appid": "620"}}
         runner = {"status": "ok", "primary": {"action": "play", "enabled": True, "via": "runner"}}
         entries = [entry(runner="wine", ids=[("steam", "620")])]
         with mock.patch.object(play, "_entries", return_value=entries):
@@ -83,6 +83,19 @@ class PlayTest(TestCase):
             ):
                 self.assertEqual(play.play("g1"), {"status": "ok", "via": "runner"})
             run.assert_called_once_with("g1", "Tiny Game")
+
+    def test_a_merged_game_launches_the_local_steam_app(self):
+        entries = [entry(system="other", ids=[("steam", "440")]), entry(ids=[("steam", "620")])]
+        with (
+            mock.patch.object(play, "get_system_uuid", return_value="me"),
+            mock.patch.object(play, "_steam_here", return_value=True),
+        ):
+            self.assertEqual(play.play("g1", entries)["url"], "steam://rungameid/620")
+
+    def test_invalid_steam_app_ids_do_not_offer_a_launcher_action(self):
+        entries = [entry(path=None, ids=[("steam", "620/extra"), ("steam", "１２３")])]
+        with mock.patch.object(play, "get_system_uuid", return_value="me"):
+            self.assertFalse(play.state("g1", entries)["primary"]["enabled"])
 
     def test_linux_backend_passes_steam_launch_to_the_desktop_handler(self):
         backend = mock.Mock()

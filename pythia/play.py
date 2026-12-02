@@ -64,6 +64,15 @@ def _ids(entries: list[dict], platform: str) -> list[str]:
     ]
 
 
+def _steam_appid(entries: list[dict], own: dict | None = None) -> str | None:
+    # A merged record may carry different Steam IDs on different computers.
+    local_ids = _ids([own], "steam") if own is not None else []
+    return next(
+        (appid for appid in local_ids + _ids(entries, "steam") if appid.isascii() and appid.isdecimal()),
+        None,
+    )
+
+
 def store_page(entries: list[dict]) -> str | None:
     for e in entries:
         for p in e.get("platform_ids") or []:
@@ -146,15 +155,15 @@ def install_state(entries: list[dict]) -> dict:
         if no_launcher and store in WINDOWS_ONLY_INSTALLERS:
             skipped = skipped or bool(_ids(entries, store))
             continue
-        ids = _ids(entries, store)
-        if ids:
+        appid = _steam_appid(entries) if store == "steam" else next(iter(_ids(entries, store)), None)
+        if appid:
             name, link = INSTALL_LINKS[store]
             return {
                 "action": "install",
                 "enabled": True,
                 "via": store,
                 "store": name,
-                "url": link.format(id=ids[0]),
+                "url": link.format(id=appid),
                 "reason": None,
             }
     return {"action": "install", "enabled": False, "via": None, "reason": NO_INSTALL_LINUX if skipped else NO_INSTALL}
@@ -178,11 +187,11 @@ def state(game_id: str, entries: list[dict] | None = None) -> dict:
         "enabled": False,
         "reason": NO_UPDATE if updates else None,
     }
-    steam = _ids(entries, "steam")
+    steam = _steam_appid(entries, own)
     if not installed:
         primary = install_state(entries)
     elif steam and _steam_here():
-        primary = {"action": "play", "enabled": True, "via": "steam", "reason": None}
+        primary = {"action": "play", "enabled": True, "via": "steam", "reason": None, "appid": steam}
     elif any(v.get("runner") for v in _variants(own or {})):
         refused = _runner_check(game_id)
         primary = {"action": "play", "enabled": refused is None, "via": "runner", "reason": refused}
@@ -239,7 +248,7 @@ def play(game_id: str, entries: list[dict] | None = None) -> dict:
     name = entries[0].get("canonical_name") or game_id
     if primary["via"] == "steam":
         logger.info("Starting %s through Steam", name)
-        return {"status": "ok", "via": "steam", "url": f"steam://rungameid/{_ids(entries, 'steam')[0]}"}
+        return {"status": "ok", "via": "steam", "url": f"steam://rungameid/{primary['appid']}"}
     if primary["via"] == "folder":
         return _play_folder(game_id, name)
     from pythia.droidtop.launch import _run_in_pythia  # noqa: PLC0415
