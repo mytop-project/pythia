@@ -60,6 +60,7 @@ import dev.droidtop.shell.gamepad.GamingConfirmation
 import dev.droidtop.shell.gamepad.GamingMenuPanel
 import dev.droidtop.shell.gamepad.MenuTokens
 import dev.droidtop.shell.gamepad.input.onPad
+import dev.droidtop.shell.gamepad.input.ShellMenuState
 import dev.droidtop.shell.gamepad.input.ShellMenus
 import dev.droidtop.shell.gamepad.GamingHintBar
 import dev.droidtop.shell.gamepad.LocalGamingHintLabels
@@ -382,11 +383,10 @@ internal fun LibraryScreen(
     val shellFocusAnchor = remember { FocusRequester() }
     val pageFocus = remember { FocusRequester() }
     val menuButtonFocus = remember { FocusRequester() }
-    var navigationOpen by remember { mutableStateOf(false) }
-    var quickMenuOpen by remember { mutableStateOf(false) }
+    val menus = remember { ShellMenuState() }
     var menuReturnPage by remember { mutableStateOf<Pair<String, String?>?>(null) }
     var savedPageFocus by remember { mutableStateOf(false) }
-    val shellMenuOpen = navigationOpen || (connected && quickMenuOpen)
+    val shellMenuOpen = menus.leftOpen || (connected && menus.quickOpen)
     fun saveMenuReturn() {
         if (shellMenuOpen) return
         menuReturnPage = page to selected
@@ -394,15 +394,12 @@ internal fun LibraryScreen(
     }
     fun openLeftMenu() {
         saveMenuReturn()
-        quickMenuOpen = false
-        navigationOpen = true
+        menus.leftOpen = true
     }
-    var quickMenuStart by remember { mutableStateOf<QuickSection?>(null) }
     fun openQuickMenuAt(section: QuickSection?) {
         saveMenuReturn()
-        navigationOpen = false
-        quickMenuStart = section
-        quickMenuOpen = true
+        menus.quickStart = section
+        menus.quickOpen = true
     }
     fun openQuickMenu() = openQuickMenuAt(null)
     fun openQuickDownloads() = openQuickMenuAt(QuickSection.DOWNLOADS)
@@ -437,7 +434,7 @@ internal fun LibraryScreen(
     }
     val homeSystemGroups = remember(homeSystems) { (listOf(null) + homeSystems).map(::systemGroup) }
     fun stepSystem(direction: Int): Boolean {
-        if (navigationOpen || quickMenuOpen || !hasHomeGroup()) return false
+        if (menus.leftOpen || menus.quickOpen || !hasHomeGroup()) return false
         val current = gamingNav.groupKey ?: return false
         val next = adjacentGamingGroup(homeSystemGroups, current, direction) ?: return false
         clearLibraryFilters()
@@ -470,7 +467,7 @@ internal fun LibraryScreen(
         },
         dismiss = { launchPresentation = null },
     ).onPad(preview = true) { press ->
-        if (navigationOpen || quickMenuOpen) return@onPad false
+        if (menus.leftOpen || menus.quickOpen) return@onPad false
         when (press.action) {
             GamepadAction.START, GamepadAction.R2 ->
                 return@onPad shellMenus.handle(press.action, quickAvailable = connected)
@@ -1143,13 +1140,13 @@ internal fun LibraryScreen(
         if (!themedHome && windowLayers.isNotEmpty()) {
             PythiaThemeWindow(windowLayers, themeGeometry.widthDp.dp, themeGeometry.heightDp.dp, shellMenuOpen)
         }
-        if (navigationOpen) {
+        if (menus.leftOpen) {
             val runningCard = if (connected) {
                 runningIds.firstNotNullOfOrNull { id -> libraryCards?.firstOrNull { it.id == id } }
             } else null
             PythiaGamingNavigation(
                 page,
-                dismiss = { navigationOpen = false },
+                dismiss = { menus.leftOpen = false },
                 openQuickMenu = if (connected) ::openQuickMenu else null,
                 runningTitle = runningCard?.title,
                 openRunningGame = {
@@ -1172,13 +1169,13 @@ internal fun LibraryScreen(
                 saveKeys = emptySet()
             }
         }
-        if (connected && quickMenuOpen) {
+        if (connected && menus.quickOpen) {
             val activeJobs = rememberPythiaActiveJobs(connection)
             PythiaQuickMenu(
-                onDismiss = { quickMenuOpen = false },
+                onDismiss = { menus.quickOpen = false },
                 openLeftMenu = ::openLeftMenu,
                 downloadsActive = activeJobs.isNotEmpty(),
-                startSection = quickMenuStart,
+                startSection = menus.quickStart,
             ) { section, close ->
                 val openActivity = {
                     page = "Activity"
