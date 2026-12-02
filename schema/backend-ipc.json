@@ -2070,6 +2070,24 @@
       "returns": "answer"
     },
     {
+      "name": "set_gaming_screensaver_look",
+      "params": [
+        {
+          "name": "content",
+          "type": "string"
+        },
+        {
+          "name": "dim",
+          "type": "boolean"
+        },
+        {
+          "name": "show_name",
+          "type": "boolean"
+        }
+      ],
+      "returns": "answer"
+    },
+    {
       "name": "set_gaming_theme_file",
       "params": [
         {

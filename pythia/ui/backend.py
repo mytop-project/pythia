@@ -2535,6 +2535,7 @@ class Backend:
             "library_card_size": settings.read_setting("library_card_size") or "STANDARD",
             "gaming_theme_file": settings.read_setting("gaming_theme_file") or "",
             "gaming_screensaver": settings.read_setting("gaming_screensaver") or "OFF",
+            "gaming_screensaver_look": settings.read_setting("gaming_screensaver_look"),
         }
 
     @method("string", returns="answer")
@@ -2545,6 +2546,18 @@ class Backend:
         if mode not in {"OFF", "AFTER_2", "AFTER_5", "AFTER_10"}:
             return {"status": "error", "message": "Unknown screensaver timeout."}
         settings.write_setting("gaming_screensaver", mode)
+        return {"status": "ok"}
+
+    @method("string", "boolean", "boolean", returns="answer")
+    @_guarded
+    def set_gaming_screensaver_look(self, content: str, dim: bool, show_name: bool):
+        from pythia import settings
+
+        if content not in {"COVERS", "SCREENSHOTS", "CLOCK", "BLACK"}:
+            return {"status": "error", "message": "Unknown screensaver content."}
+        settings.write_setting(
+            "gaming_screensaver_look", json.dumps({"content": content, "dim": dim, "show_name": show_name})
+        )
         return {"status": "ok"}
 
     @method("string", returns="answer")

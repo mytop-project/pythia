@@ -74,6 +74,7 @@ import dev.droidtop.shell.gamepad.GamingFactRow
 import dev.droidtop.shell.gamepad.GamingRowSubtitle
 import dev.droidtop.shell.gamepad.GamingRowTitle
 import dev.droidtop.shell.gamepad.gamingMetadataFacts
+import dev.droidtop.library.settings.ScreensaverContent
 import dev.droidtop.library.settings.ScreensaverLook
 import dev.droidtop.library.settings.ScreensaverMode
 import dev.droidtop.shell.gamepad.GamingScreensaver
@@ -161,6 +162,7 @@ internal fun LibraryScreen(
     selectThemeFile: (suspend (String?) -> Answer)? = null,
 ) {
     var screensaverMode by remember(connection) { mutableStateOf(ScreensaverMode.OFF) }
+    var screensaverLook by remember(connection) { mutableStateOf(ScreensaverLook()) }
     var screensaverSaving by remember(connection) { mutableStateOf(false) }
     var screensaverError by remember(connection) { mutableStateOf<Answer?>(null) }
     val appearance: @Composable () -> Unit = {
@@ -184,6 +186,29 @@ internal fun LibraryScreen(
                     }
                 })
             }
+        }
+        fun saveLook(look: ScreensaverLook) {
+            if (screensaverSaving || look == screensaverLook) return
+            screensaverSaving = true
+            screensaverError = null
+            scope.launch {
+                try {
+                    val result = connection.call { setGamingScreensaverLook(look.content.name, look.dim, look.showName) }
+                    if (result is Answer.Ok) screensaverLook = look else screensaverError = result
+                } finally {
+                    screensaverSaving = false
+                }
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ScreensaverContent.entries.forEach { content ->
+                ShellChip(content.label, on = screensaverLook.content == content, enabled = !screensaverSaving,
+                    onClick = { saveLook(screensaverLook.copy(content = content)) })
+            }
+            ShellChip("Dim", on = screensaverLook.dim, enabled = !screensaverSaving,
+                onClick = { saveLook(screensaverLook.copy(dim = !screensaverLook.dim)) })
+            ShellChip("Show game name", on = screensaverLook.showName, enabled = !screensaverSaving,
+                onClick = { saveLook(screensaverLook.copy(showName = !screensaverLook.showName)) })
         }
         screensaverError?.let { AnswerMessage(it) }
     }
@@ -444,6 +469,15 @@ internal fun LibraryScreen(
                 namesUnderImages = savedNames ?: true
                 val savedScreensaver = config.fields["gaming_screensaver"]?.text()
                 screensaverMode = ScreensaverMode.entries.firstOrNull { it.name == savedScreensaver } ?: ScreensaverMode.OFF
+                val savedLook = runCatching {
+                    kotlinx.serialization.json.Json.parseToJsonElement(config.fields["gaming_screensaver_look"]?.text().orEmpty())
+                }.getOrNull() as? JsonObject
+                screensaverLook = ScreensaverLook(
+                    content = ScreensaverContent.entries.firstOrNull { it.name == savedLook?.get("content")?.text() }
+                        ?: ScreensaverContent.COVERS,
+                    dim = (savedLook?.get("dim") as? JsonPrimitive)?.booleanOrNull ?: false,
+                    showName = (savedLook?.get("show_name") as? JsonPrimitive)?.booleanOrNull ?: true,
+                )
                 startupConfigRead = true
                 if (config.fields["error_console"]?.text() == "true" && page == "Library" && selected == null) {
                     page = "Diagnostics"
@@ -1367,11 +1401,23 @@ internal fun LibraryScreen(
             }
         }
         if (screensaverShowing && screensaverAllowed) {
-            val slides = remember(libraryCards) {
-                libraryCards.orEmpty().filter { "cover" in it.art }.map { GamingScreensaverSlide(it.title, it.id) }
+            val content = screensaverLook.content
+            val slides by produceState<List<GamingScreensaverSlide>?>(null, connection, libraryCards, content) {
+                val cards = libraryCards.orEmpty()
+                value = when (content) {
+                    ScreensaverContent.COVERS -> cards.filter { "cover" in it.art }.map { GamingScreensaverSlide(it.title, it.id) }
+                    ScreensaverContent.SCREENSHOTS -> buildList {
+                        for (card in cards.filter { "steam" in it.stores }.shuffled()) {
+                            val art = connection.call { getGameArtList(card.id).asAnswer() }
+                            if (art.rows("screenshots").isNotEmpty()) add(GamingScreensaverSlide(card.title, card.id))
+                            if (size >= 200) break
+                        }
+                    }
+                    else -> emptyList()
+                }
             }
             GamingScreensaver(
-                look = ScreensaverLook(),
+                look = screensaverLook,
                 slides = slides,
                 nowMillis = { kotlin.time.Clock.System.now().toEpochMilliseconds() },
                 formatClock = { formatPythiaEsDeDate(it / 1000L, "%H:%M") },
@@ -1380,7 +1426,8 @@ internal fun LibraryScreen(
                     noteShellInput()
                 },
             ) { gameId, modifier ->
-                GameCover(connection, gameId, imageModifier = modifier)
+                val role = if (content == ScreensaverContent.SCREENSHOTS) "screenshot" else "cover"
+                GameCover(connection, gameId, role = role, imageModifier = modifier)
             }
         }
         launchPresentation?.let { launch ->
