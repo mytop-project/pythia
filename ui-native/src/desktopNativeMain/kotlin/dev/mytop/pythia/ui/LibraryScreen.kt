@@ -1731,6 +1731,7 @@ internal fun LibraryScreen(
                 openLeftMenu = ::openLeftMenu,
                 downloadsActive = activeJobs.isNotEmpty(),
                 startSection = menus.quickStart,
+                startRequestId = menus.quickRequestId,
             ) { section, close ->
                 if (section == QuickSection.DOWNLOADS && keyboardSmoke != null) {
                     LaunchedEffect(Unit) {

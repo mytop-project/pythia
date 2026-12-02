@@ -21,6 +21,7 @@ internal fun PythiaQuickMenu(
     openLeftMenu: () -> Unit,
     downloadsActive: Boolean,
     startSection: QuickSection?,
+    startRequestId: Int = 0,
     content: @Composable (QuickSection, () -> Unit) -> Unit,
 ) {
     val window = LocalShellWindow.current
@@ -30,6 +31,7 @@ internal fun PythiaQuickMenu(
         onDismiss = onDismiss,
         openMainMenu = openLeftMenu,
         startSection = startSection,
+        startRequestId = startRequestId,
         sectionState = {
             GamingQuickMenuSections(
                 desktopQuickSections, QuickSection.SYSTEM,
