@@ -78,6 +78,7 @@ import dev.droidtop.shell.gamepad.gamingMetadataFacts
 import dev.droidtop.library.settings.ScreensaverContent
 import dev.droidtop.library.settings.ScreensaverLook
 import dev.droidtop.library.settings.ScreensaverMode
+import dev.droidtop.shell.gamepad.GamingIdleTimer
 import dev.droidtop.shell.gamepad.GamingScreensaver
 import dev.droidtop.shell.gamepad.GamingScreensaverSlide
 import dev.droidtop.shell.gamepad.GamingShellFrame
@@ -582,16 +583,14 @@ internal fun LibraryScreen(
     val libraryTheme = (systemAppearance?.view ?: themeViews["gamelist"])?.takeIf { it.elements.isNotEmpty() }
     val libraryPrimary = libraryTheme?.primaryListElement()
     val windowFocused = LocalWindowInfo.current.isWindowFocused
-    val idleClock = remember { kotlin.time.TimeSource.Monotonic.markNow() }
-    var lastShellInput by remember { mutableLongStateOf(0L) }
+    val idleTimer = remember { GamingIdleTimer() }
     var screensaverShowing by remember { mutableStateOf(false) }
     var screensaverSavedFocus by remember { mutableStateOf(false) }
     var screensaverRestorePage by remember { mutableStateOf<String?>(null) }
-    fun noteShellInput() { lastShellInput = idleClock.elapsedNow().inWholeMilliseconds }
     fun dismissScreensaver() {
         screensaverRestorePage = page
         screensaverShowing = false
-        noteShellInput()
+        idleTimer.noteInput()
     }
     LaunchedEffect(screensaverRestorePage) {
         val restorePage = screensaverRestorePage ?: return@LaunchedEffect
@@ -606,19 +605,20 @@ internal fun LibraryScreen(
     val screensaverAllowed = windowFocused && connected && runningIds.isEmpty() && !shellMenuOpen &&
         launchPresentation == null && selected == null && !filteringLibrary && !sortingLibrary &&
         !managingCollections && (page == "Home" || page == "Library")
-    LaunchedEffect(screensaverAllowed, screensaverMode, lastShellInput) {
+    LaunchedEffect(screensaverAllowed, screensaverMode) {
         if (!screensaverAllowed || screensaverMode == ScreensaverMode.OFF) {
             screensaverShowing = false
             return@LaunchedEffect
         }
-        if (!screensaverShowing) {
-            delay(screensaverMode.idleSeconds * 1000L)
-            screensaverSavedFocus = pageFocus.saveFocusedChild()
-            screensaverShowing = true
+        idleTimer.collectIdle(screensaverMode.idleSeconds) {
+            if (!screensaverShowing) {
+                screensaverSavedFocus = pageFocus.saveFocusedChild()
+                screensaverShowing = true
+            }
         }
     }
     Box(Modifier.fillMaxSize().onPreviewKeyEvent {
-        if (screensaverMode != ScreensaverMode.OFF) noteShellInput()
+        if (screensaverMode != ScreensaverMode.OFF) idleTimer.noteInput()
         false
     }.then(
         if (screensaverMode != ScreensaverMode.OFF) Modifier.pointerInput(Unit) {
@@ -631,7 +631,7 @@ internal fun LibraryScreen(
                         event.changes.forEach { it.consume() }
                         dismissScreensaver()
                     } else {
-                        noteShellInput()
+                        idleTimer.noteInput()
                     }
                 }
             }
