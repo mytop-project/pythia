@@ -269,6 +269,7 @@ internal fun LibraryScreen(
     val libraryPad = rememberGridPad(libraryScroll)
     val searchFocus = remember { FocusRequester() }
     var searchSubmitted by remember(connection) { mutableStateOf(false) }
+    var searchFocusRevision by remember(connection) { mutableIntStateOf(0) }
     val emptyLibraryActionFocus = remember { FocusRequester() }
     var startingStoreDiscovery by remember(connection) { mutableStateOf(false) }
     var storeDiscoveryError by remember(connection) { mutableStateOf<Answer?>(null) }
@@ -978,6 +979,7 @@ internal fun LibraryScreen(
                                                 val first = games.firstOrNull()
                                                 if (first != null) {
                                                     returnFocus = first.id
+                                                    searchFocusRevision++
                                                 } else {
                                                     requestFocusWhenAttached(emptyLibraryActionFocus, "Library search empty state")
                                                 }
@@ -1047,6 +1049,7 @@ internal fun LibraryScreen(
                                                     onOpenGame = { openLibraryGame(it, null, playNow = false) },
                                                     onStepSystem = ::stepSystem,
                                                     focusOnOpen = hasHomeGroup() || libraryPrimary == null,
+                                                    focusRevision = searchFocusRevision,
                                                     modifier = Modifier.weight(1f),
                                                 )
                                             }

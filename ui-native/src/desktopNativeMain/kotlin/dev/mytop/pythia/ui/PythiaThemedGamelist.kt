@@ -47,6 +47,7 @@ internal fun PythiaThemedGamelist(
     onStepSystem: (Int) -> Boolean,
     focusOnOpen: Boolean,
     modifier: Modifier = Modifier,
+    focusRevision: Int = 0,
 ) {
     val assets by produceState(GamelistThemeAssets(), element) {
         value = withContext(Dispatchers.Default) {
@@ -91,7 +92,8 @@ internal fun PythiaThemedGamelist(
         )
     }
     val ids = remember(games) { games.map { it.id } }
-    key(element, ids) {
+    // A confirmed search can select the first result even if the result IDs did not change.
+    key(element, ids, focusRevision) {
         val focus = remember { FocusRequester() }
         // Keep the entry position through the detail round trip and list refreshes.
         val initialIndex = ids.indexOf(restoreFocus ?: initialGame).coerceAtLeast(0)
