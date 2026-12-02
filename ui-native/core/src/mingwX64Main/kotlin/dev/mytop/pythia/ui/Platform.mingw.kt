@@ -121,8 +121,10 @@ private class PipeStream(private val handle: COpaquePointer) : Stream {
                 while (true) {
                     memset(ov.ptr, 0, sizeOf<OVERLAPPED>().convert())
                     ov.hEvent = event
-                    val started = buffer.usePinned { ReadFile(handle, it.addressOf(0), buffer.size.convert(), null, ov.ptr) }
-                    val n = finish(started, ov, moved)
+                    val n = buffer.usePinned {
+                        val started = ReadFile(handle, it.addressOf(0), buffer.size.convert(), null, ov.ptr)
+                        finish(started, ov, moved)
+                    }
                     if (n != 0) return n
                 }
             }
@@ -142,10 +144,10 @@ private class PipeStream(private val handle: COpaquePointer) : Stream {
                 while (sent < data.size) {
                     memset(ov.ptr, 0, sizeOf<OVERLAPPED>().convert())
                     ov.hEvent = event
-                    val started = data.usePinned {
-                        WriteFile(handle, it.addressOf(sent), (data.size - sent).convert(), null, ov.ptr)
+                    val n = data.usePinned {
+                        val started = WriteFile(handle, it.addressOf(sent), (data.size - sent).convert(), null, ov.ptr)
+                        finish(started, ov, moved)
                     }
-                    val n = finish(started, ov, moved)
                     if (n <= 0) throw StreamException("Pythia closed the connection.")
                     sent += n
                 }
