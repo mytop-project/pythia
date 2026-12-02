@@ -7,6 +7,7 @@ import sys
 import tempfile
 import threading
 import time
+import wave
 from multiprocessing.connection import Client
 from pathlib import Path
 
@@ -30,6 +31,22 @@ def require_packaged_themes(executable: Path, environment: dict[str, str]) -> No
     environment.pop("PYTHIA_GAMING_THEME", None)
 
 
+def require_packaged_ui_sounds(executable: Path, environment: dict[str, str]) -> None:
+    """Validate the installed cues without letting a source checkout supply them."""
+    directory = executable.parent / "ui-sounds"
+    roles = (
+        "back", "bump", "confirm", "favorite", "launch", "modal_hide", "modal_show",
+        "move", "page_in", "page_out", "panel_close", "panel_open", "slider", "system",
+        "tab", "toast", "toggle_off", "toggle_on",
+    )
+    for role in roles:
+        cue = directory / f"{role}.wav"
+        assert cue.is_file(), f"Missing packaged Gaming Mode sound: {cue}"
+        with wave.open(str(cue), "rb") as recording:
+            assert recording.getsampwidth() == 2 and recording.getnframes() > 0, f"Invalid PCM cue: {cue}"
+    environment["PYTHIA_BUNDLED_UI_SOUNDS"] = str(directory.resolve())
+
+
 def check_window(executable: Path) -> None:
     from pythia.ipc import host
     from pythia.ui.backend import Backend
@@ -39,6 +56,7 @@ def check_window(executable: Path) -> None:
     check_themes = os.environ.get("PYTHIA_REQUIRE_PACKAGED_THEMES") == "1"
     if check_themes:
         require_packaged_themes(executable, environment)
+        require_packaged_ui_sounds(executable, environment)
 
     backend = Backend()
     server = host.start(backend)
