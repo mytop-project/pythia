@@ -36,12 +36,16 @@ internal actual fun PythiaController(onLabelsChanged: (Map<GamepadAction, String
         )
         var discoveryTick = 0
         var previousWindow = 0u
+        var activePad: OpenPad? = null
+        var labelPad: OpenPad? = null
+        var currentLabels: Map<GamepadAction, String>? = null
         val directionKeys = mutableMapOf<UInt, Long>()
         try {
             while (isActive) {
-                if (discoveryTick == 0) {
+                val discover = discoveryTick == 0
+                if (discover) {
                     updatePads(pads)
-                    onLabelsChanged(pads.values.firstOrNull()?.faceLabels())
+                    if (pads.values.none { it === activePad }) activePad = pads.values.firstOrNull()
                 }
                 discoveryTick = (discoveryTick + 1) % 30
                 val window = SDL_GetKeyboardFocus()?.let { SDL_GetWindowID(it) } ?: 0u
@@ -53,10 +57,11 @@ internal actual fun PythiaController(onLabelsChanged: (Map<GamepadAction, String
                 val now = SDL_GetTicks().toLong()
                 for (pad in pads.values) {
                     val acceptsInput = sameWindow && pad.sampled
-                    sampleDirections(pad, window, acceptsInput)
+                    if (sampleDirections(pad, window, acceptsInput)) activePad = pad
                     for ((button, scancode) in bindings) {
                         if (SDL_GetGamepadButton(pad.handle, button)) {
                             if (pad.held.add(button) && acceptsInput) {
+                                activePad = pad
                                 pushControllerKey(window, scancode)
                             }
                         } else {
@@ -67,6 +72,7 @@ internal actual fun PythiaController(onLabelsChanged: (Map<GamepadAction, String
                         val threshold = if (axis in pad.triggers) 12_000 else 18_000
                         if (SDL_GetGamepadAxis(pad.handle, axis).toInt() >= threshold) {
                             if (pad.triggers.add(axis) && acceptsInput) {
+                                activePad = pad
                                 pushControllerKey(window, scancode)
                             }
                         } else {
@@ -80,6 +86,14 @@ internal actual fun PythiaController(onLabelsChanged: (Map<GamepadAction, String
                         scancode.takeIf { pads.values.any { pad -> pad.directions[button] == window } }
                     }
                     routeDirections(window, held, directionKeys, now)
+                }
+                if (discover || activePad !== labelPad) {
+                    labelPad = activePad
+                    val labels = activePad?.faceLabels()
+                    if (labels != currentLabels) {
+                        currentLabels = labels
+                        onLabelsChanged(labels)
+                    }
                 }
                 previousWindow = window
                 delay(16)
@@ -135,7 +149,8 @@ private val directionBindings = listOf(
 )
 
 @OptIn(ExperimentalForeignApi::class)
-private fun sampleDirections(pad: OpenPad, window: UInt, acceptsInput: Boolean) {
+private fun sampleDirections(pad: OpenPad, window: UInt, acceptsInput: Boolean): Boolean {
+    var beganDirection = false
     for ((button, _, axis, sign) in directionBindings) {
         val owner = pad.directions[button]
         val threshold = if (owner == null) 18_000 else 12_000
@@ -143,10 +158,14 @@ private fun sampleDirections(pad: OpenPad, window: UInt, acceptsInput: Boolean) 
             sign * SDL_GetGamepadAxis(pad.handle, axis).toInt() >= threshold
         when {
             !down -> pad.directions.remove(button)
-            owner == null -> pad.directions[button] = if (acceptsInput) window else 0u
+            owner == null -> {
+                pad.directions[button] = if (acceptsInput) window else 0u
+                beganDirection = beganDirection || acceptsInput
+            }
             !acceptsInput || owner != window -> pad.directions[button] = 0u
         }
     }
+    return beganDirection
 }
 
 @OptIn(ExperimentalForeignApi::class)
