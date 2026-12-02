@@ -144,12 +144,18 @@ internal fun PythiaGamingHome(
     val libraryFocus = remember { FocusRequester() }
     var stripFocused by remember { mutableStateOf(false) }
     var stripPending by remember { mutableStateOf(false) }
+    val stripTab = shelfState.activityCursor.tab.coerceIn(tabs.indices)
+    val stripCards = tabs[stripTab].cards
+    val cardIds = remember(stripCards) { stripCards.map { it.id } }
+    LaunchedEffect(stripTab, cardIds) { shelfState.activityCursor.reconcileCards(cardIds) }
     val restoreNewsId = restoreShelfId?.takeIf { it.startsWith("home-strip:") }?.removePrefix("home-strip:")
     val restoringStrip = restoreNewsId != null && restoreFocus != null
     LaunchedEffect(restoringStrip, restoreNewsId, home.news) {
         if (restoringStrip) {
             shelfState.activityCursor.selectTab(0, tabs.size)
-            shelfState.activityCursor.card = tabs.first().cards.indexOfFirst { it.id == restoreNewsId }.coerceAtLeast(0)
+            val newsIds = tabs.first().cards.map { it.id }
+            shelfState.activityCursor.reconcileCards(newsIds)
+            shelfState.activityCursor.card = newsIds.indexOf(restoreNewsId).coerceAtLeast(0)
             stripPending = true
         }
     }
@@ -162,8 +168,6 @@ internal fun PythiaGamingHome(
             if (focused && restoringStrip) onFocusRestored()
         }
     }
-    val stripTab = shelfState.activityCursor.tab.coerceIn(tabs.indices)
-    val stripCards = tabs[stripTab].cards
     val stripIndex = shelfState.activityCursor.card.coerceIn(0, stripCards.lastIndex.coerceAtLeast(0))
     LaunchedEffect(shelfState.activityCursor.tab, stripIndex, stripCards.size) {
         if (stripCards.isNotEmpty()) shelfState.strip.keepInView(stripIndex)
