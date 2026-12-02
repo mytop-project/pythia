@@ -934,7 +934,11 @@ off Windows, natively or through Wine; the choice is this computer's, kept on
 its record of the folder. Play notes when the game was played (Continue
 playing). An Epic game is sent to Epic's launcher, which its games need. A
 handheld's Play there starts a folder game the same way, after its store's
-launcher when it has one.
+launcher when it has one. The same callback reports the launch result for
+folder games, runners and store launchers. The embedded Agent adds Windowcast
+stream details only after a handheld requests streaming and the host is
+ready. Launch-only requests can still start games on a computer without a
+capture host.
 
 **Set up Windows games** (Linux, x86-64): when a Windows game has no Wine,
 Play offers it, and Settings > General > Windows games keeps it (and gets the

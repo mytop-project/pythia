@@ -432,7 +432,7 @@ class HandheldLaunchTest(TestCase):
             mock.patch.object(launch.subprocess, "Popen") as popen,
         ):
             result = self.run_with([self.entry("linux")])
-        self.assertEqual(result, {"result": "started", "stream": "windowcast"})
+        self.assertEqual(result, {"result": "started"})
         game.assert_called_once_with("g1")
         command = popen.call_args.args[0]
         self.assertEqual(command[1:], ["-m", "pythia.launch", "pythia:rungameid/g1"])
@@ -462,7 +462,7 @@ class HandheldLaunchTest(TestCase):
         plugin.open.return_value = True
         with mock.patch("pythia.plugins.manager.find_for_game", return_value=[(plugin, {"kind": "egs"})]):
             result = self.run_with([self.entry()])
-        self.assertEqual(result, {"result": "started", "stream": "windowcast"})
+        self.assertEqual(result, {"result": "started"})
         plugin.open.assert_called_once()
 
     def test_a_build_without_host_launches_registers_nothing(self):

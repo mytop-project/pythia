@@ -18,7 +18,8 @@ first way that applies:
 - else its store's launcher, through a manager plugin's hand-off
   (``pythia.plugins.manager``: Epic's, for instance);
 - else the handheld is told why it cannot start.
-windowcast streams the window that opens.
+The agent adds Windowcast stream details when the handheld requests a stream
+and the host is ready to provide it.
 """
 
 import subprocess
@@ -29,8 +30,6 @@ from pythia.droidtop.native import submodule
 from pythia.identity import get_system_uuid
 from pythia.util import selfcmd
 from pythia.util.log import logger
-
-STREAM = "windowcast"
 
 
 def launch_for_handheld(key: str, title: str = "") -> dict | None:
@@ -61,7 +60,7 @@ def launch_for_handheld(key: str, title: str = "") -> dict | None:
             if launch:
                 outcome = play.play(entry["game_id"], [entry])
                 if outcome.get("status") == "ok":
-                    return {"result": "started", "stream": STREAM}
+                    return {"result": "started"}
                 return {"result": "failed", "message": outcome.get("message", "")}
         return {
             "result": "failed",
@@ -72,7 +71,7 @@ def launch_for_handheld(key: str, title: str = "") -> dict | None:
     logger.info("Starting %s for a handheld through %s", name, plugin.display_name)
     if not plugin.open(detection, ctx):
         return {"result": "failed", "message": f"{plugin.display_name} did not start {name}"}
-    return {"result": "started", "stream": STREAM}
+    return {"result": "started"}
 
 
 def _variants(entry: dict):
@@ -99,7 +98,7 @@ def _run_in_pythia(game_id: str, name: str) -> dict:
         return {"result": "failed", "message": f"Pythia could not start {name}: {ex}"}
     running.TRACKER.track(game_id, proc, "runner")
     logger.info("Starting %s for a handheld (%s)", name, " ".join(command))
-    return {"result": "started", "stream": STREAM}
+    return {"result": "started"}
 
 
 def supported() -> bool:
