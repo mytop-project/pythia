@@ -147,9 +147,8 @@ import dev.droidtop.shell.gamepad.pc.gamingPageReadiness
 import dev.droidtop.shell.gamepad.pc.PageStatusTone
 import dev.droidtop.shell.gamepad.pc.GamingPageFolderActions
 import dev.droidtop.shell.gamepad.pc.GamingPageFolderControls
-import dev.droidtop.shell.gamepad.pc.GamingDetailMetadata
 import dev.droidtop.shell.gamepad.pc.GamingFocusedGamePage
-import dev.droidtop.shell.gamepad.pc.GamingGameNotes
+import dev.droidtop.shell.gamepad.pc.gamingFocusedGameDetails
 import dev.droidtop.shell.gamepad.pc.GamingPagePositions
 import dev.droidtop.shell.gamepad.pc.PageButton
 import dev.droidtop.shell.gamepad.pc.rememberGamingPageFocus
@@ -2356,6 +2355,28 @@ private fun GamePage(
             } finally { updateLinkBusy = false }
         }
     }
+    fun updateGameNotes(previous: String, text: String) {
+        editingNotes = false
+        if (text == previous) {
+            notesDraft = null
+            return
+        }
+        notesDraft = text
+        savingNotes = true
+        scope.launch {
+            try {
+                val answer = connection.call { saveNotes(id, text) }
+                notesResult = answer
+                if (answer is Answer.Ok) {
+                    notesDraft = null
+                    reload()
+                    connection.refreshGames()
+                }
+            } finally {
+                savingNotes = false
+            }
+        }
+    }
     fun chooseVersion(version: String) {
         busy = true
         versionResult = null
@@ -2781,55 +2802,29 @@ private fun GamePage(
                     gamingExtraFact("Edit collections…", onActivate = { editingCollections = true }),
                 ),
             )
-            PageTab.DETAILS -> {
-                val metadata = gamingMetadataFacts(
+            PageTab.DETAILS -> gamingFocusedGameDetails(
+                metadata = gamingMetadataFacts(
                     developer = game.developer.catalogText(),
                     publisher = game.publisher.catalogText(),
                     released = game.year?.toString(),
                     genre = game.genre.catalogText(),
                     rating = game.rating.catalogText(),
-                )
-                if (metadata.isNotEmpty()) item(key = "detail:metadata") { GamingDetailMetadata(metadata) }
-                item {
-                    TextButton(enabled = !busy, onClick = {
-                        renameResult = null
-                        renameDraft = game.title
-                    }) { Text("Rename game…") }
-                }
-                item(key = "game-notes") {
-                    GamingGameNotes(
-                        text = notesDraft ?: game.notes,
-                        editing = editingNotes,
-                        saving = savingNotes,
-                        enabled = !busy,
-                        onEdit = {
-                            notesResult = null
-                            editingNotes = true
-                        },
-                        onDone = { text ->
-                            editingNotes = false
-                            if (text == game.notes) {
-                                notesDraft = null
-                            } else {
-                                notesDraft = text
-                                savingNotes = true
-                                scope.launch {
-                                    try {
-                                        val answer = connection.call { saveNotes(id, text) }
-                                        notesResult = answer
-                                        if (answer is Answer.Ok) {
-                                            notesDraft = null
-                                            reload()
-                                            connection.refreshGames()
-                                        }
-                                    } finally { savingNotes = false }
-                                }
-                            }
-                        },
-                        status = { notesResult?.let { AnswerMessage(it) } },
-                    )
-                }
-            }
+                ),
+                notes = notesDraft ?: game.notes,
+                editingNotes = editingNotes,
+                savingNotes = savingNotes,
+                actionsEnabled = !busy,
+                onRename = {
+                    renameResult = null
+                    renameDraft = game.title
+                },
+                onEditNotes = {
+                    notesResult = null
+                    editingNotes = true
+                },
+                onSaveNotes = { updateGameNotes(game.notes, it) },
+                notesStatus = { notesResult?.let { AnswerMessage(it) } },
+            )
             PageTab.THREAD -> {
                 item {
                     Text("Store links", style = MaterialTheme.typography.titleMedium)
