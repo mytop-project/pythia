@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
@@ -50,14 +51,15 @@ class BackendChannel internal constructor(
     private val writeLock = Mutex()
     private val waiting = HashMap<Long, CompletableDeferred<Answer>>()
     private var nextId = 1L
-    private var closedReason: String? = null
+    private val closedReason = MutableStateFlow<String?>(null)
+    private val streamClosed = MutableStateFlow(false)
     private val bus = MutableSharedFlow<BackendEvent>(extraBufferCapacity = 512, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     /** Every event, as it arrives; collect it before the calls that should be seen. */
     val events: SharedFlow<BackendEvent> get() = bus
 
     /** The reason the channel ended, or null while it is up. */
-    val closed: String? get() = closedReason
+    val closed: String? get() = closedReason.value
 
     fun eventsNamed(name: String): Flow<JsonArray> = bus.filter { it.name == name }.map { it.args }
 
@@ -100,12 +102,13 @@ class BackendChannel internal constructor(
 
     private suspend fun fail(reason: String) {
         val all = lock.withLock {
-            if (closedReason != null) return
-            closedReason = reason
+            if (closedReason.value != null) return
+            closedReason.value = reason
             waiting.values.toList().also { waiting.clear() }
         }
         val error = Answer.Error(reason, code = "closed")
         all.forEach { it.complete(error) }
+        close()
         onClosed(reason)
     }
 
@@ -113,7 +116,7 @@ class BackendChannel internal constructor(
     suspend fun call(method: String, args: JsonObject, timeoutMs: Long = 60_000): Answer {
         val deferred = CompletableDeferred<Answer>()
         val id = lock.withLock {
-            closedReason?.let { return Answer.Error(it, code = "closed", slot = method) }
+            closedReason.value?.let { return Answer.Error(it, code = "closed", slot = method) }
             nextId++.also { waiting[it] = deferred }
         }
         val frame = buildJsonObject {
@@ -124,7 +127,7 @@ class BackendChannel internal constructor(
         try {
             val bytes = Framing.encode(frame)
             writeLock.withLock {
-                lock.withLock { closedReason }?.let { return Answer.Error(it, code = "closed", slot = method) }
+                lock.withLock { closedReason.value }?.let { return Answer.Error(it, code = "closed", slot = method) }
                 try {
                     withContext(ioDispatcher) { stream.write(bytes) }
                 } catch (e: StreamException) {
@@ -146,7 +149,7 @@ class BackendChannel internal constructor(
 
     /** Ends the connection. */
     fun close() {
-        runCatching { stream.close() }
+        if (streamClosed.compareAndSet(false, true)) runCatching { stream.close() }
     }
 
     companion object {
