@@ -385,7 +385,8 @@ internal fun LibraryScreen(
         focusedLibraryCoordinates = null
         return true
     }
-    val libraryPrimary = themeViews["gamelist"]?.primaryListElement()
+    val libraryTheme = themeViews["gamelist"]?.takeIf { it.elements.isNotEmpty() }
+    val libraryPrimary = libraryTheme?.primaryListElement()
     Box(Modifier.fillMaxSize().gamingLaunchInput(
         showing = launchPresentation != null,
         isBack = { event ->
@@ -399,7 +400,7 @@ internal fun LibraryScreen(
             GamepadAction.START, GamepadAction.R2 ->
                 return@onPad shellMenus.handle(press.action, quickAvailable = connected)
             GamepadAction.X -> {
-                if (page != "Library" || selected != null || libraryPrimary == null) return@onPad false
+                if (page != "Library" || selected != null || libraryTheme == null) return@onPad false
                 val game = libraryCards?.firstOrNull { it.id == focusedLibraryGame && it.installed }
                     ?: return@onPad false
                 openLibraryGame(game.id, null, playNow = true)
@@ -804,7 +805,7 @@ internal fun LibraryScreen(
                                             if (index < 0) {
                                                 returnFocus = null
                                                 searchFocus.requestFocus()
-                                            } else if (libraryPrimary == null && libraryScroll.layoutInfo.visibleItemsInfo.none { it.key == target }) {
+                                            } else if (libraryTheme == null && libraryScroll.layoutInfo.visibleItemsInfo.none { it.key == target }) {
                                                 libraryScroll.scrollToItem(index)
                                             }
                                         }
@@ -827,7 +828,7 @@ internal fun LibraryScreen(
                                                     clearLibraryFilters()
                                                 },
                                             )
-                                        } else if (libraryPrimary != null) {
+                                        } else if (libraryTheme != null) {
                                             key(gamingNav.groupKey) {
                                                 PythiaThemedGamelist(
                                                     element = libraryPrimary,
@@ -843,7 +844,7 @@ internal fun LibraryScreen(
                                                     },
                                                     onOpenGame = { openLibraryGame(it, null, playNow = false) },
                                                     onStepSystem = ::stepSystem,
-                                                    focusOnOpen = hasHomeGroup(),
+                                                    focusOnOpen = hasHomeGroup() || libraryPrimary == null,
                                                     modifier = Modifier.weight(1f),
                                                 )
                                             }
@@ -995,7 +996,7 @@ internal fun LibraryScreen(
                 }
             }
         }
-        if (page == "Library" && selected == null && libraryPrimary != null) {
+        if (page == "Library" && selected == null && libraryTheme != null) {
             val foreground = remember(themeLayers) { themeLayers.filter { it.pass == EsDeViewLayer.ABOVE_PRIMARY } }
             if (foreground.isNotEmpty()) {
                 PythiaThemeBackdrop(

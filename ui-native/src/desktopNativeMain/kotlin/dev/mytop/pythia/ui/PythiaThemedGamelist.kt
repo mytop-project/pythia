@@ -25,6 +25,7 @@ import dev.droidtop.shell.gamepad.requestFocusWhenAttached
 import dev.droidtop.shell.gamepad.input.GamepadAction
 import dev.droidtop.shell.gamepad.input.PadCadence
 import dev.droidtop.shell.gamepad.input.onPad
+import dev.droidtop.shell.gamepad.theme.EsDeHeadlessGameList
 import dev.droidtop.shell.gamepad.theme.EsDePrimaryEntry
 import dev.droidtop.shell.gamepad.theme.EsDePrimaryImage
 import dev.droidtop.shell.gamepad.theme.EsDePrimaryList
@@ -35,7 +36,7 @@ import kotlinx.coroutines.withContext
 
 @Composable
 internal fun PythiaThemedGamelist(
-    element: EsDeThemeElement,
+    element: EsDeThemeElement?,
     connection: PythiaConnection,
     games: List<Card>,
     initialGame: String?,
@@ -55,12 +56,12 @@ internal fun PythiaThemedGamelist(
                 element.pathOrNull("selectorImage"),
                 element.pathOrNull("backgroundImage"),
             ).distinct().mapNotNull { path -> loadThemedHomeImage(path)?.let { path to it } }.toMap()
-            GamelistThemeAssets(images, loadPythiaThemeFont(element))
+            GamelistThemeAssets(images, element?.let(::loadPythiaThemeFont))
         }
     }
     val defaultImage = element.pathOrNull("defaultImage")?.takeIf { it in assets.images }
     val roles = remember(element) {
-        if (element.type == "textlist") emptyList() else
+        if (element == null || element.type == "textlist") emptyList() else
             EsDeImageTypes.forPrimaryElement(element.strOrNull("imageType"))
                 .ifEmpty { listOf("marquee") }.takeWhile { it != "none" }.flatMap(::pythiaArtworkRoles).distinct()
     }
@@ -105,23 +106,27 @@ internal fun PythiaThemedGamelist(
                 }
             },
         ) {
-            EsDePrimaryList(
+            val focusObserver = Modifier.onFocusChanged {
+                hasFocus = it.hasFocus
+                onFocusGame(if (hasFocus) ids.getOrNull(cursor) else null)
+            }
+            val onCursorChanged: (Int) -> Unit = { index ->
+                cursor = index
+                if (hasFocus) onFocusGame(ids.getOrNull(index))
+            }
+            if (element == null) {
+                EsDeHeadlessGameList(items, focus, initialIndex, onCursorChanged, focusObserver.fillMaxSize())
+            } else EsDePrimaryList(
                 element = element,
                 items = items,
                 firstItemFocus = focus,
-                modifier = Modifier.esDePrimaryBounds(element, maxWidth, maxHeight).onFocusChanged {
-                    hasFocus = it.hasFocus
-                    onFocusGame(if (hasFocus) ids.getOrNull(cursor) else null)
-                },
+                modifier = Modifier.esDePrimaryBounds(element, maxWidth, maxHeight).then(focusObserver),
                 screenWidth = maxWidth,
                 screenHeight = maxHeight,
                 gamelist = true,
                 initialFocusIndex = initialIndex,
                 fontFamily = assets.font,
-                onFocusedIndexChanged = { index ->
-                    cursor = index
-                    if (hasFocus) onFocusGame(ids.getOrNull(index))
-                },
+                onFocusedIndexChanged = onCursorChanged,
             ) { request ->
                 val gameImage = artworkByKey[request.path]
                 if (gameImage != null) {
