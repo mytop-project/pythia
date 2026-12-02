@@ -494,10 +494,13 @@ def art_bytes(entries: list[dict], role: str, offset: int = 0, length: int = DEF
 
     from pythia.ipc import ui_contract  # noqa: PLC0415
 
+    indexed_screenshot = role != "screenshot" and _screenshot_index(role) is not None
     path, reason = art_path(entries, role)
     if path is None:
-        if _screenshot_index(role) is not None:
-            return ui_contract.error(reason or "Screenshot not found.", slot="get_game_art_data", code="screenshot-missing")
+        if indexed_screenshot:
+            return ui_contract.error(
+                reason or "Screenshot not found.", slot="get_game_art_data", code="screenshot-missing"
+            )
         return ui_contract.unavailable(reason or "No art.", slot="get_game_art_data")
     if offset < 0 or length < 1:
         return ui_contract.error(
@@ -514,7 +517,7 @@ def art_bytes(entries: list[dict], role: str, offset: int = 0, length: int = DEF
             chunk = handle.read(length)
             after = os.fstat(handle.fileno())
     except FileNotFoundError:
-        if _screenshot_index(role) is not None:
+        if indexed_screenshot:
             return ui_contract.error("Screenshot not found.", slot="get_game_art_data", code="screenshot-missing")
         return ui_contract.unavailable("The art file is no longer available.", slot="get_game_art_data")
     except OSError as ex:
