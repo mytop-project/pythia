@@ -2271,9 +2271,8 @@ private fun GamePage(
             detail = loadedDetail
             if (loadedDetail !is TypedAnswer.Ok) {
                 play = null
-                finishLaunchCheck()
-                runningQuittable = null
-                runningStatusError = null
+                // Running state comes from the backend independently of the game's library record.
+                refreshRunningStatus()
                 return@withLock
             }
             lastLoadedTitle = loadedDetail.value.fields.title
@@ -2379,7 +2378,9 @@ private fun GamePage(
         val playing = primary.action == GameAction.PLAY
         if (playing) {
             val origin = shortcutOrigin ?: playCoordinates.visibleBoundsInRoot()
-            onLaunching(GamingLaunchPresentation(id, game.title, primary.runnerName, origin))
+            val route = (play as? Answer.Ok)?.fields?.get("primary") as? JsonObject
+            val launcherName = if (route?.get("via")?.text() == "steam") "Steam" else primary.runnerName
+            onLaunching(GamingLaunchPresentation(id, game.title, launcherName, origin))
         }
         scope.launch {
             try {
