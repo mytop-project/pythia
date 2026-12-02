@@ -6,12 +6,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import dev.droidtop.shell.gamepad.GamingHintBar
-import dev.droidtop.shell.gamepad.GamingLeftMenuCursor
+import dev.droidtop.shell.gamepad.rememberGamingLeftMenuCursor
 import dev.droidtop.shell.gamepad.GamingLeftMenuList
 import dev.droidtop.shell.gamepad.GamingLeftMenuRow
 import dev.droidtop.shell.gamepad.GamingRunningGameRow
@@ -58,7 +57,7 @@ internal fun PythiaGamingNavigation(
     val window = LocalShellWindow.current
     val offset = if (runningTitle == null) 0 else 1
     val count = destinations.size + offset
-    val cursor = remember(page, offset) { GamingLeftMenuCursor(destinations.indexOf(page).coerceAtLeast(0) + offset) }
+    val cursor = rememberGamingLeftMenuCursor(destinations.indexOf(page).coerceAtLeast(0), offset)
     fun dispatch(action: GamepadAction, close: () -> Unit, repeat: Boolean = false): Boolean =
         cursor.handle(action, repeat, count, false, { index ->
             if (index < offset) openRunningGame() else navigate(destinations[index - offset])
