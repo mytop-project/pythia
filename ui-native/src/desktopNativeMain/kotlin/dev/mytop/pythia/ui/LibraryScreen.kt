@@ -325,6 +325,7 @@ internal fun LibraryScreen(
     var sort by remember { mutableStateOf(LibrarySort.Title) }
     var sortReversed by remember { mutableStateOf(false) }
     var filteringLibrary by remember { mutableStateOf(false) }
+    var libraryOptionsOpen by remember(page, selected) { mutableStateOf(false) }
     val filterFocus = remember { FocusRequester() }
     var filterFocused by remember { mutableStateOf(false) }
     var restoreFilterFocus by remember { mutableStateOf(false) }
@@ -551,7 +552,7 @@ internal fun LibraryScreen(
     val menus = remember { ShellMenuState() }
     var menuReturnPage by remember { mutableStateOf<Pair<String, String?>?>(null) }
     var savedPageFocus by remember { mutableStateOf(false) }
-    val shellMenuOpen = menus.leftOpen || (connected && menus.quickOpen)
+    val shellMenuOpen = menus.leftOpen || (connected && (menus.quickOpen || libraryOptionsOpen))
     fun saveMenuReturn() {
         if (shellMenuOpen) return
         menuReturnPage = page to selected
@@ -708,6 +709,10 @@ internal fun LibraryScreen(
     }
     val libraryTheme = (systemAppearance?.view ?: themeViews["gamelist"])?.takeIf { it.elements.isNotEmpty() }
     val libraryPrimary = libraryTheme?.primaryListElement()
+    fun openLibraryOptions() {
+        if (libraryTheme != null) libraryOptionsOpen = true else filteringLibrary = true
+    }
+
     val windowFocused = LocalWindowInfo.current.isWindowFocused
     val idleTimer = remember { GamingIdleTimer() }
     var screensaverShowing by remember { mutableStateOf(false) }
@@ -729,7 +734,7 @@ internal fun LibraryScreen(
         screensaverRestorePage = null
     }
     val screensaverAllowed = windowFocused && connected && runningIds.isEmpty() && !shellMenuOpen &&
-        launchPresentation == null && selected == null && !filteringLibrary && !sortingLibrary &&
+        launchPresentation == null && selected == null && !filteringLibrary && !sortingLibrary && !libraryOptionsOpen &&
         !managingCollections && (page == "Home" || page == "Library")
     LaunchedEffect(screensaverAllowed, screensaverMode) {
         if (!screensaverAllowed || screensaverMode == ScreensaverMode.OFF) {
@@ -788,7 +793,7 @@ internal fun LibraryScreen(
                 return@onPad shellMenus.handle(press.action, quickAvailable = connected)
             GamepadAction.SELECT -> {
                 if (page != "Library" || selected != null || libraryCards == null) return@onPad false
-                filteringLibrary = true
+                openLibraryOptions()
             }
             GamepadAction.X, GamepadAction.Y -> {
                 if (page != "Library" || selected != null) return@onPad false
@@ -929,8 +934,6 @@ internal fun LibraryScreen(
                     page == "Library" && selected == null && libraryTheme != null ->
                         activeHintPairs(themedGameListHints(
                             gameUnderCursor = { focusedCard != null },
-                            confirmLabel = "Open",
-                            listOptionsLabel = "Filter",
                             backAvailable = { hasHomeGroup() },
                         ))
                     else -> buildList {
@@ -963,7 +966,7 @@ internal fun LibraryScreen(
                                 openLibraryGame(focusedCard.id, focusedLibraryCoordinates.visibleBoundsInRoot(), playNow = true)
                             }
                         }
-                        GamepadAction.SELECT -> filteringLibrary = true
+                        GamepadAction.SELECT -> openLibraryOptions()
                         GamepadAction.START -> openLeftMenu()
                         GamepadAction.R2 -> openQuickMenu()
                         GamepadAction.B -> { goBackFromLibrary() }
@@ -1748,6 +1751,21 @@ internal fun LibraryScreen(
                         )
                     }
                 },
+            )
+        }
+    }
+    if (connected && libraryOptionsOpen && page == "Library" && selected == null && libraryTheme != null) {
+        val dismiss = { libraryOptionsOpen = false }
+        if (keyboardSmoke != null) LaunchedEffect(Unit) { uiLog("ui: reached Library list options") }
+        Dialog(onDismissRequest = dismiss) {
+            GamingActionSheet(
+                title = "List options",
+                actions = listOf(
+                    ActionRow("Filter", null, onSelect = { dismiss(); filteringLibrary = true }),
+                    ActionRow("Sort by", null, onSelect = { dismiss(); sortingLibrary = true }),
+                ),
+                onDismiss = dismiss,
+                modifier = Modifier.width(LocalShellWindow.current.panelWidth(480.dp)),
             )
         }
     }

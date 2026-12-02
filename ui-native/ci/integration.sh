@@ -221,6 +221,9 @@ if [ "$WINDOW" = "--window" ]; then
         drive_keyboard F2 Page_Down
         if wait_for_ui "^ui: reached Quick Menu Downloads$"; then
           drive_keyboard Escape F6
+          if wait_for_ui "^ui: reached Library list options$"; then
+            drive_keyboard --keep-focus Return
+          fi
           if wait_for_ui "^ui: reached Library filters$"; then
             drive_keyboard --keep-focus Escape
             if wait_for_ui "^ui: restored Library filter focus$"; then
@@ -266,6 +269,7 @@ if [ "$WINDOW" = "--window" ]; then
   grep -q '^ui: rendered library games=1$' "$OUT/ui.log"
   grep -q '^ui: loaded bundled Gaming Mode theme$' "$OUT/ui.log"
   grep -q '^ui: reached Quick Menu Downloads$' "$OUT/ui.log"
+  grep -q '^ui: reached Library list options$' "$OUT/ui.log"
   grep -q '^ui: reached Library filters$' "$OUT/ui.log"
   grep -q '^ui: restored Library filter focus$' "$OUT/ui.log"
   grep -q '^ui: rendered game detail id=launch-fixture tab=VERSIONS$' "$OUT/ui.log"
