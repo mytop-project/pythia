@@ -51,6 +51,12 @@ trap stop_server EXIT
 if [ "$(uname -s)" = Linux ]; then
   echo "== Shared ES-DE theme reader"
   theme="$ROOT/ui-native/vendor/mytop-ui/gaming-ui/src/main/assets/themes/decaffe-es-de/theme.xml"
+  # The integration runner checks out Pythia separately from the native build.
+  # Fetch the exact shared UI revision if its theme fixtures are missing.
+  if [ ! -s "$theme" ]; then
+    git -C "$ROOT" submodule update --init -- ui-native/vendor/mytop-ui
+  fi
+  test -s "$theme"
   "$BIN" --probe-theme "$theme" | tee "$OUT/theme-probe.txt"
   (
     theme_data=$(mktemp -d "$TMP/pythia-theme.XXXXXX")
