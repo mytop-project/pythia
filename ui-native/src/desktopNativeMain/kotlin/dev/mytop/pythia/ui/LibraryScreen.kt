@@ -52,9 +52,10 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
     val state by connection.state.collectAsState()
     val connected = state is PythiaState.Ready
     var page by remember { mutableStateOf(if (startInDiagnostics) "Diagnostics" else "Library") }
-    var codePairingRequest by remember(connection, connected) { mutableStateOf<Answer?>(null) }
-    var submittingPairingCode by remember(connection, connected) { mutableStateOf(false) }
-    val pairingScope = key(connection, connected) { rememberCoroutineScope() }
+    val pairingGeneration = (state as? PythiaState.Ready)?.generation
+    var codePairingRequest by remember(connection, pairingGeneration) { mutableStateOf<Answer?>(null) }
+    var submittingPairingCode by remember(connection, pairingGeneration) { mutableStateOf(false) }
+    val pairingScope = key(connection, pairingGeneration) { rememberCoroutineScope() }
     var startupConfigRead by remember(connection) { mutableStateOf(false) }
     var selected by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
@@ -390,12 +391,12 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
                     codePairingRequest = codePairingRequest,
                     submittingPairingCode = submittingPairingCode,
                     onSubmitPairingCode = { code ->
-                        if (!submittingPairingCode) {
+                        if (pairingGeneration != null && !submittingPairingCode) {
                             submittingPairingCode = true
                             codePairingRequest = null
                             pairingScope.launch {
                                 try {
-                                    codePairingRequest = connection.call { pairWithCode(code) }
+                                    codePairingRequest = connection.callForGeneration(pairingGeneration) { pairWithCode(code) }
                                 } finally {
                                     submittingPairingCode = false
                                 }

@@ -59,17 +59,17 @@ internal fun DevicesPage(
     val revisions by connection.viewRevisions.collectAsState()
     var deviceListGeneration by remember(connection) { mutableStateOf<Long?>(null) }
     val pairingJobId = (codePairingRequest as? Answer.Ok)?.fields?.get("job")?.text()
-    var pairingJob by remember(connection, pairingJobId) { mutableStateOf<JsonObject?>(null) }
-    var pairingStatusRetry by remember(connection, pairingJobId) { mutableIntStateOf(0) }
-    var pairingStatusUnavailable by remember(connection, pairingJobId) { mutableStateOf(false) }
-    var pairingStatusError by remember(connection, pairingJobId) { mutableStateOf<Answer?>(null) }
-    var retryingPairingStatus by remember(connection, pairingJobId) { mutableStateOf(false) }
+    var pairingJob by remember(connection, backendGeneration, pairingJobId) { mutableStateOf<JsonObject?>(null) }
+    var pairingStatusRetry by remember(connection, backendGeneration, pairingJobId) { mutableIntStateOf(0) }
+    var pairingStatusUnavailable by remember(connection, backendGeneration, pairingJobId) { mutableStateOf(false) }
+    var pairingStatusError by remember(connection, backendGeneration, pairingJobId) { mutableStateOf<Answer?>(null) }
+    var retryingPairingStatus by remember(connection, backendGeneration, pairingJobId) { mutableStateOf(false) }
     val pairingJobState = pairingJob?.get("state")?.text()
     val pairingJobPending = !pairingJobId.isNullOrBlank() &&
         (pairingJobState == "running" || (pairingJobState == null && !pairingStatusUnavailable))
-    LaunchedEffect(connection, connected, pairingJobId, pairingStatusRetry, revisions["jobsChanged"]) {
+    LaunchedEffect(connection, backendGeneration, pairingJobId, pairingStatusRetry, revisions["jobsChanged"]) {
         if (!pairingJobId.isNullOrBlank() && pairingJobState != "done" && pairingJobState != "failed") {
-            val snapshot = connection.call { getJobs() }
+            val snapshot = connection.callForGeneration(backendGeneration) { getJobs() }
             val matchingJob = snapshot.rows("jobs").firstOrNull { it["id"]?.text() == pairingJobId }
             // A successful snapshot can drop a completed job or come from a restarted backend.
             if (snapshot is Answer.Ok) pairingJob = matchingJob
