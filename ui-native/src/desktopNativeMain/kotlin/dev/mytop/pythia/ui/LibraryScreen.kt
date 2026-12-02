@@ -167,6 +167,7 @@ internal fun LibraryScreen(
     onQuickDownloadsRendered: (() -> Unit)? = null,
     onLibraryFiltersRendered: (() -> Unit)? = null,
     onLibraryFilterFocusRestored: (() -> Unit)? = null,
+    onGameVersionsRendered: (() -> Unit)? = null,
     themeBackdrops: Map<String, List<ThemeBackdropLayer>> = emptyMap(),
     themeViews: Map<String, EsDeThemeView> = emptyMap(),
     themeSource: PythiaThemeSource? = null,
@@ -381,6 +382,11 @@ internal fun LibraryScreen(
 
     var returnFocus by remember { mutableStateOf<String?>(null) }
     var focusedLibraryGame by remember { mutableStateOf<String?>(null) }
+    if (onGameVersionsRendered != null) {
+        LaunchedEffect(focusedLibraryGame) {
+            focusedLibraryGame?.let { uiLog("ui: focused library game=$it") }
+        }
+    }
     var focusedLibraryCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     fun openLibraryGame(id: String, origin: Rect?, playNow: Boolean) {
         pendingPlayId = id.takeIf { playNow }
@@ -923,6 +929,7 @@ internal fun LibraryScreen(
                                     screenOrigin = { it.positionInRoot() },
                                 ) {
                                     GamePage(connection, gameId, artworkRoles,
+                                        onVersionsRendered = onGameVersionsRendered,
                                         observedRunning = gameId in runningIds,
                                         playOnOpen = pendingPlayId == gameId && !leavingDetail,
                                         playOnOpenOrigin = detailOrigin,
@@ -1666,6 +1673,7 @@ private fun GamePage(
     id: String,
     artworkRoles: List<String>,
     observedRunning: Boolean,
+    onVersionsRendered: (() -> Unit)? = null,
     playOnOpen: Boolean,
     playOnOpenOrigin: Rect?,
     onPlayOnOpenHandled: () -> Unit,
@@ -2036,6 +2044,12 @@ private fun GamePage(
         )
     }
     val tabHintLabels: (GamepadAction) -> String = LocalGamingHintLabels.current ?: { it.name }
+    if (onVersionsRendered != null && detail is TypedAnswer.Ok) {
+        LaunchedEffect(id, detailTab) {
+            uiLog("ui: rendered game detail id=$id tab=${detailTab.name}")
+            if (detailTab == PageTab.VERSIONS) onVersionsRendered()
+        }
+    }
     GamingPageList(
         state = detailPageState,
         modifier = Modifier.onPad(preview = true) { press ->
