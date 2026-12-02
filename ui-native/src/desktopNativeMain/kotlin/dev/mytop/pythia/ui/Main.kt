@@ -69,6 +69,8 @@ internal class GamingSmoke(val keyboard: Boolean) {
     }
 }
 
+private const val BUNDLED_THEME_PREFIX = "bundled:"
+
 private data class LoadedGamingTheme(val path: String, val ratio: Float?, val appearance: PythiaThemeAppearance)
 
 /**
@@ -99,6 +101,10 @@ fun main(args: Array<String>) {
     }
     val bundledThemeFile = environmentVariable("PYTHIA_BUNDLED_GAMING_THEME")?.takeIf(String::isNotBlank)
     val portraitThemeFile = environmentVariable("PYTHIA_BUNDLED_PORTRAIT_THEME")?.takeIf(String::isNotBlank)
+    val bundledThemePaths = mapOf(
+        GamingBundledThemes.LANDSCAPE to bundledThemeFile,
+        GamingBundledThemes.PORTRAIT to portraitThemeFile,
+    )
     val keyboardSmoke = "--smoke-keyboard" in args
     val smoke = "--smoke" in args || keyboardSmoke
     var smokePassed = false
@@ -173,18 +179,18 @@ fun main(args: Array<String>) {
                             connection.state.first { it is PythiaState.Ready }
                             val config = connection.call { getUiConfig() } as? Answer.Ok
                             if (!themeChanged) {
-                                themeFile = config?.fields?.get("gaming_theme_file")?.text()
-                                    ?.takeIf(String::isNotBlank)
+                                val saved = config?.fields?.get("gaming_theme_file")?.text()?.takeIf(String::isNotBlank)
+                                themeFile = when {
+                                    saved == null -> null
+                                    saved.startsWith(BUNDLED_THEME_PREFIX) ->
+                                        bundledThemePaths[saved.removePrefix(BUNDLED_THEME_PREFIX)]
+                                    else -> saved
+                                }
                             }
                         }
                     }
-                    val bundledCandidates = GamingBundledThemes.ordered(portrait = maxHeight > maxWidth).mapNotNull {
-                        when (it) {
-                            GamingBundledThemes.LANDSCAPE -> bundledThemeFile
-                            GamingBundledThemes.PORTRAIT -> portraitThemeFile
-                            else -> null
-                        }
-                    }
+                    val bundledCandidates = GamingBundledThemes.ordered(portrait = maxHeight > maxWidth)
+                        .mapNotNull { bundledThemePaths[it] }
                     val bundledDefault = bundledCandidates.firstOrNull()
                     val themeCandidates = (listOfNotNull(themeFile) + bundledCandidates).distinct()
                     LaunchedEffect(themeCandidates, ratio) {
@@ -254,7 +260,11 @@ fun main(args: Array<String>) {
                                     if (path != null && appearance == null) {
                                         Answer.Error("Couldn't read an ES-DE theme from that file.")
                                     } else {
-                                        val result = connection.call { setGamingThemeFile(path.orEmpty()) }
+                                        val bundledId = path?.let { selected ->
+                                            bundledThemePaths.entries.firstOrNull { it.value == selected }?.key
+                                        }
+                                        val setting = bundledId?.let { "$BUNDLED_THEME_PREFIX$it" } ?: path.orEmpty()
+                                        val result = connection.call { setGamingThemeFile(setting) }
                                         if (result is Answer.Ok) {
                                             themeChanged = true
                                             if (path != null && appearance != null) {
