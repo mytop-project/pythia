@@ -66,3 +66,11 @@ candidate="$image_stage/Pythia.dmg"
 hdiutil create -volname "Pythia $version" -srcfolder "$stage" -format UDZO "$candidate"
 hdiutil verify "$candidate"
 mv -f "$candidate" "$image"
+if [ -z "$distribution" ]; then
+    backend='Qt WebEngine'
+elif [ "${PYTHIA_QT_FREE:-0}" = 1 ]; then
+    backend='shared native UI (Qt-free backend build)'
+else
+    backend='shared native UI (Qt fallback included)'
+fi
+printf 'Packaged %s for %s with %s\n' "$image" "$arch" "$backend"
