@@ -862,7 +862,10 @@ General, Interface, Plugins and Advanced, with links to the three places
 
 - **General**: manager mode; Sync with droidtop and service mode as rows
   that say their state and open Devices; the application data folder;
-  "Watch for new games".
+  "Watch for new games". While Pythia serves paired devices, its sync
+  status shows whether the embedded Agent advertises launch-and-stream
+  support. If an older backend does not report that capability, Settings
+  omits it.
 - **Plugins**: one list, every plugin once, with its kind's own state
   (a store's account, a launcher's presence, an engine's tool) and Details.
   A filter by kind (All, Stores, Downloaders, Metadata, Launchers, Engine

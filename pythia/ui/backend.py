@@ -2734,15 +2734,23 @@ class Backend:
         if not droidtop.available():
             return self._agent_unavailable("get_agent_status")
         from pythia.droidtop import launch, pair, service, store, takeover
+        from pythia.droidtop.native import submodule
 
+        serving = service.serving()
+        remote_play = None
+        if serving.get("state") == "serving":
+            supports_remote_play = getattr(submodule("agent"), "supports_remote_play", None)
+            if supports_remote_play is not None:
+                remote_play = supports_remote_play()
         return _jsonable(
             {
                 "status": "ok",
                 "identity": store.identity(),
-                "serving": service.serving(),
+                "serving": serving,
                 "places": pair.places(),
                 "agent": takeover.status(),
                 "host_launch": launch.supported(),
+                "remote_play": remote_play,
             }
         )
 

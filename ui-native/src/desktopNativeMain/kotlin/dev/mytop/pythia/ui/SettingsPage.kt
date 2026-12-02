@@ -256,6 +256,11 @@ internal fun SettingsPage(
                         else -> Text("Sync service status is unavailable.")
                     }
                     serving?.get("reason")?.text()?.takeIf(String::isNotBlank)?.let { Text(it) }
+                    when (status.fields["remote_play"]?.text()) {
+                        "true" -> Text("Paired devices allowed to start games can also watch them through Windowcast.")
+                        "false" -> Text("Game streaming is unavailable on this computer.")
+                        else -> Unit
+                    }
                 }
                 null -> Unit
                 else -> AnswerMessage(status)

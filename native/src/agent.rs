@@ -28,6 +28,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use droidtop_agent_core::library::Library;
+use droidtop_agent_core::server::Host;
 use pyo3::prelude::*;
 use serde_json::json;
 
@@ -37,6 +38,7 @@ pub fn fill(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(folders, m)?)?;
     m.add_function(wrap_pyfunction!(sync, m)?)?;
     m.add_function(wrap_pyfunction!(status, m)?)?;
+    m.add_function(wrap_pyfunction!(supports_remote_play, m)?)?;
     m.add_function(wrap_pyfunction!(turn_off, m)?)?;
     m.add_function(wrap_pyfunction!(turn_on, m)?)?;
     Ok(())
@@ -325,6 +327,13 @@ fn status(py: Python<'_>) -> PyResult<PyObject> {
             "folders": { "config": config, "data": data },
         }))
     })
+}
+
+/// Reads the same launch-and-stream capability that the embedded agent advertises to peers.
+#[pyfunction]
+fn supports_remote_play(py: Python<'_>) -> PyResult<bool> {
+    py.allow_threads(|| agent().map(|agent| agent.extra_features().iter().any(|feature| feature == "stream")))
+        .map_err(crate::AgentError::new_err)
 }
 
 /// Turns droidtop-agent off so Pythia can serve: keeps its start entry in
