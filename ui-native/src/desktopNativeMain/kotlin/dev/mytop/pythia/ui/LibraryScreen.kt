@@ -152,6 +152,8 @@ import dev.droidtop.shell.gamepad.pc.GamingPageStatusRow
 import dev.droidtop.shell.gamepad.pc.gamingPageReadiness
 import dev.droidtop.shell.gamepad.pc.PageStatusTone
 import dev.droidtop.shell.gamepad.pc.GamingPagePositions
+import dev.droidtop.shell.gamepad.pc.PageButton
+import dev.droidtop.shell.gamepad.pc.rememberGamingPageFocus
 import dev.droidtop.shell.gamepad.pc.GamingGamePageLayout
 import dev.droidtop.shell.gamepad.pc.GamingPageActions
 import dev.droidtop.shell.gamepad.pc.gamePageHints
@@ -2146,9 +2148,6 @@ private fun GamePage(
     onActivity: () -> Unit,
     onFindBackups: (String, Set<String>) -> Unit,
 ) {
-    var runWithCoordinates by remember(id) { mutableStateOf<LayoutCoordinates?>(null) }
-    var optionsCoordinates by remember(id) { mutableStateOf<LayoutCoordinates?>(null) }
-    var playCoordinates by remember(id) { mutableStateOf<LayoutCoordinates?>(null) }
     var detail by remember(id) { mutableStateOf<TypedAnswer<GetGameDetailResult>?>(null) }
     var lastLoadedTitle by remember(id) { mutableStateOf<String?>(null) }
     var detailRetry by remember(id) { mutableIntStateOf(0) }
@@ -2380,6 +2379,17 @@ private fun GamePage(
         if (play is Answer.Ok && !primary.canChooseLaunch && showChoices) showChoices = false
     }
     fun canLaunch() = !busy && !refreshingControls && runningStatusError == null && !alreadyRunning && launchStatusChecks == 0 && primary.enabled
+    val menuOrDialogOpen = showChoices || gameOptionsOpen || choosingManager ||
+        showingCompatibility || removeTitle != null || launchFailure != null
+    val playAvailable = canLaunch()
+    val readyToFocusPlay = detail is TypedAnswer.Ok && primary.action == GameAction.PLAY && playAvailable
+    val pageFocus = rememberGamingPageFocus(
+        id, detailPageState, pagePositions,
+        pageReady = detail is TypedAnswer.Ok,
+        primaryAvailable = playAvailable,
+        preferPrimary = readyToFocusPlay,
+        restoreAllowed = !menuOrDialogOpen && !busy && !refreshingControls,
+    )
     val cue = LocalPythiaThemeCue.current
     fun launchGame(game: GameFields, shortcutOrigin: Rect? = null) {
         if (!canLaunch()) return
@@ -2388,7 +2398,7 @@ private fun GamePage(
         val playing = primary.action == GameAction.PLAY
         if (playing) {
             cue(UiSound.LAUNCH)
-            val origin = shortcutOrigin ?: playCoordinates.visibleBoundsInRoot()
+            val origin = shortcutOrigin ?: pageFocus.primaryCoordinates.visibleBoundsInRoot()
             val route = (play as? Answer.Ok)?.fields?.get("primary") as? JsonObject
             val launcherName = if (route?.get("via")?.text() == "steam") "Steam" else primary.runnerName
             onLaunching(GamingLaunchPresentation(id, game.title, launcherName, origin))
@@ -2457,51 +2467,6 @@ private fun GamePage(
             } finally { busy = false }
         }
     }
-    val backFocus = remember(id) { FocusRequester() }
-    val playFocus = remember(id) { FocusRequester() }
-    val runWithFocus = remember(id) { FocusRequester() }
-    val optionsFocus = remember(id) { FocusRequester() }
-    var menuReturnFocus by remember(id) { mutableStateOf<FocusRequester?>(null) }
-    val menuOrDialogOpen = showChoices || gameOptionsOpen || choosingManager ||
-        showingCompatibility || removeTitle != null || launchFailure != null
-    val playAvailable = canLaunch()
-    LaunchedEffect(menuReturnFocus, menuOrDialogOpen, busy, refreshingControls, playAvailable) {
-        val requester = menuReturnFocus
-        if (requester != null && !menuOrDialogOpen && !busy && !refreshingControls) {
-            androidx.compose.runtime.withFrameNanos { }
-            val target = when {
-                detail !is TypedAnswer.Ok -> backFocus
-                requester === playFocus && !playAvailable -> optionsFocus
-                else -> requester
-            }
-            val coordinates = when (target) {
-                playFocus -> playCoordinates
-                runWithFocus -> runWithCoordinates
-                optionsFocus -> optionsCoordinates
-                else -> null
-            }
-            if (target !== backFocus && coordinates.visibleMenuAnchor() == null) {
-                detailPageState.scrollToItem(pagePositions.actions)
-            } else if (target === backFocus) {
-                detailPageState.scrollToItem(0)
-            }
-            requestFocusWhenAttached(target, "Game page action")
-            menuReturnFocus = null
-        }
-    }
-    var backFocused by remember(id) { mutableStateOf(false) }
-    var backWasFocused by remember(id) { mutableStateOf(false) }
-    var playFocused by remember(id) { mutableStateOf(false) }
-    var initialFocusResolved by remember(id) { mutableStateOf(false) }
-    val readyToFocusPlay = detail is TypedAnswer.Ok && primary.action == GameAction.PLAY && playAvailable
-    LaunchedEffect(id, readyToFocusPlay, backWasFocused, backFocused) {
-        if (readyToFocusPlay && backWasFocused && !initialFocusResolved) {
-            initialFocusResolved = true
-            if (backFocused && !menuOrDialogOpen && menuReturnFocus == null) {
-                requestFocusWhenAttached(playFocus, "Game page Play")
-            }
-        }
-    }
     fun retryGameControls() {
         if (busy || refreshingControls) return
         refreshingControls = true
@@ -2551,8 +2516,8 @@ private fun GamePage(
         }
     }
     if (keyboardSmoke != null) {
-        LaunchedEffect(id, readyToFocusPlay, playFocused) {
-            if (readyToFocusPlay && playFocused) uiLog("ui: focused game detail Play id=$id")
+        LaunchedEffect(id, readyToFocusPlay, pageFocus.primaryFocused) {
+            if (readyToFocusPlay && pageFocus.primaryFocused) uiLog("ui: focused game detail Play id=$id")
         }
     }
     val game = (detail as? TypedAnswer.Ok)?.value?.fields
@@ -2580,10 +2545,7 @@ private fun GamePage(
         leadingControl = {
             TextButton(
                 onClick = onBack,
-                modifier = Modifier.focusRequester(backFocus).onFocusChanged {
-                    backFocused = it.isFocused
-                    if (it.isFocused) backWasFocused = true
-                },
+                modifier = pageFocus.backModifier,
             ) { Text(backLabel) }
         },
         hero = {
@@ -2652,12 +2614,10 @@ private fun GamePage(
                 strip = listOfNotNull(primary.runnerName?.let { StripFact("Runs with", it) }),
                 portrait = LocalShellWindow.current.portrait,
                 secondaryEnabled = !busy,
-                primaryModifier = Modifier.focusRequester(playFocus).onFocusChanged { playFocused = it.isFocused },
-                runWithModifier = Modifier.focusRequester(runWithFocus)
-                    .onGloballyPositioned { runWithCoordinates = it },
-                optionsModifier = Modifier.focusRequester(optionsFocus)
-                    .onGloballyPositioned { optionsCoordinates = it },
-                onPlayPlaced = { playCoordinates = it },
+                primaryModifier = pageFocus.primaryModifier,
+                runWithModifier = pageFocus.runWithModifier,
+                optionsModifier = pageFocus.optionsModifier,
+                onPlayPlaced = pageFocus::placePrimary,
                 onPress = { pageActions?.press(it) },
             )
             val playState = play
@@ -3093,11 +3053,10 @@ private fun GamePage(
             }
         }
     }
-    LaunchedEffect(id) { requestFocusWhenAttached(backFocus, "Game page Back") }
     launchFailure?.let { message ->
         val dismiss = {
             launchFailure = null
-            menuReturnFocus = playFocus
+            pageFocus.restoreTo(PageButton.PRIMARY)
         }
         val window = LocalShellWindow.current
         val actions = buildList {
@@ -3120,7 +3079,7 @@ private fun GamePage(
     }
     if (showChoices) {
         PythiaRunWithMenu(
-            anchor = runWithCoordinates.visibleMenuAnchor(),
+            anchor = pageFocus.runWithCoordinates.visibleMenuAnchor(),
             choices = choices,
             result = launchChoiceResult,
             busy = busy,
@@ -3128,7 +3087,7 @@ private fun GamePage(
             save = ::saveLaunchChoice,
             onDismiss = {
                 showChoices = false
-                menuReturnFocus = runWithFocus
+                pageFocus.restoreTo(PageButton.RUN_WITH)
             },
         )
     }
@@ -3136,7 +3095,7 @@ private fun GamePage(
         val game = (detail as? TypedAnswer.Ok)?.value?.fields
         val dismiss = {
             gameOptionsOpen = false
-            if (returnToOptionsButton) menuReturnFocus = optionsFocus
+            if (returnToOptionsButton) pageFocus.restoreTo(PageButton.OPTIONS)
         }
         if (game == null) {
             LaunchedEffect(Unit) { dismiss() }
@@ -3156,7 +3115,7 @@ private fun GamePage(
                     removeTitle = game.title
                 },
             )
-            val anchor = optionsCoordinates.visibleMenuAnchor()
+            val anchor = pageFocus.optionsCoordinates.visibleMenuAnchor()
             val window = LocalShellWindow.current
             if (anchor != null) {
                 PythiaMenuPopup(onDismiss = dismiss, anchor = anchor) {
