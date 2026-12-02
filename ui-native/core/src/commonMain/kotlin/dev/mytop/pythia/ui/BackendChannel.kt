@@ -121,15 +121,20 @@ class BackendChannel internal constructor(
         }
         try {
             val bytes = Framing.encode(frame)
-            writeLock.withLock { withContext(blockingDispatcher) { stream.write(bytes) } }
+            writeLock.withLock {
+                lock.withLock { closedReason }?.let { return Answer.Error(it, code = "closed", slot = method) }
+                try {
+                    withContext(blockingDispatcher) { stream.write(bytes) }
+                } catch (e: StreamException) {
+                    val reason = e.message ?: "The connection to Pythia broke while sending a request."
+                    withContext(NonCancellable) { fail(reason) }
+                    return Answer.Error(reason, code = "closed", slot = method)
+                }
+            }
             return withTimeoutOrNull(timeoutMs) { deferred.await() }
                 ?: Answer.Error("Pythia did not answer $method in ${timeoutMs / 1000} seconds.", code = "timeout", slot = method)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: StreamException) {
-            val reason = e.message ?: "The connection to Pythia broke while sending a request."
-            withContext(NonCancellable) { fail(reason) }
-            return Answer.Error(reason, code = "closed", slot = method)
         } catch (e: Exception) {
             return Answer.Error(e.message ?: "The call to Pythia failed.", code = "closed", slot = method)
         } finally {
