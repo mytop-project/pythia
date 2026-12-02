@@ -1911,6 +1911,9 @@ private fun GamePage(
     val configuredRunners = (detail as? TypedAnswer.Ok)?.value?.fields?.runners.orEmpty()
     val primary = primaryAction(play, configuredRunners)
     val alreadyRunning = observedRunning || runningQuittable != null
+    LaunchedEffect(play, primary.canChooseLaunch) {
+        if (play is Answer.Ok && !primary.canChooseLaunch && showChoices) showChoices = false
+    }
     fun canLaunch() = !busy && !refreshingControls && runningStatusError == null && !alreadyRunning && launchStatusChecks == 0 && primary.enabled
     fun launchGame(game: GameFields, shortcutOrigin: Rect? = null) {
         if (!canLaunch()) return
@@ -2179,7 +2182,7 @@ private fun GamePage(
                                 pressable = playAvailable,
                             ),
                             favourite = game.favourite,
-                            buttons = pageButtons(hasEditMetadata = false, hasRunWith = true),
+                            buttons = pageButtons(hasEditMetadata = false, hasRunWith = primary.canChooseLaunch),
                             selectedButton = null,
                             useComposeFocus = true,
                             strip = listOfNotNull(primary.runnerName?.let { StripFact("Runs with", it) }),

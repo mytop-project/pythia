@@ -11,6 +11,7 @@ data class PrimaryAction(
     val reason: String?,
     val retryable: Boolean = false,
     val runnerName: String? = null,
+    val canChooseLaunch: Boolean = false,
 ) {
     val label: String get() = action.label
 }
@@ -42,7 +43,11 @@ fun primaryAction(answer: Answer?, configuredRunners: List<String> = emptyList()
             else -> null
         }
     } else null
-    return PrimaryAction(action, enabled, (primary["reason"] as? JsonPrimitive)?.contentOrNull, runnerName = runnerName)
+    return PrimaryAction(
+        action, enabled, (primary["reason"] as? JsonPrimitive)?.contentOrNull,
+        runnerName = runnerName,
+        canChooseLaunch = action == GameAction.PLAY && (primary["choose"] as? JsonPrimitive)?.booleanOrNull == true,
+    )
 }
 
 data class LaunchOption(val exe: String, val via: String)
