@@ -68,6 +68,7 @@ import dev.droidtop.lib.ui.format.ValueFormat
 import dev.droidtop.shell.gamepad.EsDeHelpRowSlot
 import dev.droidtop.shell.gamepad.esDeHelpRowOwner
 import dev.droidtop.shell.gamepad.GamingDetailSurface
+import dev.droidtop.shell.gamepad.blockGamingPageInput
 import dev.droidtop.shell.gamepad.Corners
 import dev.droidtop.shell.gamepad.GamingLaunchFailure
 import dev.droidtop.shell.gamepad.ActionRow
@@ -1278,6 +1279,7 @@ internal fun LibraryScreen(
                                                     onStepSystem = { ownsLibraryFocus() && stepSystem(it) },
                                                     focusOnOpen = !transition.outgoing && (hasHomeGroup() || list.element == null),
                                                     focusRevision = list.focusRevision,
+                                                    modifier = Modifier.blockGamingPageInput(transition.outgoing),
                                                 )
                                             }
                                         } else {
