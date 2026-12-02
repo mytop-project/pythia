@@ -42,6 +42,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -62,6 +63,7 @@ import dev.droidtop.shell.gamepad.esDeHelpRowOwner
 import dev.droidtop.shell.gamepad.GamingDetailSurface
 import dev.droidtop.shell.gamepad.Corners
 import dev.droidtop.shell.gamepad.GamingLaunchFailure
+import dev.droidtop.shell.gamepad.AnchorRect
 import dev.droidtop.shell.gamepad.GamingActionSheet
 import dev.droidtop.shell.gamepad.GamingConfirmation
 import dev.droidtop.shell.gamepad.GamingMenuPanel
@@ -140,6 +142,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.*
 import kotlin.math.roundToLong
+import kotlin.math.roundToInt
 
 private enum class LibrarySort(val label: String, val natural: String, val reverse: String) {
     Title("Title", "A–Z", "Z–A"),
@@ -1638,6 +1641,7 @@ private fun GamePage(
     onActivity: () -> Unit,
     onFindBackups: (String, Set<String>) -> Unit,
 ) {
+    var optionsCoordinates by remember(id) { mutableStateOf<LayoutCoordinates?>(null) }
     var playCoordinates by remember(id) { mutableStateOf<LayoutCoordinates?>(null) }
     var detail by remember(id) { mutableStateOf<TypedAnswer<GetGameDetailResult>?>(null) }
     var lastLoadedTitle by remember(id) { mutableStateOf<String?>(null) }
@@ -2100,7 +2104,8 @@ private fun GamePage(
                             secondaryEnabled = !busy,
                             primaryModifier = Modifier.focusRequester(playFocus),
                             runWithModifier = Modifier.focusRequester(runWithFocus),
-                            optionsModifier = Modifier.focusRequester(optionsFocus),
+                            optionsModifier = Modifier.focusRequester(optionsFocus)
+                                .onGloballyPositioned { optionsCoordinates = it },
                             onPlayPlaced = { playCoordinates = it },
                             onPress = { pageActions?.press(it) },
                             runWithMenu = {
@@ -2526,26 +2531,35 @@ private fun GamePage(
         if (game == null) {
             LaunchedEffect(Unit) { dismiss() }
         } else {
-            val window = LocalShellWindow.current
-            Dialog(onDismissRequest = dismiss) {
-                GamingActionSheet(
-                    title = "Game options",
-                    actions = listOf(
-                        "Open in game manager…" to { choosingManager = true },
-                        "Engine compatibility…" to { showingCompatibility = true },
-                        "Remove from library…" to {
-                            removeError = null
-                            removeTitle = game.title
+            val actions = listOf(
+                "Open in game manager…" to { choosingManager = true },
+                "Engine compatibility…" to { showingCompatibility = true },
+                "Remove from library…" to {
+                    removeError = null
+                    removeTitle = game.title
+                },
+            )
+            val anchor = optionsCoordinates?.takeIf { it.isAttached }?.boundsInWindow()
+                ?.takeIf { it.width > 0f && it.height > 0f }?.let {
+                    AnchorRect(it.left.roundToInt(), it.top.roundToInt(), it.right.roundToInt(), it.bottom.roundToInt())
+                }
+            if (anchor != null) {
+                PythiaAnchoredMenu("Game options", dismiss, actions, anchor = anchor)
+            } else {
+                val window = LocalShellWindow.current
+                Dialog(onDismissRequest = dismiss) {
+                    GamingActionSheet(
+                        title = "Game options",
+                        actions = actions.map { (label, action) ->
+                            label to {
+                                dismiss()
+                                action()
+                            }
                         },
-                    ).map { (label, action) ->
-                        label to {
-                            dismiss()
-                            action()
-                        }
-                    },
-                    onDismiss = dismiss,
-                    modifier = Modifier.width(window.panelWidth(480.dp)),
-                )
+                        onDismiss = dismiss,
+                        modifier = Modifier.width(window.panelWidth(480.dp)),
+                    )
+                }
             }
         }
     }

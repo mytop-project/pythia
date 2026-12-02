@@ -40,12 +40,13 @@ internal fun PythiaAnchoredMenu(
     actions: List<Pair<String, () -> Unit>>,
     dismissOnSelect: Boolean = true,
     currentAction: Int? = null,
+    anchor: AnchorRect? = null,
     summary: @Composable () -> Unit = {},
 ) {
     val window = LocalShellWindow.current
     val margin = with(LocalDensity.current) { window.edgePadding.roundToPx() }
     val gap = with(LocalDensity.current) { GamingAnchoredMenuSize.gap.roundToPx() }
-    val placement = remember(margin, gap) {
+    val placement = remember(margin, gap, anchor) {
         object : PopupPositionProvider {
             override fun calculatePosition(
                 anchorBounds: IntRect,
@@ -53,7 +54,7 @@ internal fun PythiaAnchoredMenu(
                 layoutDirection: LayoutDirection,
                 popupContentSize: IntSize,
             ): IntOffset = anchoredMenuPosition(
-                AnchorRect(anchorBounds.left, anchorBounds.top, anchorBounds.right, anchorBounds.bottom),
+                anchor ?: AnchorRect(anchorBounds.left, anchorBounds.top, anchorBounds.right, anchorBounds.bottom),
                 popupContentSize.width,
                 popupContentSize.height,
                 windowSize.width,
