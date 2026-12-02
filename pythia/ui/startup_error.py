@@ -4,6 +4,7 @@ import os
 import shutil
 import subprocess
 import sys
+from html import escape
 from pathlib import Path
 
 from pythia.util.log import logger
@@ -107,6 +108,10 @@ def report_startup_error(message: str, *, background: bool) -> None:
         return
     if zenity := shutil.which("zenity", path=environment.get("PATH")):
         dialog = [zenity, "--error", "--no-markup", f"--title={title}", f"--text={message}"]
+    elif kdialog := shutil.which("kdialog", path=environment.get("PATH")):
+        # KDialog accepts rich text. Escape executable paths and OS error text first.
+        text = "<qt>" + escape(message).replace("\n", "<br>") + "</qt>"
+        dialog = [kdialog, "--title", title, "--error", text]
     else:
         return
     try:
