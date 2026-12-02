@@ -20,7 +20,10 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.droidtop.lib.ui.contract.Answer
-import dev.droidtop.shell.gamepad.ShellProgressBar
+import dev.droidtop.shell.gamepad.GamingJobProgress
+import dev.droidtop.shell.gamepad.GamingRowTitle
+import dev.droidtop.shell.gamepad.gamingMenuRowFrame
+import androidx.compose.foundation.layout.padding
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 
@@ -101,9 +104,9 @@ internal fun DownloadsPage(
         if (!quickMenuJobs.isNullOrEmpty()) {
             item { Text("Running jobs", style = MaterialTheme.typography.titleMedium) }
             items(quickMenuJobs) { job ->
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(job.pythiaJobTitle())
-                    ShellProgressBar(job.pythiaJobFraction(), Modifier.fillMaxWidth())
+                Column(Modifier.gamingMenuRowFrame(selected = false).padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    GamingRowTitle(job.pythiaJobTitle())
+                    GamingJobProgress(job.pythiaJobFraction())
                 }
             }
             item { TextButton(onClick = onActivity) { Text("View activity") } }
