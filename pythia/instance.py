@@ -143,7 +143,14 @@ class Instance:
                     try:
                         probe.connect(str(path))
                     except ConnectionRefusedError:
-                        path.unlink(missing_ok=True)
+                        try:
+                            current = path.lstat()
+                        except FileNotFoundError:
+                            pass
+                        else:
+                            if not os.path.samestat(entry, current):
+                                return False
+                            path.unlink(missing_ok=True)
                     except FileNotFoundError:
                         pass
                     else:
