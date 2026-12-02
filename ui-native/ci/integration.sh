@@ -49,6 +49,9 @@ stop_server() {
 trap stop_server EXIT
 
 if [ "$(uname -s)" = Linux ]; then
+  echo "== Shared ES-DE theme reader"
+  theme="$ROOT/ui-native/vendor/mytop-ui/gaming-ui/src/main/assets/themes/decaffe-es-de/theme.xml"
+  "$BIN" --probe-theme "$theme" | tee "$OUT/theme-probe.txt"
   echo "== Backend launch and running-state check"
   (
     launch_data=$(mktemp -d "$TMP/pythia-launch.XXXXXX")

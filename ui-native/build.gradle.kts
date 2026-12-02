@@ -50,6 +50,7 @@ kotlin {
                 implementation("dev.brahmkshatriya.compose.foundation:foundation:$composeNativeVersion")
                 implementation("dev.brahmkshatriya.compose.material3:material3:$composeNativeVersion")
                 implementation("dev.brahmkshatriya.compose.desktop:desktop-native:$composeNativeVersion")
+                implementation("io.github.pdvrieze.xmlutil:core:1.0.2")
             }
         }
     }
