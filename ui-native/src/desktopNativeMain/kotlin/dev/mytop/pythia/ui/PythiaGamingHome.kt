@@ -410,20 +410,17 @@ private fun homeFeed(cards: List<Card>, systemNames: Map<String, String>): Pythi
     fun playedAt(card: Card): Long? =
         card.lastPlayed?.let { Instant.fromEpochSeconds(it).toEpochMilliseconds() }
 
-    fun addedAt(card: Card): Long? =
-        card.added?.let { date -> runCatching { Instant.parse(date).toEpochMilliseconds() }.getOrNull() }
-
     val now = Clock.System.now().toEpochMilliseconds()
-    val recent = rankRecentGames(cards, cards, now, Card::title, lastPlayed = ::playedAt, addedAt = ::addedAt)
+    val recent = rankRecentGames(cards, cards, now, Card::title, lastPlayed = ::playedAt, addedAt = Card::addedAtMillis)
     val mostPlayed = rankMostPlayed(cards, Card::title, Card::lastPlayed, Card::playcount)
     val updates = cards.filter { it.hasUpdate }.map { game ->
-        (playedAt(game) ?: addedAt(game)) to PythiaHomeNews(
+        (playedAt(game) ?: game.addedAtMillis()) to PythiaHomeNews(
             GamingHomeStripCard("update:${game.id}", game.title, "Update available"),
             gameId = game.id,
         )
     }
     val additions = recentHomeAdditions(
-        cards, now, placeOf = { it.systems.firstOrNull(String::isNotBlank) }, addedAt = ::addedAt,
+        cards, now, placeOf = { it.systems.firstOrNull(String::isNotBlank) }, addedAt = Card::addedAtMillis,
     ).map { group ->
         val single = group.entries.singleOrNull()
         val place = group.place?.let { systemNames.systemDisplayName(it) } ?: "PC Games"

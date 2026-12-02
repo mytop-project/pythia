@@ -113,6 +113,7 @@ import dev.droidtop.shell.gamepad.GamingShellFrame
 import dev.droidtop.shell.gamepad.GamingLibraryFacet
 import dev.droidtop.shell.gamepad.GamingLibraryFilters
 import dev.droidtop.shell.gamepad.GamingLibrarySortSheet
+import dev.droidtop.shell.gamepad.query.LibrarySortKey
 import dev.droidtop.shell.gamepad.GamingSortChoice
 import dev.droidtop.shell.gamepad.ShellProgressBar
 import dev.droidtop.shell.gamepad.HelpRowClaim
@@ -199,14 +200,14 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.*
 import kotlin.math.roundToInt
 
-private enum class LibrarySort(val label: String, val natural: String, val reverse: String) {
-    Title("Title", "A–Z", "Z–A"),
-    RecentlyPlayed("Recently played", "Newest first", "Oldest first"),
-    MostPlayed("Most played", "Most first", "Least first"),
-    Playtime("Playtime", "Longest first", "Shortest first");
-
-    fun order(reversed: Boolean): String = if (reversed) reverse else natural
-}
+private val desktopLibrarySorts = listOf(
+    LibrarySortKey.NAME,
+    LibrarySortKey.RECENT,
+    LibrarySortKey.MOST_USED,
+    LibrarySortKey.PLAYTIME,
+    LibrarySortKey.ADDED,
+    LibrarySortKey.YEAR,
+)
 
 /** The native library calls the existing core; it never opens game files or guesses an action's result. */
 @Composable
@@ -342,7 +343,7 @@ internal fun LibraryScreen(
     var loadingCollections by remember(connection, connected) { mutableStateOf(true) }
     var collectionRefresh by remember(connection) { mutableIntStateOf(0) }
     var managingCollections by remember(connection, connected) { mutableStateOf(false) }
-    var sort by remember { mutableStateOf(LibrarySort.Title) }
+    var sort by remember { mutableStateOf(LibrarySortKey.NAME) }
     var sortReversed by remember { mutableStateOf(false) }
     var filteringLibrary by remember { mutableStateOf(false) }
     var libraryOptionsOpen by remember(page, selected) { mutableStateOf(false) }
@@ -718,16 +719,24 @@ internal fun LibraryScreen(
         }
         fun inOrder(order: Comparator<Card>) = if (sortReversed) order.reversed() else order
         filtered.sortedWith(when (sort) {
-            LibrarySort.Title -> inOrder(byTitle)
-            LibrarySort.RecentlyPlayed -> gamingLibrarySort(
+            LibrarySortKey.NAME -> inOrder(byTitle)
+            LibrarySortKey.RECENT -> gamingLibrarySort(
                 byTitle, inOrder(compareByDescending<Card> { it.lastPlayed }),
             ) { it.lastPlayed != null }
-            LibrarySort.MostPlayed -> gamingLibrarySort(
+            LibrarySortKey.MOST_USED -> gamingLibrarySort(
                 byTitle, inOrder(compareByDescending<Card> { it.playcount }),
             ) { it.playcount > 0 }
-            LibrarySort.Playtime -> gamingLibrarySort(
+            LibrarySortKey.PLAYTIME -> gamingLibrarySort(
                 byTitle, inOrder(compareByDescending<Card> { it.playtimeHours }),
             ) { it.playtimeHours.isFinite() && it.playtimeHours > 0 }
+            LibrarySortKey.ADDED -> {
+                val added = filtered.associate { it.id to it.addedAtMillis() }
+                gamingLibrarySort(byTitle, inOrder(compareByDescending<Card> { added[it.id] })) { added[it.id] != null }
+            }
+            LibrarySortKey.YEAR -> gamingLibrarySort(
+                byTitle, inOrder(compareBy<Card> { it.year }),
+            ) { it.year != null }
+            else -> byTitle
         })
     }
     val systemAppearance by key(themeSource, themeGroup, themeSystemName) {
@@ -1950,10 +1959,12 @@ internal fun LibraryScreen(
         }
         Dialog(onDismissRequest = dismissSort) {
             GamingLibrarySortSheet(
-                choices = LibrarySort.entries.map { choice -> GamingSortChoice(choice.label, choice.order(choice == sort && sortReversed)) },
-                current = sort.ordinal,
+                choices = desktopLibrarySorts.map { choice ->
+                    GamingSortChoice(choice.label, choice.orderLabel(choice == sort && sortReversed))
+                },
+                current = desktopLibrarySorts.indexOf(sort),
                 onChoose = { index ->
-                    val next = LibrarySort.entries[index]
+                    val next = desktopLibrarySorts[index]
                     sortReversed = next == sort && !sortReversed
                     sort = next
                 },
