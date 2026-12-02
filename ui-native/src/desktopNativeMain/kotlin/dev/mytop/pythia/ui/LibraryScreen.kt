@@ -658,6 +658,8 @@ internal fun LibraryScreen(
             }
         }
     }
+    // Keep the in-flight quit when the Quick Menu closes and reopens.
+    val runningGameActions = remember(connection, libraryScope) { PythiaRunningGameActions(connection, libraryScope) }
     var quickQuitAccepted by remember(connection) { mutableStateOf<String?>(null) }
     if (keyboardSmoke != null) {
         LaunchedEffect(quickQuitAccepted, runningGames) {
@@ -1728,7 +1730,6 @@ internal fun LibraryScreen(
             }
         }
         if (connected && menus.quickOpen) {
-            val runningGameActions = remember(connection) { PythiaRunningGameActions(connection, libraryScope) }
             val activeJobs = rememberPythiaActiveJobs(connection)
             PythiaQuickMenu(
                 onDismiss = { menus.quickOpen = false },
