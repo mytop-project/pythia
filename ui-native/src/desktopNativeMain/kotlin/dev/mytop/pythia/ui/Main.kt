@@ -21,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -32,6 +33,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import dev.droidtop.library.theme.EsDeTheme
+import dev.droidtop.library.theme.mapEsDeGamingPalette
 import dev.droidtop.lib.ui.contract.Answer
 import dev.droidtop.lib.ui.format.ValueFormat
 import dev.droidtop.lib.ui.tokens.ThemePalette
@@ -45,6 +48,7 @@ import dev.mytop.pythia.ui.backend.GetGamesResult
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -64,6 +68,7 @@ fun main(args: Array<String>) {
     }
     if ("--probe" in args) exitProcess(probe())
     if ("--watch" in args) exitProcess(watch())
+    val themeFile = args.indexOf("--theme-file").takeIf { it >= 0 }?.let { args.getOrNull(it + 1) }
     val smoke = "--smoke" in args
     var smokePassed = false
     application {
@@ -97,13 +102,25 @@ fun main(args: Array<String>) {
         ) {
             val diagnostics = "--diagnostics" in args
             val lightAppearance = !diagnostics && !isSystemInDarkTheme()
-            val palette = defaultGamingPalette(lightAppearance)
             if (diagnostics) {
-                GamingModeTheme(palette) { PythiaScreen(connection) }
+                GamingModeTheme(defaultGamingPalette(lightAppearance)) { PythiaScreen(connection) }
             } else {
                 var controllerLabels by remember { mutableStateOf<Map<GamepadAction, String>?>(null) }
                 PythiaController { controllerLabels = it }
                 BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val ratio = (maxWidth.value / maxHeight.value).takeIf { it.isFinite() && it > 0f }
+                    val theme by produceState<EsDeTheme?>(null, themeFile, ratio) {
+                        value = themeFile?.let { path ->
+                            withContext(blockingDispatcher) {
+                                runCatching { readPythiaTheme(path, ratio) }
+                                    .onFailure { uiLog("theme: ${it.message}") }
+                                    .getOrNull()
+                            }
+                        }
+                    }
+                    val palette = remember(theme, lightAppearance) {
+                        mapEsDeGamingPalette(theme, lightAppearance.takeIf { theme == null })
+                    }
                     val geometry = ShellWindow(maxWidth.value.toInt(), maxHeight.value.toInt(), padPresent = controllerLabels != null)
                     CompositionLocalProvider(LocalPythiaControllerLabels provides controllerLabels) {
                         GamingMode(
