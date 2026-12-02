@@ -159,6 +159,7 @@ import dev.droidtop.shell.gamepad.pc.rememberGamingPageFocus
 import dev.droidtop.shell.gamepad.pc.GamingGamePageLayout
 import dev.droidtop.shell.gamepad.pc.GamingPageActions
 import dev.droidtop.shell.gamepad.pc.gamePageHints
+import dev.droidtop.shell.gamepad.pc.gamingVersionUpdateFact
 import dev.droidtop.shell.gamepad.pc.gamingVersionPreferenceFacts
 import dev.droidtop.shell.gamepad.pc.gamingOverviewFacts
 import dev.droidtop.shell.gamepad.input.activeHintPairs
@@ -2344,6 +2345,17 @@ private fun GamePage(
         folderVocabulary = null
         folderVocabulary = connection.call { getFolderVocabulary() }
     }
+    fun openVersionUpdate(thread: Long) {
+        if (updateLinkBusy) return
+        updateLinkBusy = true
+        updateLinkError = null
+        scope.launch {
+            try {
+                val outcome = connection.call { openUrl("https://f95zone.to/threads/$thread/") }
+                if (outcome !is Answer.Ok) updateLinkError = outcome
+            } finally { updateLinkBusy = false }
+        }
+    }
     fun chooseVersion(version: String) {
         busy = true
         versionResult = null
@@ -2798,22 +2810,14 @@ private fun GamePage(
                                         ?: linkedThreads.filter { it.platform == "f95" }.map { it.id }.distinct().singleOrNull())
                                         ?.toLongOrNull()?.takeIf { it > 0 }
                                 } else null
-                                Column {
-                                    Text(if (version.isBlank()) "A newer version was reported" else "Version $version")
-                                    source?.let { Text("Reported by ${if (f95Update) "F95Zone" else it}", style = MaterialTheme.typography.bodySmall) }
-                                    folder?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                                    if (thread != null) TextButton(enabled = !updateLinkBusy, onClick = open@{
-                                        if (updateLinkBusy) return@open
-                                        updateLinkBusy = true
-                                        updateLinkError = null
-                                        scope.launch {
-                                            try {
-                                                val outcome = connection.call { openUrl("https://f95zone.to/threads/$thread/") }
-                                                if (outcome !is Answer.Ok) updateLinkError = outcome
-                                            } finally { updateLinkBusy = false }
-                                        }
-                                    }) { Text("Open F95Zone thread") }
-                                }
+                                val fact = gamingVersionUpdateFact(
+                                    version = version,
+                                    source = if (f95Update) "F95Zone" else source,
+                                    folder = folder,
+                                    actionLabel = thread?.let { "Open F95Zone thread" },
+                                    onOpen = thread?.takeUnless { updateLinkBusy }?.let { { openVersionUpdate(it) } },
+                                )
+                                GamingDetailFactRow(fact, onSelect = fact.onActivate, useComposeFocus = true)
                             }
                         }
                         if (game.versions.isEmpty() && localFolders.isEmpty() && game.availableUpdates.isEmpty()) {
