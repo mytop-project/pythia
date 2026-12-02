@@ -1771,26 +1771,23 @@ private fun PythiaLibraryBackdropPass(
 ) {
     val draw: @Composable (ThemedBackdropSnapshot, EsDeTransitionContext?) -> Unit = { view, transition ->
         val layers = remember(view.layers, pass) { view.layers.filter { it.pass == pass } }
-        if (transition?.running == true) {
-            layers.forEach { layer ->
-                val motion = layer.element.motionIn(transition)
-                if (motion != EsDeLayerMotion.HIDDEN) {
-                    val position = if (motion == EsDeLayerMotion.STATIONARY) {
-                        Modifier.graphicsLayer { translationY = -transition.displacement * size.height }
-                    } else Modifier
-                    key(layer.element.key) {
-                        PythiaThemeBackdrop(
-                            listOf(layer), geometry.widthDp.dp, geometry.heightDp.dp,
-                            connection, view.games, menuOpen, view.system, position, gameMetadata = view.metadata,
-                        )
+        if (layers.isNotEmpty()) {
+            Box(Modifier.fillMaxSize()) {
+                layers.forEach { layer ->
+                    val motion = layer.element.motionIn(transition)
+                    if (motion != EsDeLayerMotion.HIDDEN) {
+                        val position = if (motion == EsDeLayerMotion.STATIONARY && transition != null) {
+                            Modifier.graphicsLayer { translationY = -transition.displacement * size.height }
+                        } else Modifier
+                        key(layer.element.key) {
+                            PythiaThemeBackdrop(
+                                listOf(layer), geometry.widthDp.dp, geometry.heightDp.dp,
+                                connection, view.games, menuOpen, view.system, position, gameMetadata = view.metadata,
+                            )
+                        }
                     }
                 }
             }
-        } else if (layers.isNotEmpty()) {
-            PythiaThemeBackdrop(
-                layers, geometry.widthDp.dp, geometry.heightDp.dp,
-                connection, view.games, menuOpen, view.system, gameMetadata = view.metadata,
-            )
         }
     }
     if (animate) {
