@@ -291,7 +291,12 @@ private fun decodeThemeSvg(bytes: ByteArray, maxSide: Int): ImageBitmap? {
     }
 }
 
-internal data class ThemeGameMetadata(val gameId: String, val values: Map<String, String>, val rating: Float?)
+internal data class ThemeGameMetadata(
+    val gameId: String,
+    val values: Map<String, String>,
+    val rating: Float?,
+    val releaseYear: Int?,
+)
 
 @Composable
 internal fun PythiaThemeBackdrop(
@@ -322,7 +327,11 @@ internal fun PythiaThemeBackdrop(
                 val epochSeconds = if (element.strOrNull("metadata") == "lastplayed") {
                     game?.lastPlayed ?: 0L
                 } else 0L
-                EsDeThemedDateTime(element, width, height, epochSeconds, font, ::formatPythiaEsDeDate)
+                EsDeThemedDateTime(
+                    element, width, height, epochSeconds, font,
+                    releaseYear = gameMetadata?.takeIf { it.gameId == game?.id }?.releaseYear,
+                    formatDate = ::formatPythiaEsDeDate,
+                )
                 return@forEach
             }
             if (element.type == "badges") {

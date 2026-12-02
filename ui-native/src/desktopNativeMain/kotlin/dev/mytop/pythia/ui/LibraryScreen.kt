@@ -864,8 +864,13 @@ internal fun LibraryScreen(
         val detailedThemeFields = setOf("description", "developer", "publisher", "genre")
         val readsGameMetadata = remember(themeLayers) {
             themeLayers.any { layer ->
-                layer.element.type == "rating" ||
-                    (layer.element.type == "text" && layer.element.strOrNull("metadata") in detailedThemeFields)
+                val metadata = layer.element.strOrNull("metadata")
+                when (layer.element.type) {
+                    "rating" -> true
+                    "text" -> metadata in detailedThemeFields
+                    "datetime" -> metadata == "releasedate"
+                    else -> false
+                }
             }
         }
         val metadataGameId = themeGameId?.takeIf { selected == null && readsGameMetadata }
@@ -885,6 +890,7 @@ internal fun LibraryScreen(
                     "genre" to fields.genre.catalogText(),
                 ).filterValues(String::isNotBlank),
                 rating = fields.rating.catalogText().toFloatOrNull()?.takeIf { it in 0f..1f },
+                releaseYear = fields.year?.toString()?.toIntOrNull(),
             )
         }
         val librarySelectors = remember(libraryTheme) { libraryTheme?.gameSelectorSpecs().orEmpty() }
