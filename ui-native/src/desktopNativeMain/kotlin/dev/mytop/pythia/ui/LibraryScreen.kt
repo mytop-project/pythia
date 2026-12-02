@@ -574,14 +574,6 @@ internal fun LibraryScreen(
     fun openQuickDownloads() = openQuickMenuAt(QuickSection.DOWNLOADS)
     val shoulderStrips = remember { ShoulderStripRegistry() }
     val shellMenus = ShellMenus(::openLeftMenu, ::openQuickMenu)
-    LaunchedEffect(shellMenuOpen) {
-        if (shellMenuOpen) return@LaunchedEffect
-        val returnPage = menuReturnPage ?: return@LaunchedEffect
-        menuReturnPage = null
-        if (returnPage == (page to selected) && !(savedPageFocus && pageFocus.restoreFocusedChild())) {
-            requestFocusWhenAttached(menuButtonFocus, "Gaming Mode menu")
-        }
-    }
     fun openDownloads() {
         gamingNav.back()
         page = "Downloads"
@@ -713,10 +705,27 @@ internal fun LibraryScreen(
     val libraryTheme = (systemAppearance?.view ?: themeViews["gamelist"])?.takeIf { it.elements.isNotEmpty() }
     val libraryPrimary = libraryTheme?.primaryListElement()
     fun openLibraryOptions() {
-        if (libraryTheme != null) libraryOptionsOpen = true else filteringLibrary = true
+        if (libraryTheme != null) {
+            saveMenuReturn()
+            libraryOptionsOpen = true
+        } else filteringLibrary = true
     }
 
     val windowFocused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(shellMenuOpen, windowFocused, page, selected, filteringLibrary, sortingLibrary) {
+        val returnPage = menuReturnPage ?: return@LaunchedEffect
+        if (returnPage != (page to selected) || filteringLibrary || sortingLibrary) {
+            menuReturnPage = null
+            return@LaunchedEffect
+        }
+        if (shellMenuOpen || !windowFocused) return@LaunchedEffect
+        // Let the closing panel release focus before restoring the page's saved child.
+        withFrameNanos { }
+        if (!(savedPageFocus && pageFocus.restoreFocusedChild())) {
+            requestFocusWhenAttached(menuButtonFocus, "Gaming Mode menu")
+        }
+        menuReturnPage = null
+    }
     val idleTimer = remember { GamingIdleTimer() }
     var screensaverShowing by remember { mutableStateOf(false) }
     var screensaverSavedFocus by remember { mutableStateOf(false) }
