@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.Dp
 import dev.droidtop.shell.gamepad.pc.CapsuleStatus
 import dev.droidtop.shell.gamepad.pc.GamingCapsuleStatusBadge
 import dev.droidtop.shell.gamepad.pc.GamingPcCapsule
-import dev.droidtop.shell.gamepad.input.GamepadAction
+import dev.droidtop.shell.gamepad.pc.handleGamingLibraryEntryAction
 import dev.droidtop.shell.gamepad.input.onPad
 import dev.mytop.pythia.ui.backend.Card
 
@@ -60,15 +60,11 @@ internal fun PythiaGameCapsule(
         onTap = open,
         onLongPress = open,
         modifier = modifier.onGloballyPositioned { coordinates = it }.onPad { press ->
-            when (press.action) {
-                GamepadAction.A -> open()
-                GamepadAction.X -> {
-                    val play = onPlay ?: return@onPad false
-                    play(coordinates.visibleBoundsInRoot())
-                }
-                else -> return@onPad false
-            }
-            true
+            handleGamingLibraryEntryAction(
+                press.action,
+                onOpen = open,
+                onPlay = onPlay?.let { play -> { play(coordinates.visibleBoundsInRoot()) } },
+            )
         }.semantics {
             onClick {
                 open()
