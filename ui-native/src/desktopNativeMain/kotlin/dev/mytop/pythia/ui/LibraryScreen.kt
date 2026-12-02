@@ -68,6 +68,9 @@ import dev.droidtop.shell.gamepad.GamingRowSubtitle
 import dev.droidtop.shell.gamepad.GamingRowTitle
 import dev.droidtop.shell.gamepad.gamingMetadataFacts
 import dev.droidtop.shell.gamepad.GamingShellFrame
+import dev.droidtop.shell.gamepad.GamingLibrarySortChoices
+import dev.droidtop.shell.gamepad.GamingSortChoice
+import dev.droidtop.shell.gamepad.GamingMenuPanel
 import dev.droidtop.shell.gamepad.ShellProgressBar
 import dev.droidtop.shell.gamepad.HelpRowClaim
 import dev.droidtop.shell.gamepad.HelpRowOwner
@@ -124,11 +127,13 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.*
 import kotlin.math.roundToLong
 
-private enum class LibrarySort(val label: String) {
-    Title("Title"),
-    RecentlyPlayed("Recently played"),
-    MostPlayed("Most played"),
-    Playtime("Playtime"),
+private enum class LibrarySort(val label: String, val natural: String, val reverse: String) {
+    Title("Title", "A–Z", "Z–A"),
+    RecentlyPlayed("Recently played", "Newest first", "Oldest first"),
+    MostPlayed("Most played", "Most first", "Least first"),
+    Playtime("Playtime", "Longest first", "Shortest first");
+
+    fun order(reversed: Boolean): String = if (reversed) reverse else natural
 }
 
 /** The native library calls the existing core; it never opens game files or guesses an action's result. */
@@ -203,6 +208,20 @@ internal fun LibraryScreen(
     var collectionRefresh by remember(connection) { mutableIntStateOf(0) }
     var managingCollections by remember(connection, connected) { mutableStateOf(false) }
     var sort by remember { mutableStateOf(LibrarySort.Title) }
+    var sortReversed by remember { mutableStateOf(false) }
+    var sortingLibrary by remember { mutableStateOf(false) }
+    var restoreSortFocus by remember { mutableStateOf(false) }
+    val sortFocus = remember { FocusRequester() }
+    fun closeSort() {
+        sortingLibrary = false
+        restoreSortFocus = true
+    }
+    LaunchedEffect(restoreSortFocus) {
+        if (restoreSortFocus) {
+            requestFocusWhenAttached(sortFocus, "Library sort")
+            restoreSortFocus = false
+        }
+    }
     var cardSize by remember(connection) { mutableStateOf(CardSize.STANDARD) }
     var namesUnderImages by remember(connection) { mutableStateOf(true) }
     var savesCardSize by remember(connection) { mutableStateOf(false) }
@@ -343,7 +362,7 @@ internal fun LibraryScreen(
             }
         }
     }
-    LaunchedEffect(search, installed, favourites, updatesOnly, unidentifiedOnly, sort, systemFilter, platformFilter, storeFilter, runnerFilter, collectionFilter) {
+    LaunchedEffect(search, installed, favourites, updatesOnly, unidentifiedOnly, sort, sortReversed, systemFilter, platformFilter, storeFilter, runnerFilter, collectionFilter) {
         libraryScroll.scrollToItem(0)
     }
     val shellFocusAnchor = remember { FocusRequester() }
@@ -438,7 +457,12 @@ internal fun LibraryScreen(
             GamepadAction.START, GamepadAction.R2 ->
                 return@onPad shellMenus.handle(press.action, quickAvailable = connected)
             GamepadAction.X, GamepadAction.Y -> {
-                if (page != "Library" || selected != null || libraryTheme == null) return@onPad false
+                if (page != "Library" || selected != null) return@onPad false
+                if (libraryTheme == null) {
+                    if (press.action != GamepadAction.Y) return@onPad false
+                    sortingLibrary = true
+                    return@onPad true
+                }
                 val game = libraryCards?.firstOrNull { it.id == focusedLibraryGame } ?: return@onPad false
                 return@onPad themedGameAction(press.action, game)
             }
@@ -562,6 +586,7 @@ internal fun LibraryScreen(
                     add(GamepadAction.Y to "Info")
                     add(GamepadAction.X to "Favorite")
                 } else if (focusedCard?.installed == true) add(GamepadAction.X to "Play now")
+                if (page == "Library" && selected == null && libraryTheme == null) add(GamepadAction.Y to "Sort")
                 add(GamepadAction.R2 to "Quick Menu")
                 if (selected != null) add(GamepadAction.B to "Back")
             }
@@ -570,8 +595,9 @@ internal fun LibraryScreen(
                     GamepadAction.A -> if (focusedCard != null) {
                         openLibraryGame(focusedCard.id, focusedLibraryCoordinates.visibleBoundsInRoot(), playNow = false)
                     }
-                    GamepadAction.Y -> if (focusedCard != null && libraryTheme != null) {
-                        themedGameAction(action, focusedCard)
+                    GamepadAction.Y -> {
+                        if (libraryTheme == null && page == "Library" && selected == null) sortingLibrary = true
+                        else if (focusedCard != null && libraryTheme != null) themedGameAction(action, focusedCard)
                     }
                     GamepadAction.X -> if (focusedCard != null) {
                         if (libraryTheme != null) themedGameAction(action, focusedCard)
@@ -741,13 +767,10 @@ internal fun LibraryScreen(
                                         modifier = Modifier.semantics { this.selected = unidentifiedOnly },
                                         onClick = { unidentifiedOnly = !unidentifiedOnly },
                                     )
-                                    LibraryChoiceMenu(
-                                        title = "Sort by",
-                                        buttonLabel = "Sort by ${sort.label}",
-                                        actions = LibrarySort.entries.map { choice ->
-                                            choice.label to { sort = choice }
-                                        },
-                                        currentAction = sort.ordinal,
+                                    ShellChip(
+                                        "Sort by ${sort.label}",
+                                        modifier = Modifier.focusRequester(sortFocus),
+                                        onClick = { sortingLibrary = true },
                                     )
                                     ShellChip(
                                         "Show names under images",
@@ -839,7 +862,7 @@ internal fun LibraryScreen(
                                             AnswerMessage(it)
                                             TextButton(onClick = refreshCollections) { Text("Retry loading collections") }
                                         }
-                                        val games = remember(cards, search, installed, favourites, updatesOnly, unidentifiedOnly, sort, systemFilter, platformFilter, storeFilter, runnerFilter, collectionMembers) {
+                                        val games = remember(cards, search, installed, favourites, updatesOnly, unidentifiedOnly, sort, sortReversed, systemFilter, platformFilter, storeFilter, runnerFilter, collectionMembers) {
                                             val byTitle = compareBy<Card> { it.sortName.lowercase() }.thenBy { it.id }
                                             val textFilter = GamingSearch(search, normalize = ::normalizeSearchText)
                                             val filtered = cards.filter { game ->
@@ -853,16 +876,17 @@ internal fun LibraryScreen(
                                                     runnerFilter?.let { it in game.runners } != false &&
                                                     (collectionMembers == null || game.id in collectionMembers)
                                             }
+                                            fun inOrder(order: Comparator<Card>) = if (sortReversed) order.reversed() else order
                                             filtered.sortedWith(when (sort) {
-                                                LibrarySort.Title -> byTitle
+                                                LibrarySort.Title -> inOrder(byTitle)
                                                 LibrarySort.RecentlyPlayed -> gamingLibrarySort(
-                                                    byTitle, compareByDescending<Card> { it.lastPlayed },
+                                                    byTitle, inOrder(compareByDescending<Card> { it.lastPlayed }),
                                                 ) { it.lastPlayed != null }
                                                 LibrarySort.MostPlayed -> gamingLibrarySort(
-                                                    byTitle, compareByDescending<Card> { it.playcount },
+                                                    byTitle, inOrder(compareByDescending<Card> { it.playcount }),
                                                 ) { it.playcount > 0 }
                                                 LibrarySort.Playtime -> gamingLibrarySort(
-                                                    byTitle, compareByDescending<Card> { it.playtimeHours },
+                                                    byTitle, inOrder(compareByDescending<Card> { it.playtimeHours }),
                                                 ) { it.playtimeHours.isFinite() && it.playtimeHours > 0 }
                                             })
                                         }
@@ -1173,6 +1197,29 @@ internal fun LibraryScreen(
                             GameCover(connection, gameId, role = artworkRole, imageModifier = modifier, contentScale = scale)
                         }
                     },
+                )
+            }
+        }
+    }
+    if (connected && sortingLibrary && page == "Library" && selected == null) {
+        Dialog(onDismissRequest = ::closeSort) {
+            GamingLibrarySortChoices(
+                choices = LibrarySort.entries.map { choice -> GamingSortChoice(choice.label, choice.order(choice == sort && sortReversed)) },
+                current = sort.ordinal,
+                onChoose = { index ->
+                    val next = LibrarySort.entries[index]
+                    sortReversed = next == sort && !sortReversed
+                    sort = next
+                },
+                onDismiss = ::closeSort,
+                onMove = { _, _ -> PadModality.padDriving() },
+            ) { onPad, content ->
+                GamingMenuPanel(
+                    modifier = Modifier.width(LocalShellWindow.current.panelWidth(560.dp)),
+                    focusLabel = "Sort by",
+                    title = "Sort by",
+                    onPad = onPad,
+                    content = content,
                 )
             }
         }
