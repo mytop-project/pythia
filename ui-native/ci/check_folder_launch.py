@@ -160,6 +160,14 @@ def check_steam_fixture(native_ui: str | None = None) -> None:
 
                 registry.write_text(running_state, encoding="utf-8")
                 await_steam_state(client, game_id, running=True)
+                active = client.call("get_play_state", [game_id])["primary"]
+                assert active["enabled"] is False and not active.get("starting"), active
+                refused = client.call("play_game", [game_id])
+                assert refused["status"] == "error" and "already running" in refused["message"], refused
+                assert handoff.call_count == 2
+                quit_reply = client.call("quit_game", [game_id])
+                assert quit_reply["status"] == "unavailable" and "Steam" in quit_reply["message"], quit_reply
+                assert [item["game_id"] for item in client.call("get_running_games")["games"]] == [game_id]
                 registry.write_text("", encoding="utf-8")
                 await_steam_state(client, game_id, running=False)
                 ready_again = client.call("get_play_state", [game_id])["primary"]

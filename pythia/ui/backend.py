@@ -61,6 +61,7 @@ _JOB_LIMIT = 100
 _JOB_LOG_LINES = 40
 _JOB_LOG_LINE_LENGTH = 256
 _STEAM_START_TIMEOUT = 60
+_STEAM_ALREADY_RUNNING = "This game is already running."
 # Slot arguments that are secrets: never written to the log, shown as "***".
 _SECRET_ARG_SLOTS = {"set_account_credential": {2}}
 
@@ -2093,7 +2094,9 @@ class Backend:
         if primary and primary.get("action") == "play" and primary.get("via") == "steam":
             with self._lock:
                 starting = self._steam_launch_until.get(game_id, 0) > monotonic()
-            if starting:
+            if running.TRACKER.is_running(game_id):
+                state["primary"] = {**primary, "enabled": False, "reason": _STEAM_ALREADY_RUNNING}
+            elif starting:
                 state["primary"] = {
                     **primary, "enabled": False, "starting": True, "reason": "Steam is still starting this game.",
                 }
@@ -2235,6 +2238,8 @@ class Backend:
         result = play.play(game_id, self._entries_of(game_id))
         if result.get("status") == "ok" and result.get("url"):
             starts_steam = result.get("via") == "steam" and not result.get("install")
+            if starts_steam and running.TRACKER.is_running(game_id):
+                return {"status": "error", "message": _STEAM_ALREADY_RUNNING}
             opened = False
             if starts_steam:
                 # Register before the desktop call so a fast Steam start can clear the pending request.
