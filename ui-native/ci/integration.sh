@@ -271,6 +271,8 @@ if [ "$WINDOW" = "--window" ]; then
   grep -q '^ui: Quick Menu stopped game id=launch-fixture$' "$OUT/ui.log"
   grep -q '^ui: Quick Menu returned to Downloads after stopping id=launch-fixture$' "$OUT/ui.log"
   grep -q '^ui: restored Home system focus=collection:all$' "$OUT/ui.log"
+  grep -qx 'ui: swapped themed view at full fade=systemToGamelist' "$OUT/ui.log"
+  grep -qx 'ui: swapped themed view at full fade=gamelistToSystem' "$OUT/ui.log"
   grep -q '^smoke: ok' "$OUT/ui.log"
   # The patched compose-native ends the window cleanly (the stock one raised BadWindow on teardown, exit 1).
   grep -q '^exit=0' "$OUT/ui.exit"

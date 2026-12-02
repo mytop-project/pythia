@@ -580,7 +580,14 @@ internal fun LibraryScreen(
         if (systemViewFade.running) return
         val themed = themeViews["system"]?.primaryListElement() != null && themeViews["gamelist"] != null
         if (themed && themeTransitions[transition] == EsDeTransitionAnimation.FADE) {
-            libraryScope.launch { systemViewFade.swap(changeView) }
+            libraryScope.launch {
+                systemViewFade.swap {
+                    changeView()
+                    if (keyboardSmoke != null && systemViewFade.opacity == 1f) {
+                        uiLog("ui: swapped themed view at full fade=${transition.tag}")
+                    }
+                }
+            }
         } else {
             changeView()
         }
