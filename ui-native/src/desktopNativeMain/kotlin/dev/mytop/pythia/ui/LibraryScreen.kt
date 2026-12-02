@@ -142,6 +142,7 @@ private enum class LibrarySort(val label: String, val natural: String, val rever
 internal fun LibraryScreen(
     connection: PythiaConnection,
     startInDiagnostics: Boolean = false,
+    startInLibrary: Boolean = false,
     onLibraryRendered: () -> Unit = {},
     onQuickDownloadsRendered: (() -> Unit)? = null,
     onLibraryFiltersRendered: (() -> Unit)? = null,
@@ -176,7 +177,15 @@ internal fun LibraryScreen(
         } else systemNamesFailed = true
     }
     val connected = state is PythiaState.Ready
-    var page by remember { mutableStateOf(if (startInDiagnostics) "Diagnostics" else "Home") }
+    var page by remember {
+        mutableStateOf(
+            when {
+                startInDiagnostics -> "Diagnostics"
+                startInLibrary -> "Library"
+                else -> "Home"
+            },
+        )
+    }
     var codePairingRequest by remember(connection, connected) { mutableStateOf<Answer?>(null) }
     var submittingPairingCode by remember(connection, connected) { mutableStateOf(false) }
     val pairingScope = key(connection, connected) { rememberCoroutineScope() }

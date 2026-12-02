@@ -31,7 +31,7 @@ def check_window(executable: Path) -> None:
         completed = subprocess.run(
             [str(executable), "--smoke"],
             cwd=executable.parent,
-            env=_frontend_environment(),
+            env=_frontend_environment(executable),
             capture_output=True,
             text=True,
             timeout=150,

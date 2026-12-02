@@ -101,15 +101,18 @@ fun main(args: Array<String>) {
                     uiLog("smoke: timed out")
                 } else {
                     uiLog("smoke: ready")
-                    val navigationReached = !keyboardSmoke || withTimeoutOrNull(30_000) {
-                        snapshotFlow { smokeLibraryReady && smokeDownloadsReady && smokeFiltersReady }.first { it }
+                    val navigationReached = withTimeoutOrNull(30_000) {
+                        snapshotFlow {
+                            smokeLibraryReady && (!keyboardSmoke || smokeDownloadsReady && smokeFiltersReady)
+                        }.first { it }
                     } == true
                     if (navigationReached) {
                         delay(3_000)
                         uiLog("smoke: ok")
                         smokePassed = true
                     } else {
-                        uiLog("smoke: timed out waiting for keyboard navigation through Library, Quick Menu Downloads, and Library filters")
+                        val expected = if (keyboardSmoke) "Library, Quick Menu Downloads, and Library filters" else "Library"
+                        uiLog("smoke: timed out waiting for $expected")
                     }
                 }
                 exitApplication()
@@ -201,6 +204,7 @@ fun main(args: Array<String>) {
                             LibraryScreen(
                                 connection,
                                 startInDiagnostics = "--error-console" in args,
+                                startInLibrary = smoke && !keyboardSmoke,
                                 onLibraryRendered = { smokeLibraryReady = true },
                                 onQuickDownloadsRendered = if (keyboardSmoke) ({ smokeDownloadsReady = true }) else null,
                                 onLibraryFiltersRendered = if (keyboardSmoke) ({ smokeFiltersReady = true }) else null,
