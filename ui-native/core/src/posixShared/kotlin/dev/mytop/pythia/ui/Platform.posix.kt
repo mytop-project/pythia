@@ -81,6 +81,7 @@ private class UnixStream(private val fd: Int) : Stream {
                 if (errno == EINTR) continue
                 throw StreamException(errorText())
             }
+            if (n == 0L) throw StreamException("Pythia closed the connection.")
             sent += n.toInt()
         }
     }

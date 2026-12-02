@@ -5,7 +5,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -40,7 +39,11 @@ sealed interface Opened {
  * first message is `hello` with the install's key. Every call resolves to a contract [Answer]; a failure of the
  * channel is an [Answer.Error] (contract rule 1). Coroutine cancellation still propagates to the caller.
  */
-class BackendChannel internal constructor(private val stream: Stream, private val scope: CoroutineScope) {
+class BackendChannel internal constructor(
+    private val stream: Stream,
+    private val scope: CoroutineScope,
+    private val onClosed: (String) -> Unit = {},
+) {
     private val lock = Mutex()
     private val writeLock = Mutex()
     private val waiting = HashMap<Long, CompletableDeferred<Answer>>()
@@ -56,7 +59,7 @@ class BackendChannel internal constructor(private val stream: Stream, private va
 
     fun eventsNamed(name: String): Flow<JsonArray> = bus.filter { it.name == name }.map { it.args }
 
-    private fun startReading(onClosed: (String) -> Unit) {
+    private fun startReading() {
         scope.launch(blockingDispatcher) {
             val decoder = FrameDecoder()
             val buffer = ByteArray(64 * 1024)
@@ -74,7 +77,6 @@ class BackendChannel internal constructor(private val stream: Stream, private va
             } finally {
                 withContext(NonCancellable) {
                     fail(reason)
-                    onClosed(reason)
                 }
             }
         }
@@ -96,11 +98,13 @@ class BackendChannel internal constructor(private val stream: Stream, private va
 
     private suspend fun fail(reason: String) {
         val all = lock.withLock {
-            closedReason = closedReason ?: reason
+            if (closedReason != null) return
+            closedReason = reason
             waiting.values.toList().also { waiting.clear() }
         }
-        val error = Answer.Error(closedReason ?: reason, code = "closed")
+        val error = Answer.Error(reason, code = "closed")
         all.forEach { it.complete(error) }
+        onClosed(reason)
     }
 
     /** Calls [method] with [args] (an object keyed by the schema's parameter names) and waits for its answer. */
@@ -122,6 +126,10 @@ class BackendChannel internal constructor(private val stream: Stream, private va
                 ?: Answer.Error("Pythia did not answer $method in ${timeoutMs / 1000} seconds.", code = "timeout", slot = method)
         } catch (e: CancellationException) {
             throw e
+        } catch (e: StreamException) {
+            val reason = e.message ?: "The connection to Pythia broke while sending a request."
+            withContext(NonCancellable) { fail(reason) }
+            return Answer.Error(reason, code = "closed", slot = method)
         } catch (e: Exception) {
             return Answer.Error(e.message ?: "The call to Pythia failed.", code = "closed", slot = method)
         } finally {
@@ -154,8 +162,8 @@ class BackendChannel internal constructor(private val stream: Stream, private va
             } catch (e: StreamException) {
                 return Opened.Down("Pythia is not running: ${e.message} ($address).")
             }
-            val channel = BackendChannel(stream, scope)
-            channel.startReading(onClosed)
+            val channel = BackendChannel(stream, scope, onClosed)
+            channel.startReading()
             val hello = try {
                 channel.call("hello", buildJsonObject { put("token", key) }, timeoutMs = 15_000)
             } catch (e: CancellationException) {

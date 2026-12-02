@@ -146,7 +146,7 @@ private class PipeStream(private val handle: COpaquePointer) : Stream {
                         WriteFile(handle, it.addressOf(sent), (data.size - sent).convert(), null, ov.ptr)
                     }
                     val n = finish(started, ov, moved)
-                    if (n < 0) throw StreamException("Pythia closed the connection.")
+                    if (n <= 0) throw StreamException("Pythia closed the connection.")
                     sent += n
                 }
             }
