@@ -1,24 +1,17 @@
 package dev.mytop.pythia.ui
 
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import dev.droidtop.shell.gamepad.GamingHintBar
 import dev.droidtop.shell.gamepad.GamingQuickTile
-import dev.droidtop.shell.gamepad.GamingQuickTileGrid
+import dev.droidtop.shell.gamepad.GamingQuickSettingsPane
 import dev.droidtop.shell.gamepad.QuickGlyph
-import dev.droidtop.shell.gamepad.gamingQuickTileColumns
-import dev.droidtop.shell.gamepad.handleGamingQuickTilePress
-import dev.droidtop.shell.gamepad.input.onPad
 import dev.droidtop.shell.gamepad.GamingQuickMenu
 import dev.droidtop.shell.gamepad.GamingQuickMenuSections
 import dev.droidtop.shell.gamepad.LocalShellWindow
@@ -77,41 +70,24 @@ private data class SystemTile(val label: String, val glyph: QuickGlyph, val open
 @Composable
 internal fun PythiaQuickSystemPane(onSettings: () -> Unit, onActivity: () -> Unit) {
     var selected by remember { mutableIntStateOf(0) }
-    var focused by remember { mutableStateOf(false) }
-    var heldStep by remember { mutableStateOf(false) }
-    val columns = gamingQuickTileColumns(LocalShellWindow.current.widthDp)
     val tiles = listOf(
         SystemTile("Settings", QuickGlyph.SETTINGS, onSettings),
         SystemTile("Activity", QuickGlyph.GAUGE, onActivity),
     )
-    Column(
-        Modifier.onFocusChanged { focused = it.isFocused }.onPad { press ->
-            handleGamingQuickTilePress(
-                press, selected, sliderCount = 0, tileCount = tiles.size, columns = columns,
-                onMove = { index, repeat ->
-                    selected = index
-                    heldStep = repeat
-                },
-                onActivate = { tiles[it].open() },
-            )
-        }.focusable(),
-    ) {
-        PythiaQuickStatusHeader()
-        GamingQuickTileGrid(
-            tiles = tiles,
-            selectedTile = selected,
-            modifier = Modifier.weight(1f),
-            columns = columns,
-            repeatedMove = heldStep,
-            tileKey = { it.glyph.name },
-        ) { index, tile ->
-            GamingQuickTile(
-                label = tile.label,
-                glyph = tile.glyph,
-                focused = focused && selected == index,
-                opens = true,
-                onClick = tile.open,
-            )
-        }
+    GamingQuickSettingsPane(
+        tiles = tiles,
+        selected = selected,
+        onSelect = { selected = it },
+        onActivate = { it.open() },
+        tileKey = { it.glyph.name },
+        header = { PythiaQuickStatusHeader() },
+    ) { tile, focused, onClick ->
+        GamingQuickTile(
+            label = tile.label,
+            glyph = tile.glyph,
+            focused = focused,
+            opens = true,
+            onClick = onClick,
+        )
     }
 }
