@@ -54,12 +54,14 @@ internal fun PythiaThemedGamelist(
     focusRevision: Int = 0,
 ) {
     val primaryArtwork = remember(element) { esDePrimaryArtwork(element) }
-    val assets by produceState(GamelistThemeAssets(), element) {
-        value = withContext(Dispatchers.Default) {
-            val images = primaryArtwork.skinImages.mapNotNull { path ->
-                loadThemedHomeImage(path)?.let { path to it }
-            }.toMap()
-            GamelistThemeAssets(images, element?.let(::loadPythiaThemeFont))
+    val assets by key(element) {
+        produceState(GamelistThemeAssets()) {
+            value = withContext(Dispatchers.Default) {
+                val images = primaryArtwork.skinImages.mapNotNull { path ->
+                    loadThemedHomeImage(path)?.let { path to it }
+                }.toMap()
+                GamelistThemeAssets(images, element?.let(::loadPythiaThemeFont))
+            }
         }
     }
     val defaultImage = primaryArtwork.defaultImage?.takeIf { it in assets.images }

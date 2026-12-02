@@ -2,6 +2,7 @@ package dev.mytop.pythia.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.ImageBitmap
@@ -51,35 +52,37 @@ internal fun PythiaThemedHome(
     val labels = remember(systemsWithAllGames, systemNames) {
         systemsWithAllGames.associateWith { systemNames.systemDisplayName(it) }
     }
-    val assets by produceState(HomeThemeAssets(), primary, themeSource, labels) {
-        value = withContext(Dispatchers.Default) {
-            val decoded = mutableMapOf<String, ImageBitmap?>()
-            fun canDraw(path: String) = if (path in decoded) decoded[path] != null else {
-                val bitmap = loadThemedHomeImage(path)
-                decoded[path] = bitmap
-                bitmap != null
-            }
-            imagePaths.forEach { canDraw(it) }
-            val fonts = mutableMapOf<String, FontFamily?>()
-            val systems = labels.mapValues { (system, label) ->
-                val theme = themeSource?.systemTheme(system, label)
-                val candidates = theme?.systemLogoPaths().orEmpty() + listOfNotNull(defaultPath)
-                HomeSystemTheme(
-                    selectors = theme?.views?.get("system")?.gameSelectorSpecs(),
-                    logo = candidates.takeUnless { primary.type == "textlist" }?.firstOrNull(::canDraw),
-                    layers = theme?.views?.get("system")?.let { view ->
-                        loadPythiaThemeLayers(view, { path ->
-                            canDraw(path)
-                            decoded[path]
-                        }, { path -> fonts.getOrPut(path) { loadPythiaThemeFont(path) } })
-                    },
+    val assets by key(primary, themeSource) {
+        produceState(HomeThemeAssets(), labels) {
+            value = withContext(Dispatchers.Default) {
+                val decoded = mutableMapOf<String, ImageBitmap?>()
+                fun canDraw(path: String) = if (path in decoded) decoded[path] != null else {
+                    val bitmap = loadThemedHomeImage(path)
+                    decoded[path] = bitmap
+                    bitmap != null
+                }
+                imagePaths.forEach { canDraw(it) }
+                val fonts = mutableMapOf<String, FontFamily?>()
+                val systems = labels.mapValues { (system, label) ->
+                    val theme = themeSource?.systemTheme(system, label)
+                    val candidates = theme?.systemLogoPaths().orEmpty() + listOfNotNull(defaultPath)
+                    HomeSystemTheme(
+                        selectors = theme?.views?.get("system")?.gameSelectorSpecs(),
+                        logo = candidates.takeUnless { primary.type == "textlist" }?.firstOrNull(::canDraw),
+                        layers = theme?.views?.get("system")?.let { view ->
+                            loadPythiaThemeLayers(view, { path ->
+                                canDraw(path)
+                                decoded[path]
+                            }, { path -> fonts.getOrPut(path) { loadPythiaThemeFont(path) } })
+                        },
+                    )
+                }
+                HomeThemeAssets(
+                    bitmaps = decoded.mapNotNull { (path, bitmap) -> bitmap?.let { path to it } }.toMap(),
+                    systems = systems,
+                    fontFamily = loadPythiaThemeFont(primary),
                 )
             }
-            HomeThemeAssets(
-                bitmaps = decoded.mapNotNull { (path, bitmap) -> bitmap?.let { path to it } }.toMap(),
-                systems = systems,
-                fontFamily = loadPythiaThemeFont(primary),
-            )
         }
     }
     val items = systemsWithAllGames.map { system ->
