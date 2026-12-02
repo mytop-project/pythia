@@ -71,6 +71,7 @@ import dev.droidtop.shell.gamepad.GamingLaunchScreen
 import dev.droidtop.shell.gamepad.GamingLaunchOverlay
 import dev.droidtop.shell.gamepad.GamingSection
 import dev.droidtop.shell.gamepad.ShellBackStack
+import dev.droidtop.shell.gamepad.ShellPlace
 import dev.droidtop.shell.gamepad.Space
 import dev.droidtop.shell.gamepad.ShellChip
 import dev.droidtop.shell.gamepad.rememberGridPad
@@ -153,15 +154,17 @@ internal fun LibraryScreen(
         } else systemNamesFailed = true
     }
     val connected = state is PythiaState.Ready
-    var page by remember { mutableStateOf(if (startInDiagnostics) "Diagnostics" else "Library") }
+    var page by remember { mutableStateOf(if (startInDiagnostics) "Diagnostics" else "Home") }
     var codePairingRequest by remember(connection, connected) { mutableStateOf<Answer?>(null) }
     var submittingPairingCode by remember(connection, connected) { mutableStateOf(false) }
     val pairingScope = key(connection, connected) { rememberCoroutineScope() }
     var startupConfigRead by remember(connection) { mutableStateOf(false) }
-    val gamingNav = remember { ShellBackStack(GamingSection.PC_GAMES) }
+    val gamingNav = remember(connection) { ShellBackStack(GamingSection.HOME) }
+    val homePlace = ShellPlace.Section(GamingSection.HOME)
+    fun systemGroup(system: String?): String = system?.let { "system:$it" } ?: "collection:all"
+    fun isHomeSystemGroup(key: String): Boolean = key.startsWith("system:") || key == "collection:all"
+    fun hasHomeGroup(): Boolean = gamingNav.section == GamingSection.HOME && gamingNav.groupKey != null
     var homeFocusShelfId by remember(connection) { mutableStateOf<String?>(null) }
-    var focusedHomeSystem by remember(connection) { mutableStateOf<String?>(null) }
-    var libraryFromThemedHome by remember(connection) { mutableStateOf(false) }
     val homeShelves = remember(connection) { PythiaHomeShelfState() }
     val selected = gamingNav.detailId
     var pendingPlayId by remember { mutableStateOf<String?>(null) }
@@ -172,7 +175,7 @@ internal fun LibraryScreen(
         leavingDetail = false
         detailOrigin = null
         gamingNav.back()
-        page = if (gamingNav.section == GamingSection.HOME) "Home" else "Library"
+        page = if (gamingNav.section == GamingSection.HOME && !hasHomeGroup()) "Home" else "Library"
     }
     fun requestDetailBack() {
         pendingPlayId = null
@@ -229,7 +232,8 @@ internal fun LibraryScreen(
         detailOrigin = origin
         leavingDetail = false
         returnFocus = id
-        gamingNav.openSection(GamingSection.PC_GAMES)
+        if (page != "Library" || !hasHomeGroup()) gamingNav.openSection(GamingSection.PC_GAMES)
+        gamingNav.rememberFocus(id)
         gamingNav.openDetail(id)
     }
     var focusSearchOnReturn by remember { mutableStateOf(false) }
@@ -384,9 +388,10 @@ internal fun LibraryScreen(
             }
             GamepadAction.B, GamepadAction.BACK -> when {
                 selected != null -> goBackFromDetail()
-                page == "Library" && libraryFromThemedHome -> {
-                    libraryFromThemedHome = false
-                    gamingNav.openSection(GamingSection.HOME)
+                page == "Library" && hasHomeGroup() -> {
+                    gamingNav.back()
+                    systemFilter = null
+                    returnFocus = null
                     page = "Home"
                 }
                 else -> return@onPad false
@@ -533,13 +538,15 @@ internal fun LibraryScreen(
                                             systems = systems,
                                             systemNames = systemNames,
                                             themeSource = themeSource,
-                                            currentSystem = focusedHomeSystem,
-                                            onFocusSystem = { focusedHomeSystem = it },
+                                            currentSystem = gamingNav.focusIn(homePlace)?.takeIf { it.startsWith("system:") }
+                                                ?.removePrefix("system:"),
+                                            onFocusSystem = { gamingNav.rememberFocus(systemGroup(it)) },
                                             onOpenSystem = { system ->
                                                 clearLibraryFilters()
                                                 systemFilter = system
-                                                libraryFromThemedHome = true
-                                                gamingNav.openSection(GamingSection.PC_GAMES)
+                                                gamingNav.openSection(GamingSection.HOME)
+                                                gamingNav.openGroup(systemGroup(system))
+                                                returnFocus = gamingNav.focusHere
                                                 page = "Library"
                                             },
                                         )
@@ -548,7 +555,7 @@ internal fun LibraryScreen(
                                     PythiaGamingHome(
                                         connection, libraryCards, cardSize, namesUnderImages,
                                         shelfState = homeShelves,
-                                        restoreFocus = gamingNav.focusHere,
+                                        restoreFocus = gamingNav.focusHere?.takeUnless(::isHomeSystemGroup),
                                         restoreShelfId = homeFocusShelfId,
                                         onFocusRestored = { gamingNav.rememberFocus(null) },
                                         onOpenGame = { gameId, shelfId, origin, playNow ->
@@ -585,7 +592,7 @@ internal fun LibraryScreen(
                                         playOnOpen = pendingPlayId == gameId && !leavingDetail,
                                         playOnOpenOrigin = detailOrigin,
                                         onPlayOnOpenHandled = { pendingPlayId = null },
-                                        onLaunching = { launchPresentation = it }, onBack = ::requestDetailBack, backLabel = if (gamingNav.section == GamingSection.HOME) "Back to Home" else "Back to library", onRemoved = {
+                                        onLaunching = { launchPresentation = it }, onBack = ::requestDetailBack, backLabel = if (gamingNav.section == GamingSection.HOME && !hasHomeGroup()) "Back to Home" else "Back to library", onRemoved = {
                                         returnFocus = null
                                         focusSearchOnReturn = true
                                         closeGame()
@@ -867,7 +874,7 @@ internal fun LibraryScreen(
                             "Activity" -> ActivityPage(connection, onViewUpdates = {
                                 clearLibraryFilters()
                                 updatesOnly = true
-                                gamingNav.back()
+                                gamingNav.openSection(GamingSection.PC_GAMES)
                                 returnFocus = null
                                 page = "Library"
                             })
@@ -998,7 +1005,7 @@ internal fun LibraryScreen(
                     }
                 },
             ) { destination ->
-                libraryFromThemedHome = false
+                if (hasHomeGroup()) systemFilter = null
                 pendingPlayId = null
                 if (destination != "Library" || selected == null) returnFocus = null
                 page = destination
