@@ -103,7 +103,6 @@ import dev.droidtop.shell.gamepad.pc.GamingEmptyPageTab
 import dev.droidtop.shell.gamepad.pc.GamingPageStatus
 import dev.droidtop.shell.gamepad.pc.GamingPageStatusRow
 import dev.droidtop.shell.gamepad.pc.PageStatusTone
-import dev.droidtop.shell.gamepad.pc.GAMING_PAGE_ACTIONS_KEY
 import dev.droidtop.shell.gamepad.pc.GamingPageList
 import dev.droidtop.shell.gamepad.pc.gamingPageHeader
 import dev.droidtop.shell.gamepad.pc.gamingPageTabs
@@ -1392,6 +1391,7 @@ private fun GamePage(
     var launchChoiceResult by remember(id) { mutableStateOf<Answer?>(null) }
     var showChoices by remember(id) { mutableStateOf(false) }
     var gameOptionsOpen by remember(id) { mutableStateOf(false) }
+    var returnToOptionsButton by remember(id) { mutableStateOf(false) }
     var showHistory by remember(id) { mutableStateOf(false) }
     var confirmWineSetup by remember(id) { mutableStateOf(false) }
     var choosingManager by remember(id) { mutableStateOf(false) }
@@ -1700,17 +1700,10 @@ private fun GamePage(
             }
         }
     }
-    fun openGameOptions() {
+    fun openGameOptions(fromButton: Boolean = false) {
         if (busy || detail !is TypedAnswer.Ok) return
-        if (detailPageState.layoutInfo.visibleItemsInfo.any { it.key == GAMING_PAGE_ACTIONS_KEY }) {
-            gameOptionsOpen = true
-        } else {
-            scope.launch {
-                // The page starts with Back and the hero, followed by the action band.
-                detailPageState.scrollToItem(2)
-                if (!busy && detail is TypedAnswer.Ok) gameOptionsOpen = true
-            }
-        }
+        returnToOptionsButton = fromButton
+        gameOptionsOpen = true
     }
     val tabHintLabels: (GamepadAction) -> String = LocalGamingHintLabels.current ?: { it.name }
     GamingPageList(
@@ -1723,7 +1716,7 @@ private fun GamePage(
                 onStepTab = { selectTab(detailTabs.index + it) },
                 onPrimary = { launchGame(game) },
                 onFavourite = { toggleFavourite(game) },
-                onOptions = ::openGameOptions,
+                onOptions = { openGameOptions() },
             )
             if (handled) PadModality.padDriving()
             handled
@@ -1839,7 +1832,7 @@ private fun GamePage(
                                     showChoices = !showChoices
                                     if (showChoices) refreshLaunchChoices()
                                 }
-                                PageButton.OPTIONS -> openGameOptions()
+                                PageButton.OPTIONS -> openGameOptions(fromButton = true)
                                 PageButton.FAVOURITE -> toggleFavourite(game)
                                 PageButton.EDIT_METADATA -> Unit
                             }
@@ -1857,35 +1850,6 @@ private fun GamePage(
                                         menuReturnFocus = runWithFocus
                                     },
                                 )
-                            }
-                        },
-                        optionsMenu = {
-                            if (gameOptionsOpen) {
-                                val dismiss = {
-                                    gameOptionsOpen = false
-                                    menuReturnFocus = optionsFocus
-                                }
-                                val window = LocalShellWindow.current
-                                Dialog(onDismissRequest = dismiss) {
-                                    GamingActionSheet(
-                                        title = "Game options",
-                                        actions = listOf(
-                                            "Open in game manager…" to { choosingManager = true },
-                                            "Engine compatibility…" to { showingCompatibility = true },
-                                            "Remove from library…" to {
-                                                removeError = null
-                                                removeTitle = game.title
-                                            },
-                                        ).map { (label, action) ->
-                                            label to {
-                                                dismiss()
-                                                action()
-                                            }
-                                        },
-                                        onDismiss = dismiss,
-                                        modifier = Modifier.width(window.panelWidth(480.dp)),
-                                    )
-                                }
                             }
                         },
                     )
@@ -2293,6 +2257,38 @@ private fun GamePage(
                     focusLabel = "Launch failure",
                     onPad = handlePad,
                 ) { content() }
+            }
+        }
+    }
+    if (gameOptionsOpen) {
+        val game = (detail as? TypedAnswer.Ok)?.value?.fields
+        val dismiss = {
+            gameOptionsOpen = false
+            if (returnToOptionsButton) menuReturnFocus = optionsFocus
+        }
+        if (game == null) {
+            LaunchedEffect(Unit) { dismiss() }
+        } else {
+            val window = LocalShellWindow.current
+            Dialog(onDismissRequest = dismiss) {
+                GamingActionSheet(
+                    title = "Game options",
+                    actions = listOf(
+                        "Open in game manager…" to { choosingManager = true },
+                        "Engine compatibility…" to { showingCompatibility = true },
+                        "Remove from library…" to {
+                            removeError = null
+                            removeTitle = game.title
+                        },
+                    ).map { (label, action) ->
+                        label to {
+                            dismiss()
+                            action()
+                        }
+                    },
+                    onDismiss = dismiss,
+                    modifier = Modifier.width(window.panelWidth(480.dp)),
+                )
             }
         }
     }
