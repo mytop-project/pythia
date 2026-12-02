@@ -27,6 +27,10 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
@@ -70,6 +74,10 @@ import dev.droidtop.shell.gamepad.GamingFactRow
 import dev.droidtop.shell.gamepad.GamingRowSubtitle
 import dev.droidtop.shell.gamepad.GamingRowTitle
 import dev.droidtop.shell.gamepad.gamingMetadataFacts
+import dev.droidtop.library.settings.ScreensaverLook
+import dev.droidtop.library.settings.ScreensaverMode
+import dev.droidtop.shell.gamepad.GamingScreensaver
+import dev.droidtop.shell.gamepad.GamingScreensaverSlide
 import dev.droidtop.shell.gamepad.GamingShellFrame
 import dev.droidtop.shell.gamepad.GamingLibrarySortChoices
 import dev.droidtop.shell.gamepad.GamingSortChoice
@@ -152,8 +160,32 @@ internal fun LibraryScreen(
     selectedThemeFile: String? = null,
     selectThemeFile: (suspend (String?) -> Answer)? = null,
 ) {
+    var screensaverMode by remember(connection) { mutableStateOf(ScreensaverMode.OFF) }
+    var screensaverSaving by remember(connection) { mutableStateOf(false) }
+    var screensaverError by remember(connection) { mutableStateOf<Answer?>(null) }
     val appearance: @Composable () -> Unit = {
         if (selectThemeFile != null) PythiaThemeChooser(connection, selectedThemeFile, selectThemeFile)
+        val scope = rememberCoroutineScope()
+        Text("Screensaver", style = MaterialTheme.typography.titleMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ScreensaverMode.entries.forEach { mode ->
+                ShellChip(mode.label, on = screensaverMode == mode, enabled = !screensaverSaving, onClick = {
+                    if (!screensaverSaving && screensaverMode != mode) {
+                        screensaverSaving = true
+                        screensaverError = null
+                        scope.launch {
+                            try {
+                                val result = connection.call { setGamingScreensaver(mode.name) }
+                                if (result is Answer.Ok) screensaverMode = mode else screensaverError = result
+                            } finally {
+                                screensaverSaving = false
+                            }
+                        }
+                    }
+                })
+            }
+        }
+        screensaverError?.let { AnswerMessage(it) }
     }
     val state by connection.state.collectAsState()
     val libraryScope = rememberCoroutineScope()
@@ -410,6 +442,8 @@ internal fun LibraryScreen(
                 val savedNames = (config.fields["library_names_under_images"] as? JsonPrimitive)?.booleanOrNull
                 savesNamesUnderImages = savedNames != null
                 namesUnderImages = savedNames ?: true
+                val savedScreensaver = config.fields["gaming_screensaver"]?.text()
+                screensaverMode = ScreensaverMode.entries.firstOrNull { it.name == savedScreensaver } ?: ScreensaverMode.OFF
                 startupConfigRead = true
                 if (config.fields["error_console"]?.text() == "true" && page == "Library" && selected == null) {
                     page = "Diagnostics"
@@ -512,7 +546,37 @@ internal fun LibraryScreen(
     }
     val libraryTheme = (systemAppearance?.view ?: themeViews["gamelist"])?.takeIf { it.elements.isNotEmpty() }
     val libraryPrimary = libraryTheme?.primaryListElement()
-    Box(Modifier.fillMaxSize().gamingLaunchInput(
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    val idleClock = remember { kotlin.time.TimeSource.Monotonic.markNow() }
+    var lastShellInput by remember { mutableLongStateOf(0L) }
+    var screensaverShowing by remember { mutableStateOf(false) }
+    fun noteShellInput() { lastShellInput = idleClock.elapsedNow().inWholeMilliseconds }
+    val screensaverAllowed = windowFocused && connected && runningIds.isEmpty() && !shellMenuOpen &&
+        launchPresentation == null && selected == null && !filteringLibrary && !sortingLibrary &&
+        !managingCollections && (page == "Home" || page == "Library")
+    LaunchedEffect(screensaverAllowed, screensaverMode, lastShellInput) {
+        if (!screensaverAllowed || screensaverMode == ScreensaverMode.OFF) {
+            screensaverShowing = false
+            return@LaunchedEffect
+        }
+        if (!screensaverShowing) {
+            delay(screensaverMode.idleSeconds * 1000L)
+            screensaverShowing = true
+        }
+    }
+    Box(Modifier.fillMaxSize().onPreviewKeyEvent {
+        if (screensaverMode != ScreensaverMode.OFF) noteShellInput()
+        false
+    }.then(
+        if (screensaverMode != ScreensaverMode.OFF) Modifier.pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    awaitPointerEvent(PointerEventPass.Initial)
+                    noteShellInput()
+                }
+            }
+        } else Modifier,
+    ).gamingLaunchInput(
         showing = launchPresentation != null,
         isBack = { event ->
             val action = event.gamingAction()
@@ -520,7 +584,7 @@ internal fun LibraryScreen(
         },
         dismiss = { launchPresentation = null },
     ).onPad(preview = true) { press ->
-        if (menus.leftOpen || menus.quickOpen) return@onPad false
+        if (screensaverShowing || menus.leftOpen || menus.quickOpen) return@onPad false
         when (press.action) {
             GamepadAction.START, GamepadAction.R2 ->
                 return@onPad shellMenus.handle(press.action, quickAvailable = connected)
@@ -1300,6 +1364,23 @@ internal fun LibraryScreen(
                     )
                     else -> Unit
                 }
+            }
+        }
+        if (screensaverShowing && screensaverAllowed) {
+            val slides = remember(libraryCards) {
+                libraryCards.orEmpty().filter { "cover" in it.art }.map { GamingScreensaverSlide(it.title, it.id) }
+            }
+            GamingScreensaver(
+                look = ScreensaverLook(),
+                slides = slides,
+                nowMillis = { kotlin.time.Clock.System.now().toEpochMilliseconds() },
+                formatClock = { formatPythiaEsDeDate(it / 1000L, "%H:%M") },
+                onDismiss = {
+                    screensaverShowing = false
+                    noteShellInput()
+                },
+            ) { gameId, modifier ->
+                GameCover(connection, gameId, imageModifier = modifier)
             }
         }
         launchPresentation?.let { launch ->

@@ -2534,7 +2534,18 @@ class Backend:
             "library_names_under_images": settings.sio.read_bool_setting("library_names_under_images", True),
             "library_card_size": settings.read_setting("library_card_size") or "STANDARD",
             "gaming_theme_file": settings.read_setting("gaming_theme_file") or "",
+            "gaming_screensaver": settings.read_setting("gaming_screensaver") or "OFF",
         }
+
+    @method("string", returns="answer")
+    @_guarded
+    def set_gaming_screensaver(self, mode: str):
+        from pythia import settings
+
+        if mode not in {"OFF", "AFTER_2", "AFTER_5", "AFTER_10"}:
+            return {"status": "error", "message": "Unknown screensaver timeout."}
+        settings.write_setting("gaming_screensaver", mode)
+        return {"status": "ok"}
 
     @method("string", returns="answer")
     @_guarded

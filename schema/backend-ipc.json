@@ -2060,6 +2060,16 @@
       "returns": "answer"
     },
     {
+      "name": "set_gaming_screensaver",
+      "params": [
+        {
+          "name": "mode",
+          "type": "string"
+        }
+      ],
+      "returns": "answer"
+    },
+    {
       "name": "set_gaming_theme_file",
       "params": [
         {
