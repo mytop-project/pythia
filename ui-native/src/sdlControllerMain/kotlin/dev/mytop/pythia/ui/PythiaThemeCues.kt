@@ -33,21 +33,24 @@ internal actual fun rememberPythiaThemeCue(paths: Map<String, String>): (UiSound
     val clock = remember { TimeSource.Monotonic.markNow() }
     LaunchedEffect(cues) {
         if (paths.isEmpty()) return@LaunchedEffect
-        withContext(Dispatchers.Default) {
-            if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) return@withContext
-            try {
+        // SDL's subsystem reference count belongs to the UI thread. Decode and queue samples off it.
+        if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) return@LaunchedEffect
+        try {
+            withContext(Dispatchers.Default) {
+                val first = cues.receive()
                 val stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, null, null, null)
                     ?: return@withContext
                 try {
                     SDL_SetAudioStreamGain(stream, DEFAULT_NAVIGATION_SOUND_PERCENT / 100f)
                     if (!SDL_ResumeAudioStreamDevice(stream)) return@withContext
+                    playBundledWave(stream, first)
                     for (path in cues) playBundledWave(stream, path)
                 } finally {
                     SDL_DestroyAudioStream(stream)
                 }
-            } finally {
-                SDL_QuitSubSystem(SDL_INIT_AUDIO)
             }
+        } finally {
+            SDL_QuitSubSystem(SDL_INIT_AUDIO)
         }
     }
     return remember(paths, cues) {
