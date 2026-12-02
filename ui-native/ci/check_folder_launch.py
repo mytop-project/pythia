@@ -1,11 +1,13 @@
 """Exercise the real Pythia backend's Linux folder launch in an isolated library."""
 
 import os
+import subprocess
+import sys
 from pathlib import Path
 from time import monotonic, sleep
 
 from pythia import instance
-from pythia.ipc import host
+from pythia.ipc import host, transport
 from pythia.ipc.client import Client
 
 from pythia.database.games import save_entry_and_sync_cache
@@ -30,12 +32,18 @@ def main() -> None:
             "versions": [{"version": "1", "variants": [{"id": "launch-fixture-variant", "path": str(game_dir)}]}],
         }
     )
-    address = str(game_dir.parent / "launch.sock")
-    server = host.start(Backend(), where=address)
+    address = transport.address()
+    backend = Backend()
+    server = host.start(backend, where=address)
     assert server is not None, "Pythia did not start its backend channel"
     try:
         with Client(instance.channel_key(), where=address) as client:
             check_launch(client, game_id)
+        if len(sys.argv) > 1:
+            try:
+                subprocess.run([sys.argv[1], "--probe-launch", game_id], check=True, timeout=45)
+            finally:
+                backend.quit_game(game_id)
     finally:
         server.stop()
     print("Pythia discovered, launched, tracked and stopped the Linux folder fixture over its backend channel.")

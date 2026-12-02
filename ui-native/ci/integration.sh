@@ -56,7 +56,7 @@ if [ "$(uname -s)" = Linux ]; then
     export PYTHIA_DATA_DIR="$launch_data" PYTHIA_DATADIR_OVERRIDE="$launch_data/datadir"
     export XDG_CONFIG_HOME="$launch_data/config" XDG_DATA_HOME="$launch_data/data"
     export XDG_CACHE_HOME="$launch_data/cache" XDG_STATE_HOME="$launch_data/state"
-    python -I "$ROOT/ui-native/ci/check_folder_launch.py" | tee "$OUT/folder-launch.txt"
+    python -I "$ROOT/ui-native/ci/check_folder_launch.py" "$BIN" | tee "$OUT/folder-launch.txt"
   )
 fi
 

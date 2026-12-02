@@ -56,6 +56,9 @@ import kotlin.system.exitProcess
  * window, prints the answers and exits (0 when both are ok); the integration job runs it against the real Backend.
  */
 fun main(args: Array<String>) {
+    if (args.firstOrNull() == "--probe-launch") {
+        exitProcess(args.getOrNull(1)?.let(::probeLaunch) ?: 2)
+    }
     if ("--probe" in args) exitProcess(probe())
     if ("--watch" in args) exitProcess(watch())
     val smoke = "--smoke" in args
