@@ -45,7 +45,7 @@ internal fun GameCover(
     wholeIfWide: Boolean = false,
     alpha: Float = 1f,
     colorFilter: ColorFilter? = null,
-    onImageSize: ((Int, Int) -> Unit)? = null,
+    imageContent: (@Composable (ImageBitmap) -> Unit)? = null,
 ) {
     var cover by remember(connection, gameId, thumbnail, role, expectedUri) { mutableStateOf<ImageBitmap?>(null) }
     var loading by remember(connection, gameId, thumbnail, role, expectedUri) { mutableStateOf(true) }
@@ -80,10 +80,10 @@ internal fun GameCover(
         if (!loading && bitmap == null) onImageUnavailable?.invoke()
         if (bitmap != null) {
             onImageWidth?.invoke(bitmap.width.toFloat())
-            onImageSize?.invoke(bitmap.width, bitmap.height)
         }
     }
     when {
+        bitmap != null && imageContent != null -> imageContent(bitmap)
         bitmap != null && wholeIfWide && isWideArt(bitmap.width.toFloat(), bitmap.height.toFloat()) ->
             Box(imageModifier) {
                 GamingCapsuleArtwork(

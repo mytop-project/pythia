@@ -1,5 +1,6 @@
 package dev.mytop.pythia.ui
 
+import dev.droidtop.library.theme.EsDeStaticImageArea
 import dev.droidtop.library.theme.videoPosterArea
 import dev.droidtop.library.theme.EsDeThemeView
 import dev.droidtop.library.theme.EsDeCollectionKind
@@ -416,50 +417,58 @@ internal fun PythiaThemeBackdrop(
                     }
                 }
                 if (role != null && game != null) {
-                    var intrinsic by remember(game.id, role) { mutableStateOf<Pair<Float, Float>?>(null) }
-                    val paint = esDeStaticImagePaint(element, width, height, area, intrinsic)
                     GameCover(
-                        connection, game.id, role = role, imageModifier = paint.modifier,
-                        contentScale = paint.contentScale, alignment = paint.alignment,
-                        alpha = opacity, colorFilter = paint.colorFilter,
-                        onImageSize = { w, h -> intrinsic = w.toFloat() to h.toFloat() },
+                        connection, game.id, role = role,
                         onImageUnavailable = { failed = failed + role },
+                        imageContent = { image -> PythiaThemeBitmap(element, width, height, area, opacity, image) },
                     )
                 } else if (bitmap != null) {
-                    if (element.type == "image" && element.boolOrNull("tile") == true) {
-                        val declared = element.pairOrNull("tileSize")
-                        val tileSize = with(LocalDensity.current) {
-                            esDeTileSize(
-                                declared?.let { (width * it.x.coerceIn(0f, 1f)).toPx() },
-                                declared?.let { (height * it.y.coerceIn(0f, 1f)).toPx() },
-                                bitmap.width.toFloat(),
-                                bitmap.height.toFloat(),
-                            )
-                        }
-                        if (tileSize != null) {
-                            val paint = esDeStaticImagePaint(element, width, height, area, intrinsic = null)
-                            EsDeTiledImage(
-                                element, bitmap, paint.modifier, opacity, paint.colorFilter,
-                                tileWidthPx = tileSize.first, tileHeightPx = tileSize.second,
-                            )
-                            return@forEach
-                        }
-                    }
-                    val paint = esDeStaticImagePaint(element, width, height, area, bitmap.width.toFloat() to bitmap.height.toFloat())
-                    val painter = remember(bitmap, paint.filterQuality) { BitmapPainter(bitmap, filterQuality = paint.filterQuality) }
-                    Image(
-                        painter,
-                        contentDescription = null,
-                        modifier = paint.modifier,
-                        alignment = paint.alignment,
-                        contentScale = paint.contentScale,
-                        alpha = opacity,
-                        colorFilter = paint.colorFilter,
-                    )
+                    PythiaThemeBitmap(element, width, height, area, opacity, bitmap)
                 }
             }
         }
     }
+}
+
+@Composable
+private fun PythiaThemeBitmap(
+    element: EsDeThemeElement,
+    width: Dp,
+    height: Dp,
+    area: EsDeStaticImageArea,
+    opacity: Float,
+    bitmap: ImageBitmap,
+) {
+    if (element.type == "image" && element.boolOrNull("tile") == true) {
+        val declared = element.pairOrNull("tileSize")
+        val tileSize = with(LocalDensity.current) {
+            esDeTileSize(
+                declared?.let { (width * it.x.coerceIn(0f, 1f)).toPx() },
+                declared?.let { (height * it.y.coerceIn(0f, 1f)).toPx() },
+                bitmap.width.toFloat(),
+                bitmap.height.toFloat(),
+            )
+        }
+        if (tileSize != null) {
+            val paint = esDeStaticImagePaint(element, width, height, area, intrinsic = null)
+            EsDeTiledImage(
+                element, bitmap, paint.modifier, opacity, paint.colorFilter,
+                tileWidthPx = tileSize.first, tileHeightPx = tileSize.second,
+            )
+            return
+        }
+    }
+    val paint = esDeStaticImagePaint(element, width, height, area, bitmap.width.toFloat() to bitmap.height.toFloat())
+    val painter = remember(bitmap, paint.filterQuality) { BitmapPainter(bitmap, filterQuality = paint.filterQuality) }
+    Image(
+        painter,
+        contentDescription = null,
+        modifier = paint.modifier,
+        alignment = paint.alignment,
+        contentScale = paint.contentScale,
+        alpha = opacity,
+        colorFilter = paint.colorFilter,
+    )
 }
 
 @Composable
