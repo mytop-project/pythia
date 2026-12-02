@@ -1,8 +1,5 @@
 package dev.mytop.pythia.ui
 
-import dev.droidtop.library.theme.EsDeStationaryMode
-import dev.droidtop.library.theme.EsDeTransitionBehaviour
-import dev.droidtop.library.theme.boolOrNull
 import dev.droidtop.library.theme.EsDeThemeElement
 import dev.droidtop.library.theme.EsDeThemeView
 import dev.droidtop.library.theme.EsDeTransitionAnimation
@@ -12,6 +9,8 @@ import dev.droidtop.library.theme.strOrNull
 import dev.droidtop.shell.gamepad.theme.EsDeAnimatedViews
 import dev.droidtop.shell.gamepad.theme.rememberEsDeViewSnapshot
 import dev.droidtop.shell.gamepad.theme.EsDeTransitionContext
+import dev.droidtop.shell.gamepad.theme.EsDeLayerMotion
+import dev.droidtop.shell.gamepad.theme.motionIn
 import dev.droidtop.shell.gamepad.theme.helpRowSlot
 import dev.droidtop.shell.gamepad.theme.handleEsDeGameListFaceAction
 import dev.droidtop.shell.gamepad.theme.gameSelectorSpecs
@@ -1774,18 +1773,9 @@ private fun PythiaLibraryBackdropPass(
         val layers = remember(view.layers, pass) { view.layers.filter { it.pass == pass } }
         if (transition?.running == true) {
             layers.forEach { layer ->
-                val stationary = EsDeTransitionBehaviour.isStationary(
-                    EsDeStationaryMode.parse(layer.element.strOrNull("stationary")),
-                    transition.kind,
-                    transition.animation,
-                )
-                val visible = EsDeTransitionBehaviour.rendersDuringTransition(
-                    layer.element.boolOrNull("renderDuringTransitions") ?: true,
-                    transition.kind,
-                    transition.animation,
-                )
-                if (visible && (!stationary || !transition.outgoing)) {
-                    val position = if (stationary) {
+                val motion = layer.element.motionIn(transition)
+                if (motion != EsDeLayerMotion.HIDDEN) {
+                    val position = if (motion == EsDeLayerMotion.STATIONARY) {
                         Modifier.graphicsLayer { translationY = -transition.displacement * size.height }
                     } else Modifier
                     key(layer.element.key) {
