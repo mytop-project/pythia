@@ -1860,6 +1860,17 @@ internal fun LibraryScreen(
                     GamingSearchResultRow(
                         action = ActionRow(game.title, onSelect = { applySearch(game) }),
                         selected = result == index,
+                        cover = if ("cover" in game.art) {
+                            { modifier ->
+                                GameCover(
+                                    connection,
+                                    game.id,
+                                    thumbnail = true,
+                                    imageModifier = modifier,
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                )
+                            }
+                        } else null,
                     )
                 }
             }
