@@ -3,7 +3,9 @@ package dev.mytop.pythia.ui
 import dev.droidtop.library.theme.EsDeThemeView
 import dev.droidtop.library.theme.primaryListElement
 import dev.droidtop.shell.gamepad.theme.helpRowSlot
-import dev.droidtop.shell.gamepad.theme.gameSelectorSpec
+import dev.droidtop.shell.gamepad.theme.gameSelectorSpecs
+import dev.droidtop.shell.gamepad.theme.EsDeGameSelections
+import dev.droidtop.shell.gamepad.theme.GameSelector
 import dev.droidtop.shell.gamepad.theme.EsDeViewLayer
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -397,11 +399,23 @@ internal fun LibraryScreen(
         val themeGeometry = LocalShellWindow.current
         val themeGameId = if (themeView == "gamelist") selected ?: focusedLibraryGame else null
         val themeGame = libraryCards?.firstOrNull { it.id == themeGameId }
+        val libraryThemeView = themeViews["gamelist"]
+        val librarySelectors = remember(libraryThemeView) { libraryThemeView?.gameSelectorSpecs().orEmpty() }
+        val themeGames = if (themeView == "gamelist" && librarySelectors.isNotEmpty()) {
+            remember(libraryCards, systemFilter, librarySelectors) {
+                GameSelector.selectForView(
+                    libraryCards.orEmpty().filter { card -> systemFilter?.let { it in card.systems } != false },
+                    librarySelectors,
+                    lastPlayed = Card::lastPlayed,
+                    playCount = Card::playcount,
+                )
+            }
+        } else EsDeGameSelections(listOfNotNull(themeGame))
         val background = remember(themeLayers) { themeLayers.filter { it.pass == EsDeViewLayer.BELOW_PRIMARY } }
         if (!themedHome && background.isNotEmpty()) {
             PythiaThemeBackdrop(
                 background, themeGeometry.widthDp.dp, themeGeometry.heightDp.dp,
-                connection, listOfNotNull(themeGame), shellMenuOpen, null,
+                connection, themeGames, shellMenuOpen, null,
             )
         }
         Column(
@@ -506,7 +520,7 @@ internal fun LibraryScreen(
                                             connection = connection,
                                             cards = libraryCards,
                                             rootLayers = themeLayers,
-                                            rootSelector = themeViews["system"]?.gameSelectorSpec(),
+                                            rootSelectors = themeViews["system"]?.gameSelectorSpecs().orEmpty(),
                                             menuOpen = shellMenuOpen,
                                             systems = systems,
                                             systemNames = systemNames,
@@ -972,7 +986,7 @@ internal fun LibraryScreen(
             if (foreground.isNotEmpty()) {
                 PythiaThemeBackdrop(
                     foreground, themeGeometry.widthDp.dp, themeGeometry.heightDp.dp,
-                    connection, listOfNotNull(themeGame), shellMenuOpen, null,
+                    connection, themeGames, shellMenuOpen, null,
                 )
             }
         }

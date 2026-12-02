@@ -26,7 +26,7 @@ import dev.droidtop.shell.gamepad.theme.EsDePrimaryEntry
 import dev.droidtop.shell.gamepad.theme.EsDeSystemContext
 import dev.droidtop.shell.gamepad.theme.EsDeGameSelectorSpec
 import dev.droidtop.shell.gamepad.theme.GameSelector
-import dev.droidtop.shell.gamepad.theme.gameSelectorSpec
+import dev.droidtop.shell.gamepad.theme.gameSelectorSpecs
 import dev.droidtop.shell.gamepad.theme.EsDeSystemLayer
 import dev.droidtop.shell.gamepad.theme.EsDeViewLayer
 import dev.mytop.pythia.ui.backend.Card
@@ -40,7 +40,7 @@ internal fun PythiaThemedHome(
     connection: PythiaConnection,
     cards: List<Card>,
     rootLayers: List<ThemeBackdropLayer>,
-    rootSelector: EsDeGameSelectorSpec?,
+    rootSelectors: Map<String, EsDeGameSelectorSpec>,
     menuOpen: Boolean,
     systems: List<String>,
     systemNames: Map<String, String>,
@@ -73,7 +73,7 @@ internal fun PythiaThemedHome(
                 val theme = themeSource?.systemTheme(system, label)
                 val candidates = theme?.systemLogoPaths().orEmpty() + listOfNotNull(defaultPath)
                 HomeSystemTheme(
-                    selector = theme?.views?.get("system")?.gameSelectorSpec(),
+                    selectors = theme?.views?.get("system")?.gameSelectorSpecs(),
                     logo = candidates.takeUnless { primary.type == "textlist" }?.firstOrNull(::canDraw),
                     layers = theme?.views?.get("system")?.let { view ->
                         loadPythiaThemeLayers(view, { path ->
@@ -114,12 +114,12 @@ internal fun PythiaThemedHome(
             }
         }
     }
-    val selections = remember(systemsWithAllGames, cards, cardsBySystem, assets.systems, rootSelector) {
+    val selections = remember(systemsWithAllGames, cards, cardsBySystem, assets.systems, rootSelectors) {
         systemsWithAllGames.associateWith { system ->
             val games = if (system == null) cards else cardsBySystem[system].orEmpty()
-            val spec = assets.systems[system]?.selector ?: rootSelector ?: EsDeGameSelectorSpec()
-            GameSelector.select(
-                games, spec.gameCount, spec.allowDuplicates, spec.selection,
+            val specs = assets.systems[system]?.selectors ?: rootSelectors
+            GameSelector.selectForView(
+                games, specs,
                 lastPlayed = Card::lastPlayed,
                 playCount = Card::playcount,
             )
@@ -143,7 +143,7 @@ internal fun PythiaThemedHome(
                         EsDeSystemContext(labels[system], games.size, games.count { it.favourite }, countsOnly = false)
                     }
                     PythiaThemeBackdrop(
-                        passLayers, width, height, connection, selections[system].orEmpty(), menuOpen, context,
+                        passLayers, width, height, connection, selections.getValue(system), menuOpen, context,
                         modifier = Modifier.graphicsLayer {
                             if (slideHorizontal) translationX = displacement() * size.width
                             else translationY = displacement() * size.height
@@ -181,7 +181,7 @@ private data class HomeThemeAssets(
 )
 
 private data class HomeSystemTheme(
-    val selector: EsDeGameSelectorSpec?,
+    val selectors: Map<String, EsDeGameSelectorSpec>?,
     val logo: String?,
     val layers: List<ThemeBackdropLayer>?,
 )

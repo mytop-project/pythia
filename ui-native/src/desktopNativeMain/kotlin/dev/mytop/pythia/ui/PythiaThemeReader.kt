@@ -29,6 +29,7 @@ import dev.droidtop.shell.gamepad.gamingTextureBrush
 import dev.droidtop.shell.gamepad.isCapsOnlyFont
 import dev.droidtop.shell.gamepad.withFamilies
 import dev.droidtop.shell.gamepad.theme.EsDeSystemContext
+import dev.droidtop.shell.gamepad.theme.EsDeGameSelections
 import dev.droidtop.shell.gamepad.theme.EsDeThemeText
 import dev.droidtop.shell.gamepad.theme.resolveThemeText
 import dev.droidtop.shell.gamepad.theme.EsDeClockFace
@@ -222,7 +223,7 @@ internal fun PythiaThemeBackdrop(
     width: Dp,
     height: Dp,
     connection: PythiaConnection,
-    games: List<Card>,
+    games: EsDeGameSelections<Card>,
     menuOpen: Boolean,
     system: EsDeSystemContext?,
     modifier: Modifier = Modifier,
@@ -231,7 +232,8 @@ internal fun PythiaThemeBackdrop(
         layers.forEach { (element, bitmap, mediaTypes, font) ->
             if (element.type == "clock" || !esDeScopeAllows(element, menuOpen)) return@forEach
             val index = element.uintOrNull("gameselectorEntry") ?: 0L
-            val game = index.takeIf { it in 0L until games.size.toLong() }?.let { games[it.toInt()] }
+            val selection = games.forElement(element)
+            val game = index.takeIf { it in 0L until selection.size.toLong() }?.let { selection[it.toInt()] }
             if (element.type == "text") {
                 val value = when (element.strOrNull("metadata")) {
                     "name" -> game?.title
