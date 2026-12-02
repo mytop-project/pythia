@@ -159,6 +159,7 @@ import dev.droidtop.shell.gamepad.pc.rememberGamingPageFocus
 import dev.droidtop.shell.gamepad.pc.GamingGamePageLayout
 import dev.droidtop.shell.gamepad.pc.GamingPageActions
 import dev.droidtop.shell.gamepad.pc.gamePageHints
+import dev.droidtop.shell.gamepad.pc.gamingPageVersions
 import dev.droidtop.shell.gamepad.pc.gamingVersionUpdateFact
 import dev.droidtop.shell.gamepad.pc.gamingVersionPreferenceFacts
 import dev.droidtop.shell.gamepad.pc.gamingOverviewFacts
@@ -2740,88 +2741,71 @@ private fun GamePage(
                         }
                     }
                     PageTab.VERSIONS -> {
-                        if (game.versions.isNotEmpty()) {
-                            val currentVersion = game.currentVersion?.text().orEmpty()
-                            val versions = game.versions.map { it.version.orEmpty() }.distinct()
-                            val localVersions = game.localFolders?.map { it.version.orEmpty() }?.toSet()
-                            val baseVersions = game.localFolders.orEmpty()
-                                .filter { it.kind !in setOf("mod", "patch", "translation") }
-                                .map { it.version.orEmpty() }.toSet()
-                            val launchVersions = baseVersions.takeIf { it.isNotEmpty() } ?: localVersions
-                            item {
-                                Text("Versions", style = MaterialTheme.typography.titleMedium)
-                                versionResult?.let { AnswerMessage(it, "Version preference saved.") }
-                            }
-                            val versionFacts = gamingVersionPreferenceFacts(
-                                versions, currentVersion, localVersions, launchVersions,
-                                choose = if (busy) null else ::chooseVersion,
+                        val localVersions = game.localFolders?.map { it.version.orEmpty() }?.toSet()
+                        val launchVersions = game.localFolders.orEmpty()
+                            .filter { it.kind !in setOf("mod", "patch", "translation") }
+                            .map { it.version.orEmpty() }.toSet()
+                            .takeIf { it.isNotEmpty() } ?: localVersions
+                        val versionFacts = if (game.versions.isEmpty()) emptyList() else gamingVersionPreferenceFacts(
+                            game.versions.map { it.version.orEmpty() }.distinct(),
+                            game.currentVersion?.text().orEmpty(),
+                            localVersions,
+                            launchVersions,
+                            choose = if (busy) null else ::chooseVersion,
+                        )
+                        val updates = game.availableUpdates.distinct().map { update ->
+                            val version = update["version"]?.text().orEmpty()
+                            val source = update["source"]?.text()?.takeIf(String::isNotBlank)
+                            val folder = update["for"]?.text()?.takeIf(String::isNotBlank)
+                            val f95Update = source == "f95checker"
+                            val linkedThreads = if (folder == null) game.stores else game.localStoreFolders.orEmpty()[folder].orEmpty()
+                            val thread = if (f95Update) {
+                                (update["thread_id"]?.text()?.takeIf(String::isNotBlank)
+                                    ?: linkedThreads.filter { it.platform == "f95" }.map { it.id }.distinct().singleOrNull())
+                                    ?.toLongOrNull()?.takeIf { it > 0 }
+                            } else null
+                            gamingVersionUpdateFact(
+                                version = version,
+                                source = if (f95Update) "F95Zone" else source,
+                                folder = folder,
+                                actionLabel = thread?.let { "Open F95Zone thread" },
+                                onOpen = thread?.takeUnless { updateLinkBusy }?.let { { openVersionUpdate(it) } },
                             )
-                            items(versionFacts) { fact ->
-                                GamingDetailFactRow(fact, onSelect = fact.onActivate, useComposeFocus = true)
-                            }
                         }
                         val baseVersions = localFolders.filter { it.kind == "game" }.mapNotNull { it.version }
                             .filter(String::isNotBlank).distinct()
-                        if (localFolders.isNotEmpty()) {
-                            item {
-                                Text("Local folders", style = MaterialTheme.typography.titleMedium)
-                                folderLinkResult?.let { AnswerMessage(it, "Folder details saved.") }
+                        gamingPageVersions(
+                            versions = versionFacts,
+                            folders = localFolders,
+                            folderKey = { it.path },
+                            updates = updates,
+                            versionStatus = { versionResult?.let { AnswerMessage(it, "Version preference saved.") } },
+                            folderStatus = { folderLinkResult?.let { AnswerMessage(it, "Folder details saved.") } },
+                            updateStatus = { updateLinkError?.let { AnswerMessage(it) } },
+                        ) { folder ->
+                            val vocabulary = folderVocabulary
+                            val languages = (vocabulary as? Answer.Ok)?.let {
+                                (it.fields["languages"] as? JsonObject).orEmpty().mapValues { (_, label) -> label.text() }
                             }
-                            items(localFolders, key = { "local-folder:${it.path}" }) { folder ->
-                                val vocabulary = folderVocabulary
-                                val languages = (vocabulary as? Answer.Ok)?.let {
-                                    (it.fields["languages"] as? JsonObject).orEmpty().mapValues { (_, label) -> label.text() }
-                                }
-                                GamingPageFolderControls(
-                                    path = folder.path,
-                                    version = folder.version,
-                                    kind = folder.kind,
-                                    language = folder.language.orEmpty(),
-                                    baseVersion = folder.baseVersion,
-                                    baseVersions = baseVersions,
-                                    enabled = !busy,
-                                    languages = languages,
-                                    loadLanguages = ::loadFolderLanguages,
-                                    onKind = { editFolder(folder.path, it, "unchanged") },
-                                    onLanguage = { editFolder(folder.path, "", it) },
-                                    onBaseVersion = { linkFolderBaseVersion(folder.path, it) },
-                                    folderActions = { LocalFolderActions(folder.path) },
-                                    languageStatus = {
-                                        if (vocabulary == null) LoadingStatus("Loading languages…")
-                                        else AnswerMessage(vocabulary)
-                                    },
-                                )
-                            }
-                        }
-                        if (game.availableUpdates.isNotEmpty()) {
-                            item {
-                                Text("Updates found", style = MaterialTheme.typography.titleMedium)
-                                Text("Get the update from its source, then add the updated game folder.")
-                                updateLinkError?.let { AnswerMessage(it) }
-                            }
-                            items(game.availableUpdates.distinct()) { update ->
-                                val version = update["version"]?.text().orEmpty()
-                                val source = update["source"]?.text()?.takeIf(String::isNotBlank)
-                                val folder = update["for"]?.text()?.takeIf(String::isNotBlank)
-                                val f95Update = source == "f95checker"
-                                val linkedThreads = if (folder == null) game.stores else game.localStoreFolders.orEmpty()[folder].orEmpty()
-                                val thread = if (f95Update) {
-                                    (update["thread_id"]?.text()?.takeIf(String::isNotBlank)
-                                        ?: linkedThreads.filter { it.platform == "f95" }.map { it.id }.distinct().singleOrNull())
-                                        ?.toLongOrNull()?.takeIf { it > 0 }
-                                } else null
-                                val fact = gamingVersionUpdateFact(
-                                    version = version,
-                                    source = if (f95Update) "F95Zone" else source,
-                                    folder = folder,
-                                    actionLabel = thread?.let { "Open F95Zone thread" },
-                                    onOpen = thread?.takeUnless { updateLinkBusy }?.let { { openVersionUpdate(it) } },
-                                )
-                                GamingDetailFactRow(fact, onSelect = fact.onActivate, useComposeFocus = true)
-                            }
-                        }
-                        if (game.versions.isEmpty() && localFolders.isEmpty() && game.availableUpdates.isEmpty()) {
-                            item(key = "empty:${detailTab.name}") { GamingEmptyPageTab(detailTab) }
+                            GamingPageFolderControls(
+                                path = folder.path,
+                                version = folder.version,
+                                kind = folder.kind,
+                                language = folder.language.orEmpty(),
+                                baseVersion = folder.baseVersion,
+                                baseVersions = baseVersions,
+                                enabled = !busy,
+                                languages = languages,
+                                loadLanguages = ::loadFolderLanguages,
+                                onKind = { editFolder(folder.path, it, "unchanged") },
+                                onLanguage = { editFolder(folder.path, "", it) },
+                                onBaseVersion = { linkFolderBaseVersion(folder.path, it) },
+                                folderActions = { LocalFolderActions(folder.path) },
+                                languageStatus = {
+                                    if (vocabulary == null) LoadingStatus("Loading languages…")
+                                    else AnswerMessage(vocabulary)
+                                },
+                            )
                         }
                     }
                     PageTab.ACTIVITY -> {
