@@ -1176,13 +1176,11 @@ internal fun LibraryScreen(
                                                 .focusRequester(searchFocus)
                                                 .onFocusChanged {
                                                     if (!it.isFocused) gridFollow.flush()?.let { pending -> search = pending }
-                                                }
-                                                .onPad(preview = true) { press ->
-                                                    if (press.action != GamepadAction.A) return@onPad false
-                                                    gridFollow.flush()?.let { search = it }
-                                                    searchSubmitted = true
-                                                    true
                                                 },
+                                            onSubmit = {
+                                                gridFollow.flush()?.let { search = it }
+                                                searchSubmitted = true
+                                            },
                                         )
                                         LaunchedEffect(focusSearchOnReturn) {
                                             if (focusSearchOnReturn) {
@@ -1847,13 +1845,10 @@ internal fun LibraryScreen(
                     value = draft,
                     onValueChange = { draft = it },
                     placeholder = "Search games",
-                    modifier = Modifier.focusRequester(focus).onPad(preview = true) { press ->
-                        if (press.action != GamepadAction.A) return@onPad false
-                        applySearch()
-                        true
-                    },
+                    modifier = Modifier.focusRequester(focus),
+                    onSubmit = applySearch,
                 )
-                TextButton(onClick = applySearch) { Text("Search") }
+                ShellChip("Search", onClick = applySearch)
             }
             LaunchedEffect(focus) { requestFocusWhenAttached(focus, "Themed game search") }
         }
