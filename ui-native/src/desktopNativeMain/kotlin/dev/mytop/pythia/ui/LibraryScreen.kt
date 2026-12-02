@@ -703,6 +703,7 @@ internal fun LibraryScreen(
     val themedGroupList = connected && page == "Library" && selected == null &&
         hasHomeGroup() && libraryTheme != null && libraryCards != null
     var themedSearchOpen by remember(themedGroupList) { mutableStateOf(false) }
+    var restoreGroupedFocus by remember(themedGroupList, gamingNav.groupKey) { mutableStateOf(false) }
     if (keyboardSmoke != null) {
         val group = gamingNav.groupKey?.takeIf { themedGroupList }
         LaunchedEffect(focusedLibraryGame, group, page, selected, systemViewTransitionRunning) {
@@ -1299,7 +1300,7 @@ internal fun LibraryScreen(
                                                     onClear = clearLibraryFilters,
                                                     onDismiss = {
                                                         filteringLibrary = false
-                                                        if (themedGroupList) searchSubmitted = true else restoreFilterFocus = true
+                                                        if (themedGroupList) restoreGroupedFocus = true else restoreFilterFocus = true
                                                     },
                                                 )
                                             }
@@ -1365,17 +1366,19 @@ internal fun LibraryScreen(
                                                     searchSubmitted = true
                                                 }
                                             }
-                                            LaunchedEffect(searchSubmitted, games) {
-                                                if (searchSubmitted) {
-                                                    val first = games.firstOrNull()
-                                                    if (first != null) {
-                                                        returnFocus = first.id
-                                                        searchFocusRevision++
-                                                    } else {
-                                                        requestFocusWhenAttached(emptyLibraryActionFocus, "Library search empty state")
-                                                    }
-                                                    searchSubmitted = false
+                                            LaunchedEffect(searchSubmitted, restoreGroupedFocus, games, windowFocused) {
+                                                if (!searchSubmitted && !restoreGroupedFocus) return@LaunchedEffect
+                                                if (themedGroupList && !windowFocused) return@LaunchedEffect
+                                                val rememberedGame = gamingNav.focusHere.takeIf { restoreGroupedFocus && !searchSubmitted }
+                                                val target = games.firstOrNull { it.id == rememberedGame } ?: games.firstOrNull()
+                                                if (target != null) {
+                                                    returnFocus = target.id
+                                                    searchFocusRevision++
+                                                } else {
+                                                    requestFocusWhenAttached(emptyLibraryActionFocus, "Library search empty state")
                                                 }
+                                                searchSubmitted = false
+                                                restoreGroupedFocus = false
                                             }
                                             val gameIndices = remember(games) { games.withIndex().associate { (index, game) -> game.id to index } }
                                             val removedFocus = focusedLibraryGame?.takeIf { returnFocus == null && it !in gameIndices }
@@ -1846,7 +1849,7 @@ internal fun LibraryScreen(
         val dismissSort = {
             if (themedGroupList) {
                 sortingLibrary = false
-                searchSubmitted = true
+                restoreGroupedFocus = true
             } else closeSort()
         }
         Dialog(onDismissRequest = dismissSort) {
