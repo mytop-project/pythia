@@ -38,6 +38,8 @@ internal fun SettingsPage(
     var serviceResult by remember { mutableStateOf<Answer?>(null) }
     var syncResult by remember { mutableStateOf<Answer?>(null) }
     var agentStatus by remember(connection) { mutableStateOf<Answer?>(null) }
+    val connectionState by connection.state.collectAsState()
+    val connected = connectionState is PythiaState.Ready
     var showWineStatus by remember(connection) { mutableStateOf(false) }
     var wineStatus by remember(connection) { mutableStateOf<Answer?>(null) }
     var wineSetupFailure by remember(connection) { mutableStateOf<Answer?>(null) }
@@ -105,7 +107,7 @@ internal fun SettingsPage(
             }
         }
     }
-    LaunchedEffect(connection) {
+    LaunchedEffect(connection, connected) {
         connection.viewRevisions
             .map { it["modesChanged"] }
             .distinctUntilChanged()
@@ -249,7 +251,8 @@ internal fun SettingsPage(
             when (val status = agentStatus) {
                 is Answer.Ok -> {
                     val serving = status.fields["serving"] as? JsonObject
-                    when (serving?.get("state")?.text()) {
+                    val servingState = serving?.get("state")?.text()
+                    when (servingState) {
                         "serving" -> Text("Pythia is serving paired devices.")
                         "stopped" -> Text("Pythia’s sync service stopped.")
                         "off" -> Text("Pythia’s sync service is off.")
@@ -257,7 +260,11 @@ internal fun SettingsPage(
                     }
                     serving?.get("reason")?.text()?.takeIf(String::isNotBlank)?.let { Text(it) }
                     when (status.fields["remote_play"]?.text()) {
-                        "true" -> Text("Paired devices allowed to start games can also watch them through Windowcast.")
+                        "true" -> if (servingState == "serving") {
+                            Text("Paired devices allowed to start games can also watch them through Windowcast.")
+                        } else {
+                            Text("Windowcast game streaming requires Pythia’s sync service to be running.")
+                        }
                         "false" -> Text("Game streaming is unavailable on this computer.")
                         else -> Unit
                     }
