@@ -1147,6 +1147,7 @@ internal fun LibraryScreen(
                                         screenOrigin = { it.positionInRoot() },
                                     ) {
                                         GamePage(connection, gameId, artworkRoles,
+                                            runningGameActions = runningGameActions,
                                             onEditingText = { editingDetailText = it },
                                             publishHints = { hints, press ->
                                                 detailHints = hints
@@ -2123,6 +2124,7 @@ private fun GamePage(
     connection: PythiaConnection,
     id: String,
     artworkRoles: List<String>,
+    runningGameActions: PythiaRunningGameActions,
     observedRunning: Boolean,
     keyboardSmoke: GamingSmoke? = null,
     onEditingText: (Boolean) -> Unit,
@@ -2530,12 +2532,12 @@ private fun GamePage(
         detailRetry++
     }
     fun requestGameQuit() {
-        if (busy || refreshingControls || runningStatusError != null || runningQuittable != true) return
+        if (busy || refreshingControls || runningStatusError != null || runningQuittable != true || runningGameActions.stopping != null) return
         busy = true
         gameActionResult = null
         scope.launch {
             try {
-                val stopped = connection.call { quitGame(id).asAnswer() }
+                val stopped = runningGameActions.requestStop(id) ?: return@launch
                 if (stopped is Answer.Ok) quitRequest = stopped
                 gameActionResult = stopped to "Quit requested."
                 reload()
@@ -2670,7 +2672,7 @@ private fun GamePage(
                 runningQuittable = runningQuittable,
                 runningStatusUnavailable = runningStatusError != null,
                 quitRequested = quitRequest != null,
-                canQuit = !busy && !refreshingControls,
+                canQuit = !busy && !refreshingControls && runningGameActions.stopping == null,
                 onQuit = ::requestGameQuit,
                 result = { gameActionResult?.let { (answer, message) -> AnswerMessage(answer, message) } },
             )

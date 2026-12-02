@@ -37,17 +37,19 @@ internal class PythiaRunningGameActions(
         private set
 
     fun stop(gameId: String, onAccepted: (String) -> Unit) {
-        if (stopping != null) return
+        scope.launch {
+            if (requestStop(gameId) is Answer.Ok) onAccepted(gameId)
+        }
+    }
+
+    suspend fun requestStop(gameId: String): Answer? {
+        if (stopping != null) return null
         stopping = gameId
         result = null
-        scope.launch {
-            try {
-                val response = connection.call { quitGame(gameId).asAnswer() }
-                result = gameId to response
-                if (response is Answer.Ok) onAccepted(gameId)
-            } finally {
-                stopping = null
-            }
+        return try {
+            connection.call { quitGame(gameId).asAnswer() }.also { result = gameId to it }
+        } finally {
+            stopping = null
         }
     }
 }
