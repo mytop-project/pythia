@@ -358,7 +358,7 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
                             LazyColumn(state = libraryScroll, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 items(games, key = { it.id }) { game ->
                                     GameRow(
-                                        connection, game, restoreFocus = returnFocus == game.id,
+                                        connection, s.generation, game, restoreFocus = returnFocus == game.id,
                                         restored = { returnFocus = null },
                                         onFocus = { focused ->
                                             if (focused) focusedLibraryGame = game.id
@@ -570,6 +570,7 @@ private fun LibraryNavigation(page: String, navigate: (String) -> Unit) {
 @Composable
 private fun GameRow(
     connection: PythiaConnection,
+    backendGeneration: Long,
     game: Card,
     restoreFocus: Boolean,
     restored: () -> Unit,
@@ -592,7 +593,7 @@ private fun GameRow(
     ) {
         if ("cover" in game.art) {
             Box(Modifier.size(width = 44.dp, height = 56.dp), contentAlignment = Alignment.Center) {
-                GameCover(connection, game.id, thumbnail = true)
+                GameCover(connection, backendGeneration, game.id, thumbnail = true)
             }
         }
         Column(Modifier.weight(1f)) {
@@ -812,7 +813,7 @@ private fun GamePage(
                 val game = d.value.fields
                 item {
                     Text(game.title, style = MaterialTheme.typography.headlineMedium)
-                    GameCover(connection, id, imageLabel = if (knownCover) "Cover for ${game.title}" else null)
+                    GameCover(connection, detailGeneration, id, imageLabel = if (knownCover) "Cover for ${game.title}" else null)
                     TextButton(onClick = { showingScreenshots = true }) { Text("Screenshots…") }
                     TextButton(enabled = !busy, onClick = {
                         renameResult = null
@@ -1305,7 +1306,7 @@ private fun GamePage(
         )
     }
     if (showingScreenshots) {
-        GameScreenshotsDialog(connection, id, onClose = { showingScreenshots = false })
+        GameScreenshotsDialog(connection, detailGeneration, id, onClose = { showingScreenshots = false })
     }
     if (choosingManager) {
         GameManagerDialog(connection, id, onClose = { choosingManager = false })
@@ -1493,14 +1494,14 @@ private fun GamePage(
 }
 
 @Composable
-private fun GameScreenshotsDialog(connection: PythiaConnection, gameId: String, onClose: () -> Unit) {
+private fun GameScreenshotsDialog(connection: PythiaConnection, backendGeneration: Long, gameId: String, onClose: () -> Unit) {
     var gallery by remember(connection, gameId) { mutableStateOf<Answer?>(null) }
     var retry by remember(connection, gameId) { mutableIntStateOf(0) }
     var position by remember(connection, gameId) { mutableIntStateOf(0) }
     var requestedUri by remember(connection, gameId) { mutableStateOf<String?>(null) }
     fun screenshotRows(answer: Answer?) = answer.rows("screenshots").filter { it["index"]?.text()?.toLongOrNull() != null }
     LaunchedEffect(connection, gameId, retry) {
-        val loaded = connection.call { getGameArtList(gameId).asAnswer() }
+        val loaded = connection.callForGeneration(backendGeneration) { getGameArtList(gameId).asAnswer() }
         if (loaded is Answer.Ok) {
             val rows = screenshotRows(loaded)
             val previous = requestedUri?.let { uri -> rows.indexOfFirst { it["uri"]?.text() == uri } } ?: -1
@@ -1537,7 +1538,7 @@ private fun GameScreenshotsDialog(connection: PythiaConnection, gameId: String, 
                             TextButton(enabled = position < screenshots.lastIndex, onClick = { position++ }) { Text("Next") }
                         }
                         GameCover(
-                            connection, gameId, role = "screenshot:$index", imageLabel = label,
+                            connection, backendGeneration, gameId, role = "screenshot:$index", imageLabel = label,
                             expectedUri = current?.get("uri")?.text()?.takeIf(String::isNotBlank),
                             onGalleryChanged = ::refreshGallery,
                         )

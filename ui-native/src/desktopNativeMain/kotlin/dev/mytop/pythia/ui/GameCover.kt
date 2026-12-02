@@ -24,6 +24,7 @@ private class ArtworkMoved : Exception()
 @Composable
 internal fun GameCover(
     connection: PythiaConnection,
+    backendGeneration: Long,
     gameId: String,
     thumbnail: Boolean = false,
     role: String = "cover",
@@ -31,14 +32,14 @@ internal fun GameCover(
     expectedUri: String? = null,
     onGalleryChanged: (() -> Unit)? = null,
 ) {
-    var cover by remember(connection, gameId, thumbnail, role, expectedUri) { mutableStateOf<ImageBitmap?>(null) }
-    var loading by remember(connection, gameId, thumbnail, role, expectedUri) { mutableStateOf(true) }
-    var retry by remember(connection, gameId, thumbnail, role, expectedUri) { mutableStateOf(0) }
-    var moved by remember(connection, gameId, role, expectedUri) { mutableStateOf(false) }
-    LaunchedEffect(connection, gameId, thumbnail, role, expectedUri, retry) {
+    var cover by remember(connection, backendGeneration, gameId, thumbnail, role, expectedUri) { mutableStateOf<ImageBitmap?>(null) }
+    var loading by remember(connection, backendGeneration, gameId, thumbnail, role, expectedUri) { mutableStateOf(true) }
+    var retry by remember(connection, backendGeneration, gameId, thumbnail, role, expectedUri) { mutableStateOf(0) }
+    var moved by remember(connection, backendGeneration, gameId, role, expectedUri) { mutableStateOf(false) }
+    LaunchedEffect(connection, backendGeneration, gameId, thumbnail, role, expectedUri, retry) {
         moved = false
         val encoded = try {
-            if (thumbnail) readThumbnail(connection, gameId) else readGameImage(connection, gameId, role, expectedUri)
+            if (thumbnail) readThumbnail(connection, backendGeneration, gameId) else readGameImage(connection, backendGeneration, gameId, role, expectedUri)
         } catch (_: ArtworkMoved) {
             moved = true
             null
@@ -78,20 +79,20 @@ internal fun GameCover(
 }
 
 @OptIn(ExperimentalEncodingApi::class)
-private suspend fun readThumbnail(connection: PythiaConnection, gameId: String): ByteArray? {
-    val answer = connection.call { getGameThumbnail(gameId) } as? Answer.Ok ?: return null
+private suspend fun readThumbnail(connection: PythiaConnection, backendGeneration: Long, gameId: String): ByteArray? {
+    val answer = connection.callForGeneration(backendGeneration) { getGameThumbnail(gameId) } as? Answer.Ok ?: return null
     val data = answer.fields["data"]?.text()?.takeIf { it.length in 1..128 * 1024 } ?: return null
     return withContext(Dispatchers.Default) { runCatching { Base64.decode(data) }.getOrNull() }
 }
 
 @OptIn(ExperimentalEncodingApi::class)
-private suspend fun readGameImage(connection: PythiaConnection, gameId: String, role: String, expectedUri: String?): ByteArray? {
+private suspend fun readGameImage(connection: PythiaConnection, backendGeneration: Long, gameId: String, role: String, expectedUri: String?): ByteArray? {
     val maxBytes = if (role.startsWith("screenshot:")) MAX_SCREENSHOT_BYTES else MAX_COVER_BYTES
     var bytes: ByteArray? = null
     var offset = 0
     var revision: String? = null
     while (true) {
-        val answer = connection.call { getGameArtData(gameId, role, offset.toLong(), IMAGE_CHUNK_BYTES).asAnswer() }
+        val answer = connection.callForGeneration(backendGeneration) { getGameArtData(gameId, role, offset.toLong(), IMAGE_CHUNK_BYTES).asAnswer() }
         if ((answer as? Answer.Error)?.code == "screenshot-missing") throw ArtworkMoved()
         val fields = (answer as? Answer.Ok)?.fields ?: return null
         val actualUri = fields["uri"]?.text()?.takeIf(String::isNotBlank)
