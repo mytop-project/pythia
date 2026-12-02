@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import dev.droidtop.shell.gamepad.GamingHintBar
 import dev.droidtop.shell.gamepad.rememberGamingLeftMenuCursor
 import dev.droidtop.shell.gamepad.GamingMainMenuList
+import dev.droidtop.shell.gamepad.handleMainMenu
 import dev.droidtop.shell.gamepad.GamingLeftMenuFrame
 import dev.droidtop.shell.gamepad.LocalShellWindow
 import dev.droidtop.shell.gamepad.MenuTokens
@@ -54,13 +55,13 @@ internal fun PythiaGamingNavigation(
 ) {
     val window = LocalShellWindow.current
     val offset = if (runningTitle == null) 0 else 1
-    val count = destinations.size + offset
     val cursor = rememberGamingLeftMenuCursor(destinations.indexOf(page).coerceAtLeast(0), offset)
     fun dispatch(action: GamepadAction, close: () -> Unit, repeat: Boolean = false): Boolean =
-        cursor.handle(action, repeat, count, false, { index ->
-            if (index < offset) openRunningGame() else navigate(destinations[index - offset])
-            close()
-        }, close, quickMenu = openQuickMenu, moveCue = { _, _ -> })
+        cursor.handleMainMenu(
+            action, repeat, destinations, running = runningTitle != null, allowResumeShortcut = false,
+            onRunningGame = openRunningGame, onDestination = navigate, close = close,
+            quickMenu = openQuickMenu, closeOnActivation = true,
+        )
     GamingLeftMenuFrame(
         window = window,
         onDismiss = dismiss,
