@@ -830,10 +830,6 @@ internal fun LibraryScreen(
         },
     ).gamingLaunchInput(
         showing = launchPresentation != null,
-        isBack = { event ->
-            val action = event.gamingAction()
-            action == GamepadAction.B || action == GamepadAction.BACK
-        },
         dismiss = { launchPresentation = null },
     ).onPad(preview = true) { press ->
         if (screensaverShowing || menus.leftOpen || menus.quickOpen || editingDetailText) return@onPad false
