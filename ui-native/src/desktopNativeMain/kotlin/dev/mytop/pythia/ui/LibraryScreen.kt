@@ -98,7 +98,7 @@ import dev.droidtop.shell.gamepad.gamingSearchMove
 import dev.droidtop.shell.gamepad.GamingSearchResultRow
 import dev.droidtop.shell.gamepad.GamingSearchField
 import dev.droidtop.shell.gamepad.QuickSection
-import dev.droidtop.shell.gamepad.GamingScreenshotGallery
+import dev.droidtop.shell.gamepad.GamingMediaViewer
 import dev.droidtop.shell.gamepad.gamingMetadataFacts
 import dev.droidtop.library.settings.ScreensaverContent
 import dev.droidtop.library.settings.ScreensaverLook
@@ -3294,22 +3294,31 @@ private fun GameScreenshotsDialog(connection: PythiaConnection, gameId: String, 
         val index = row["index"]?.text()?.toLongOrNull() ?: return@mapNotNull null
         index to row["uri"]?.text()?.takeIf(String::isNotBlank)
     }
-    key(connection, gameId) {
-        GamingScreenshotGallery(
-            images = screenshots,
-            imageKey = { it.second },
-            loading = loaded == null,
-            onRefresh = ::refreshGallery,
-            onClose = onClose,
-            status = {
-                if (loaded == null) LoadingStatus("Finding screenshots…")
-                else AnswerMessage(loaded)
-            },
-        ) { (index, uri), label ->
-            GameCover(
-                connection, gameId, role = "screenshot:$index", imageLabel = label,
-                expectedUri = uri, onGalleryChanged = ::refreshGallery,
-            )
+    val cue = LocalPythiaThemeCue.current
+    Dialog(onDismissRequest = onClose) {
+        key(connection, gameId) {
+            GamingMediaViewer(
+                title = "Screenshots",
+                images = screenshots,
+                imageKey = { (index, uri) -> uri ?: index },
+                imageLabel = { "Screenshot" },
+                onClose = onClose,
+                onMove = { cue(UiSound.MOVE) },
+                onRefresh = if (loaded == null) null else ::refreshGallery,
+                unavailable = {
+                    when {
+                        loaded == null -> LoadingStatus("Finding screenshots…")
+                        screenshots.isNullOrEmpty() && loaded is Answer.Ok ->
+                            Text("No screenshots are available on this computer.", color = MenuTokens.OnSurface)
+                        else -> AnswerMessage(loaded)
+                    }
+                },
+            ) { (index, uri), label, modifier ->
+                GameCover(
+                    connection, gameId, role = "screenshot:$index", imageLabel = label,
+                    imageModifier = modifier, expectedUri = uri, onGalleryChanged = ::refreshGallery,
+                )
+            }
         }
     }
 }
