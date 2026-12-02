@@ -1,9 +1,18 @@
 package dev.mytop.pythia.ui
 
+import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.platform.Typeface
 import dev.droidtop.lib.ui.tokens.ThemePalette
+import dev.droidtop.shell.gamepad.DroidtopTypography
 import dev.droidtop.shell.gamepad.gamingTextureBrush
+import dev.droidtop.shell.gamepad.isCapsOnlyFont
+import dev.droidtop.shell.gamepad.withFamilies
+import org.jetbrains.skia.Data
+import org.jetbrains.skia.Font as SkiaFont
+import org.jetbrains.skia.FontMgr
 import org.jetbrains.skia.Image as SkiaImage
 import dev.droidtop.library.theme.EsDeTheme
 import dev.droidtop.library.theme.EsDeThemeFile
@@ -24,7 +33,11 @@ internal fun readPythiaTheme(path: String, screenAspectRatio: Float? = null): Es
     return reader.parseWithCapabilities(ThemeFile(path), screenAspectRatio = screenAspectRatio, deviceLocale = locale)
 }
 
-internal data class PythiaThemeAppearance(val palette: ThemePalette, val texture: Brush?)
+internal data class PythiaThemeAppearance(
+    val palette: ThemePalette,
+    val texture: Brush?,
+    val typography: Typography,
+)
 
 internal fun loadPythiaThemeAppearance(path: String, aspectRatio: Float?): PythiaThemeAppearance {
     val theme = readPythiaTheme(path, aspectRatio)
@@ -44,7 +57,34 @@ internal fun loadPythiaThemeAppearance(path: String, aspectRatio: Float?): Pythi
             }
         }.getOrNull()
     }
-    return PythiaThemeAppearance(palette, texture)
+    val body = palette.bodyFontPath?.let { loadThemeFont(it, assets[it], measureCaps = true) }
+    val display = if (palette.displayFontPath == palette.bodyFontPath) body
+    else palette.displayFontPath?.let { loadThemeFont(it, assets[it], measureCaps = false) }
+    val typography = DroidtopTypography.withFamilies(body?.family, display?.family, capsOnly = body?.capsOnly == true)
+    return PythiaThemeAppearance(palette, texture, typography)
+}
+
+private data class ThemeFont(val family: FontFamily, val capsOnly: Boolean)
+
+private fun loadThemeFont(path: String, encoded: ByteArray?, measureCaps: Boolean): ThemeFont? = encoded?.let {
+    runCatching {
+        val data = Data.makeFromBytes(it)
+        val face = try {
+            FontMgr.default.makeFromData(data)
+        } finally {
+            data.close()
+        } ?: return null
+
+        val capsOnly = if (measureCaps) {
+            val font = SkiaFont(face, 24f)
+            try {
+                isCapsOnlyFont { character -> font.measureTextWidth(character.toString()) }
+            } finally {
+                font.close()
+            }
+        } else false
+        ThemeFont(FontFamily(Typeface(face, alias = "$path:${it.contentHashCode()}")), capsOnly)
+    }.getOrNull()
 }
 
 internal fun probeGamingTheme(path: String): Int = runCatching {

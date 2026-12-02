@@ -37,6 +37,7 @@ import dev.droidtop.lib.ui.contract.Answer
 import dev.droidtop.lib.ui.format.ValueFormat
 import dev.droidtop.lib.ui.tokens.ThemePalette
 import dev.droidtop.lib.ui.tokens.defaultGamingPalette
+import dev.droidtop.shell.gamepad.DroidtopTypography
 import dev.droidtop.shell.gamepad.GamingModeTheme
 import dev.droidtop.shell.gamepad.GamingMode
 import dev.droidtop.shell.gamepad.GamingModeWindow
@@ -127,7 +128,14 @@ fun main(args: Array<String>) {
                     val geometry = ShellWindow(maxWidth.value.toInt(), maxHeight.value.toInt(), padPresent = controllerLabels != null)
                     CompositionLocalProvider(LocalPythiaControllerLabels provides controllerLabels) {
                         GamingMode(
-                            theme = { body -> GamingModeTheme(palette, texture = theme?.texture, content = body) },
+                            theme = { body ->
+                                GamingModeTheme(
+                                    palette,
+                                    texture = theme?.texture,
+                                    typography = theme?.typography ?: DroidtopTypography,
+                                    content = body,
+                                )
+                            },
                             window = {
                                 GamingModeWindow(
                                     geometry = geometry,
