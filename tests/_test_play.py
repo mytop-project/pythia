@@ -1,6 +1,8 @@
 """The game page's primary slot (pythia.play; UX review A12 and the owner's
 decisions 1 and 2 in docs/SPEC.md)."""
 
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest import TestCase, mock
 
 from pythia import play
@@ -45,10 +47,17 @@ class StateTest(TestCase):
         refused = self.state([entry(runner="wine")], refused="Missing runner")
         self.assertEqual((refused["primary"]["enabled"], refused["primary"]["reason"]), (False, "Missing runner"))
 
-    def test_nothing_to_start_it_says_so(self):
-        s = self.state([entry()])
+    def test_available_folder_with_no_program_explains_what_to_do(self):
+        with TemporaryDirectory() as folder:
+            s = self.state([entry(path=folder)])
         self.assertEqual((s["primary"]["action"], s["primary"]["enabled"]), ("play", False))
-        self.assertEqual(s["primary"]["reason"], play.NO_RUNNER)
+        self.assertEqual(s["primary"]["reason"], "Pythia found no program to start in its folder. Choose how it runs.")
+
+    def test_missing_folder_has_a_distinct_reason(self):
+        with TemporaryDirectory() as folder:
+            s = self.state([entry(path=str(Path(folder) / "missing"))])
+        self.assertEqual((s["primary"]["action"], s["primary"]["enabled"]), ("play", False))
+        self.assertEqual(s["primary"]["reason"], play.NO_AVAILABLE_FOLDER)
 
     def test_an_update_is_never_hidden_and_never_takes_the_slot(self):
         s = self.state([entry(runner="wine", ids=[("f95", "123")], updates=[{"version": "1.1"}])])
