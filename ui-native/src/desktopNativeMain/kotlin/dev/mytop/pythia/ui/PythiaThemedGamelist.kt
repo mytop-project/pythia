@@ -117,7 +117,7 @@ internal fun PythiaThemedGamelist(
                 if (hasFocus) onFocusGame(ids.getOrNull(index))
             }
             if (element == null) {
-                EsDeHeadlessGameList(items, focus, initialIndex, onCursorChanged, focusObserver.fillMaxSize())
+                EsDeHeadlessGameList(items, focus, cursor, onCursorChanged, focusObserver.fillMaxSize())
             } else EsDePrimaryList(
                 element = element,
                 items = items,
