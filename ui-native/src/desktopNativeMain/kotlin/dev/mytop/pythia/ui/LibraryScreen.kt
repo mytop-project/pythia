@@ -168,6 +168,7 @@ internal fun LibraryScreen(
     onLibraryFiltersRendered: (() -> Unit)? = null,
     onLibraryFilterFocusRestored: (() -> Unit)? = null,
     onGameVersionsRendered: (() -> Unit)? = null,
+    onGameLaunchObserved: (() -> Unit)? = null,
     themeBackdrops: Map<String, List<ThemeBackdropLayer>> = emptyMap(),
     themeViews: Map<String, EsDeThemeView> = emptyMap(),
     themeSource: PythiaThemeSource? = null,
@@ -930,6 +931,7 @@ internal fun LibraryScreen(
                                 ) {
                                     GamePage(connection, gameId, artworkRoles,
                                         onVersionsRendered = onGameVersionsRendered,
+                                        onLaunchObserved = onGameLaunchObserved,
                                         observedRunning = gameId in runningIds,
                                         playOnOpen = pendingPlayId == gameId && !leavingDetail,
                                         playOnOpenOrigin = detailOrigin,
@@ -1674,6 +1676,7 @@ private fun GamePage(
     artworkRoles: List<String>,
     observedRunning: Boolean,
     onVersionsRendered: (() -> Unit)? = null,
+    onLaunchObserved: (() -> Unit)? = null,
     playOnOpen: Boolean,
     playOnOpenOrigin: Rect?,
     onPlayOnOpenHandled: () -> Unit,
@@ -2048,6 +2051,15 @@ private fun GamePage(
         LaunchedEffect(id, detailTab) {
             uiLog("ui: rendered game detail id=$id tab=${detailTab.name}")
             if (detailTab == PageTab.VERSIONS) onVersionsRendered()
+        }
+    }
+    if (onLaunchObserved != null) {
+        LaunchedEffect(id, readyToFocusPlay, observedRunning) {
+            if (readyToFocusPlay) uiLog("ui: game ready to launch id=$id")
+            if (observedRunning) {
+                uiLog("ui: backend reports running game id=$id")
+                onLaunchObserved()
+            }
         }
     }
     GamingPageList(

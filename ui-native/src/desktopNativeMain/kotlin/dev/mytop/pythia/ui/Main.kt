@@ -84,6 +84,7 @@ fun main(args: Array<String>) {
         val scope = rememberCoroutineScope()
         var smokeLibraryReady by remember { mutableStateOf(false) }
         var smokeDownloadsReady by remember { mutableStateOf(false) }
+        var smokeGameLaunchObserved by remember { mutableStateOf(false) }
         var smokeGameVersionsReady by remember { mutableStateOf(false) }
         var smokeFilterFocusRestored by remember { mutableStateOf(false) }
         var smokeFiltersReady by remember { mutableStateOf(false) }
@@ -103,9 +104,9 @@ fun main(args: Array<String>) {
                     uiLog("smoke: timed out")
                 } else {
                     uiLog("smoke: ready")
-                    val navigationReached = withTimeoutOrNull(30_000) {
+                    val navigationReached = withTimeoutOrNull(if (keyboardSmoke) 60_000 else 30_000) {
                         snapshotFlow {
-                            smokeLibraryReady && (!keyboardSmoke || smokeDownloadsReady && smokeFiltersReady && smokeFilterFocusRestored && smokeGameVersionsReady)
+                            smokeLibraryReady && (!keyboardSmoke || smokeDownloadsReady && smokeFiltersReady && smokeFilterFocusRestored && smokeGameVersionsReady && smokeGameLaunchObserved)
                         }.first { it }
                     } == true
                     if (navigationReached) {
@@ -113,7 +114,7 @@ fun main(args: Array<String>) {
                         uiLog("smoke: ok")
                         smokePassed = true
                     } else {
-                        val expected = if (keyboardSmoke) "Library, Quick Menu Downloads, and Library filter focus restoration, and game Versions" else "Library"
+                        val expected = if (keyboardSmoke) "Library, Quick Menu Downloads, and Library filter focus restoration, game Versions, and a backend-confirmed launch" else "Library"
                         uiLog("smoke: timed out waiting for $expected")
                     }
                 }
@@ -212,6 +213,7 @@ fun main(args: Array<String>) {
                                 onLibraryFiltersRendered = if (keyboardSmoke) ({ smokeFiltersReady = true }) else null,
                                 onLibraryFilterFocusRestored = if (keyboardSmoke) ({ smokeFilterFocusRestored = true }) else null,
                                 onGameVersionsRendered = if (keyboardSmoke) ({ smokeGameVersionsReady = true }) else null,
+                                onGameLaunchObserved = if (keyboardSmoke) ({ smokeGameLaunchObserved = true }) else null,
                                 themeBackdrops = theme?.backdrops.orEmpty(),
                                 themeViews = theme?.views.orEmpty(),
                                 themeTransitions = theme?.transitions.orEmpty(),
