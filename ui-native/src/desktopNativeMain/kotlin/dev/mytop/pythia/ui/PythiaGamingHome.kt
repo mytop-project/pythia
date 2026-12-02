@@ -45,6 +45,7 @@ import dev.droidtop.shell.gamepad.pc.GamingHomeStripTab
 import dev.droidtop.shell.gamepad.pc.HomeTabKind
 import dev.droidtop.shell.gamepad.pc.HOME_NEWS_MORE_ID
 import dev.droidtop.shell.gamepad.pc.capHomeNews
+import dev.droidtop.shell.gamepad.pc.orderHomeNews
 import dev.droidtop.shell.gamepad.pc.homeActivityTabs
 import dev.droidtop.shell.gamepad.keepInView
 import dev.droidtop.shell.gamepad.pc.recentGamesShelf
@@ -91,9 +92,8 @@ internal fun PythiaGamingHome(
     onOpenQuickDownloads: () -> Unit,
     onOpenDownloads: () -> Unit,
 ) {
-    val shelves by produceState<List<PythiaShelf>?>(null, cards) {
-        val snapshot = cards
-        value = if (snapshot == null) null else withContext(Dispatchers.Default) { homeShelves(snapshot) }
+    val feed by produceState<PythiaHomeFeed?>(null, cards) {
+        value = cards?.let { snapshot -> withContext(Dispatchers.Default) { homeFeed(snapshot) } }
     }
     val column = shelfState.column
     val rememberedItems = shelfState.rememberedItems
@@ -104,22 +104,21 @@ internal fun PythiaGamingHome(
     val homeBand: @Composable () -> Unit = {
         GamingHomeBand { PythiaGamingStatus(activeJobs, onOpenQuickMenu, onOpenQuickDownloads) }
     }
-    val shown = shelves
-    if (shown == null) {
+    val home = feed
+    if (home == null) {
         homeBand()
         LoadingStatus("Loading games…")
         return
     }
+    val shown = home.shelves
     val keepTab = HomeTabKind.DOWNLOADS.takeIf { shelfState.activityCursor.tab == 1 }
     val tabKinds = homeActivityTabs(friendsAvailable = false, hasDownloads = activeJobs.isNotEmpty(), keep = keepTab)
-    val tabs = remember(cards, activeJobs, tabKinds) {
+    val tabs = remember(home.news, activeJobs, tabKinds) {
         tabKinds.map { kind ->
             when (kind) {
                 HomeTabKind.WHATS_NEW -> GamingHomeStripTab(
                     kind.label(0),
-                    capHomeNews(cards.orEmpty().filter { it.hasUpdate }.map { game ->
-                        GamingHomeStripCard("update:${game.id}", game.title, "Update available")
-                    }) { hidden -> GamingHomeStripCard(HOME_NEWS_MORE_ID, "+$hidden more", "What's new") },
+                    home.news,
                     kind.empty,
                 )
                 HomeTabKind.DOWNLOADS -> GamingHomeStripTab(
@@ -374,12 +373,24 @@ internal fun PythiaGamingHome(
     }
 }
 
-private fun homeShelves(cards: List<Card>): List<PythiaShelf> {
+private data class PythiaHomeFeed(val shelves: List<PythiaShelf>, val news: List<GamingHomeStripCard>)
+
+private fun homeFeed(cards: List<Card>): PythiaHomeFeed {
+    fun playedAt(card: Card): Long? =
+        card.lastPlayed?.let { Instant.fromEpochSeconds(it).toEpochMilliseconds() }
+
+    fun addedAt(card: Card): Long? =
+        card.added?.let { date -> runCatching { Instant.parse(date).toEpochMilliseconds() }.getOrNull() }
+
     val recent = rankRecentGames(
         cards, cards, Clock.System.now().toEpochMilliseconds(), Card::title,
-        lastPlayed = { it.lastPlayed?.let { time -> Instant.fromEpochSeconds(time).toEpochMilliseconds() } },
-        addedAt = { it.added?.let { date -> runCatching { Instant.parse(date).toEpochMilliseconds() }.getOrNull() } },
+        lastPlayed = ::playedAt,
+        addedAt = ::addedAt,
     )
     val mostPlayed = rankMostPlayed(cards, Card::title, Card::lastPlayed, Card::playcount)
-    return listOfNotNull(recentGamesShelf(recent), mostPlayedHomeShelf(mostPlayed))
+    val updates = orderHomeNews(cards.filter { it.hasUpdate }.map { (playedAt(it) ?: addedAt(it)) to it })
+    val news = capHomeNews(updates.map { game ->
+        GamingHomeStripCard("update:${game.id}", game.title, "Update available")
+    }) { hidden -> GamingHomeStripCard(HOME_NEWS_MORE_ID, "+$hidden more", "What's new") }
+    return PythiaHomeFeed(listOfNotNull(recentGamesShelf(recent), mostPlayedHomeShelf(mostPlayed)), news)
 }
