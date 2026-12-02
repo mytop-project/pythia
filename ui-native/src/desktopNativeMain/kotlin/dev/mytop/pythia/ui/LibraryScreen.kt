@@ -712,8 +712,11 @@ internal fun LibraryScreen(
         } else filteringLibrary = true
     }
 
+    val homePrimary = themeViews["system"]?.primaryListElement()
+    val themedHome = page == "Home" && homePrimary != null && libraryCards != null &&
+        readyGames !is TypedAnswer.Other && connected
     val windowFocused = LocalWindowInfo.current.isWindowFocused
-    LaunchedEffect(shellMenuOpen, windowFocused, page, selected, filteringLibrary, sortingLibrary) {
+    LaunchedEffect(shellMenuOpen, windowFocused, page, selected, filteringLibrary, sortingLibrary, themedHome) {
         val returnPage = menuReturnPage ?: return@LaunchedEffect
         if (returnPage != (page to selected) || filteringLibrary || sortingLibrary) {
             menuReturnPage = null
@@ -723,7 +726,7 @@ internal fun LibraryScreen(
         // Let the closing panel release focus before restoring the page's saved child.
         withFrameNanos { }
         if (!(savedPageFocus && pageFocus.restoreFocusedChild())) {
-            requestFocusWhenAttached(menuButtonFocus, "Gaming Mode menu")
+            requestFocusWhenAttached(if (themedHome) shellFocusAnchor else menuButtonFocus, "Gaming Mode menu")
         }
         menuReturnPage = null
     }
@@ -741,7 +744,7 @@ internal fun LibraryScreen(
         withFrameNanos { }
         if (page == restorePage && windowFocused && !shellMenuOpen) {
             if (!(screensaverSavedFocus && pageFocus.restoreFocusedChild())) {
-                requestFocusWhenAttached(menuButtonFocus, "Gaming Mode after screensaver")
+                requestFocusWhenAttached(if (themedHome) shellFocusAnchor else menuButtonFocus, "Gaming Mode after screensaver")
             }
         }
         screensaverRestorePage = null
@@ -830,9 +833,6 @@ internal fun LibraryScreen(
             "Library" -> "gamelist"
             else -> null
         }
-        val homePrimary = themeViews["system"]?.primaryListElement()
-        val themedHome = page == "Home" && homePrimary != null && libraryCards != null &&
-            readyGames !is TypedAnswer.Other && connected
         var homeWindowLayers by remember(themedHome, themeSource) { mutableStateOf(emptyList<ThemeBackdropLayer>()) }
         var homeWindowBounds by remember(themedHome, themeSource) { mutableStateOf<Pair<Offset, DpSize>?>(null) }
         val themeLayers = if (themeView == "gamelist" && systemAppearance != null) {
@@ -894,16 +894,19 @@ internal fun LibraryScreen(
                 )
             }
             Column(
-                Modifier.fillMaxSize().focusRequester(pageFocus).focusGroup().padding(16.dp),
+                Modifier.fillMaxSize().focusRequester(pageFocus).focusGroup()
+                    .padding(if (themedHome) 0.dp else 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                PythiaGamingNavigationButton(page, ::openLeftMenu, Modifier.focusRequester(menuButtonFocus)) {
-                    if (connected && page != "Home" && (page != "Library" || libraryTheme == null)) {
-                        PythiaGamingStatus(rememberPythiaActiveJobs(connection), ::openQuickMenu, ::openQuickDownloads)
+                if (!themedHome) {
+                    PythiaGamingNavigationButton(page, ::openLeftMenu, Modifier.focusRequester(menuButtonFocus)) {
+                        if (connected && page != "Home" && (page != "Library" || libraryTheme == null)) {
+                            PythiaGamingStatus(rememberPythiaActiveJobs(connection), ::openQuickMenu, ::openQuickDownloads)
+                        }
                     }
                 }
                 val updateVersion = automaticUpdate?.fields?.get("version")?.text()
-                if (connected && page != "Settings" && updateVersion != null && updateVersion != dismissedUpdate) {
+                if (connected && !themedHome && page != "Settings" && updateVersion != null && updateVersion != dismissedUpdate) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             "Pythia $updateVersion is available.",
