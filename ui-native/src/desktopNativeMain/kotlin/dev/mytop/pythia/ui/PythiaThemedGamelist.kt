@@ -10,6 +10,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -19,7 +20,7 @@ import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.text.font.FontFamily
 import dev.droidtop.library.theme.EsDeImageTypes
 import dev.droidtop.library.theme.EsDeThemeElement
-import dev.droidtop.library.theme.esDeGamelistTitles
+import dev.droidtop.shell.gamepad.theme.esDeGamelistEntries
 import dev.droidtop.library.theme.pathOrNull
 import dev.droidtop.library.theme.strOrNull
 import dev.droidtop.shell.gamepad.requestFocusWhenAttached
@@ -86,18 +87,21 @@ internal fun PythiaThemedGamelist(
         }
     }
     val artworkByKey = remember(artwork) { artwork.entries.associateBy { it.value.key } }
-    val systems = remember(games) { games.map { game -> game.systems.firstOrNull(String::isNotBlank) } }
-    val labels = remember(element, games, systems, inCollection) {
-        esDeGamelistTitles(element, inCollection, games.map(Card::title), systems)
-    }
-    val items = games.mapIndexed { index, game ->
-        EsDePrimaryEntry(
-            key = game.id,
-            label = labels[index],
-            sourceSystemName = systems[index].takeIf { inCollection },
-            logoPath = artwork[game.id]?.key ?: defaultImage,
-            favorite = game.favourite,
-            onSelect = { onOpenGame(game.id) },
+    val openGame by rememberUpdatedState(onOpenGame)
+    val items = remember(element, games, inCollection, artwork, defaultImage) {
+        esDeGamelistEntries(
+            element,
+            inCollection,
+            games.map { game ->
+                EsDePrimaryEntry(
+                    key = game.id,
+                    label = game.title,
+                    sourceSystemName = game.systems.firstOrNull(String::isNotBlank),
+                    logoPath = artwork[game.id]?.key ?: defaultImage,
+                    favorite = game.favourite,
+                    onSelect = { openGame(game.id) },
+                )
+            },
         )
     }
     val cue = LocalPythiaThemeCue.current
