@@ -3,9 +3,12 @@ package dev.mytop.pythia.ui
 import dev.droidtop.lib.ui.contract.Answer
 import dev.mytop.pythia.ui.backend.PythiaBackend
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
@@ -49,6 +52,31 @@ class BackendCancellationTest {
         val channel = BackendChannel(SilentStream(), this)
         val answer = channel.call("waiting", JsonObject(emptyMap()), timeoutMs = 25)
         assertEquals("timeout", assertIs<Answer.Error>(answer).code)
+    }
+
+    @Test
+    fun aFailedWriteNotifiesOnceAndRejectsTheQueuedRequest() = runTest {
+        var writes = 0
+        val closures = mutableListOf<String>()
+        val stream = object : Stream {
+            override fun read(buffer: ByteArray): Int = -1
+            override fun write(data: ByteArray) {
+                writes++
+                throw StreamException("The stream disconnected.")
+            }
+            override fun close() = Unit
+        }
+        val channel = BackendChannel(
+            stream, this, onClosed = { closures.add(it) }, ioDispatcher = StandardTestDispatcher(testScheduler),
+        )
+        val args = JsonObject(emptyMap())
+        val first = async(start = CoroutineStart.UNDISPATCHED) { channel.call("first", args) }
+        val queued = async(start = CoroutineStart.UNDISPATCHED) { channel.call("queued", args) }
+
+        assertEquals("closed", assertIs<Answer.Error>(first.await()).code)
+        assertEquals("closed", assertIs<Answer.Error>(queued.await()).code)
+        assertEquals(1, writes)
+        assertEquals(listOf("The stream disconnected."), closures)
     }
 
     @Test

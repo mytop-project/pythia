@@ -5,6 +5,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -43,6 +44,7 @@ class BackendChannel internal constructor(
     private val stream: Stream,
     private val scope: CoroutineScope,
     private val onClosed: (String) -> Unit = {},
+    private val ioDispatcher: CoroutineDispatcher = blockingDispatcher,
 ) {
     private val lock = Mutex()
     private val writeLock = Mutex()
@@ -60,7 +62,7 @@ class BackendChannel internal constructor(
     fun eventsNamed(name: String): Flow<JsonArray> = bus.filter { it.name == name }.map { it.args }
 
     private fun startReading() {
-        scope.launch(blockingDispatcher) {
+        scope.launch(ioDispatcher) {
             val decoder = FrameDecoder()
             val buffer = ByteArray(64 * 1024)
             var reason = "Pythia closed the connection."
@@ -124,7 +126,7 @@ class BackendChannel internal constructor(
             writeLock.withLock {
                 lock.withLock { closedReason }?.let { return Answer.Error(it, code = "closed", slot = method) }
                 try {
-                    withContext(blockingDispatcher) { stream.write(bytes) }
+                    withContext(ioDispatcher) { stream.write(bytes) }
                 } catch (e: StreamException) {
                     val reason = e.message ?: "The connection to Pythia broke while sending a request."
                     withContext(NonCancellable) { fail(reason) }
