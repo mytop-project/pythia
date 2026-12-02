@@ -10,6 +10,8 @@ import dev.droidtop.shell.gamepad.DroidtopTypography
 import dev.droidtop.shell.gamepad.gamingTextureBrush
 import dev.droidtop.shell.gamepad.isCapsOnlyFont
 import dev.droidtop.shell.gamepad.withFamilies
+import dev.droidtop.shell.gamepad.theme.EsDeViewLayer
+import dev.droidtop.shell.gamepad.theme.EsDeViewLayers
 import org.jetbrains.skia.Data
 import org.jetbrains.skia.Font as SkiaFont
 import org.jetbrains.skia.FontMgr
@@ -89,8 +91,9 @@ private fun loadThemeFont(path: String, encoded: ByteArray?, measureCaps: Boolea
 
 internal fun probeGamingTheme(path: String): Int = runCatching {
     val theme = readPythiaTheme(path)
-    check(theme.views.values.any { it.elements.isNotEmpty() }) { "No view elements were read." }
-    println("probe-theme: read ${theme.views.size} views and ${theme.variables.size} variables")
+    val visibleElements = theme.views.values.sumOf { EsDeViewLayers(it).elements(EsDeViewLayer.ALL).size }
+    check(visibleElements > 0) { "No visible view elements were read." }
+    println("probe-theme: read ${theme.views.size} views and $visibleElements visible elements")
     0
 }.getOrElse {
     println("probe-theme: ${it.message}")
