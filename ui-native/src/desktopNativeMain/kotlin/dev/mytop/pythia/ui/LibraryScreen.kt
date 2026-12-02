@@ -2016,9 +2016,9 @@ private fun GamePage(
     val menuOrDialogOpen = showChoices || gameOptionsOpen || choosingManager ||
         showingCompatibility || removeTitle != null || launchFailure != null
     val playAvailable = canLaunch()
-    LaunchedEffect(menuReturnFocus, menuOrDialogOpen, busy, playAvailable) {
+    LaunchedEffect(menuReturnFocus, menuOrDialogOpen, busy, refreshingControls, playAvailable) {
         val requester = menuReturnFocus
-        if (requester != null && !menuOrDialogOpen && !busy) {
+        if (requester != null && !menuOrDialogOpen && !busy && !refreshingControls) {
             androidx.compose.runtime.withFrameNanos { }
             val target = when {
                 detail !is TypedAnswer.Ok -> backFocus
@@ -2054,6 +2054,13 @@ private fun GamePage(
                 requestFocusWhenAttached(playFocus, "Game page Play")
             }
         }
+    }
+    fun retryGameControls() {
+        if (busy || refreshingControls) return
+        refreshingControls = true
+        play = null
+        runningStatusError = null
+        detailRetry++
     }
     fun openGameOptions(fromButton: Boolean = false) {
         if (busy || detail !is TypedAnswer.Ok) return
@@ -2224,12 +2231,9 @@ private fun GamePage(
                             AnswerMessage(it)
                         }
                         if (primary.retryable || runningStatusError != null) {
-                            TextButton(enabled = !busy && !refreshingControls, onClick = {
-                                refreshingControls = true
-                                play = null
-                                runningStatusError = null
-                                detailRetry++
-                            }) { Text("Retry game controls") }
+                            TextButton(enabled = !busy && !refreshingControls, onClick = ::retryGameControls) {
+                                Text("Retry game controls")
+                            }
                         }
                         val launch = (play as? Answer.Ok)?.fields?.get("primary") as? JsonObject
                         launch?.get("folder")?.text()?.takeIf(String::isNotBlank)?.let { folder ->
@@ -2601,7 +2605,15 @@ private fun GamePage(
             menuReturnFocus = playFocus
         }
         val window = LocalShellWindow.current
-        GamingLaunchFailure(message, actions = emptyList(), onDismiss = dismiss) { handlePad, content ->
+        val actions = buildList {
+            if (!busy && !refreshingControls && (primary.retryable || runningStatusError != null)) {
+                add("Retry game controls" to {
+                    dismiss()
+                    retryGameControls()
+                })
+            }
+        }
+        GamingLaunchFailure(message, actions = actions, onDismiss = dismiss) { handlePad, content ->
             Dialog(onDismissRequest = dismiss) {
                 GamingMenuPanel(
                     modifier = Modifier.width(window.panelWidth(400.dp)),
