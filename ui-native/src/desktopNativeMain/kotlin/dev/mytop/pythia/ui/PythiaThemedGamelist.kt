@@ -146,10 +146,12 @@ internal fun PythiaThemedGamelist(
                 }
             }
         }
-        LaunchedEffect(focus, restoreFocus) {
+        LaunchedEffect(focus, restoreFocus, focusOnOpen) {
             val restoring = restoreFocus != null && restoreFocus in ids
-            if (focusOnOpen || restoring) requestFocusWhenAttached(focus, "Themed game list")
-            if (restoring) onFocusRestored()
+            if (focusOnOpen || restoring) {
+                val focused = requestFocusWhenAttached(focus, "Themed game list")
+                if (focused && restoring) onFocusRestored()
+            }
         }
     }
 }
