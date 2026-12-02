@@ -181,6 +181,7 @@ internal fun LibraryScreen(
     onGameLaunchObserved: (() -> Unit)? = null,
     onGameReturnFocusRestored: (() -> Unit)? = null,
     onQuickRunningGameRendered: (() -> Unit)? = null,
+    onQuickGameStopped: (() -> Unit)? = null,
     themeBackdrops: Map<String, List<ThemeBackdropLayer>> = emptyMap(),
     themeViews: Map<String, EsDeThemeView> = emptyMap(),
     themeSource: PythiaThemeSource? = null,
@@ -594,8 +595,19 @@ internal fun LibraryScreen(
         value = emptyMap()
         if (connected) connection.libraryRevision.collect {
             val result = connection.runningGames()
-            value = (result as? TypedAnswer.Ok)?.value?.games.orEmpty()
-                .groupBy { it.gameId }.mapValues { (_, records) -> records.any { it.quittable } }
+            if (result is TypedAnswer.Ok) {
+                value = result.value.games.groupBy { it.gameId }.mapValues { (_, records) -> records.any { it.quittable } }
+            }
+        }
+    }
+    var quickQuitAccepted by remember(connection) { mutableStateOf<String?>(null) }
+    if (onQuickGameStopped != null) {
+        LaunchedEffect(quickQuitAccepted, runningGames) {
+            val gameId = quickQuitAccepted
+            if (gameId != null && gameId !in runningGames) {
+                uiLog("ui: Quick Menu stopped game id=$gameId")
+                onQuickGameStopped()
+            }
         }
     }
     val runningIds = runningGames.keys
@@ -1523,14 +1535,15 @@ internal fun LibraryScreen(
                     QuickSection.APPS -> {
                         var stopping by remember { mutableStateOf<String?>(null) }
                         var result by remember { mutableStateOf<Answer?>(null) }
-                        val actions = rememberCoroutineScope()
                         fun stop(game: Card) {
                             if (stopping != null || runningGames[game.id] != true) return
                             stopping = game.id
                             result = null
-                            actions.launch {
+                            libraryScope.launch {
                                 try {
-                                    result = connection.call { quitGame(game.id).asAnswer() }
+                                    val response = connection.call { quitGame(game.id).asAnswer() }
+                                    result = response
+                                    if (response is Answer.Ok && onQuickGameStopped != null) quickQuitAccepted = game.id
                                 } finally {
                                     stopping = null
                                 }
@@ -1549,6 +1562,10 @@ internal fun LibraryScreen(
                                             if (press.action != GamepadAction.X || runningGames[game.id] != true) return@onPad false
                                             stop(game)
                                             true
+                                        }.onFocusChanged { focus ->
+                                            if (focus.isFocused && onQuickGameStopped != null) {
+                                                uiLog("ui: Quick Menu focused running game id=${game.id}")
+                                            }
                                         },
                                         onClick = {
                                             openRunningGame(game)
