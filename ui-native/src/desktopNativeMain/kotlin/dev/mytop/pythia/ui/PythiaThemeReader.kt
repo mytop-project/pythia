@@ -5,9 +5,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -22,6 +24,7 @@ import dev.droidtop.shell.gamepad.isCapsOnlyFont
 import dev.droidtop.shell.gamepad.withFamilies
 import dev.droidtop.shell.gamepad.theme.EsDeGradientImage
 import dev.droidtop.shell.gamepad.theme.esDeImageGradient
+import dev.droidtop.shell.gamepad.theme.esDeStaticImagePaint
 import dev.droidtop.shell.gamepad.theme.positionOf
 import dev.droidtop.shell.gamepad.theme.EsDeViewLayer
 import dev.droidtop.shell.gamepad.theme.EsDeViewLayers
@@ -32,11 +35,14 @@ import org.jetbrains.skia.Image as SkiaImage
 import dev.droidtop.library.theme.EsDeTheme
 import dev.droidtop.library.theme.EsDeThemeElement
 import dev.droidtop.library.theme.EsDeThemeFile
+import dev.droidtop.library.theme.boolOrNull
 import dev.droidtop.library.theme.esDeImageArea
 import dev.droidtop.library.theme.floatOrNull
 import dev.droidtop.library.theme.pairOrNull
 import dev.droidtop.library.theme.pathOrNull
+import dev.droidtop.library.theme.strOrNull
 import dev.droidtop.library.theme.EsDeThemeReader
+import dev.droidtop.library.theme.EsDeThemeValue
 import dev.droidtop.library.theme.EsDeXmlCursor
 import dev.droidtop.library.theme.EsDeXmlEvent
 import dev.droidtop.library.theme.mapEsDeGamingPalette
@@ -85,14 +91,22 @@ internal fun loadPythiaThemeAppearance(path: String, aspectRatio: Float?): Pythi
     val backdropBitmaps = mutableMapOf<String, ImageBitmap?>()
     val backdrop = theme.views["system"]?.let { view ->
         EsDeViewLayers(view).elements(EsDeViewLayer.BELOW_PRIMARY)
-            .filter { it.type == "image" && esDeImageGradient(it) != null }
-            .map { element ->
-                val bitmap = element.pathOrNull("path")?.let { asset ->
+            .filter { element ->
+                element.type == "image" &&
+                    element.strOrNull("imageType").isNullOrBlank() &&
+                    element.valueOrNull<EsDeThemeValue.UInt>("gameselectorEntry") == null &&
+                    (element.boolOrNull("tile") != true || esDeImageGradient(element) != null)
+            }
+            .mapNotNull { element ->
+                val gradient = esDeImageGradient(element)
+                val paths = if (gradient != null) listOfNotNull(element.pathOrNull("path"))
+                else listOfNotNull(element.pathOrNull("path"), element.pathOrNull("default"))
+                val bitmap = paths.firstNotNullOfOrNull { asset ->
                     backdropBitmaps.getOrPut(asset) {
                         assets.getOrPut(asset) { readFileBytes(asset, 4 * 1024 * 1024) }?.let(::decodeBackdrop)
                     }
                 }
-                ThemeBackdropImage(element, bitmap)
+                if (gradient == null && bitmap == null) null else ThemeBackdropImage(element, bitmap)
             }
     }.orEmpty()
     return PythiaThemeAppearance(palette, texture, typography, backdrop)
@@ -113,18 +127,32 @@ private fun decodeBackdrop(bytes: ByteArray): ImageBitmap? = runCatching {
 internal fun PythiaThemeBackdrop(layers: List<ThemeBackdropImage>, width: Dp, height: Dp) {
     Box(Modifier.fillMaxSize().clipToBounds()) {
         layers.forEach { (element, bitmap) ->
-            val gradient = esDeImageGradient(element) ?: return@forEach
+            val gradient = esDeImageGradient(element)
             val area = esDeImageArea(
                 element.pairOrNull("size"), element.pairOrNull("maxSize"), element.pairOrNull("cropSize"),
                 width.value, height.value,
             )
-            val (x, y) = positionOf(element, width, height, area.width.dp, area.height.dp)
-            EsDeGradientImage(
-                gradient, x, y, area.width.dp, area.height.dp,
-                opacity = (element.floatOrNull("opacity") ?: 1f).coerceIn(0f, 1f),
-                path = element.pathOrNull("path").takeIf { bitmap != null },
-            ) { _, modifier ->
-                if (bitmap != null) Image(bitmap, contentDescription = null, modifier = modifier, contentScale = ContentScale.FillBounds)
+            val opacity = (element.floatOrNull("opacity") ?: 1f).coerceIn(0f, 1f)
+            if (gradient != null) {
+                val (x, y) = positionOf(element, width, height, area.width.dp, area.height.dp)
+                EsDeGradientImage(
+                    gradient, x, y, area.width.dp, area.height.dp, opacity,
+                    path = element.pathOrNull("path").takeIf { bitmap != null },
+                ) { _, modifier ->
+                    if (bitmap != null) Image(bitmap, contentDescription = null, modifier = modifier, contentScale = ContentScale.FillBounds)
+                }
+            } else if (bitmap != null) {
+                val paint = esDeStaticImagePaint(element, width, height, area, bitmap.width.toFloat() to bitmap.height.toFloat())
+                val painter = remember(bitmap, paint.filterQuality) { BitmapPainter(bitmap, filterQuality = paint.filterQuality) }
+                Image(
+                    painter,
+                    contentDescription = null,
+                    modifier = paint.modifier,
+                    alignment = paint.alignment,
+                    contentScale = paint.contentScale,
+                    alpha = opacity,
+                    colorFilter = paint.colorFilter,
+                )
             }
         }
     }
