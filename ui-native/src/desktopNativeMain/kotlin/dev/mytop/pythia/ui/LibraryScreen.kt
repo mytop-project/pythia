@@ -8,6 +8,7 @@ import dev.droidtop.library.theme.primaryListElement
 import dev.droidtop.library.theme.strOrNull
 import dev.droidtop.shell.gamepad.theme.EsDeAnimatedViews
 import dev.droidtop.shell.gamepad.theme.EsDeViewFade
+import dev.droidtop.shell.gamepad.theme.EsDeViewSlide
 import dev.droidtop.shell.gamepad.theme.rememberEsDeViewSnapshot
 import dev.droidtop.shell.gamepad.theme.EsDeTransitionContext
 import dev.droidtop.shell.gamepad.theme.EsDeLayerMotion
@@ -51,6 +52,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -576,8 +578,11 @@ internal fun LibraryScreen(
         if (page == "Save backups") page = "Library" else requestDetailBack()
     }
     val systemViewFade = remember { EsDeViewFade() }
+    val systemViewSlide = remember { EsDeViewSlide() }
+    val captureLayer = rememberGraphicsLayer()
+    val systemViewTransitionRunning = systemViewFade.running || systemViewSlide.running
     fun switchSystemView(transition: EsDeViewTransition, changeView: () -> Unit) {
-        if (systemViewFade.running) return
+        if (systemViewFade.running || systemViewSlide.running) return
         val themed = themeViews["system"]?.primaryListElement() != null && themeViews["gamelist"] != null
         if (themed && themeTransitions[transition] == EsDeTransitionAnimation.FADE) {
             libraryScope.launch {
@@ -587,6 +592,24 @@ internal fun LibraryScreen(
                         uiLog("ui: swapped themed view at full fade=${transition.tag}")
                     }
                 }
+            }
+        } else if (themed && themeTransitions[transition] == EsDeTransitionAnimation.SLIDE) {
+            libraryScope.launch {
+                systemViewSlide.swap(
+                    towardsGamelist = transition == EsDeViewTransition.SYSTEM_TO_GAMELIST,
+                    capture = {
+                        if (captureLayer.size.width <= 0 || captureLayer.size.height <= 0) null
+                        else try {
+                            captureLayer.toImageBitmap()
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            uiLog("theme: could not retain the outgoing view: ${error.message}")
+                            null
+                        }
+                    },
+                    changeView = changeView,
+                )
             }
         } else {
             changeView()
@@ -709,7 +732,14 @@ internal fun LibraryScreen(
             }
         }
     }
-    Box(Modifier.fillMaxSize().blockGamingPageInput(systemViewFade.running).onPreviewKeyEvent {
+    val captureSystemView = systemViewSlide.running || (
+        (page == "Home" || (page == "Library" && hasHomeGroup() && selected == null)) &&
+            themeViews["system"]?.primaryListElement() != null &&
+            (themeTransitions[EsDeViewTransition.SYSTEM_TO_GAMELIST] == EsDeTransitionAnimation.SLIDE ||
+                themeTransitions[EsDeViewTransition.GAMELIST_TO_SYSTEM] == EsDeTransitionAnimation.SLIDE)
+        )
+    val slideSurface = if (captureSystemView) with(systemViewSlide) { Modifier.slideSurface(captureLayer) } else Modifier
+    Box(Modifier.fillMaxSize().then(slideSurface).blockGamingPageInput(systemViewTransitionRunning).onPreviewKeyEvent {
         if (screensaverMode != ScreensaverMode.OFF) idleTimer.noteInput()
         false
     }.then(
@@ -958,7 +988,7 @@ internal fun LibraryScreen(
                                                     val group = systemGroup(system)
                                                     uiLog("ui: focused Home system=$group")
                                                     if (keyboardSystemReturnTarget == group) libraryScope.launch {
-                                                        snapshotFlow { systemViewFade.running }.first { !it }
+                                                        snapshotFlow { systemViewFade.running || systemViewSlide.running }.first { !it }
                                                         if (page == "Home" && keyboardSystemReturnTarget == group) {
                                                             keyboardSystemReturnTarget = null
                                                             uiLog("ui: restored Home system focus=$group")
@@ -1136,8 +1166,8 @@ internal fun LibraryScreen(
                                         LoadingStatus("Reading your library…")
                                     } else {
                                         val cards = libraryCards
-                                        LaunchedEffect(answer.value.version, systemViewFade.running) {
-                                            if (systemViewFade.running) return@LaunchedEffect
+                                        LaunchedEffect(answer.value.version, systemViewTransitionRunning) {
+                                            if (systemViewTransitionRunning) return@LaunchedEffect
                                             uiLog("ui: rendered library games=${cards.size}")
                                             if (keyboardSmoke != null) {
                                                 if (hasHomeGroup()) uiLog("ui: opened Home system list=${gamingNav.groupKey}")
