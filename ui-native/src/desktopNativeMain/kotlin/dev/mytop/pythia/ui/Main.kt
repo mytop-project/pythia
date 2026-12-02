@@ -75,6 +75,7 @@ fun main(args: Array<String>) {
     } else {
         environmentVariable("PYTHIA_GAMING_THEME")?.takeIf(String::isNotBlank)
     }
+    val bundledThemeFile = environmentVariable("PYTHIA_BUNDLED_GAMING_THEME")?.takeIf(String::isNotBlank)
     val smoke = "--smoke" in args
     var smokePassed = false
     application {
@@ -133,14 +134,15 @@ fun main(args: Array<String>) {
                             }
                         }
                     }
-                    LaunchedEffect(themeFile, ratio) {
-                        val path = themeFile
+                    val effectiveThemeFile = themeFile ?: bundledThemeFile
+                    LaunchedEffect(effectiveThemeFile, ratio) {
+                        val path = effectiveThemeFile
                         if (path == null) loadedTheme = null
                         else if (loadedTheme?.path != path || loadedTheme?.ratio != ratio) {
                             readTheme(path)?.let { loadedTheme = LoadedGamingTheme(path, ratio, it) }
                         }
                     }
-                    val theme = loadedTheme?.takeIf { it.path == themeFile }?.appearance
+                    val theme = loadedTheme?.takeIf { it.path == effectiveThemeFile }?.appearance
                     val palette = remember(theme, lightAppearance) {
                         theme?.palette?.takeIf { it.declared } ?: defaultGamingPalette(lightAppearance)
                     }
@@ -171,7 +173,7 @@ fun main(args: Array<String>) {
                                 startInDiagnostics = "--error-console" in args,
                                 themeBackdrops = theme?.backdrops.orEmpty(),
                                 themeViews = theme?.views.orEmpty(),
-                                themeSource = loadedTheme?.takeIf { it.path == themeFile }?.let {
+                                themeSource = loadedTheme?.takeIf { it.path == effectiveThemeFile }?.let {
                                     PythiaThemeSource(it.path, it.ratio)
                                 },
                                 selectedThemeFile = themeFile,

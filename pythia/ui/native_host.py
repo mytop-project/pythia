@@ -17,10 +17,21 @@ from pythia.ui.startup_error import desktop_process_environment, report_startup_
 from pythia.util.log import LOG_FILENAME, logger
 
 
-def _frontend_environment() -> dict[str, str]:
+def _frontend_environment(executable: Path | None = None) -> dict[str, str]:
     environment = desktop_process_environment()
     if sys.platform.startswith("linux"):
         environment.setdefault("SDL_APP_ID", "net.pythia.Pythia")
+    if executable is not None and not environment.get("PYTHIA_BUNDLED_GAMING_THEME"):
+        theme = Path("decaffe-es-de/theme.xml")
+        source_themes = (
+            Path(__file__).resolve().parents[2]
+            / "ui-native/vendor/mytop-ui/gaming-ui/src/main/assets/themes"
+        )
+        for directory in (executable.parent / "themes", source_themes):
+            candidate = directory / theme
+            if candidate.is_file():
+                environment["PYTHIA_BUNDLED_GAMING_THEME"] = str(candidate.resolve())
+                break
     return environment
 
 
@@ -153,7 +164,7 @@ def run(
                 command.append("--error-console")
             try:
                 frontend = subprocess.Popen(
-                    command, cwd=executable.parent, env=_frontend_environment(), stderr=subprocess.PIPE
+                    command, cwd=executable.parent, env=_frontend_environment(executable), stderr=subprocess.PIPE
                 )
             except OSError as error:
                 logger.exception("Could not start the shared UI at %s", executable)
