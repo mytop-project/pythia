@@ -10,7 +10,7 @@ import androidx.compose.ui.unit.Dp
 import dev.droidtop.library.theme.EsDeThemeElement
 import dev.droidtop.library.theme.EsDeTransitionAnimation
 import dev.droidtop.library.theme.systemLogoPaths
-import dev.droidtop.library.theme.pathOrNull
+import dev.droidtop.library.theme.esDePrimaryArtwork
 import dev.droidtop.shell.gamepad.input.PadModality
 import dev.droidtop.shell.gamepad.theme.UiSound
 import dev.droidtop.shell.gamepad.theme.EsDeSystemBrowser
@@ -44,12 +44,9 @@ internal fun PythiaThemedHome(
     drawWindow: @Composable (List<ThemeBackdropLayer>, Dp, Dp) -> Unit,
     onInitialSystemFocus: (String?) -> Unit = {},
 ) {
-    val defaultPath = primary.pathOrNull("defaultImage").takeUnless { primary.type == "textlist" }
-    val imagePaths = when (primary.type) {
-        "textlist" -> listOfNotNull(primary.pathOrNull("selectorImagePath"))
-        "grid" -> listOfNotNull(defaultPath, primary.pathOrNull("backgroundImage"), primary.pathOrNull("selectorImage"))
-        else -> listOfNotNull(defaultPath)
-    }.distinct()
+    val primaryArtwork = remember(primary) { esDePrimaryArtwork(primary) }
+    val defaultPath = primaryArtwork.defaultImage
+    val imagePaths = primaryArtwork.skinImages
     val systemsWithAllGames = remember(systems) { listOf(null) + systems }
     val labels = remember(systemsWithAllGames, systemNames) {
         systemsWithAllGames.associateWith { systemNames.systemDisplayName(it) }

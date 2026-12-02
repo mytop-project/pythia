@@ -21,8 +21,7 @@ import androidx.compose.ui.text.font.FontFamily
 import dev.droidtop.library.theme.EsDeImageTypes
 import dev.droidtop.library.theme.EsDeThemeElement
 import dev.droidtop.shell.gamepad.theme.esDeGamelistEntries
-import dev.droidtop.library.theme.pathOrNull
-import dev.droidtop.library.theme.strOrNull
+import dev.droidtop.library.theme.esDePrimaryArtwork
 import dev.droidtop.shell.gamepad.requestFocusWhenAttached
 import dev.droidtop.shell.gamepad.input.GamepadAction
 import dev.droidtop.shell.gamepad.input.PadCadence
@@ -54,22 +53,19 @@ internal fun PythiaThemedGamelist(
     modifier: Modifier = Modifier,
     focusRevision: Int = 0,
 ) {
+    val primaryArtwork = remember(element) { esDePrimaryArtwork(element) }
     val assets by produceState(GamelistThemeAssets(), element) {
         value = withContext(Dispatchers.Default) {
-            val images = listOfNotNull(
-                element.pathOrNull("defaultImage"),
-                element.pathOrNull("selectorImagePath"),
-                element.pathOrNull("selectorImage"),
-                element.pathOrNull("backgroundImage"),
-            ).distinct().mapNotNull { path -> loadThemedHomeImage(path)?.let { path to it } }.toMap()
+            val images = primaryArtwork.skinImages.mapNotNull { path ->
+                loadThemedHomeImage(path)?.let { path to it }
+            }.toMap()
             GamelistThemeAssets(images, element?.let(::loadPythiaThemeFont))
         }
     }
-    val defaultImage = element.pathOrNull("defaultImage")?.takeIf { it in assets.images }
-    val roles = remember(element) {
+    val defaultImage = primaryArtwork.defaultImage?.takeIf { it in assets.images }
+    val roles = remember(element, primaryArtwork) {
         if (element == null || element.type == "textlist") emptyList() else
-            EsDeImageTypes.gamelistLookupOrder(EsDeImageTypes.forPrimaryElement(element.strOrNull("imageType")))
-                .flatMap(::pythiaArtworkRoles).distinct()
+            EsDeImageTypes.gamelistLookupOrder(primaryArtwork.imageTypes).flatMap(::pythiaArtworkRoles).distinct()
     }
     var failedArtwork by remember(element, games) { mutableStateOf(emptySet<String>()) }
     val artwork = remember(games, roles, failedArtwork) {
