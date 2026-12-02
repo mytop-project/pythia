@@ -265,6 +265,8 @@ internal fun LibraryScreen(
     val libraryPad = rememberGridPad(libraryScroll)
     val searchFocus = remember { FocusRequester() }
     val emptyLibraryActionFocus = remember { FocusRequester() }
+    var startingStoreDiscovery by remember(connection) { mutableStateOf(false) }
+    var storeDiscoveryError by remember(connection) { mutableStateOf<Answer?>(null) }
     var returnFocus by remember { mutableStateOf<String?>(null) }
     var focusedLibraryGame by remember { mutableStateOf<String?>(null) }
     var focusedLibraryCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -944,10 +946,32 @@ internal fun LibraryScreen(
                                         Text(if (games.size == 1) "$count game" else "$count games")
                                         if (cards.isEmpty()) {
                                             GamingLibraryEmptyState(
-                                                message = "Your library is empty. Add a game folder to get started.",
-                                                actionLabel = "Add a folder",
+                                                message = "Your library is empty.",
+                                                actionLabel = if (startingStoreDiscovery) "Starting store scan…" else "Find installed store games",
                                                 actionModifier = Modifier.focusRequester(emptyLibraryActionFocus),
-                                                onAction = { page = "Folders" },
+                                                actionEnabled = !startingStoreDiscovery,
+                                                onAction = discovery@{
+                                                    if (startingStoreDiscovery) return@discovery
+                                                    startingStoreDiscovery = true
+                                                    storeDiscoveryError = null
+                                                    libraryScope.launch {
+                                                        try {
+                                                            val started = connection.call { startStoreScan() }
+                                                            if (started is Answer.Ok) {
+                                                                gamingNav.back()
+                                                                page = "Activity"
+                                                            } else {
+                                                                storeDiscoveryError = started
+                                                            }
+                                                        } finally {
+                                                            startingStoreDiscovery = false
+                                                        }
+                                                    }
+                                                },
+                                                extra = {
+                                                    ShellChip("Add a folder", onClick = { page = "Folders" })
+                                                    storeDiscoveryError?.let { AnswerMessage(it) }
+                                                },
                                             )
                                         } else if (games.isEmpty()) {
                                             GamingLibraryEmptyState(
