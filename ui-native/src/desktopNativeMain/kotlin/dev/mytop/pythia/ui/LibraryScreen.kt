@@ -1878,10 +1878,7 @@ private fun PythiaListOptions(
     val jumpMenu = remember { GamingLibraryJumpMenu() }
     val firstByLetter = remember(games) { gamingLibraryLetterTargets(games, Card::title) }
     val back: () -> Unit = { jumpMenu.back(onDismiss) }
-    fun jump(game: Card) {
-        onJumpTo(game)
-        onDismiss()
-    }
+    val jump: (Int) -> Unit = { onJumpTo(games[it]) }
     Dialog(onDismissRequest = back) {
         if (smoke) {
             val dialogWindow = LocalWindowInfo.current
@@ -1892,15 +1889,12 @@ private fun PythiaListOptions(
             }
         }
         val actions = if (jumpMenu.pickingLetter) {
-            firstByLetter.map { (letter, index) -> ActionRow(letter.toString(), null, onSelect = { jump(games[index]) }) }
+            jumpMenu.letterActions(firstByLetter, jump, onDismiss)
         } else buildList {
             add(ActionRow("Filter", null, onSelect = { onDismiss(); onFilter() }))
             add(ActionRow("Sort by", null, onSelect = { onDismiss(); onSort() }))
             if (onSearch != null) add(ActionRow("Search", null, onSelect = { onDismiss(); onSearch() }))
-            if (games.isNotEmpty()) {
-                add(ActionRow("Jump to letter", null, onSelect = jumpMenu::openLetters))
-                add(ActionRow("Random game", null, onSelect = { jump(games.random()) }))
-            }
+            addAll(jumpMenu.gameActions(games.size, jump, onDismiss))
         }
         GamingActionSheet(
             title = if (jumpMenu.pickingLetter) "Jump to letter" else "List options",
