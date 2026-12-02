@@ -90,7 +90,7 @@ internal fun DevicesPage(
             mode = request.mode
         }
     }
-    val canStartPairing = !busy && !submittingPairingCode && !pairingJobPending && mode.isEmpty()
+    val canStartPairing = connected && !busy && !submittingPairingCode && !pairingJobPending && mode.isEmpty()
     fun requestPairing(request: PairingRequest) {
         if (busy || !canStartPairing) return
         busy = true
@@ -106,7 +106,7 @@ internal fun DevicesPage(
         }
     }
     val completedPairing = pairingJobId.takeIf { pairingJobState == "done" }
-    LaunchedEffect(connection, deviceRefresh, completedPairing, revisions["handheldsChanged"]) {
+    LaunchedEffect(connection, connected, deviceRefresh, completedPairing, revisions["handheldsChanged"]) {
         retryingDevices = true
         val requestedRefresh = deviceRefresh
         val snapshot = connection.call { getHandhelds() }
@@ -120,7 +120,7 @@ internal fun DevicesPage(
         retryingDevices = true
         deviceRefresh++
     }
-    val deviceListCurrent = devices != null && devicesError == null && !retryingDevices
+    val deviceListCurrent = connected && devices != null && devicesError == null && !retryingDevices
     var pairingPollFailed by remember(connection, mode) { mutableStateOf(false) }
     var offerSession by remember(connection, mode) { mutableStateOf<PythiaSession?>(null) }
     // Serialize withdrawal while this connection survives. A lost IPC client still needs a backend-owned offer lease.
@@ -454,8 +454,8 @@ internal fun DevicesPage(
                 networkResult?.let { AnswerMessage(it) }
             } },
             dismissButton = { TextButton(enabled = !busy, onClick = { networkRequest = null }) { Text("Cancel") } },
-            confirmButton = { TextButton(enabled = !busy, onClick = {
-                if (!busy && networkRequest === request) {
+            confirmButton = { TextButton(enabled = connected && !busy, onClick = {
+                if (connected && !busy && networkRequest === request) {
                     busy = true
                     networkResult = null
                     scope.launch {
