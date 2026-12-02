@@ -125,6 +125,8 @@ import dev.droidtop.shell.gamepad.GamingLaunchFeedbackState
 import dev.droidtop.shell.gamepad.gamingThemeGround
 import dev.droidtop.shell.gamepad.GamingSection
 import dev.droidtop.shell.gamepad.ShellBackStack
+import dev.droidtop.shell.gamepad.GamingFocusReturn
+import dev.droidtop.shell.gamepad.RestoreGamingFocus
 import dev.droidtop.shell.gamepad.ShellPlace
 import dev.droidtop.shell.gamepad.adjacentGamingGroup
 import dev.droidtop.shell.gamepad.orderGamingSystems
@@ -566,13 +568,12 @@ internal fun LibraryScreen(
     val pageFocus = remember { FocusRequester() }
     val menuButtonFocus = remember { FocusRequester() }
     val menus = remember { ShellMenuState() }
-    var menuReturnPage by remember { mutableStateOf<Pair<String, String?>?>(null) }
-    var savedPageFocus by remember { mutableStateOf(false) }
+    val focusRoute = page to gamingNav.place
+    var menuReturn by remember { mutableStateOf<GamingFocusReturn<Pair<String, ShellPlace>>?>(null) }
     val shellMenuOpen = menus.leftOpen || (connected && (menus.quickOpen || libraryOptionsOpen))
     fun saveMenuReturn() {
         if (shellMenuOpen) return
-        menuReturnPage = page to selected
-        savedPageFocus = pageFocus.saveFocusedChild()
+        menuReturn = GamingFocusReturn(focusRoute, pageFocus.saveFocusedChild())
     }
     fun openLeftMenu() {
         saveMenuReturn()
@@ -763,39 +764,34 @@ internal fun LibraryScreen(
     val themedHome = page == "Home" && homePrimary != null && libraryCards != null &&
         readyGames !is TypedAnswer.Other && connected
     val windowFocused = LocalWindowInfo.current.isWindowFocused
-    LaunchedEffect(shellMenuOpen, windowFocused, page, selected, filteringLibrary, sortingLibrary, themedHome, themedGroupList, themedSearchOpen) {
-        val returnPage = menuReturnPage ?: return@LaunchedEffect
-        if (returnPage != (page to selected) || filteringLibrary || sortingLibrary) {
-            menuReturnPage = null
-            return@LaunchedEffect
-        }
-        if (shellMenuOpen || themedSearchOpen || !windowFocused) return@LaunchedEffect
-        // Let the closing panel release focus before restoring the page's saved child.
-        withFrameNanos { }
-        if (!(savedPageFocus && pageFocus.restoreFocusedChild())) {
-            requestFocusWhenAttached(if (themedHome || themedGroupList) shellFocusAnchor else menuButtonFocus, "Gaming Mode menu")
-        }
-        menuReturnPage = null
+    val fallbackFocus = if (themedHome || themedGroupList) shellFocusAnchor else menuButtonFocus
+    if (filteringLibrary || sortingLibrary) {
+        SideEffect { menuReturn = null }
+    } else {
+        RestoreGamingFocus(
+            menuReturn, focusRoute,
+            ready = !shellMenuOpen && !themedSearchOpen && windowFocused,
+            group = pageFocus,
+            fallback = fallbackFocus,
+            label = "Gaming Mode menu",
+            onConsumed = { menuReturn = null },
+        )
     }
     val idleTimer = remember { GamingIdleTimer() }
     var screensaverShowing by remember { mutableStateOf(false) }
-    var screensaverSavedFocus by remember { mutableStateOf(false) }
-    var screensaverRestorePage by remember { mutableStateOf<String?>(null) }
+    var screensaverReturn by remember { mutableStateOf<GamingFocusReturn<Pair<String, ShellPlace>>?>(null) }
     fun dismissScreensaver() {
-        screensaverRestorePage = page
         screensaverShowing = false
         idleTimer.noteInput()
     }
-    LaunchedEffect(screensaverRestorePage) {
-        val restorePage = screensaverRestorePage ?: return@LaunchedEffect
-        withFrameNanos { }
-        if (page == restorePage && windowFocused && !shellMenuOpen) {
-            if (!(screensaverSavedFocus && pageFocus.restoreFocusedChild())) {
-                requestFocusWhenAttached(if (themedHome || themedGroupList) shellFocusAnchor else menuButtonFocus, "Gaming Mode after screensaver")
-            }
-        }
-        screensaverRestorePage = null
-    }
+    RestoreGamingFocus(
+        screensaverReturn, focusRoute,
+        ready = !screensaverShowing && windowFocused && !shellMenuOpen,
+        group = pageFocus,
+        fallback = fallbackFocus,
+        label = "Gaming Mode after screensaver",
+        onConsumed = { screensaverReturn = null },
+    )
     val screensaverAllowed = windowFocused && connected && runningIds.isEmpty() && !shellMenuOpen &&
         launchPresentation == null && selected == null && !filteringLibrary && !sortingLibrary && !libraryOptionsOpen && !themedSearchOpen &&
         !managingCollections && (page == "Home" || page == "Library")
@@ -805,7 +801,7 @@ internal fun LibraryScreen(
         allowed = screensaverAllowed,
         onIdle = {
             if (!screensaverShowing) {
-                screensaverSavedFocus = pageFocus.saveFocusedChild()
+                screensaverReturn = GamingFocusReturn(focusRoute, pageFocus.saveFocusedChild())
                 screensaverShowing = true
             }
         },
@@ -1351,7 +1347,7 @@ internal fun LibraryScreen(
                                                     onSort = { sortingLibrary = true },
                                                     onSearch = if (themedGroupList) ({ themedSearchOpen = true }) else null,
                                                     onJumpTo = { game ->
-                                                        menuReturnPage = null
+                                                        menuReturn = null
                                                         returnFocus = game.id
                                                         searchFocusRevision++
                                                     },
@@ -1835,7 +1831,7 @@ internal fun LibraryScreen(
             gridFollow.typed(draft.text.trim(), searchClock.elapsedNow().inWholeMilliseconds)
             gridFollow.flush()?.let { search = it }
             query = draft
-            menuReturnPage = null
+            menuReturn = null
             searchSubmitted = game == null
             themedSearchOpen = false
             if (game != null) openLibraryGame(game.id, origin = null, playNow = false)
