@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import dev.droidtop.library.settings.HeldJobProgress
 import dev.droidtop.library.settings.JobLook
 import dev.droidtop.lib.ui.contract.Answer
 import dev.droidtop.shell.gamepad.GamingActivitySpot
@@ -21,12 +23,21 @@ import kotlinx.serialization.json.JsonObject
 internal fun PythiaGamingStatus(active: List<JsonObject>, openQuickMenu: () -> Unit, openDownloads: () -> Unit) {
     val device = rememberPythiaDeviceStatus()
     val clock = rememberPythiaClock()
+    val progress = remember { HeldJobProgress() }
+    val activity = remember(active) {
+        val selected = progress.jobId?.let { id -> active.firstOrNull { it["id"]?.text() == id } }
+            ?: active.firstOrNull()
+        val fraction = progress.update(
+            selected?.get("id")?.text()?.takeIf(String::isNotBlank),
+            selected?.pythiaJobFraction() ?: -1f,
+        )
+        selected?.let { it to fraction }
+    }
     GamingStatusPill(
         activity = {
-            active.firstOrNull()?.let { job ->
+            activity?.let { (job, fraction) ->
                 val title = job.pythiaJobTitle()
                 val description = if (active.size > 1) "$title, ${active.size} running jobs" else title
-                val fraction = job.pythiaJobFraction()
                 val glyph = when (job["kind"]?.text()) {
                     "intake", "download" -> QuickGlyph.DOWNLOAD
                     "updates" -> QuickGlyph.UPDATE
