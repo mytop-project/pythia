@@ -1,6 +1,8 @@
 """The game page's primary slot (pythia.play; UX review A12 and the owner's
 decisions 1 and 2 in docs/SPEC.md)."""
 
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest import TestCase, mock
 
 from pythia import play
@@ -46,9 +48,13 @@ class StateTest(TestCase):
         self.assertEqual((refused["primary"]["enabled"], refused["primary"]["reason"]), (False, "Missing runner"))
 
     def test_nothing_to_start_it_says_so(self):
-        s = self.state([entry()])
-        self.assertEqual((s["primary"]["action"], s["primary"]["enabled"]), ("play", False))
-        self.assertEqual(s["primary"]["reason"], play.NO_RUNNER)
+        with TemporaryDirectory() as folder:
+            empty = self.state([entry(path=folder)])["primary"]
+            missing = self.state([entry(path=str(Path(folder) / "missing"))])["primary"]
+        self.assertEqual((empty["action"], empty["enabled"]), ("play", False))
+        self.assertEqual(empty["reason"], "Pythia found no program to start in its folder. Choose how it runs.")
+        self.assertEqual((missing["action"], missing["enabled"]), ("play", False))
+        self.assertEqual(missing["reason"], play.NO_AVAILABLE_FOLDER)
 
     def test_an_update_is_never_hidden_and_never_takes_the_slot(self):
         s = self.state([entry(runner="wine", ids=[("f95", "123")], updates=[{"version": "1.1"}])])

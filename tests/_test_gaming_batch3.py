@@ -527,7 +527,10 @@ class BatchThreeSlotsTest(TestCase):
             self.assertTrue(self.finished(job))
         self.assertEqual(calls, ["a"])
         self.assertTrue(self.job(job)["cancelled"])
-        self.assertEqual(self.job(job)["summary"], "Stopped: Combined 2 records into one")
+        self.assertEqual(
+            self.job(job)["summary"],
+            "Combined 1 of 3 selected records into the record you kept. 2 were skipped when the merge stopped.",
+        )
 
     # ---- running ----
     def observer(self, steam, processes):
