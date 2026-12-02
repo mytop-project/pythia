@@ -63,7 +63,10 @@ def run(argv: list[str] | None = None) -> int:
     if (not frozen or mac_preview) and ui_hint in (None, "native"):
         configured = os.environ.get("PYTHIA_NATIVE_UI")
         if configured:
-            candidate = Path(configured).expanduser()
+            try:
+                candidate = Path(configured).expanduser()
+            except RuntimeError:
+                candidate = Path(configured)
             if not candidate.is_absolute() or not candidate.is_file() or not os.access(candidate, os.X_OK):
                 report_startup_error(
                     "PYTHIA_NATIVE_UI must point to an existing executable by absolute path.", background=background
