@@ -1,9 +1,7 @@
 package dev.mytop.pythia.ui
 
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -18,10 +16,9 @@ import dev.droidtop.library.theme.EsDeThemeElement
 import dev.droidtop.library.theme.pathOrNull
 import dev.droidtop.shell.gamepad.requestFocusWhenAttached
 import dev.droidtop.shell.gamepad.theme.EsDePrimaryList
+import dev.droidtop.shell.gamepad.theme.esDePrimaryBounds
 import dev.droidtop.shell.gamepad.theme.EsDePrimaryEntry
 import dev.droidtop.shell.gamepad.theme.EsDePrimaryImage
-import dev.droidtop.shell.gamepad.theme.positionOf
-import dev.droidtop.shell.gamepad.theme.sizeOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -80,9 +77,7 @@ internal fun PythiaThemedHome(
     }
     val initialIndex = systemsWithAllGames.indexOf(currentSystem).coerceAtLeast(0)
     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
-        val (width, height) = sizeOf(primary, maxWidth, maxHeight)
-        val (x, y) = positionOf(primary, maxWidth, maxHeight, width, height)
-        val modifier = Modifier.absoluteOffset(x = x, y = y).size(width, height)
+        val modifier = Modifier.esDePrimaryBounds(primary, maxWidth, maxHeight)
         EsDePrimaryList(
             element = primary,
             items = items,

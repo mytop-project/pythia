@@ -2,9 +2,7 @@ package dev.mytop.pythia.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,8 +25,7 @@ import dev.droidtop.shell.gamepad.requestFocusWhenAttached
 import dev.droidtop.shell.gamepad.theme.EsDePrimaryEntry
 import dev.droidtop.shell.gamepad.theme.EsDePrimaryImage
 import dev.droidtop.shell.gamepad.theme.EsDePrimaryList
-import dev.droidtop.shell.gamepad.theme.positionOf
-import dev.droidtop.shell.gamepad.theme.sizeOf
+import dev.droidtop.shell.gamepad.theme.esDePrimaryBounds
 import dev.mytop.pythia.ui.backend.Card
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -95,13 +92,11 @@ internal fun PythiaThemedGamelist(
         var cursor by remember { mutableStateOf(initialIndex) }
         var hasFocus by remember { mutableStateOf(false) }
         BoxWithConstraints(modifier.fillMaxSize()) {
-            val (width, height) = sizeOf(element, maxWidth, maxHeight)
-            val (x, y) = positionOf(element, maxWidth, maxHeight, width, height)
             EsDePrimaryList(
                 element = element,
                 items = items,
                 firstItemFocus = focus,
-                modifier = Modifier.absoluteOffset(x = x, y = y).size(width, height).onFocusChanged {
+                modifier = Modifier.esDePrimaryBounds(element, maxWidth, maxHeight).onFocusChanged {
                     hasFocus = it.hasFocus
                     onFocusGame(if (hasFocus) ids.getOrNull(cursor) else null)
                 },
