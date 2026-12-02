@@ -14,6 +14,7 @@ import dev.droidtop.shell.gamepad.theme.EsDeTransitionContext
 import dev.droidtop.shell.gamepad.theme.EsDeLayerMotion
 import dev.droidtop.shell.gamepad.theme.esDeStationaryLayer
 import dev.droidtop.shell.gamepad.theme.motionIn
+import dev.droidtop.shell.gamepad.theme.UiSound
 import dev.droidtop.shell.gamepad.theme.helpRowSlot
 import dev.droidtop.shell.gamepad.theme.handleEsDeGameListFaceAction
 import dev.droidtop.shell.gamepad.theme.gameSelectorSpecs
@@ -2369,12 +2370,14 @@ private fun GamePage(
         if (play is Answer.Ok && !primary.canChooseLaunch && showChoices) showChoices = false
     }
     fun canLaunch() = !busy && !refreshingControls && runningStatusError == null && !alreadyRunning && launchStatusChecks == 0 && primary.enabled
+    val cue = LocalPythiaThemeCue.current
     fun launchGame(game: GameFields, shortcutOrigin: Rect? = null) {
         if (!canLaunch()) return
         busy = true
         gameActionResult = null
         val playing = primary.action == GameAction.PLAY
         if (playing) {
+            cue(UiSound.LAUNCH)
             val origin = shortcutOrigin ?: playCoordinates.visibleBoundsInRoot()
             val route = (play as? Answer.Ok)?.fields?.get("primary") as? JsonObject
             val launcherName = if (route?.get("via")?.text() == "steam") "Steam" else primary.runnerName

@@ -9,6 +9,7 @@ import dev.droidtop.shell.gamepad.GamingQuickMenu
 import dev.droidtop.shell.gamepad.GamingQuickMenuSections
 import dev.droidtop.shell.gamepad.LocalShellWindow
 import dev.droidtop.shell.gamepad.QuickSection
+import dev.droidtop.shell.gamepad.theme.UiSound
 import dev.droidtop.shell.gamepad.input.GamepadAction
 import dev.droidtop.shell.gamepad.input.PadModality
 
@@ -23,6 +24,7 @@ internal fun PythiaQuickMenu(
     content: @Composable (QuickSection, () -> Unit) -> Unit,
 ) {
     val window = LocalShellWindow.current
+    val cue = LocalPythiaThemeCue.current
     GamingQuickMenu(
         window = window,
         onDismiss = onDismiss,
@@ -41,6 +43,9 @@ internal fun PythiaQuickMenu(
             )
         },
         dialog = { _, panel -> panel() },
+        onPanelOpened = { cue(UiSound.PANEL_OPEN) },
+        onPanelClosed = { cue(UiSound.PANEL_CLOSE) },
+        onStep = { changed -> if (changed) cue(UiSound.TAB) },
         onShortcutHandled = { PadModality.padDriving() },
         capturePanelFocus = true,
         useHostHintLabels = true,

@@ -127,6 +127,7 @@ internal data class PythiaThemeAppearance(
     val backdrops: Map<String, List<ThemeBackdropLayer>>,
     val views: Map<String, EsDeThemeView>,
     val transitions: Map<EsDeViewTransition, EsDeTransitionAnimation>,
+    val navigationCues: Map<String, String>,
 )
 
 internal fun loadPythiaThemeAppearance(path: String, aspectRatio: Float?): PythiaThemeAppearance {
@@ -161,7 +162,7 @@ internal fun loadPythiaThemeAppearance(path: String, aspectRatio: Float?): Pythi
         )
     }
     val transitions = capabilities.resolveTransitions()
-    return PythiaThemeAppearance(palette, texture, typography, backdrops, theme.views, transitions)
+    return PythiaThemeAppearance(palette, texture, typography, backdrops, theme.views, transitions, navigationSoundPaths(theme))
 }
 
 internal fun loadPythiaThemeLayers(

@@ -206,8 +206,11 @@ fun main(args: Array<String>) {
                         theme?.palette?.takeIf { it.declared } ?: defaultGamingPalette(lightAppearance)
                     }
                     val geometry = ShellWindow(maxWidth.value.toInt(), maxHeight.value.toInt(), padPresent = controllerLabels != null)
+                    val bundledCues = activeTheme?.takeIf { it.path in bundledCandidates }?.appearance?.navigationCues.orEmpty()
+                    val playThemeCue = rememberPythiaThemeCue(bundledCues)
                     CompositionLocalProvider(
                         LocalPythiaControllerLabels provides controllerLabels,
+                        LocalPythiaThemeCue provides playThemeCue,
                     ) {
                         GamingMode(
                             theme = { body ->
