@@ -89,6 +89,7 @@ import dev.droidtop.shell.gamepad.AnchorRect
 import dev.droidtop.shell.gamepad.GamingAnchoredMenuSize
 import dev.droidtop.shell.gamepad.gamingTitleInitial
 import dev.droidtop.shell.gamepad.GamingActionSheet
+import dev.droidtop.shell.gamepad.GamingGameOptions
 import dev.droidtop.shell.gamepad.GamingConfirmation
 import dev.droidtop.shell.gamepad.GamingMenuPanel
 import dev.droidtop.shell.gamepad.MenuTokens
@@ -2941,28 +2942,13 @@ private fun GamePage(
                     removeTitle = game.title
                 },
             )
-            val anchor = pageFocus.optionsCoordinates.visibleMenuAnchor()
-            val window = LocalShellWindow.current
-            if (anchor != null) {
-                PythiaMenuPopup(onDismiss = dismiss, anchor = anchor) {
-                    GamingActionSheet(
-                        title = "Game options",
-                        actions = actions,
-                        onDismiss = dismiss,
-                        modifier = Modifier.width(window.panelWidth(GamingAnchoredMenuSize.width))
-                            .heightIn(max = GamingAnchoredMenuSize.maxHeight(window.pressTarget, MenuTokens.RowSpacing)),
-                    )
-                }
-            } else {
-                Dialog(onDismissRequest = dismiss) {
-                    GamingActionSheet(
-                        title = "Game options",
-                        actions = actions,
-                        onDismiss = dismiss,
-                        modifier = Modifier.width(window.panelWidth(480.dp)),
-                    )
-                }
-            }
+            GamingGameOptions(
+                anchor = pageFocus.optionsCoordinates.visibleMenuAnchor(),
+                actions = actions,
+                onDismiss = dismiss,
+                popup = { anchor, content -> PythiaMenuPopup(onDismiss = dismiss, anchor = anchor) { content() } },
+                dialog = { content -> Dialog(onDismissRequest = dismiss) { content() } },
+            )
         }
     }
     removeTitle?.let { title ->
