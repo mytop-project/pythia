@@ -13,14 +13,13 @@ import dev.droidtop.shell.gamepad.QuickSection
 import dev.droidtop.shell.gamepad.input.GamepadAction
 import dev.droidtop.shell.gamepad.input.PadModality
 
-private val desktopQuickSections = listOf(QuickSection.SYSTEM, QuickSection.DOWNLOADS, QuickSection.PLUGINS)
+private val desktopQuickSections = listOf(QuickSection.APPS, QuickSection.SYSTEM, QuickSection.DOWNLOADS, QuickSection.PLUGINS)
 
 @Composable
 internal fun PythiaQuickMenu(
     onDismiss: () -> Unit,
     openLeftMenu: () -> Unit,
     downloadsActive: Boolean,
-    hasRunningGames: Boolean,
     startSection: QuickSection?,
     content: @Composable (QuickSection, () -> Unit) -> Unit,
 ) {
@@ -39,7 +38,7 @@ internal fun PythiaQuickMenu(
         GamingQuickMenuContents(
             window = window,
             panelWidth = panelWidth,
-            sections = if (hasRunningGames) listOf(QuickSection.APPS) + desktopQuickSections else desktopQuickSections,
+            sections = desktopQuickSections,
             preferredSection = QuickSection.SYSTEM,
             startSection = startSection,
             close = close,

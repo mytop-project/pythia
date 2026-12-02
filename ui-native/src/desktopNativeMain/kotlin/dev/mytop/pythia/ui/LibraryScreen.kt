@@ -1517,7 +1517,6 @@ internal fun LibraryScreen(
                 onDismiss = { menus.quickOpen = false },
                 openLeftMenu = ::openLeftMenu,
                 downloadsActive = activeJobs.isNotEmpty(),
-                hasRunningGames = runningCards.isNotEmpty(),
                 startSection = menus.quickStart,
             ) { section, close ->
                 if (section == QuickSection.DOWNLOADS && onQuickDownloadsRendered != null) {
@@ -1534,7 +1533,7 @@ internal fun LibraryScreen(
                 when (section) {
                     QuickSection.APPS -> {
                         var stopping by remember { mutableStateOf<String?>(null) }
-                        var result by remember { mutableStateOf<Answer?>(null) }
+                        var result by remember { mutableStateOf<Pair<String, Answer>?>(null) }
                         fun stop(game: Card) {
                             if (stopping != null || runningGames[game.id] != true) return
                             stopping = game.id
@@ -1542,14 +1541,18 @@ internal fun LibraryScreen(
                             libraryScope.launch {
                                 try {
                                     val response = connection.call { quitGame(game.id).asAnswer() }
-                                    result = response
+                                    result = game.id to response
                                     if (response is Answer.Ok && onQuickGameStopped != null) quickQuitAccepted = game.id
                                 } finally {
                                     stopping = null
                                 }
                             }
                         }
-                        Column(verticalArrangement = Arrangement.spacedBy(Space.Sm)) {
+                        Column(
+                            modifier = Modifier.verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(Space.Sm),
+                        ) {
+                            if (runningCards.isEmpty()) Text("Nothing running")
                             for (game in runningCards) {
                                 if (onQuickRunningGameRendered != null) LaunchedEffect(game.id) {
                                     uiLog("ui: Quick Menu running game id=${game.id}")
@@ -1581,7 +1584,9 @@ internal fun LibraryScreen(
                                     }
                                 }
                             }
-                            result?.let { AnswerMessage(it, "Quit requested.") }
+                            result?.let { (gameId, answer) ->
+                                AnswerMessage(answer, if (gameId in runningGames) "Quit requested." else "Game closed.")
+                            }
                         }
                     }
                     QuickSection.DOWNLOADS -> DownloadsPage(
