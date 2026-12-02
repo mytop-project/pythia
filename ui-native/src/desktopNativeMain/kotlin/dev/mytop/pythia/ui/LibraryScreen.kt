@@ -120,8 +120,7 @@ import dev.droidtop.shell.gamepad.pc.GamingPageStatus
 import dev.droidtop.shell.gamepad.pc.GamingPageStatusRow
 import dev.droidtop.shell.gamepad.pc.PageStatusTone
 import dev.droidtop.shell.gamepad.pc.GamingPageList
-import dev.droidtop.shell.gamepad.pc.gamingPageHeader
-import dev.droidtop.shell.gamepad.pc.gamingPageTabs
+import dev.droidtop.shell.gamepad.pc.gamingPageChrome
 import dev.droidtop.shell.gamepad.pc.handleGamingPageShortcut
 import dev.droidtop.shell.gamepad.pc.PageTab
 import dev.droidtop.shell.gamepad.pc.rememberGamingPageTabsState
@@ -2013,7 +2012,17 @@ private fun GamePage(
             }
             is TypedAnswer.Ok -> {
                 val game = d.value.fields
-                gamingPageHeader(
+                gamingPageChrome(
+                    pageState = detailPageState,
+                    tabState = detailTabs.scrollState,
+                    tabs = PageTab.entries,
+                    tab = detailTab.ordinal,
+                    cursorOnTabs = false,
+                    shoulderGlyphs = true,
+                    onSelectTab = ::selectTab,
+                    previousLabel = tabHintLabels(GamepadAction.L),
+                    nextLabel = tabHintLabels(GamepadAction.R),
+                    useComposeFocus = true,
                     hero = {
                         val roles by produceState(artworkRoles.toSet(), connection, id, artworkRoles) {
                             val answer = connection.call { getGameArtList(id).asAnswer() }
@@ -2062,119 +2071,110 @@ private fun GamePage(
                             )
                         }
                     },
-                ) {
-                    GamingPageActionBand(
-                        verb = when {
-                            busy -> "Working…"
-                            refreshingControls -> "Checking game status…"
-                            runningStatusError != null -> "Game status unavailable"
-                            alreadyRunning -> "Running"
-                            launchStatusChecks > 0 -> "Starting…"
-                            else -> primary.label
-                        },
-                        detailText = primary.reason.orEmpty(),
-                        pressable = playAvailable,
-                        favourite = game.favourite,
-                        buttons = pageButtons(hasEditMetadata = false, hasRunWith = true),
-                        selectedButton = null,
-                        useComposeFocus = true,
-                        strip = listOfNotNull(primary.runnerName?.let { StripFact("Runs with", it) }),
-                        portrait = LocalShellWindow.current.portrait,
-                        secondaryEnabled = !busy,
-                        primaryModifier = Modifier.focusRequester(playFocus),
-                        runWithModifier = Modifier.focusRequester(runWithFocus),
-                        optionsModifier = Modifier.focusRequester(optionsFocus),
-                        onPlayPlaced = { playCoordinates = it },
-                        onPress = { button ->
-                            when (button) {
-                                PageButton.PRIMARY -> launchGame(game)
-                                PageButton.RUN_WITH -> {
-                                    showChoices = !showChoices
-                                    if (showChoices) refreshLaunchChoices()
+                    actions = {
+                        GamingPageActionBand(
+                            verb = when {
+                                busy -> "Working…"
+                                refreshingControls -> "Checking game status…"
+                                runningStatusError != null -> "Game status unavailable"
+                                alreadyRunning -> "Running"
+                                launchStatusChecks > 0 -> "Starting…"
+                                else -> primary.label
+                            },
+                            detailText = primary.reason.orEmpty(),
+                            pressable = playAvailable,
+                            favourite = game.favourite,
+                            buttons = pageButtons(hasEditMetadata = false, hasRunWith = true),
+                            selectedButton = null,
+                            useComposeFocus = true,
+                            strip = listOfNotNull(primary.runnerName?.let { StripFact("Runs with", it) }),
+                            portrait = LocalShellWindow.current.portrait,
+                            secondaryEnabled = !busy,
+                            primaryModifier = Modifier.focusRequester(playFocus),
+                            runWithModifier = Modifier.focusRequester(runWithFocus),
+                            optionsModifier = Modifier.focusRequester(optionsFocus),
+                            onPlayPlaced = { playCoordinates = it },
+                            onPress = { button ->
+                                when (button) {
+                                    PageButton.PRIMARY -> launchGame(game)
+                                    PageButton.RUN_WITH -> {
+                                        showChoices = !showChoices
+                                        if (showChoices) refreshLaunchChoices()
+                                    }
+                                    PageButton.OPTIONS -> openGameOptions(fromButton = true)
+                                    PageButton.FAVOURITE -> toggleFavourite(game)
+                                    PageButton.EDIT_METADATA -> Unit
                                 }
-                                PageButton.OPTIONS -> openGameOptions(fromButton = true)
-                                PageButton.FAVOURITE -> toggleFavourite(game)
-                                PageButton.EDIT_METADATA -> Unit
+                            },
+                            runWithMenu = {
+                                if (showChoices) {
+                                    PythiaRunWithMenu(
+                                        choices = choices,
+                                        result = launchChoiceResult,
+                                        busy = busy,
+                                        retry = ::refreshLaunchChoices,
+                                        save = ::saveLaunchChoice,
+                                        onDismiss = {
+                                            showChoices = false
+                                            menuReturnFocus = runWithFocus
+                                        },
+                                    )
+                                }
+                            },
+                        )
+                        val playState = play
+                        when (playState) {
+                            null -> LoadingStatus("Reading launch options…")
+                            is Answer.Ok -> Unit
+                            else -> AnswerMessage(playState)
+                        }
+                        runningStatusError?.let {
+                            Text("Could not check whether the game is running.")
+                            AnswerMessage(it)
+                        }
+                        if (primary.retryable || runningStatusError != null) {
+                            TextButton(enabled = !busy && !refreshingControls, onClick = {
+                                refreshingControls = true
+                                play = null
+                                runningStatusError = null
+                                detailRetry++
+                            }) { Text("Retry game controls") }
+                        }
+                        val launch = (play as? Answer.Ok)?.fields?.get("primary") as? JsonObject
+                        launch?.get("folder")?.text()?.takeIf(String::isNotBlank)?.let { folder ->
+                            Text("Selected game folder: $folder", style = MaterialTheme.typography.bodySmall)
+                        }
+                        launch?.get("fallback_from_version")?.text()?.takeIf(String::isNotBlank)?.let { preferred ->
+                            Text("Using a different folder than preferred version $preferred.", style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (launch?.get("fix")?.text() == "wine") {
+                            TextButton(enabled = !busy, onClick = { confirmWineSetup = true }) { Text("Set up Windows games…") }
+                        }
+                    },
+                    afterActions = {
+                        item {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (runningQuittable == true) Button(enabled = !busy && !refreshingControls && runningStatusError == null, onClick = quit@{
+                                    if (busy || refreshingControls || runningStatusError != null || runningQuittable != true) return@quit
+                                    busy = true
+                                    gameActionResult = null
+                                    scope.launch {
+                                        try {
+                                            val stopped = connection.call { quitGame(id).asAnswer() }
+                                            if (stopped is Answer.Ok) quitRequest = stopped
+                                            gameActionResult = stopped to "Quit requested."
+                                            reload()
+                                        } finally { busy = false }
+                                    }
+                                }) { Text(if (quitRequest != null) "Request quit again" else "Quit game") }
                             }
-                        },
-                        runWithMenu = {
-                            if (showChoices) {
-                                PythiaRunWithMenu(
-                                    choices = choices,
-                                    result = launchChoiceResult,
-                                    busy = busy,
-                                    retry = ::refreshLaunchChoices,
-                                    save = ::saveLaunchChoice,
-                                    onDismiss = {
-                                        showChoices = false
-                                        menuReturnFocus = runWithFocus
-                                    },
-                                )
+                            if (runningQuittable == false && runningStatusError == null) {
+                                Text("This game is running. Quit it from the game or its launcher.")
                             }
-                        },
-                    )
-                    val playState = play
-                    when (playState) {
-                        null -> LoadingStatus("Reading launch options…")
-                        is Answer.Ok -> Unit
-                        else -> AnswerMessage(playState)
-                    }
-                    runningStatusError?.let {
-                        Text("Could not check whether the game is running.")
-                        AnswerMessage(it)
-                    }
-                    if (primary.retryable || runningStatusError != null) {
-                        TextButton(enabled = !busy && !refreshingControls, onClick = {
-                            refreshingControls = true
-                            play = null
-                            runningStatusError = null
-                            detailRetry++
-                        }) { Text("Retry game controls") }
-                    }
-                    val launch = (play as? Answer.Ok)?.fields?.get("primary") as? JsonObject
-                    launch?.get("folder")?.text()?.takeIf(String::isNotBlank)?.let { folder ->
-                        Text("Selected game folder: $folder", style = MaterialTheme.typography.bodySmall)
-                    }
-                    launch?.get("fallback_from_version")?.text()?.takeIf(String::isNotBlank)?.let { preferred ->
-                        Text("Using a different folder than preferred version $preferred.", style = MaterialTheme.typography.bodySmall)
-                    }
-                    if (launch?.get("fix")?.text() == "wine") {
-                        TextButton(enabled = !busy, onClick = { confirmWineSetup = true }) { Text("Set up Windows games…") }
-                    }
-                }
-                item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (runningQuittable == true) Button(enabled = !busy && !refreshingControls && runningStatusError == null, onClick = quit@{
-                            if (busy || refreshingControls || runningStatusError != null || runningQuittable != true) return@quit
-                            busy = true
-                            gameActionResult = null
-                            scope.launch {
-                                try {
-                                    val stopped = connection.call { quitGame(id).asAnswer() }
-                                    if (stopped is Answer.Ok) quitRequest = stopped
-                                    gameActionResult = stopped to "Quit requested."
-                                    reload()
-                                } finally { busy = false }
-                            }
-                        }) { Text(if (quitRequest != null) "Request quit again" else "Quit game") }
-                    }
-                    if (runningQuittable == false && runningStatusError == null) {
-                        Text("This game is running. Quit it from the game or its launcher.")
-                    }
-                    gameActionResult?.let { (answer, message) -> AnswerMessage(answer, message) }
+                            gameActionResult?.let { (answer, message) -> AnswerMessage(answer, message) }
 
-                }
-                gamingPageTabs(
-                    pageState = detailPageState,
-                    tabState = detailTabs.scrollState,
-                    tabs = PageTab.entries,
-                    tab = detailTab.ordinal,
-                    cursorOnTabs = false,
-                    shoulderGlyphs = true,
-                    onSelect = ::selectTab,
-                    previousLabel = tabHintLabels(GamepadAction.L),
-                    nextLabel = tabHintLabels(GamepadAction.R),
-                    useComposeFocus = true,
+                        }
+                    },
                 )
                 val localFolders = game.localFolders.orEmpty().distinctBy { it.path }
                 when (detailTab) {
