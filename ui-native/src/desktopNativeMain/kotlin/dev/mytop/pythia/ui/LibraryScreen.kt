@@ -114,6 +114,7 @@ import dev.droidtop.shell.gamepad.GamingLibraryFacet
 import dev.droidtop.shell.gamepad.GamingLibraryFilters
 import dev.droidtop.shell.gamepad.GamingLibrarySortSheet
 import dev.droidtop.shell.gamepad.query.LibrarySortKey
+import dev.droidtop.shell.gamepad.query.matchesGamingFacet
 import dev.droidtop.shell.gamepad.GamingSortChoice
 import dev.droidtop.shell.gamepad.ShellProgressBar
 import dev.droidtop.shell.gamepad.HelpRowClaim
@@ -712,10 +713,10 @@ internal fun LibraryScreen(
             (!installed || game.installed) && (!favourites || game.favourite) &&
                 (!updatesOnly || game.hasUpdate) &&
                 (!unidentifiedOnly || game.unidentified == true) &&
-                (systemFilter.isEmpty() || game.systems.any { it in systemFilter }) &&
-                (platformFilter.isEmpty() || game.platforms.any { it in platformFilter }) &&
-                (storeFilter.isEmpty() || game.stores.any { it in storeFilter }) &&
-                (runnerFilter.isEmpty() || game.runners.any { it in runnerFilter }) &&
+                systemFilter.matchesGamingFacet { game.systems } &&
+                platformFilter.matchesGamingFacet { game.platforms } &&
+                storeFilter.matchesGamingFacet { game.stores } &&
+                runnerFilter.matchesGamingFacet { game.runners } &&
                 (collectionMembers == null || game.id in collectionMembers)
         }
         fun inOrder(order: Comparator<Card>) = if (sortReversed) order.reversed() else order
@@ -944,7 +945,7 @@ internal fun LibraryScreen(
         val themeGames = if (themeView == "gamelist" && librarySelectors.isNotEmpty()) {
             remember(systemCards, systemFilter, librarySelectors) {
                 GameSelector.selectForView(
-                    systemCards.filter { card -> systemFilter.isEmpty() || card.systems.any { it in systemFilter } },
+                    systemCards.filter { card -> systemFilter.matchesGamingFacet { card.systems } },
                     librarySelectors,
                     lastPlayed = Card::lastPlayed,
                     playCount = Card::playcount,
