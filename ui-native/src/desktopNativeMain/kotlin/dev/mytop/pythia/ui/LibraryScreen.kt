@@ -1350,6 +1350,10 @@ internal fun LibraryScreen(
                                             LaunchedEffect(searchSubmitted, restoreGroupedFocus, games, windowFocused) {
                                                 if (!searchSubmitted && !restoreGroupedFocus) return@LaunchedEffect
                                                 if (themedGroupList && !windowFocused) return@LaunchedEffect
+                                                if (focusedLibraryGame != null && games.none { it.id == focusedLibraryGame }) {
+                                                    focusedLibraryGame = null
+                                                    focusedLibraryCoordinates = null
+                                                }
                                                 val rememberedGame = gamingNav.focusHere.takeIf { restoreGroupedFocus && !searchSubmitted }
                                                 val target = games.firstOrNull { it.id == rememberedGame } ?: games.firstOrNull()
                                                 if (target != null) {
