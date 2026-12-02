@@ -116,6 +116,7 @@ import dev.droidtop.shell.gamepad.pc.GridFollow
 import dev.droidtop.shell.gamepad.pc.GRID_FOLLOW_MS
 import dev.droidtop.shell.gamepad.LocalShellWindow
 import dev.droidtop.shell.gamepad.pc.GamingPageActionBand
+import dev.droidtop.shell.gamepad.pc.GamingPrimaryAction
 import dev.droidtop.shell.gamepad.QuickGlyph
 import dev.droidtop.shell.gamepad.QuickGlyphIcon
 import dev.droidtop.shell.gamepad.pc.GamingPageHero
@@ -2165,16 +2166,18 @@ private fun GamePage(
                     },
                     actions = {
                         GamingPageActionBand(
-                            verb = when {
-                                busy -> "Working…"
-                                refreshingControls -> "Checking game status…"
-                                runningStatusError != null -> "Game status unavailable"
-                                alreadyRunning -> "Running"
-                                launchStatusChecks > 0 -> "Starting…"
-                                else -> primary.label
-                            },
-                            detailText = primary.reason.orEmpty(),
-                            pressable = playAvailable,
+                            primaryAction = GamingPrimaryAction(
+                                verb = when {
+                                    busy -> "Working…"
+                                    refreshingControls -> "Checking game status…"
+                                    runningStatusError != null -> "Game status unavailable"
+                                    alreadyRunning -> "Running"
+                                    launchStatusChecks > 0 -> "Starting…"
+                                    else -> primary.label
+                                },
+                                detailText = primary.reason.orEmpty(),
+                                pressable = playAvailable,
+                            ),
                             favourite = game.favourite,
                             buttons = pageButtons(hasEditMetadata = false, hasRunWith = true),
                             selectedButton = null,
