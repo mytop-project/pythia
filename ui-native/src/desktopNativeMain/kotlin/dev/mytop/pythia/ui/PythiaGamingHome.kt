@@ -84,6 +84,7 @@ internal fun PythiaGamingHome(
     onOpenGame: (String, String, Rect?, Boolean) -> Unit,
     onOpenLibrary: () -> Unit,
     onOpenQuickMenu: () -> Unit,
+    onOpenDownloads: () -> Unit,
     onOpenActivity: () -> Unit,
 ) {
     val shelves by produceState<List<PythiaShelf>?>(null, cards) {
@@ -97,7 +98,7 @@ internal fun PythiaGamingHome(
     val positions = remember { mutableMapOf<Pair<String, String>, LayoutCoordinates>() }
     val activeJobs = rememberPythiaActiveJobs(connection)
     val homeBand: @Composable () -> Unit = {
-        GamingHomeBand { PythiaGamingActivity(activeJobs, onOpenActivity) }
+        GamingHomeBand { PythiaGamingStatus(activeJobs, onOpenQuickMenu, onOpenDownloads) }
     }
     val shown = shelves
     if (shown == null) {

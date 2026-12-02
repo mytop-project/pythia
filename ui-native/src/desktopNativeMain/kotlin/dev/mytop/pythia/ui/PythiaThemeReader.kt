@@ -417,7 +417,7 @@ internal fun PythiaThemeClocks(layers: List<ThemeBackdropLayer>, width: Dp, heig
     }
 }
 
-private fun formatPythiaEsDeDate(epochSeconds: Long, format: String): String {
+internal fun formatPythiaEsDeDate(epochSeconds: Long, format: String): String {
     val time = Instant.fromEpochSeconds(epochSeconds).toLocalDateTime(TimeZone.currentSystemDefault())
     fun two(value: Int) = value.toString().padStart(2, '0')
     fun displayName(name: String) = name.lowercase().replaceFirstChar { it.uppercaseChar() }

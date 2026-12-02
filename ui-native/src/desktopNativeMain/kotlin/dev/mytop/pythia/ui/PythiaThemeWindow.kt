@@ -23,13 +23,7 @@ internal fun PythiaThemeWindow(layers: List<ThemeBackdropLayer>, width: Dp, heig
     PythiaThemeClocks(layers, width, height, menuOpen)
     val visible = layers.filter { it.element.type == "systemstatus" && esDeScopeAllows(it.element, menuOpen) }
     if (visible.isEmpty()) return
-    val power by produceState<GamingStatus?>(null) {
-        while (true) {
-            value = withContext(Dispatchers.Default) { readPythiaPowerStatus() }
-            delay(15_000)
-        }
-    }
-    val snapshot = power ?: return
+    val snapshot = rememberPythiaPowerStatus() ?: return
     for ((element, _, _, font) in visible) {
         EsDeThemedSystemStatus(element, width, height, snapshot, font, showNetworkStatus = false) { path, tint, alpha, modifier ->
             val bitmap by produceState<ImageBitmap?>(null, path) {
@@ -45,4 +39,15 @@ internal fun PythiaThemeWindow(layers: List<ThemeBackdropLayer>, width: Dp, heig
             image != null
         }
     }
+}
+
+@Composable
+internal fun rememberPythiaPowerStatus(): GamingStatus? {
+    val power by produceState<GamingStatus?>(null) {
+        while (true) {
+            value = withContext(Dispatchers.Default) { readPythiaPowerStatus() }
+            delay(15_000)
+        }
+    }
+    return power
 }

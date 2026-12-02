@@ -20,6 +20,7 @@ internal fun PythiaQuickMenu(
     onDismiss: () -> Unit,
     openLeftMenu: () -> Unit,
     downloadsActive: Boolean,
+    startSection: QuickSection?,
     content: @Composable (QuickSection, () -> Unit) -> Unit,
 ) {
     val window = LocalShellWindow.current
@@ -39,6 +40,7 @@ internal fun PythiaQuickMenu(
             panelWidth = panelWidth,
             sections = desktopQuickSections,
             preferredSection = QuickSection.SYSTEM,
+            startSection = startSection,
             close = close,
             openMainMenu = openLeftMenu,
             unread = if (downloadsActive) setOf(QuickSection.DOWNLOADS) else emptySet(),

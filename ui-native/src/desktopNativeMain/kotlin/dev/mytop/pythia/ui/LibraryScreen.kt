@@ -392,11 +392,15 @@ internal fun LibraryScreen(
         quickMenuOpen = false
         navigationOpen = true
     }
-    fun openQuickMenu() {
+    var quickMenuStart by remember { mutableStateOf<QuickSection?>(null) }
+    fun openQuickMenuAt(section: QuickSection?) {
         saveMenuReturn()
         navigationOpen = false
+        quickMenuStart = section
         quickMenuOpen = true
     }
+    fun openQuickMenu() = openQuickMenuAt(null)
+    fun openQuickDownloads() = openQuickMenuAt(QuickSection.DOWNLOADS)
     val shellMenus = ShellMenus(::openLeftMenu, ::openQuickMenu)
     LaunchedEffect(shellMenuOpen) {
         if (shellMenuOpen) return@LaunchedEffect
@@ -562,7 +566,9 @@ internal fun LibraryScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             PythiaGamingNavigationButton(page, ::openLeftMenu, Modifier.focusRequester(menuButtonFocus)) {
-                if (connected && page != "Home") PythiaGamingActivity(connection, ::openActivity)
+                if (connected && page != "Home" && (page != "Library" || libraryTheme == null)) {
+                    PythiaGamingStatus(rememberPythiaActiveJobs(connection), ::openQuickMenu, ::openQuickDownloads)
+                }
             }
             val updateVersion = automaticUpdate?.fields?.get("version")?.text()
             if (connected && page != "Settings" && updateVersion != null && updateVersion != dismissedUpdate) {
@@ -703,6 +709,7 @@ internal fun LibraryScreen(
                                             page = "Library"
                                         },
                                         onOpenQuickMenu = ::openQuickMenu,
+                                        onOpenDownloads = ::openQuickDownloads,
                                         onOpenActivity = ::openActivity,
                                         onOpenLibrary = {
                                             gamingNav.openSection(GamingSection.PC_GAMES)
@@ -1161,6 +1168,7 @@ internal fun LibraryScreen(
                 onDismiss = { quickMenuOpen = false },
                 openLeftMenu = ::openLeftMenu,
                 downloadsActive = activeJobs.isNotEmpty(),
+                startSection = quickMenuStart,
             ) { section, close ->
                 val openActivity = {
                     page = "Activity"
