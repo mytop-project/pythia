@@ -118,6 +118,7 @@ import dev.droidtop.shell.gamepad.pc.GamingLibraryGrid
 import dev.droidtop.shell.gamepad.pc.GridFollow
 import dev.droidtop.shell.gamepad.pc.GRID_FOLLOW_MS
 import dev.droidtop.shell.gamepad.LocalShellWindow
+import dev.droidtop.shell.gamepad.ShellWindow
 import dev.droidtop.shell.gamepad.pc.GamingPageActionBand
 import dev.droidtop.shell.gamepad.pc.GamingPrimaryAction
 import dev.droidtop.shell.gamepad.QuickGlyph
