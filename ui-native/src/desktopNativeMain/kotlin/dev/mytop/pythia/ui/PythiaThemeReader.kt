@@ -59,6 +59,7 @@ import dev.droidtop.library.theme.esDeImageArea
 import dev.droidtop.library.theme.floatOrNull
 import dev.droidtop.library.theme.pairOrNull
 import dev.droidtop.library.theme.pathOrNull
+import dev.droidtop.library.theme.primaryListElement
 import dev.droidtop.library.theme.strOrNull
 import dev.droidtop.library.theme.EsDeThemeReader
 import dev.droidtop.library.theme.EsDeThemeValue
@@ -326,6 +327,11 @@ private fun pythiaArtworkRoles(type: String): List<String> = when (type) {
     else -> emptyList()
 }
 
+internal fun loadPythiaThemeFont(element: EsDeThemeElement): FontFamily? =
+    element.pathOrNull("fontPath")?.let { path ->
+        loadThemeFont(path, readFileBytes(path, 4 * 1024 * 1024), measureCaps = false)?.family
+    }
+
 private data class ThemeFont(val family: FontFamily, val capsOnly: Boolean)
 
 private fun loadThemeFont(path: String, encoded: ByteArray?, measureCaps: Boolean): ThemeFont? = encoded?.let {
@@ -357,6 +363,8 @@ internal fun probeGamingTheme(path: String, expectAssets: Boolean = false): Int 
         val appearance = loadPythiaThemeAppearance(path, aspectRatio = 16f / 9f)
         check(appearance.palette.declared) { "The theme fixture did not produce a declared palette." }
         check(appearance.texture != null) { "The theme fixture texture could not be decoded." }
+        val primary = checkNotNull(theme.views["system"]?.primaryListElement()) { "No primary browser was read." }
+        check(loadPythiaThemeFont(primary) != null) { "No primary browser font was decoded." }
         val logo = PythiaThemeSource(path, 16f / 9f).systemLogoPaths("fixture", "Fixture")
             .firstOrNull()?.takeIf { it.endsWith("/fixture.png") }
         check(logo != null && loadThemedHomeImage(logo) != null) { "No system-specific logo was decoded." }

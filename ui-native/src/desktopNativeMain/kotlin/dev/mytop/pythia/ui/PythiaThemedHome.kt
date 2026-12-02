@@ -15,14 +15,13 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.text.font.FontFamily
 import dev.droidtop.library.theme.EsDeThemeElement
 import dev.droidtop.library.theme.pathOrNull
 import dev.droidtop.shell.gamepad.requestFocusWhenAttached
-import dev.droidtop.shell.gamepad.theme.EsDeCarousel
-import dev.droidtop.shell.gamepad.theme.EsDeGrid
+import dev.droidtop.shell.gamepad.theme.EsDePrimaryList
 import dev.droidtop.shell.gamepad.theme.EsDePrimaryEntry
 import dev.droidtop.shell.gamepad.theme.EsDePrimaryImage
-import dev.droidtop.shell.gamepad.theme.EsDeTextList
 import dev.droidtop.shell.gamepad.theme.positionOf
 import dev.droidtop.shell.gamepad.theme.sizeOf
 import kotlinx.coroutines.Dispatchers
@@ -48,7 +47,7 @@ internal fun PythiaThemedHome(
     val labels = remember(systemsWithAllGames, systemNames) {
         systemsWithAllGames.associateWith { system -> system?.let { systemNames[it] ?: it } ?: "All games" }
     }
-    val assets by produceState(HomeThemeAssets(), imagePaths, themeSource, labels, primary.type) {
+    val assets by produceState(HomeThemeAssets(), primary, themeSource, labels) {
         value = withContext(Dispatchers.Default) {
             val decoded = mutableMapOf<String, ImageBitmap?>()
             fun canDraw(path: String) = if (path in decoded) decoded[path] != null else {
@@ -61,7 +60,11 @@ internal fun PythiaThemedHome(
                 val candidates = themeSource?.systemLogoPaths(system, label).orEmpty() + listOfNotNull(defaultPath)
                 candidates.firstOrNull(::canDraw)
             }
-            HomeThemeAssets(decoded.mapNotNull { (path, bitmap) -> bitmap?.let { path to it } }.toMap(), logos)
+            HomeThemeAssets(
+                bitmaps = decoded.mapNotNull { (path, bitmap) -> bitmap?.let { path to it } }.toMap(),
+                logos = logos,
+                fontFamily = loadPythiaThemeFont(primary),
+            )
         }
     }
     val items = systemsWithAllGames.map { system ->
@@ -92,24 +95,18 @@ internal fun PythiaThemedHome(
         val (width, height) = sizeOf(primary, maxWidth, maxHeight)
         val (x, y) = positionOf(primary, maxWidth, maxHeight, width, height)
         val modifier = Modifier.absoluteOffset(x = x, y = y).size(width, height)
-        when (primary.type) {
-            "textlist" -> EsDeTextList(
-                primary, items, focus, modifier, onFocus, maxWidth, maxHeight,
-                initialFocusIndex = initialIndex,
-                image = image,
-            )
-            "grid" -> EsDeGrid(
-                primary, items, focus, modifier, maxWidth, maxHeight,
-                initialFocusIndex = initialIndex,
-                onFocusedIndexChanged = onFocus,
-                image = image,
-            )
-            else -> EsDeCarousel(
-                primary, items, focus, modifier, onFocus, maxWidth, maxHeight,
-                initialFocusIndex = initialIndex,
-                image = image,
-            )
-        }
+        EsDePrimaryList(
+            element = primary,
+            items = items,
+            firstItemFocus = focus,
+            modifier = modifier,
+            screenWidth = maxWidth,
+            screenHeight = maxHeight,
+            initialFocusIndex = initialIndex,
+            fontFamily = assets.fontFamily,
+            onFocusedIndexChanged = onFocus,
+            image = image,
+        )
         LaunchedEffect(focus) { requestFocusWhenAttached(focus, "Themed Home system list") }
     }
 }
@@ -117,4 +114,5 @@ internal fun PythiaThemedHome(
 private data class HomeThemeAssets(
     val bitmaps: Map<String, ImageBitmap> = emptyMap(),
     val logos: Map<String?, String?> = emptyMap(),
+    val fontFamily: FontFamily? = null,
 )

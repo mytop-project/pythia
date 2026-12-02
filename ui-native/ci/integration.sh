@@ -61,7 +61,7 @@ if [ "$(uname -s)" = Linux ]; then
     cat > "$theme_data/theme.xml" <<'XML'
 <theme>
   <view name="system">
-    <carousel name="systems"><staticImage>./${system.theme}.png</staticImage></carousel>
+    <carousel name="systems"><staticImage>./${system.theme}.png</staticImage><fontPath>theme-font.ttf</fontPath></carousel>
     <image name="background">
       <pos>0 0</pos><size>1 1</size><color>202830</color><tile>true</tile><path>pattern.png</path>
     </image>
