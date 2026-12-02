@@ -447,6 +447,19 @@ internal fun LibraryScreen(
     fun goBackFromDetail() {
         if (page == "Save backups") page = "Library" else requestDetailBack()
     }
+    fun goBackFromLibrary(): Boolean {
+        if (gamingNav.detailId != null) {
+            goBackFromDetail()
+        } else if (page == "Library" && hasHomeGroup()) {
+            gamingNav.back()
+            systemFilter = null
+            returnFocus = null
+            page = "Home"
+        } else {
+            return false
+        }
+        return true
+    }
     // Observe while the shell is connected so opening the menu does not race the first running-game snapshot.
     val runningIds by produceState(emptyList<String>(), connection, connected) {
         value = emptyList()
@@ -513,16 +526,7 @@ internal fun LibraryScreen(
                 val game = libraryCards?.firstOrNull { it.id == focusedLibraryGame } ?: return@onPad false
                 return@onPad themedGameAction(press.action, game)
             }
-            GamepadAction.B, GamepadAction.BACK -> when {
-                selected != null -> goBackFromDetail()
-                page == "Library" && hasHomeGroup() -> {
-                    gamingNav.back()
-                    systemFilter = null
-                    returnFocus = null
-                    page = "Home"
-                }
-                else -> return@onPad false
-            }
+            GamepadAction.B, GamepadAction.BACK -> return@onPad goBackFromLibrary()
             else -> return@onPad false
         }
         true
@@ -638,7 +642,7 @@ internal fun LibraryScreen(
                 if (page == "Library" && selected == null && libraryTheme == null) add(GamepadAction.Y to "Sort")
                 if (page == "Library" && selected == null) add(GamepadAction.SELECT to "Filter")
                 add(GamepadAction.R2 to "Quick Menu")
-                if (selected != null) add(GamepadAction.B to "Back")
+                if (selected != null || (page == "Library" && hasHomeGroup())) add(GamepadAction.B to "Back")
             }
             val pressHint: (GamepadAction) -> Unit = { action ->
                 when (action) {
@@ -657,7 +661,7 @@ internal fun LibraryScreen(
                     }
                     GamepadAction.SELECT -> filteringLibrary = true
                     GamepadAction.R2 -> openQuickMenu()
-                    GamepadAction.B -> goBackFromDetail()
+                    GamepadAction.B -> { goBackFromLibrary() }
                     else -> Unit
                 }
             }
