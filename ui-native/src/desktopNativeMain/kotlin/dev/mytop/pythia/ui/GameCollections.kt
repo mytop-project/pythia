@@ -148,7 +148,6 @@ internal fun GameCollectionsDialog(connection: PythiaConnection, gameId: String,
     var snapshot by remember(connection) { mutableStateOf<Answer?>(null) }
     var loadError by remember(connection) { mutableStateOf<Answer?>(null) }
     var result by remember(connection, gameId) { mutableStateOf<Answer?>(null) }
-    var pendingCollection by remember(connection, gameId) { mutableStateOf<Pair<String, String>?>(null) }
     var saving by remember(connection, gameId) { mutableStateOf(false) }
     var loading by remember(connection) { mutableStateOf(true) }
     var refresh by remember(connection) { mutableIntStateOf(0) }
@@ -197,28 +196,8 @@ internal fun GameCollectionsDialog(connection: PythiaConnection, gameId: String,
                 result = null
                 scope.launch {
                     try {
-                        var collectionId = pendingCollection?.takeIf { it.first == name }?.second
-                        if (collectionId == null) {
-                            val answer = connection.call { createCollection(name).asAnswer() }
-                            if (answer !is Answer.Ok) {
-                                result = answer
-                                return@launch
-                            }
-                            collectionId = (answer.fields["collection"] as? JsonObject)?.get("id")
-                                ?.text()?.takeIf(String::isNotBlank)
-                            if (collectionId == null) {
-                                result = Answer.Error("Pythia did not return the new collection’s ID.")
-                                return@launch
-                            }
-                            pendingCollection = name to collectionId
-                        }
-                        val idToAdd = checkNotNull(collectionId)
-                        val ids = JsonArray(listOf(JsonPrimitive(gameId)))
-                        val answer = connection.call { addToCollection(idToAdd, ids).asAnswer() }
-                        val unknown = (answer as? Answer.Ok)?.fields?.get("unknown") as? JsonArray
-                        result = if (unknown.isNullOrEmpty()) answer else Answer.Error("The game is no longer in the library.")
+                        result = connection.call { createCollectionWithGame(name, gameId).asAnswer() }
                         if (result is Answer.Ok) {
-                            pendingCollection = null
                             created()
                             loading = true
                             refresh++

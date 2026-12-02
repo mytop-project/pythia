@@ -4121,6 +4121,22 @@ class Backend:
     @method("string", "string", returns="answer")
     @_guarded
     @ipc_results.returns(ipc_results.CollectionResult)
+    def create_collection_with_game(self, name: str, game_id: str):
+        """Creates a collection with a known game in it in one write."""
+        from pythia.ipc import ui_contract
+
+        known, _ = self._known_games([game_id])
+        if not known:
+            return ui_contract.error(
+                "The game is no longer in the library.", slot="create_collection_with_game", code="no-such-game"
+            )
+        return self._collection_call(
+            "create_collection_with_game", lambda: game_collections.create(name, game_ids=known), "created"
+        )
+
+    @method("string", "string", returns="answer")
+    @_guarded
+    @ipc_results.returns(ipc_results.CollectionResult)
     def rename_collection(self, collection_id: str, name: str):
         """Renames a collection; the newest name wins on every computer."""
         return self._collection_call(
