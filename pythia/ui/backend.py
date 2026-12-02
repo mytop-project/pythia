@@ -3856,6 +3856,15 @@ class Backend:
     # ---- the library as a gaming front end reads it (pythia.gaming_api; mytop-project/tracker#920) -----------------
     @method(returns="answer")
     @_guarded
+    @_off_the_main_thread
+    @ipc_results.returns(ipc_results.GetGamesResult)
+    def reload_games(self):
+        """Read this computer's library records again and return the current cards."""
+        self.refresh_games()
+        return self.get_games()
+
+    @method(returns="answer")
+    @_guarded
     @ipc_results.returns(ipc_results.GetGamesResult)
     def get_games(self, since_version: str = ""):
         """Every game as one card, from the library as it is held in memory: ``version`` (changes when any card

@@ -1795,6 +1795,13 @@
       "returns": "none"
     },
     {
+      "name": "reload_games",
+      "params": [],
+      "returns": "answer",
+      "async": true,
+      "result": "GetGamesResult"
+    },
+    {
       "name": "remember_shell",
       "params": [
         {

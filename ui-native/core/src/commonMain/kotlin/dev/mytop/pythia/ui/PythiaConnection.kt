@@ -121,11 +121,15 @@ class PythiaConnection(
 
     fun refreshGames() { refresh.trySend(Unit) }
 
-    private suspend fun updateGames(current: PythiaBackend) = snapshotLock.withLock {
+    suspend fun reloadGames() {
+        backend?.let { updateGames(it, reloadFromDisk = true) }
+    }
+
+    private suspend fun updateGames(current: PythiaBackend, reloadFromDisk: Boolean = false) = snapshotLock.withLock {
         if (backend !== current) return@withLock
         _state.update { s -> if (s is PythiaState.Ready) s.copy(refreshingGames = true) else s }
         try {
-            val answer = current.getGames()
+            val answer = if (reloadFromDisk) current.reloadGames() else current.getGames()
             // An old connection must never replace a new connection's library.
             if (backend === current) _state.update { s ->
                 when {

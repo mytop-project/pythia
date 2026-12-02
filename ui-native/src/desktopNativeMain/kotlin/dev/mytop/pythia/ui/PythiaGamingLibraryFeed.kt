@@ -20,7 +20,7 @@ internal class PythiaGamingLibraryFeed(
     override val apps: StateFlow<List<Card>?> = MutableStateFlow(emptyList())
 
     override suspend fun observeGames(rescan: Boolean) {
-        if (rescan) connection.refreshGames()
+        if (rescan) connection.reloadGames()
     }
 
     override suspend fun observeApps(rescan: Boolean) = Unit
