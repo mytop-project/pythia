@@ -8,6 +8,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.droidtop.lib.ui.contract.Answer
+import dev.droidtop.shell.gamepad.GamingCollectionMembership
+import dev.droidtop.shell.gamepad.GamingCollectionMembershipDialog
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -152,54 +154,47 @@ internal fun GameCollectionsDialog(connection: PythiaConnection, gameId: String,
     }
     val rows = snapshot.rows("collections").mapNotNull { row ->
         val id = row["id"]?.text()?.takeIf(String::isNotBlank) ?: return@mapNotNull null
-        id to row
-    }.distinctBy { it.first }
-    AlertDialog(
-        onDismissRequest = { if (!saving) onClose() },
-        title = { Text("Collections for this game") },
-        text = {
-            LazyColumn(Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item {
-                    when {
-                        loading -> LoadingStatus("Loading collections…")
-                        loadError != null -> AnswerMessage(loadError)
-                        rows.isEmpty() -> Text("No collections yet.")
+        GamingCollectionMembership(
+            id = id,
+            name = row["name"]?.text().orEmpty().ifBlank { id },
+            containsGame = (row["game_ids"] as? JsonArray).orEmpty().any { it.text() == gameId },
+        )
+    }.distinctBy { it.id }
+    GamingCollectionMembershipDialog(
+        rows = rows,
+        loading = loading,
+        saving = saving,
+        onClose = onClose,
+        onRetry = if (loadError == null) null else ({
+            loading = true
+            refresh++
+        }),
+        onToggle = toggle@{ row ->
+            if (saving || loading || loadError != null) return@toggle
+            saving = true
+            result = null
+            scope.launch {
+                try {
+                    val ids = JsonArray(listOf(JsonPrimitive(gameId)))
+                    result = connection.call {
+                        if (row.containsGame) removeFromCollection(row.id, ids).asAnswer()
+                        else addToCollection(row.id, ids).asAnswer()
                     }
-                    result?.let { AnswerMessage(it, "Collection membership saved.") }
-                    if (saving) LoadingStatus("Saving collection membership…")
-                }
-                items(rows, key = { it.first }) { (id, row) ->
-                    val containsGame = (row["game_ids"] as? JsonArray).orEmpty().any { it.text() == gameId }
-                    ToggleRow(row["name"]?.text().orEmpty().ifBlank { id }, containsGame, enabled = !saving && !loading && loadError == null) {
-                        if (!saving && !loading && loadError == null) {
-                            saving = true
-                            result = null
-                            scope.launch {
-                                try {
-                                    val ids = JsonArray(listOf(JsonPrimitive(gameId)))
-                                    result = connection.call {
-                                        if (containsGame) removeFromCollection(id, ids).asAnswer()
-                                        else addToCollection(id, ids).asAnswer()
-                                    }
-                                    if (result is Answer.Ok) {
-                                        loading = true
-                                        refresh++
-                                    }
-                                } finally {
-                                    saving = false
-                                }
-                            }
-                        }
+                    if (result is Answer.Ok) {
+                        loading = true
+                        refresh++
                     }
+                } finally {
+                    saving = false
                 }
             }
         },
-        confirmButton = { TextButton(enabled = !saving, onClick = onClose) { Text("Close") } },
-        dismissButton = {
-            if (loadError != null) TextButton(enabled = !saving && !loading, onClick = {
-                loading = true
-                refresh++
-            }) { Text("Retry") }
-        },
-    )
+    ) {
+        when {
+            loading -> LoadingStatus("Loading collections…")
+            loadError != null -> AnswerMessage(loadError)
+        }
+        result?.let { AnswerMessage(it, "Collection membership saved.") }
+        if (saving) LoadingStatus("Saving collection membership…")
+    }
 }
