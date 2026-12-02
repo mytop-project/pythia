@@ -169,7 +169,7 @@ if [ "$WINDOW" = "--window" ]; then
   export OUT BIN ROOT
   export PYTHIA_BUNDLED_GAMING_THEME="$ROOT/ui-native/vendor/mytop-ui/gaming-ui/src/main/assets/themes/decaffe-es-de/theme.xml"
   xvfb-run -a -s "-screen 0 1280x800x24" bash -c '
-    "$BIN" --smoke >"$OUT/ui.log" 2>&1 &
+    "$BIN" --smoke-keyboard >"$OUT/ui.log" 2>&1 &
     app=$!
     for _ in $(seq 1 150); do
       grep -q "^smoke: " "$OUT/ui.log" && break
@@ -177,8 +177,13 @@ if [ "$WINDOW" = "--window" ]; then
       sleep 1
     done
     if grep -q "^smoke: ready" "$OUT/ui.log"; then
-      python -I "$ROOT/ui-native/ci/select_library.py"
-      for _ in $(seq 1 30); do
+      if ! python -I "$ROOT/ui-native/ci/select_library.py"; then
+        kill "$app" 2>/dev/null || true
+        wait "$app" 2>/dev/null || true
+        echo "Keyboard driver failed" >"$OUT/ui.exit"
+        exit 0
+      fi
+      for _ in $(seq 1 300); do
         grep -q "^ui: rendered library games=" "$OUT/ui.log" && break
         kill -0 "$app" 2>/dev/null || break
         sleep 0.1

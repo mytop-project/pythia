@@ -78,10 +78,12 @@ fun main(args: Array<String>) {
     }
     val bundledThemeFile = environmentVariable("PYTHIA_BUNDLED_GAMING_THEME")?.takeIf(String::isNotBlank)
     val portraitThemeFile = environmentVariable("PYTHIA_BUNDLED_PORTRAIT_THEME")?.takeIf(String::isNotBlank)
-    val smoke = "--smoke" in args
+    val keyboardSmoke = "--smoke-keyboard" in args
+    val smoke = "--smoke" in args || keyboardSmoke
     var smokePassed = false
     application {
         val scope = rememberCoroutineScope()
+        var smokeLibraryReady by remember { mutableStateOf(false) }
         var smokeThemeReady by remember { mutableStateOf(bundledThemeFile == null) }
         val connection = remember { PythiaConnection(scope) }
         LaunchedEffect(connection) { connection.start() }
@@ -98,9 +100,16 @@ fun main(args: Array<String>) {
                     uiLog("smoke: timed out")
                 } else {
                     uiLog("smoke: ready")
-                    delay(5_000)
-                    uiLog("smoke: ok")
-                    smokePassed = true
+                    val libraryReached = !keyboardSmoke || withTimeoutOrNull(30_000) {
+                        snapshotFlow { smokeLibraryReady }.first { it }
+                    } == true
+                    if (libraryReached) {
+                        delay(3_000)
+                        uiLog("smoke: ok")
+                        smokePassed = true
+                    } else {
+                        uiLog("smoke: timed out waiting for keyboard navigation to reach Library")
+                    }
                 }
                 exitApplication()
             }
@@ -185,6 +194,7 @@ fun main(args: Array<String>) {
                             LibraryScreen(
                                 connection,
                                 startInDiagnostics = "--error-console" in args,
+                                onLibraryRendered = { smokeLibraryReady = true },
                                 themeBackdrops = theme?.backdrops.orEmpty(),
                                 themeViews = theme?.views.orEmpty(),
                                 themeSource = loadedTheme?.takeIf { it.path == effectiveThemeFile }?.let {

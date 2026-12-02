@@ -141,6 +141,7 @@ private enum class LibrarySort(val label: String, val natural: String, val rever
 internal fun LibraryScreen(
     connection: PythiaConnection,
     startInDiagnostics: Boolean = false,
+    onLibraryRendered: () -> Unit = {},
     themeBackdrops: Map<String, List<ThemeBackdropLayer>> = emptyMap(),
     themeViews: Map<String, EsDeThemeView> = emptyMap(),
     themeSource: PythiaThemeSource? = null,
@@ -830,7 +831,10 @@ internal fun LibraryScreen(
                                     is TypedAnswer.Other -> AnswerMessage(answer.answer)
                                     is TypedAnswer.Ok -> {
                                         val cards = libraryCards.orEmpty()
-                                        LaunchedEffect(answer.value.version) { uiLog("ui: rendered library games=${cards.size}") }
+                                        LaunchedEffect(answer.value.version) {
+                                            uiLog("ui: rendered library games=${cards.size}")
+                                            onLibraryRendered()
+                                        }
                                         val platforms = remember(cards) { libraryFilterOptions(cards.flatMap { it.platforms }) }
                                         val systems = remember(cards) { libraryFilterOptions(cards.flatMap { it.systems }) }
                                         val stores = remember(cards) { libraryFilterOptions(cards.flatMap { it.stores }) }
