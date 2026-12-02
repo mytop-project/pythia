@@ -84,6 +84,7 @@ import dev.droidtop.shell.gamepad.GamingLaunchFailure
 import dev.droidtop.shell.gamepad.ActionRow
 import dev.droidtop.shell.gamepad.AnchorRect
 import dev.droidtop.shell.gamepad.GamingAnchoredMenuSize
+import dev.droidtop.shell.gamepad.gamingTitleInitial
 import dev.droidtop.shell.gamepad.GamingActionSheet
 import dev.droidtop.shell.gamepad.GamingConfirmation
 import dev.droidtop.shell.gamepad.GamingMenuPanel
@@ -1325,6 +1326,20 @@ internal fun LibraryScreen(
                                                     ) { it.playtimeHours.isFinite() && it.playtimeHours > 0 }
                                                 })
                                             }
+                                            if (libraryOptionsOpen && libraryTheme != null) {
+                                                PythiaListOptions(
+                                                    games = games,
+                                                    smoke = keyboardSmoke != null,
+                                                    onDismiss = { libraryOptionsOpen = false },
+                                                    onFilter = { filteringLibrary = true },
+                                                    onSort = { sortingLibrary = true },
+                                                    onJumpTo = { game ->
+                                                        menuReturnPage = null
+                                                        returnFocus = game.id
+                                                        searchFocusRevision++
+                                                    },
+                                                )
+                                            }
                                             LaunchedEffect(searchSubmitted, games) {
                                                 if (searchSubmitted) {
                                                     val first = games.firstOrNull()
@@ -1767,28 +1782,6 @@ internal fun LibraryScreen(
             )
         }
     }
-    if (connected && libraryOptionsOpen && page == "Library" && selected == null && libraryTheme != null) {
-        val dismiss = { libraryOptionsOpen = false }
-        Dialog(onDismissRequest = dismiss) {
-            if (keyboardSmoke != null) {
-                val dialogWindow = LocalWindowInfo.current
-                LaunchedEffect(dialogWindow) {
-                    snapshotFlow { dialogWindow.isWindowFocused }.first { it }
-                    withFrameNanos { }
-                    uiLog("ui: reached Library list options")
-                }
-            }
-            GamingActionSheet(
-                title = "List options",
-                actions = listOf(
-                    ActionRow("Filter", null, onSelect = { dismiss(); filteringLibrary = true }),
-                    ActionRow("Sort by", null, onSelect = { dismiss(); sortingLibrary = true }),
-                ),
-                onDismiss = dismiss,
-                modifier = Modifier.width(LocalShellWindow.current.panelWidth(480.dp)),
-            )
-        }
-    }
     if (connected && sortingLibrary && page == "Library" && selected == null) {
         Dialog(onDismissRequest = ::closeSort) {
             GamingLibrarySortChoices(
@@ -1816,6 +1809,50 @@ internal fun LibraryScreen(
         ManageCollectionsDialog(connection, collections, collectionError, loadingCollections, onRefresh = refreshCollections) {
             managingCollections = false
         }
+    }
+}
+
+@Composable
+private fun PythiaListOptions(
+    games: List<Card>,
+    smoke: Boolean,
+    onDismiss: () -> Unit,
+    onFilter: () -> Unit,
+    onSort: () -> Unit,
+    onJumpTo: (Card) -> Unit,
+) {
+    var pickingLetter by remember { mutableStateOf(false) }
+    val firstByLetter = remember(games) { games.groupBy { gamingTitleInitial(it.title) }.entries.sortedBy { it.key } }
+    val back: () -> Unit = { if (pickingLetter) pickingLetter = false else onDismiss() }
+    fun jump(game: Card) {
+        onJumpTo(game)
+        onDismiss()
+    }
+    Dialog(onDismissRequest = back) {
+        if (smoke) {
+            val dialogWindow = LocalWindowInfo.current
+            LaunchedEffect(dialogWindow) {
+                snapshotFlow { dialogWindow.isWindowFocused }.first { it }
+                withFrameNanos { }
+                uiLog("ui: reached Library list options")
+            }
+        }
+        val actions = if (pickingLetter) {
+            firstByLetter.map { (letter, entries) -> ActionRow(letter.toString(), null, onSelect = { jump(entries.first()) }) }
+        } else buildList {
+            add(ActionRow("Filter", null, onSelect = { onDismiss(); onFilter() }))
+            add(ActionRow("Sort by", null, onSelect = { onDismiss(); onSort() }))
+            if (games.isNotEmpty()) {
+                add(ActionRow("Jump to letter", null, onSelect = { pickingLetter = true }))
+                add(ActionRow("Random game", null, onSelect = { jump(games.random()) }))
+            }
+        }
+        GamingActionSheet(
+            title = if (pickingLetter) "Jump to letter" else "List options",
+            actions = actions,
+            onDismiss = back,
+            modifier = Modifier.width(LocalShellWindow.current.panelWidth(480.dp)),
+        )
     }
 }
 
