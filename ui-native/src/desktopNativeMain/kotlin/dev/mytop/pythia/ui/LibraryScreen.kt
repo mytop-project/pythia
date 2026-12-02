@@ -63,6 +63,7 @@ import dev.droidtop.shell.gamepad.esDeHelpRowOwner
 import dev.droidtop.shell.gamepad.GamingDetailSurface
 import dev.droidtop.shell.gamepad.Corners
 import dev.droidtop.shell.gamepad.GamingLaunchFailure
+import dev.droidtop.shell.gamepad.ActionRow
 import dev.droidtop.shell.gamepad.AnchorRect
 import dev.droidtop.shell.gamepad.GamingAnchoredMenuSize
 import dev.droidtop.shell.gamepad.GamingActionSheet
@@ -2533,9 +2534,16 @@ private fun GamePage(
             LaunchedEffect(Unit) { dismiss() }
         } else {
             val actions = listOf(
-                "Open in game manager…" to { choosingManager = true },
-                "Engine compatibility…" to { showingCompatibility = true },
-                "Remove from library…" to {
+                ActionRow("Open in game manager…") {
+                    dismiss()
+                    choosingManager = true
+                },
+                ActionRow("Engine compatibility…") {
+                    dismiss()
+                    showingCompatibility = true
+                },
+                ActionRow("Remove from library…", danger = true) {
+                    dismiss()
                     removeError = null
                     removeTitle = game.title
                 },
@@ -2545,17 +2553,11 @@ private fun GamePage(
                     AnchorRect(it.left.roundToInt(), it.top.roundToInt(), it.right.roundToInt(), it.bottom.roundToInt())
                 }
             val window = LocalShellWindow.current
-            val selectAndDismiss = actions.map { (label, action) ->
-                label to {
-                    dismiss()
-                    action()
-                }
-            }
             if (anchor != null) {
                 PythiaMenuPopup(onDismiss = dismiss, anchor = anchor) {
                     GamingActionSheet(
                         title = "Game options",
-                        actions = selectAndDismiss,
+                        actions = actions,
                         onDismiss = dismiss,
                         modifier = Modifier.width(window.panelWidth(GamingAnchoredMenuSize.width))
                             .heightIn(max = GamingAnchoredMenuSize.maxHeight(window.pressTarget, MenuTokens.RowSpacing)),
@@ -2565,7 +2567,7 @@ private fun GamePage(
                 Dialog(onDismissRequest = dismiss) {
                     GamingActionSheet(
                         title = "Game options",
-                        actions = selectAndDismiss,
+                        actions = actions,
                         onDismiss = dismiss,
                         modifier = Modifier.width(window.panelWidth(480.dp)),
                     )
