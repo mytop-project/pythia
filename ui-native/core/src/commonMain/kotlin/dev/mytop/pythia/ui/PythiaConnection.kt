@@ -96,16 +96,22 @@ class PythiaConnection(
     /** Calls always use the current connection; a disconnected action has an honest answer. */
     suspend fun call(action: suspend PythiaBackend.() -> Answer): Answer {
         val current = backend ?: return Answer.Unavailable("Pythia is not connected. Try again when it reconnects.")
-        val answer = current.action()
-        return if (backend === current) answer else Answer.Unavailable("The Pythia connection changed before the result could be confirmed.")
+        return callOn(current, action)
     }
 
     /** Dispatch an action only to the connection that supplied its UI state. */
     suspend fun callForGeneration(expected: Long?, action: suspend PythiaBackend.() -> Answer): Answer {
-        if (expected == null || (_state.value as? PythiaState.Ready)?.generation != expected) {
+        val current = backend
+        if (current == null || expected == null || (_state.value as? PythiaState.Ready)?.generation != expected) {
             return Answer.Unavailable("The Pythia connection changed. Refresh and try again.")
         }
-        return call(action)
+        return callOn(current, action)
+    }
+
+    private suspend fun callOn(current: PythiaBackend, action: suspend PythiaBackend.() -> Answer): Answer {
+        if (backend !== current) return Answer.Unavailable("The Pythia connection changed. Refresh and try again.")
+        val answer = current.action()
+        return if (backend === current) answer else Answer.Unavailable("The Pythia connection changed before the result could be confirmed.")
     }
 
     /** Own an offer through startup, polling and withdrawal, serializing rapid page/mode changes. */
