@@ -310,7 +310,8 @@ internal fun LibraryScreen(
     var homeFocusShelfId by remember(connection) { mutableStateOf<String?>(null) }
     val homeShelves = remember(connection) { PythiaHomeShelfState() }
     val selected = gamingNav.detailId
-    var pendingPlayId by remember { mutableStateOf<String?>(null) }
+    // A queued shortcut belongs to this connection. Reconnecting must not replay Play.
+    var pendingPlayId by remember(connection, connected) { mutableStateOf<String?>(null) }
     var detailOrigin by remember { mutableStateOf<Rect?>(null) }
     var leavingDetail by remember { mutableStateOf(false) }
     val keyboardSmoke = gamingSmoke?.takeIf { it.keyboard }
@@ -674,7 +675,9 @@ internal fun LibraryScreen(
         }
     }
     val runningIds = runningGames.keys
-    val launchFeedback = remember(connection, selected) { GamingLaunchFeedbackState<GamingLaunchPresentation>() }
+    val launchFeedback = remember(connection, selected, connected) {
+        GamingLaunchFeedbackState<GamingLaunchPresentation>()
+    }
     val launchPresentation = launchFeedback.current
     val homeSystems = remember(libraryCards, systemNames) {
         val ids = libraryCards.orEmpty().flatMap { it.systems }.filter(String::isNotBlank).distinct()
@@ -1097,7 +1100,11 @@ internal fun LibraryScreen(
                                 Text("Pythia is disconnected", style = MaterialTheme.typography.titleMedium)
                                 Text(s.reason, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                                 Text("Pythia reconnects automatically.")
-                                Button(onClick = connection::retryNow) { Text("Try again") }
+                                val retryFocus = remember { FocusRequester() }
+                                ShellChip("Try again", modifier = Modifier.focusRequester(retryFocus), onClick = connection::retryNow)
+                                LaunchedEffect(retryFocus, windowFocused) {
+                                    if (windowFocused) requestFocusWhenAttached(retryFocus, "Reconnect to Pythia")
+                                }
                             }
                             is PythiaState.Ready -> when (screenKey) {
                                 "Home" -> {
