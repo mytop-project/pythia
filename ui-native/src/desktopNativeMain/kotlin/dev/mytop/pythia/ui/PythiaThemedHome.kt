@@ -45,6 +45,9 @@ import dev.droidtop.shell.gamepad.theme.EsDePrimaryImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+internal fun Map<String, String>.systemDisplayName(systemId: String?): String =
+    systemId?.let { get(it)?.takeIf(String::isNotBlank) ?: it } ?: "All games"
+
 @Composable
 internal fun PythiaThemedHome(
     primary: EsDeThemeElement,
@@ -69,7 +72,7 @@ internal fun PythiaThemedHome(
     }.distinct()
     val systemsWithAllGames = remember(systems) { listOf(null) + systems }
     val labels = remember(systemsWithAllGames, systemNames) {
-        systemsWithAllGames.associateWith { system -> system?.let { systemNames[it] ?: it } ?: "All games" }
+        systemsWithAllGames.associateWith { systemNames.systemDisplayName(it) }
     }
     val assets by produceState(HomeThemeAssets(), primary, themeSource, labels) {
         value = withContext(Dispatchers.Default) {

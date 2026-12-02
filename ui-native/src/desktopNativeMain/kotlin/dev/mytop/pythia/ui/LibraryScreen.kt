@@ -611,7 +611,7 @@ internal fun LibraryScreen(
     }
     val homeSystems = remember(libraryCards, systemNames) {
         val ids = libraryCards.orEmpty().flatMap { it.systems }.filter(String::isNotBlank).distinct()
-        orderGamingSystems(ids) { systemNames[it] ?: it }
+        orderGamingSystems(ids) { systemNames.systemDisplayName(it) }
     }
     val homeSystemGroups = remember(homeSystems) { (listOf(null) + homeSystems).map(::systemGroup) }
     fun stepSystem(direction: Int): Boolean {
@@ -627,7 +627,7 @@ internal fun LibraryScreen(
     }
     val themeGroup = gamingNav.groupKey?.takeIf { hasHomeGroup() }
     val themeSystem = themeGroup?.takeIf { it.startsWith("system:") }?.removePrefix("system:")
-    val themeSystemName = themeSystem?.let { systemNames[it] ?: it } ?: "All games"
+    val themeSystemName = systemNames.systemDisplayName(themeSystem)
     val systemCards = remember(libraryCards, themeSystem) {
         val cards = libraryCards.orEmpty()
         if (themeSystem == null) cards else cards.filter { themeSystem in it.systems }
@@ -1119,8 +1119,8 @@ internal fun LibraryScreen(
                                             PythiaLibraryFilters(
                                                 facets = listOf(
                                                     PythiaLibraryFacet(
-                                                        "System", systems.sortedBy { (systemNames[it] ?: it).lowercase() },
-                                                        systemFilter, label = { systemNames[it] ?: it },
+                                                        "System", orderGamingSystems(systems) { systemNames.systemDisplayName(it) },
+                                                        systemFilter, label = { systemNames.systemDisplayName(it) },
                                                     ) { systemFilter = it },
                                                     PythiaLibraryFacet("Platform", platforms, platformFilter) { platformFilter = it },
                                                     PythiaLibraryFacet("Store", stores, storeFilter) { storeFilter = it },
