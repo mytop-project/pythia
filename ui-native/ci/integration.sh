@@ -204,8 +204,15 @@ if [ "$WINDOW" = "--window" ]; then
         done
         return 1
       }
+      if wait_for_ui "^ui: focused Home system=collection:all$"; then
+        drive_keyboard Return
+        if wait_for_ui "^ui: opened Home system list=collection:all$"; then
+          drive_keyboard Escape
+          wait_for_ui "^ui: restored Home system focus=collection:all$"
+        fi
+      fi
       drive_keyboard F1 Down Return
-      if wait_for_ui "^ui: rendered library games="; then
+      if wait_for_ui "^ui: rendered ungrouped library$"; then
         drive_keyboard F2 Page_Down
         if wait_for_ui "^ui: reached Quick Menu Downloads$"; then
           drive_keyboard Escape F6
@@ -263,6 +270,7 @@ if [ "$WINDOW" = "--window" ]; then
   grep -q '^ui: Quick Menu running game id=launch-fixture$' "$OUT/ui.log"
   grep -q '^ui: Quick Menu stopped game id=launch-fixture$' "$OUT/ui.log"
   grep -q '^ui: Quick Menu returned to Downloads after stopping id=launch-fixture$' "$OUT/ui.log"
+  grep -q '^ui: restored Home system focus=collection:all$' "$OUT/ui.log"
   grep -q '^smoke: ok' "$OUT/ui.log"
   # The patched compose-native ends the window cleanly (the stock one raised BadWindow on teardown, exit 1).
   grep -q '^exit=0' "$OUT/ui.exit"

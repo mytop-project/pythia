@@ -38,6 +38,7 @@ internal fun PythiaThemedHome(
     currentSystem: String?,
     onFocusSystem: (String?) -> Unit,
     onOpenSystem: (String?) -> Unit,
+    onInitialSystemFocus: (String?) -> Unit = {},
 ) {
     val defaultPath = primary.pathOrNull("defaultImage").takeUnless { primary.type == "textlist" }
     val imagePaths = when (primary.type) {
@@ -133,6 +134,7 @@ internal fun PythiaThemedHome(
             )
         },
         drawWindow = { layers, width, height -> PythiaThemeWindow(layers, width, height, menuOpen) },
+        onInitialFocus = { onInitialSystemFocus(systemsWithAllGames[it]) },
     )
 }
 

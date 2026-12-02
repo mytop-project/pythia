@@ -279,6 +279,7 @@ internal fun LibraryScreen(
     var detailOrigin by remember { mutableStateOf<Rect?>(null) }
     var leavingDetail by remember { mutableStateOf(false) }
     val keyboardSmoke = gamingSmoke?.takeIf { it.keyboard }
+    var keyboardSystemReturnTarget by remember { mutableStateOf<String?>(null) }
     var keyboardReturnTarget by remember { mutableStateOf<String?>(null) }
     fun closeGame() {
         if (keyboardSmoke != null) keyboardReturnTarget = gamingNav.detailId
@@ -574,6 +575,7 @@ internal fun LibraryScreen(
         if (gamingNav.detailId != null) {
             goBackFromDetail()
         } else if (page == "Library" && hasHomeGroup()) {
+            if (keyboardSmoke != null) keyboardSystemReturnTarget = gamingNav.groupKey
             gamingNav.back()
             systemFilter = null
             returnFocus = null
@@ -928,6 +930,17 @@ internal fun LibraryScreen(
                                                     gamingNav.rememberFocus(systemGroup(it))
                                                 }
                                             },
+                                            onInitialSystemFocus = { system ->
+                                                if (keyboardSmoke != null) {
+                                                    val group = systemGroup(system)
+                                                    uiLog("ui: focused Home system=$group")
+                                                    if (keyboardSystemReturnTarget == group) {
+                                                        keyboardSystemReturnTarget = null
+                                                        uiLog("ui: restored Home system focus=$group")
+                                                        keyboardSmoke.report(GamingSmokeStep.SYSTEM_FOCUS)
+                                                    }
+                                                }
+                                            },
                                             onOpenSystem = { system ->
                                                 clearLibraryFilters()
                                                 gamingNav.openSection(GamingSection.HOME)
@@ -1097,6 +1110,10 @@ internal fun LibraryScreen(
                                         val cards = libraryCards
                                         LaunchedEffect(answer.value.version) {
                                             uiLog("ui: rendered library games=${cards.size}")
+                                            if (keyboardSmoke != null) {
+                                                if (hasHomeGroup()) uiLog("ui: opened Home system list=${gamingNav.groupKey}")
+                                                else uiLog("ui: rendered ungrouped library")
+                                            }
                                             gamingSmoke?.report(GamingSmokeStep.LIBRARY)
                                         }
                                         val platforms = remember(systemCards) { libraryFilterOptions(systemCards.flatMap { it.platforms }) }
