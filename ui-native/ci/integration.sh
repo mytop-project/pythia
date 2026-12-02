@@ -68,7 +68,7 @@ if [ "$(uname -s)" = Linux ]; then
     <image name="panel">
       <pos>0 0</pos><size>0.3 0.3</size><path>pattern.png</path>
     </image>
-    <text name="label"><zIndex>60</zIndex><text>Theme fixture</text><fontPath>theme-font.ttf</fontPath></text>
+    <text name="label"><zIndex>60</zIndex><text>${system.fullName}</text><fontPath>theme-font.ttf</fontPath></text>
     <clock name="time"><format>%H:%M</format><fontPath>theme-font.ttf</fontPath></clock>
   </view>
 </theme>

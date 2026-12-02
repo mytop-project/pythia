@@ -131,45 +131,56 @@ internal fun loadPythiaThemeAppearance(path: String, aspectRatio: Float?): Pythi
     val backdropFonts = mutableMapOf<String, FontFamily?>()
     val backdropBitmaps = mutableMapOf<String, ImageBitmap?>()
     val backdrops = theme.views.filterKeys { it == "system" || it == "gamelist" }.mapValues { (_, view) ->
-        val layers = EsDeViewLayers(view)
-        listOf(EsDeViewLayer.BELOW_PRIMARY, EsDeViewLayer.ABOVE_PRIMARY, EsDeViewLayer.WINDOW)
-            .flatMap { pass -> layers.elements(pass).map { element -> pass to element } }
-            .filter { (_, element) ->
-                val entry = element.valueOrNull<EsDeThemeValue.UInt>("gameselectorEntry")?.value ?: 0L
-                entry == 0L && when (element.type) {
-                    "image" -> element.boolOrNull("tile") != true || esDeImageGradient(element) != null
-                    "clock" -> true
-                    "text" -> element.strOrNull("metadata") in listOf(null, "name", "favorite", "playtime") ||
-                        element.strOrNull("systemdata") != null
-                    else -> false
+        loadPythiaThemeLayers(
+            view,
+            bitmapForPath = { asset ->
+                backdropBitmaps.getOrPut(asset) {
+                    assets.getOrPut(asset) { readFileBytes(asset, 4 * 1024 * 1024) }?.let(::decodeBackdrop)
                 }
-            }
-            .mapNotNull { (pass, element) ->
-                if (element.type == "text" || element.type == "clock") {
-                    val font = element.pathOrNull("fontPath")?.let { asset ->
-                        backdropFonts.getOrPut(asset) {
-                            val encoded = assets.getOrPut(asset) { readFileBytes(asset, 4 * 1024 * 1024) }
-                            loadThemeFont(asset, encoded, measureCaps = false)?.family
-                        }
-                    }
-                    return@mapNotNull ThemeBackdropLayer(element, font = font, pass = pass)
+            },
+            fontForPath = { asset ->
+                backdropFonts.getOrPut(asset) {
+                    loadThemeFont(asset, assets.getOrPut(asset) { readFileBytes(asset, 4 * 1024 * 1024) }, false)?.family
                 }
-                val gradient = esDeImageGradient(element)
-                val mediaTypes = EsDeImageTypes.forImageElement(element.strOrNull("imageType")).takeIf { gradient == null }.orEmpty()
-                val paths = when {
-                    gradient != null -> listOfNotNull(element.pathOrNull("path"))
-                    mediaTypes.isNotEmpty() -> listOfNotNull(element.pathOrNull("default"))
-                    else -> listOfNotNull(element.pathOrNull("path"), element.pathOrNull("default"))
-                }
-                val bitmap = paths.firstNotNullOfOrNull { asset ->
-                    backdropBitmaps.getOrPut(asset) {
-                        assets.getOrPut(asset) { readFileBytes(asset, 4 * 1024 * 1024) }?.let(::decodeBackdrop)
-                    }
-                }
-                if (gradient == null && bitmap == null && mediaTypes.isEmpty()) null else ThemeBackdropLayer(element, bitmap, mediaTypes, pass = pass)
-            }
+            },
+        )
     }
     return PythiaThemeAppearance(palette, texture, typography, backdrops, theme.views)
+}
+
+internal fun loadPythiaThemeLayers(
+    view: EsDeThemeView,
+    bitmapForPath: (String) -> ImageBitmap?,
+    fontForPath: (String) -> FontFamily?,
+): List<ThemeBackdropLayer> {
+    val layers = EsDeViewLayers(view)
+    return listOf(EsDeViewLayer.BELOW_PRIMARY, EsDeViewLayer.ABOVE_PRIMARY, EsDeViewLayer.WINDOW)
+        .flatMap { pass -> layers.elements(pass).map { element -> pass to element } }
+        .filter { (_, element) ->
+            val entry = element.valueOrNull<EsDeThemeValue.UInt>("gameselectorEntry")?.value ?: 0L
+            entry == 0L && when (element.type) {
+                "image" -> element.boolOrNull("tile") != true || esDeImageGradient(element) != null
+                "clock" -> true
+                "text" -> element.strOrNull("metadata") in listOf(null, "name", "favorite", "playtime") ||
+                    element.strOrNull("systemdata") != null
+                else -> false
+            }
+        }
+        .mapNotNull { (pass, element) ->
+            if (element.type == "text" || element.type == "clock") {
+                val font = element.pathOrNull("fontPath")?.let(fontForPath)
+                return@mapNotNull ThemeBackdropLayer(element, font = font, pass = pass)
+            }
+            val gradient = esDeImageGradient(element)
+            val mediaTypes = EsDeImageTypes.forImageElement(element.strOrNull("imageType")).takeIf { gradient == null }.orEmpty()
+            val paths = when {
+                gradient != null -> listOfNotNull(element.pathOrNull("path"))
+                mediaTypes.isNotEmpty() -> listOfNotNull(element.pathOrNull("default"))
+                else -> listOfNotNull(element.pathOrNull("path"), element.pathOrNull("default"))
+            }
+            val bitmap = paths.firstNotNullOfOrNull(bitmapForPath)
+            if (gradient == null && bitmap == null && mediaTypes.isEmpty()) null else ThemeBackdropLayer(element, bitmap, mediaTypes, pass = pass)
+        }
 }
 
 internal data class ThemeBackdropLayer(
@@ -181,15 +192,16 @@ internal data class ThemeBackdropLayer(
 )
 
 internal data class PythiaThemeSource(val path: String, val aspectRatio: Float?) {
-    fun systemLogoPaths(systemId: String?, label: String): List<String> = runCatching {
+    fun systemTheme(systemId: String?, label: String): EsDeTheme? = runCatching {
         readPythiaTheme(
             path = path,
             screenAspectRatio = aspectRatio,
             systemId = systemId ?: "auto-allgames",
             systemName = label,
             collectionKind = if (systemId == null) EsDeCollectionKind.AUTO else EsDeCollectionKind.NONE,
-        ).systemLogoPaths()
-    }.getOrDefault(emptyList())
+        )
+    }.getOrNull()
+
 }
 
 internal fun loadThemedHomeImage(path: String): ImageBitmap? =
@@ -213,8 +225,9 @@ internal fun PythiaThemeBackdrop(
     game: Card?,
     menuOpen: Boolean,
     system: EsDeSystemContext?,
+    modifier: Modifier = Modifier,
 ) {
-    Box(Modifier.fillMaxSize().clipToBounds()) {
+    Box(modifier.fillMaxSize().clipToBounds()) {
         layers.forEach { (element, bitmap, mediaTypes, font) ->
             if (element.type == "clock" || !esDeScopeAllows(element, menuOpen)) return@forEach
             if (element.type == "text") {
@@ -322,8 +335,11 @@ internal fun pythiaArtworkRoles(type: String): List<String> = when (type) {
 
 internal fun loadPythiaThemeFont(element: EsDeThemeElement): FontFamily? =
     element.pathOrNull("fontPath")?.let { path ->
-        loadThemeFont(path, readFileBytes(path, 4 * 1024 * 1024), measureCaps = false)?.family
+        loadPythiaThemeFont(path)
     }
+
+internal fun loadPythiaThemeFont(path: String): FontFamily? =
+    loadThemeFont(path, readFileBytes(path, 4 * 1024 * 1024), measureCaps = false)?.family
 
 private data class ThemeFont(val family: FontFamily, val capsOnly: Boolean)
 
@@ -358,7 +374,14 @@ internal fun probeGamingTheme(path: String, expectAssets: Boolean = false): Int 
         check(appearance.texture != null) { "The theme fixture texture could not be decoded." }
         val primary = checkNotNull(theme.views["system"]?.primaryListElement()) { "No primary browser was read." }
         check(loadPythiaThemeFont(primary) != null) { "No primary browser font was decoded." }
-        val logo = PythiaThemeSource(path, 16f / 9f).systemLogoPaths("fixture", "Fixture")
+        val systemTheme = checkNotNull(PythiaThemeSource(path, 16f / 9f).systemTheme("fixture", "Fixture"))
+        val systemLayers = loadPythiaThemeLayers(
+            checkNotNull(systemTheme.views["system"]), ::loadThemedHomeImage, ::loadPythiaThemeFont,
+        )
+        check(systemLayers.any { it.element.strOrNull("text") == "Fixture" && it.pass == EsDeViewLayer.ABOVE_PRIMARY }) {
+            "No per-system foreground label was read."
+        }
+        val logo = systemTheme.systemLogoPaths()
             .firstOrNull()?.takeIf { it.endsWith("/fixture.png") }
         check(logo != null && loadThemedHomeImage(logo) != null) { "No system-specific logo was decoded." }
         val layers = appearance.backdrops["system"].orEmpty()

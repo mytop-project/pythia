@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -11,13 +12,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontFamily
 import dev.droidtop.library.theme.EsDeThemeElement
+import dev.droidtop.library.theme.EsDeSystemSlide
+import dev.droidtop.library.theme.strOrNull
+import dev.droidtop.library.theme.systemLogoPaths
 import dev.droidtop.library.theme.pathOrNull
 import dev.droidtop.shell.gamepad.requestFocusWhenAttached
 import dev.droidtop.shell.gamepad.theme.EsDePrimaryList
 import dev.droidtop.shell.gamepad.theme.esDePrimaryBounds
 import dev.droidtop.shell.gamepad.theme.EsDePrimaryEntry
+import dev.droidtop.shell.gamepad.theme.EsDeSystemContext
+import dev.droidtop.shell.gamepad.theme.EsDeSystemLayer
+import dev.droidtop.shell.gamepad.theme.EsDeViewLayer
+import dev.mytop.pythia.ui.backend.Card
 import dev.droidtop.shell.gamepad.theme.EsDePrimaryImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -25,6 +34,10 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun PythiaThemedHome(
     primary: EsDeThemeElement,
+    connection: PythiaConnection,
+    cards: List<Card>,
+    rootLayers: List<ThemeBackdropLayer>,
+    menuOpen: Boolean,
     systems: List<String>,
     systemNames: Map<String, String>,
     themeSource: PythiaThemeSource?,
@@ -51,13 +64,23 @@ internal fun PythiaThemedHome(
                 bitmap != null
             }
             imagePaths.forEach { canDraw(it) }
-            val logos = if (primary.type == "textlist") emptyMap() else labels.mapValues { (system, label) ->
-                val candidates = themeSource?.systemLogoPaths(system, label).orEmpty() + listOfNotNull(defaultPath)
-                candidates.firstOrNull(::canDraw)
+            val fonts = mutableMapOf<String, FontFamily?>()
+            val systems = labels.mapValues { (system, label) ->
+                val theme = themeSource?.systemTheme(system, label)
+                val candidates = theme?.systemLogoPaths().orEmpty() + listOfNotNull(defaultPath)
+                HomeSystemTheme(
+                    logo = candidates.takeUnless { primary.type == "textlist" }?.firstOrNull(::canDraw),
+                    layers = theme?.views?.get("system")?.let { view ->
+                        loadPythiaThemeLayers(view, { path ->
+                            canDraw(path)
+                            decoded[path]
+                        }, { path -> fonts.getOrPut(path) { loadPythiaThemeFont(path) } })
+                    },
+                )
             }
             HomeThemeAssets(
                 bitmaps = decoded.mapNotNull { (path, bitmap) -> bitmap?.let { path to it } }.toMap(),
-                logos = logos,
+                systems = systems,
                 fontFamily = loadPythiaThemeFont(primary),
             )
         }
@@ -66,36 +89,82 @@ internal fun PythiaThemedHome(
         EsDePrimaryEntry(
             key = system?.let { "system:$it" } ?: "all-games",
             label = labels.getValue(system),
-            logoPath = assets.logos[system],
+            logoPath = assets.systems[system]?.logo,
             onSelect = { onOpenSystem(system) },
         )
     }
     val focus = remember { FocusRequester() }
-    val onFocus: (Int) -> Unit = { onFocusSystem(systemsWithAllGames.getOrNull(it)) }
+    val initialIndex = systemsWithAllGames.indexOf(currentSystem).coerceAtLeast(0)
+    val camera = remember { mutableFloatStateOf(initialIndex.toFloat()) }
+    val onFocus: (Int) -> Unit = { index ->
+        if (primary.type != "carousel") camera.floatValue = index.toFloat()
+        onFocusSystem(systemsWithAllGames.getOrNull(index))
+    }
+    val cardsBySystem = remember(cards) {
+        buildMap {
+            cards.forEach { card ->
+                card.systems.distinct().forEach { system ->
+                    getOrPut(system) { mutableListOf<Card>() }.add(card)
+                }
+            }
+        }
+    }
+    val slideHorizontal = EsDeSystemSlide.slidesHorizontally(primary.type, primary.strOrNull("type"))
     val image: @Composable (EsDePrimaryImage) -> Unit = { request ->
         assets.bitmaps[request.path]?.let { PythiaThemePrimaryImage(it, request) }
     }
-    val initialIndex = systemsWithAllGames.indexOf(currentSystem).coerceAtLeast(0)
     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
-        val modifier = Modifier.esDePrimaryBounds(primary, maxWidth, maxHeight)
+        val width = maxWidth
+        val height = maxHeight
+        val drawPass: @Composable (EsDeViewLayer) -> Unit = { pass ->
+            EsDeSystemLayer(camera, items.size) { index, displacement ->
+                val system = systemsWithAllGames[index]
+                val layers = assets.systems[system]?.layers ?: rootLayers
+                val passLayers = remember(layers, pass) { layers.filter { it.pass == pass } }
+                if (passLayers.isNotEmpty()) {
+                    val games = if (system == null) cards else cardsBySystem[system].orEmpty()
+                    val context = remember(system, labels, games) {
+                        EsDeSystemContext(labels[system], games.size, games.count { it.favourite }, countsOnly = false)
+                    }
+                    PythiaThemeBackdrop(
+                        passLayers, width, height, connection, null, menuOpen, context,
+                        modifier = Modifier.graphicsLayer {
+                            if (slideHorizontal) translationX = displacement() * size.width
+                            else translationY = displacement() * size.height
+                        },
+                    )
+                }
+            }
+        }
+        drawPass(EsDeViewLayer.BELOW_PRIMARY)
         EsDePrimaryList(
             element = primary,
             items = items,
             firstItemFocus = focus,
-            modifier = modifier,
+            modifier = Modifier.esDePrimaryBounds(primary, width, height),
             screenWidth = maxWidth,
             screenHeight = maxHeight,
             initialFocusIndex = initialIndex,
             fontFamily = assets.fontFamily,
             onFocusedIndexChanged = onFocus,
+            onCamOffsetChanged = { camera.floatValue = it },
             image = image,
         )
+        drawPass(EsDeViewLayer.ABOVE_PRIMARY)
+        val focusedLayers = assets.systems[systemsWithAllGames[initialIndex]]?.layers ?: rootLayers
+        val windowLayers = remember(focusedLayers) { focusedLayers.filter { it.pass == EsDeViewLayer.WINDOW } }
+        PythiaThemeClocks(windowLayers, width, height, menuOpen)
         LaunchedEffect(focus) { requestFocusWhenAttached(focus, "Themed Home system list") }
     }
 }
 
 private data class HomeThemeAssets(
     val bitmaps: Map<String, ImageBitmap> = emptyMap(),
-    val logos: Map<String?, String?> = emptyMap(),
+    val systems: Map<String?, HomeSystemTheme> = emptyMap(),
     val fontFamily: FontFamily? = null,
+)
+
+private data class HomeSystemTheme(
+    val logo: String?,
+    val layers: List<ThemeBackdropLayer>?,
 )
