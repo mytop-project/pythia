@@ -99,6 +99,7 @@ import dev.droidtop.shell.gamepad.GamingSearchResultRow
 import dev.droidtop.shell.gamepad.GamingSearchField
 import dev.droidtop.shell.gamepad.QuickSection
 import dev.droidtop.shell.gamepad.GamingQuickTile
+import dev.droidtop.shell.gamepad.GamingQuickTileGrid
 import dev.droidtop.shell.gamepad.GamingScreenshotGallery
 import dev.droidtop.shell.gamepad.gamingMetadataFacts
 import dev.droidtop.library.settings.ScreensaverContent
@@ -1752,25 +1753,27 @@ internal fun LibraryScreen(
                     QuickSection.PLUGINS -> PluginsPage(connection)
                     QuickSection.SYSTEM -> Column {
                         PythiaQuickStatusHeader()
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            GamingQuickTile(
-                                label = "Settings",
-                                glyph = QuickGlyph.SETTINGS,
-                                modifier = Modifier.weight(1f),
-                                opens = true,
-                                onClick = {
-                                    gamingNav.back()
-                                    page = "Settings"
-                                    close()
-                                },
-                            )
-                            GamingQuickTile(
-                                label = "Activity",
-                                glyph = QuickGlyph.GAUGE,
-                                modifier = Modifier.weight(1f),
-                                opens = true,
-                                onClick = openActivity,
-                            )
+                        GamingQuickTileGrid(modifier = Modifier.weight(1f)) {
+                            item(key = "settings") {
+                                GamingQuickTile(
+                                    label = "Settings",
+                                    glyph = QuickGlyph.SETTINGS,
+                                    opens = true,
+                                    onClick = {
+                                        gamingNav.back()
+                                        page = "Settings"
+                                        close()
+                                    },
+                                )
+                            }
+                            item(key = "activity") {
+                                GamingQuickTile(
+                                    label = "Activity",
+                                    glyph = QuickGlyph.GAUGE,
+                                    opens = true,
+                                    onClick = openActivity,
+                                )
+                            }
                         }
                     }
                     else -> Unit
