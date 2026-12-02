@@ -607,17 +607,8 @@ internal fun LibraryScreen(
             systemViewTransition.swap(
                 animation = animation,
                 transition = transition,
-                capture = {
-                    if (captureLayer.size.width <= 0 || captureLayer.size.height <= 0) null
-                    else try {
-                        kotlinx.coroutines.withTimeoutOrNull(500) { captureLayer.toImageBitmap() }
-                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                        throw cancelled
-                    } catch (error: Exception) {
-                        uiLog("theme: could not retain the outgoing view: ${error.message}")
-                        null
-                    }
-                },
+                captureLayer = captureLayer,
+                onCaptureError = { uiLog("theme: could not retain the outgoing view: ${it.message}") },
                 changeView = changeView,
                 onFadedSwap = { if (keyboardSmoke != null) uiLog("ui: swapped themed view at full fade=${transition.tag}") },
                 onSlideComplete = { if (keyboardSmoke != null) uiLog("ui: completed themed slide=${transition.tag}") },
