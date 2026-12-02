@@ -50,7 +50,8 @@ private enum class LibrarySort(val label: String) {
 @OptIn(ExperimentalLayoutApi::class)
 fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = false) {
     val state by connection.state.collectAsState()
-    val connected = state is PythiaState.Ready
+    val backendGeneration = (state as? PythiaState.Ready)?.generation
+    val connected = backendGeneration != null
     var page by remember { mutableStateOf(if (startInDiagnostics) "Diagnostics" else "Library") }
     val pairingGeneration = (state as? PythiaState.Ready)?.generation
     var codePairingRequest by remember(connection, pairingGeneration) { mutableStateOf<Answer?>(null) }
@@ -87,7 +88,7 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
     var automaticUpdate by remember(connection) { mutableStateOf<Answer.Ok?>(null) }
     var dismissedUpdate by remember(connection) { mutableStateOf<String?>(null) }
     var updateChannelRevision by remember(connection) { mutableIntStateOf(0) }
-    LaunchedEffect(connection, connected, updateChannelRevision) {
+    LaunchedEffect(connection, backendGeneration, updateChannelRevision) {
         if (!connected) {
             automaticUpdate = null
             return@LaunchedEffect
@@ -117,7 +118,7 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
         collectionRefresh++
         Unit
     }
-    LaunchedEffect(connection, connected, collectionRefresh) {
+    LaunchedEffect(connection, backendGeneration, collectionRefresh) {
         if (!connected) return@LaunchedEffect
         connection.viewRevisions
             .map { it["collectionsChanged"] }
@@ -134,7 +135,7 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
                 loadingCollections = false
             }
     }
-    LaunchedEffect(connection, connected) {
+    LaunchedEffect(connection, backendGeneration) {
         if (connected && !startupConfigRead) {
             val config = connection.call { getUiConfig() } as? Answer.Ok
             if (config != null) {
