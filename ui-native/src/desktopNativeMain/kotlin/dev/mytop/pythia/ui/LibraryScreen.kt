@@ -534,7 +534,7 @@ internal fun LibraryScreen(
             }
         }
     }
-    LaunchedEffect(search, installed, favourites, updatesOnly, unidentifiedOnly, sort, sortReversed, systemFilter, platformFilter, storeFilter, runnerFilter, collectionFilter) {
+    LaunchedEffect(gamingNav.groupKey, search, installed, favourites, updatesOnly, unidentifiedOnly, sort, sortReversed, systemFilter, platformFilter, storeFilter, runnerFilter, collectionFilter) {
         libraryScroll.scrollToItem(0)
     }
     val shellFocusAnchor = remember { FocusRequester() }
@@ -620,7 +620,6 @@ internal fun LibraryScreen(
         val current = gamingNav.groupKey ?: return false
         val next = adjacentGamingGroup(homeSystemGroups, current, direction) ?: return false
         clearLibraryFilters()
-        systemFilter = next.takeIf { it.startsWith("system:") }?.removePrefix("system:")
         gamingNav.openGroup(next)
         returnFocus = gamingNav.focusHere
         focusedLibraryGame = null
@@ -630,6 +629,10 @@ internal fun LibraryScreen(
     val themeGroup = gamingNav.groupKey?.takeIf { hasHomeGroup() }
     val themeSystem = themeGroup?.takeIf { it.startsWith("system:") }?.removePrefix("system:")
     val themeSystemName = themeSystem?.let { systemNames[it] ?: it } ?: "All games"
+    val systemCards = remember(libraryCards, themeSystem) {
+        val cards = libraryCards.orEmpty()
+        if (themeSystem == null) cards else cards.filter { themeSystem in it.systems }
+    }
     val systemAppearance by key(themeSource, themeGroup, themeSystemName) {
         produceState<PythiaGamelistAppearance?>(null) {
             if (themeGroup != null && themeSource != null) {
@@ -740,9 +743,8 @@ internal fun LibraryScreen(
             systemAppearance?.layers.orEmpty()
         } else themeView?.let(themeBackdrops::get).orEmpty()
         val themeSystemContext = if (themeView == "gamelist" && libraryTheme != null) {
-            remember(libraryCards, themeSystem, themeSystemName) {
-                val games = libraryCards.orEmpty().filter { themeSystem == null || themeSystem in it.systems }
-                EsDeSystemContext(themeSystemName, games.size, games.count { it.favourite }, countsOnly = false)
+            remember(systemCards, themeSystemName) {
+                EsDeSystemContext(themeSystemName, systemCards.size, systemCards.count { it.favourite }, countsOnly = false)
             }
         } else null
         val themeGeometry = LocalShellWindow.current
@@ -776,9 +778,9 @@ internal fun LibraryScreen(
         }
         val librarySelectors = remember(libraryTheme) { libraryTheme?.gameSelectorSpecs().orEmpty() }
         val themeGames = if (themeView == "gamelist" && librarySelectors.isNotEmpty()) {
-            remember(libraryCards, systemFilter, librarySelectors) {
+            remember(systemCards, systemFilter, librarySelectors) {
                 GameSelector.selectForView(
-                    libraryCards.orEmpty().filter { card -> systemFilter?.let { it in card.systems } != false },
+                    systemCards.filter { card -> systemFilter?.let { it in card.systems } != false },
                     librarySelectors,
                     lastPlayed = Card::lastPlayed,
                     playCount = Card::playcount,
@@ -922,7 +924,6 @@ internal fun LibraryScreen(
                                             },
                                             onOpenSystem = { system ->
                                                 clearLibraryFilters()
-                                                systemFilter = system
                                                 gamingNav.openSection(GamingSection.HOME)
                                                 gamingNav.openGroup(systemGroup(system))
                                                 returnFocus = gamingNav.focusHere
@@ -1095,10 +1096,10 @@ internal fun LibraryScreen(
                                             uiLog("ui: rendered library games=${cards.size}")
                                             onLibraryRendered()
                                         }
-                                        val platforms = remember(cards) { libraryFilterOptions(cards.flatMap { it.platforms }) }
-                                        val systems = remember(cards) { libraryFilterOptions(cards.flatMap { it.systems }) }
-                                        val stores = remember(cards) { libraryFilterOptions(cards.flatMap { it.stores }) }
-                                        val runners = remember(cards) { libraryFilterOptions(cards.flatMap { it.runners }) }
+                                        val platforms = remember(systemCards) { libraryFilterOptions(systemCards.flatMap { it.platforms }) }
+                                        val systems = remember(systemCards) { libraryFilterOptions(systemCards.flatMap { it.systems }) }
+                                        val stores = remember(systemCards) { libraryFilterOptions(systemCards.flatMap { it.stores }) }
+                                        val runners = remember(systemCards) { libraryFilterOptions(systemCards.flatMap { it.runners }) }
                                         val collectionNames = remember(collections) {
                                             collections.mapNotNull { row ->
                                                 val id = row["id"]?.text()?.takeIf(String::isNotBlank) ?: return@mapNotNull null
@@ -1156,10 +1157,10 @@ internal fun LibraryScreen(
                                             AnswerMessage(it)
                                             TextButton(onClick = refreshCollections) { Text("Retry loading collections") }
                                         }
-                                        val games = remember(cards, search, installed, favourites, updatesOnly, unidentifiedOnly, sort, sortReversed, systemFilter, platformFilter, storeFilter, runnerFilter, collectionMembers) {
+                                        val games = remember(systemCards, search, installed, favourites, updatesOnly, unidentifiedOnly, sort, sortReversed, systemFilter, platformFilter, storeFilter, runnerFilter, collectionMembers) {
                                             val byTitle = compareBy<Card> { it.sortName.lowercase() }.thenBy { it.id }
                                             val textFilter = GamingSearch(search, normalize = ::normalizeSearchText)
-                                            val filtered = cards.filter { game ->
+                                            val filtered = systemCards.filter { game ->
                                                 textFilter.matches(game.title) &&
                                                     (!installed || game.installed) && (!favourites || game.favourite) &&
                                                     (!updatesOnly || game.hasUpdate) &&
@@ -1248,7 +1249,6 @@ internal fun LibraryScreen(
                                                 onAction = {
                                                     searchFocus.requestFocus()
                                                     clearLibraryFilters()
-                                                    if (hasHomeGroup()) systemFilter = themeSystem
                                                 },
                                             )
                                         } else if (libraryTheme != null) {
