@@ -18,7 +18,7 @@ import kotlinx.serialization.json.JsonObject
 
 @Composable
 internal fun PythiaGamingStatus(active: List<JsonObject>, openQuickMenu: () -> Unit, openDownloads: () -> Unit) {
-    val power = rememberPythiaPowerStatus()
+    val device = rememberPythiaDeviceStatus()
     val clock by produceState("") {
         while (true) {
             val now = Clock.System.now()
@@ -44,8 +44,8 @@ internal fun PythiaGamingStatus(active: List<JsonObject>, openQuickMenu: () -> U
         },
         readout = {
             GamingStatusReadout(
-                clock, power, showBatteryPercent = true, onClick = openQuickMenu,
-                showNetworkStatus = false,
+                clock, device.status, showBatteryPercent = true, onClick = openQuickMenu,
+                showNetworkStatus = device.networkAvailable,
             )
         },
     )

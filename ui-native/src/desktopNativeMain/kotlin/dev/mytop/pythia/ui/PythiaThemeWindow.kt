@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import dev.droidtop.library.theme.esDeScopeAllows
+import dev.droidtop.shell.gamepad.GamingNetwork
 import dev.droidtop.shell.gamepad.GamingStatus
 import dev.droidtop.shell.gamepad.theme.EsDeThemedSystemStatus
 import kotlinx.coroutines.Dispatchers
@@ -23,9 +24,10 @@ internal fun PythiaThemeWindow(layers: List<ThemeBackdropLayer>, width: Dp, heig
     PythiaThemeClocks(layers, width, height, menuOpen)
     val visible = layers.filter { it.element.type == "systemstatus" && esDeScopeAllows(it.element, menuOpen) }
     if (visible.isEmpty()) return
-    val snapshot = rememberPythiaPowerStatus() ?: return
+    val device = rememberPythiaDeviceStatus()
+    val snapshot = device.status ?: return
     for ((element, _, _, font) in visible) {
-        EsDeThemedSystemStatus(element, width, height, snapshot, font, showNetworkStatus = false) { path, tint, alpha, modifier ->
+        EsDeThemedSystemStatus(element, width, height, snapshot, font, showNetworkStatus = device.networkAvailable) { path, tint, alpha, modifier ->
             val bitmap by produceState<ImageBitmap?>(null, path) {
                 value = withContext(Dispatchers.Default) { loadThemedHomeImage(path) }
             }
@@ -41,13 +43,31 @@ internal fun PythiaThemeWindow(layers: List<ThemeBackdropLayer>, width: Dp, heig
     }
 }
 
+internal data class PythiaNetworkState(val kind: GamingNetwork, val wifiLevel: Int? = null)
+
+internal expect fun readPythiaNetworkStatus(): PythiaNetworkState?
+
+internal data class PythiaDeviceStatus(val status: GamingStatus?, val networkAvailable: Boolean)
+
 @Composable
-internal fun rememberPythiaPowerStatus(): GamingStatus? {
-    val power by produceState<GamingStatus?>(null) {
+internal fun rememberPythiaDeviceStatus(): PythiaDeviceStatus {
+    val device by produceState(PythiaDeviceStatus(null, false)) {
         while (true) {
-            value = withContext(Dispatchers.Default) { readPythiaPowerStatus() }
+            value = withContext(Dispatchers.Default) {
+                val power = readPythiaPowerStatus()
+                val network = readPythiaNetworkStatus()
+                val status = if (power == null && network == null) null else GamingStatus(
+                    network = network?.kind ?: GamingNetwork.NONE,
+                    validated = false,
+                    wifiLevel = network?.wifiLevel,
+                    batteryPercent = power?.batteryPercent,
+                    charging = power?.charging ?: false,
+                    networkValidationKnown = false,
+                )
+                PythiaDeviceStatus(status, network != null)
+            }
             delay(15_000)
         }
     }
-    return power
+    return device
 }
