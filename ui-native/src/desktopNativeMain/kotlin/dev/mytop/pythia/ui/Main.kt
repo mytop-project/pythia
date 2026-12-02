@@ -55,7 +55,7 @@ import kotlin.system.exitProcess
 
 internal enum class GamingSmokeStep {
     LIBRARY, SYSTEM_FOCUS, THEMED_GAME_FOCUS, QUICK_DOWNLOADS, FILTERS, FILTER_FOCUS, VERSIONS,
-    LAUNCH, GAME_FOCUS, RUNNING_GAME, AFTER_QUIT,
+    LAUNCH, LAUNCH_FOCUS, GAME_FOCUS, RUNNING_GAME, AFTER_QUIT,
 }
 
 internal class GamingSmoke(val keyboard: Boolean) {

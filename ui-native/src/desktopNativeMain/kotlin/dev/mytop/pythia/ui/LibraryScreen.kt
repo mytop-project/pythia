@@ -2576,6 +2576,12 @@ private fun GamePage(
         LaunchedEffect(id, readyToFocusPlay, pageFocus.primaryFocused) {
             if (readyToFocusPlay && pageFocus.primaryFocused) uiLog("ui: focused game detail Play id=$id")
         }
+        LaunchedEffect(id, alreadyRunning, playAvailable, pageFocus.primaryFocused) {
+            if (alreadyRunning && !playAvailable && pageFocus.primaryFocused) {
+                uiLog("ui: retained game detail Play focus while running id=$id")
+                keyboardSmoke.report(GamingSmokeStep.LAUNCH_FOCUS)
+            }
+        }
     }
     val game = (detail as? TypedAnswer.Ok)?.value?.fields
     GamingFocusedGamePage(
