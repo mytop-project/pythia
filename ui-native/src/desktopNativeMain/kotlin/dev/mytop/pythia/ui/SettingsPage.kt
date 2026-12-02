@@ -27,6 +27,7 @@ import kotlinx.serialization.json.*
 @Composable
 internal fun SettingsPage(
     connection: PythiaConnection,
+    backendGeneration: Long,
     offeredUpdate: Answer.Ok?,
     onUpdateChannelChanged: () -> Unit,
     onActivity: () -> Unit,
@@ -37,8 +38,6 @@ internal fun SettingsPage(
     var startupResult by remember { mutableStateOf<Answer?>(null) }
     var serviceResult by remember { mutableStateOf<Answer?>(null) }
     var agentStatus by remember(connection) { mutableStateOf<Answer?>(null) }
-    val connectionState by connection.state.collectAsState()
-    val backendGeneration = (connectionState as? PythiaState.Ready)?.generation
     var syncResult by remember(connection, backendGeneration) { mutableStateOf<Answer?>(null) }
     var agentStatusBackend by remember(connection) { mutableStateOf<Long?>(null) }
     var showWineStatus by remember(connection) { mutableStateOf(false) }
@@ -59,7 +58,7 @@ internal fun SettingsPage(
     var updateBusy by remember(connection) { mutableStateOf(false) }
     var updateConfirmation by remember(connection) { mutableStateOf<Pair<String, String>?>(null) }
     LaunchedEffect(connection) {
-        val current = connection.call { getAppUpdate(false) }
+        val current = connection.callForGeneration(backendGeneration) { getAppUpdate(false) }
         updateStatus = offeredUpdate?.takeIf {
             current is Answer.Ok && current.fields["available"]?.text() == "true" &&
                 current.fields["running"]?.text() != "true" && current.fields["channel"] == it.fields["channel"]
@@ -72,7 +71,7 @@ internal fun SettingsPage(
         scope.launch {
             try {
                 if (channel != null) {
-                    val changed = connection.call { setAppUpdateChannel(channel) }
+                    val changed = connection.callForGeneration(backendGeneration) { setAppUpdateChannel(channel) }
                     if (changed !is Answer.Ok) {
                         updateFailure = changed
                         return@launch
@@ -80,7 +79,7 @@ internal fun SettingsPage(
                     onUpdateChannelChanged()
                 }
                 // Automatic channel detection can read two manifests before looking up the latest release.
-                updateStatus = connection.call { getAppUpdate(check, timeoutMs = if (check) 180_000L else 60_000L) }
+                updateStatus = connection.callForGeneration(backendGeneration) { getAppUpdate(check, timeoutMs = if (check) 180_000L else 60_000L) }
             } finally {
                 updateBusy = false
             }
@@ -88,8 +87,8 @@ internal fun SettingsPage(
     }
     val reloadLock = remember(connection) { Mutex() }
     suspend fun reload() = reloadLock.withLock {
-        val refreshedModes = connection.call { getModes() }
-        val refreshedConfig = connection.call { getUiConfig() }
+        val refreshedModes = connection.callForGeneration(backendGeneration) { getModes() }
+        val refreshedConfig = connection.callForGeneration(backendGeneration) { getUiConfig() }
         modes = refreshedModes
         config = refreshedConfig
         val syncSettings = (refreshedModes as? Answer.Ok)?.fields?.get("sync") as? JsonObject
@@ -120,7 +119,7 @@ internal fun SettingsPage(
         if (showWineStatus) {
             wineStatus = null
             connection.libraryRevision.collect {
-                wineStatus = connection.call { getWineSetup() }
+                wineStatus = connection.callForGeneration(backendGeneration) { getWineSetup() }
             }
         }
     }
@@ -143,7 +142,7 @@ internal fun SettingsPage(
             wineSetupFailure = null
             scope.launch {
                 try {
-                    val started = connection.call { setUpWindowsGames() }
+                    val started = connection.callForGeneration(backendGeneration) { setUpWindowsGames() }
                     if (started is Answer.Ok) onActivity() else wineSetupFailure = started
                 } finally {
                     wineSetupBusy = false
@@ -163,7 +162,7 @@ internal fun SettingsPage(
                     updateFailure = null
                     scope.launch {
                         try {
-                            val started = connection.call { installAppUpdate(version, channel) }
+                            val started = connection.callForGeneration(backendGeneration) { installAppUpdate(version, channel) }
                             updateConfirmation = null
                             if (started is Answer.Ok) onActivity() else updateFailure = started
                         } finally {
@@ -235,7 +234,7 @@ internal fun SettingsPage(
             } else if (managerOn != null && managerLocked != null) {
                 Text("Manager mode keeps Downloads and intake available. Sync with Droidtop requires it to stay on.")
                 ToggleRow("Manager mode", managerOn, enabled = !busy && !managerLocked) {
-                    change { connection.call { setManagerMode(!managerOn) } }
+                    change { connection.callForGeneration(backendGeneration) { setManagerMode(!managerOn) } }
                 }
                 if (managerLocked) Text(manager?.get("reason")?.text().orEmpty())
             }
@@ -251,7 +250,7 @@ internal fun SettingsPage(
             }
             sync?.get("reason")?.text()?.takeIf(String::isNotBlank)?.let { Text(it) }
             val currentAgentStatus = agentStatus.takeIf {
-                backendGeneration != null && agentStatusBackend == backendGeneration
+                agentStatusBackend == backendGeneration
             }
             when (val status = currentAgentStatus) {
                 is Answer.Ok -> {
@@ -350,7 +349,7 @@ internal fun SettingsPage(
                 ToggleRow("Start at sign-in", startAtSignIn, enabled = !busy && !quitting) {
                     startupResult = null
                     change(onResult = { startupResult = it }) {
-                        connection.call { setStartAtSignIn(!startAtSignIn) }
+                        connection.callForGeneration(backendGeneration) { setStartAtSignIn(!startAtSignIn) }
                     }
                 }
             } else {
@@ -364,8 +363,8 @@ internal fun SettingsPage(
             if (level != null) {
                 Text("Log detail: ${if (level == "debug") "Debug" else "Normal"}")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(enabled = !busy && level != "info", onClick = { change { connection.call { setLogLevel("normal") } } }) { Text("Normal") }
-                    TextButton(enabled = !busy && level != "debug", onClick = { change { connection.call { setLogLevel("debug") } } }) { Text("Debug") }
+                    TextButton(enabled = !busy && level != "info", onClick = { change { connection.callForGeneration(backendGeneration) { setLogLevel("normal") } } }) { Text("Normal") }
+                    TextButton(enabled = !busy && level != "debug", onClick = { change { connection.callForGeneration(backendGeneration) { setLogLevel("debug") } } }) { Text("Debug") }
                 }
             } else if (config is Answer.Ok) Text("Log settings are unavailable. Refresh to try again.")
             DiagnosticActions(connection)
@@ -395,7 +394,7 @@ internal fun SettingsPage(
                     quitting = true
                     quitResult = null
                     scope.launch {
-                        val outcome = connection.call { quitApp() }
+                        val outcome = connection.callForGeneration(backendGeneration) { quitApp() }
                         if (outcome !is Answer.Ok) {
                             quitResult = outcome
                             quitting = false
@@ -448,7 +447,7 @@ internal fun SettingsPage(
                 confirmation = null
                 serviceResult = null
                 change(onResult = { serviceResult = it }) {
-                    connection.call { setServiceMode(action, timeoutMs = 150_000) }
+                    connection.callForGeneration(backendGeneration) { setServiceMode(action, timeoutMs = 150_000) }
                 }
             }) { Text(when (action) { "enable" -> "Turn on"; "disable" -> "Turn off"; else -> "Remove" }) } },
             dismissButton = { TextButton(onClick = { confirmation = null }) { Text("Cancel") } })

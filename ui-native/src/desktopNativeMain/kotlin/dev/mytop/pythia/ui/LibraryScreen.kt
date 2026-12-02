@@ -85,8 +85,8 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
     var saveKeys by remember { mutableStateOf(emptySet<String>()) }
     var downloadFolder by remember(connection) { mutableStateOf("") }
     val search = query.trim()
-    var automaticUpdate by remember(connection) { mutableStateOf<Answer.Ok?>(null) }
-    var dismissedUpdate by remember(connection) { mutableStateOf<String?>(null) }
+    var automaticUpdate by remember(connection, backendGeneration) { mutableStateOf<Answer.Ok?>(null) }
+    var dismissedUpdate by remember(connection, backendGeneration) { mutableStateOf<String?>(null) }
     var updateChannelRevision by remember(connection) { mutableIntStateOf(0) }
     LaunchedEffect(connection, backendGeneration, updateChannelRevision) {
         if (!connected) {
@@ -95,7 +95,7 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
         }
         delay(120_000)
         while (true) {
-            val checked = connection.call { getAppUpdate(true, timeoutMs = 180_000) } as? Answer.Ok
+            val checked = connection.callForGeneration(backendGeneration) { getAppUpdate(true, timeoutMs = 180_000) } as? Answer.Ok
             automaticUpdate = checked?.takeIf { it.fields["state"]?.text() == "newer" }
             if (checked?.fields?.get("available")?.text() == "false") break
             delay(6 * 60 * 60 * 1_000L)
@@ -420,16 +420,19 @@ fun LibraryScreen(connection: PythiaConnection, startInDiagnostics: Boolean = fa
                         }) else null,
                     )
                 }
-                "Settings" -> SettingsPage(
-                    connection,
-                    offeredUpdate = automaticUpdate,
-                    onUpdateChannelChanged = {
-                        automaticUpdate = null
-                        dismissedUpdate = null
-                        updateChannelRevision++
-                    },
-                    onActivity = { page = "Activity" },
-                )
+                "Settings" -> key(connection, s.generation) {
+                    SettingsPage(
+                        connection,
+                        backendGeneration = s.generation,
+                        offeredUpdate = automaticUpdate,
+                        onUpdateChannelChanged = {
+                            automaticUpdate = null
+                            dismissedUpdate = null
+                            updateChannelRevision++
+                        },
+                        onActivity = { page = "Activity" },
+                    )
+                }
                 "Diagnostics" -> Column(
                     modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
