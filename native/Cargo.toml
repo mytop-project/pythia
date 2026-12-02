@@ -24,7 +24,7 @@ droidtop-agent-core = { package = "sync-core", git = "https://github.com/mytop-p
 droidtop-agent-store = { package = "sync-store", git = "https://github.com/mytop-project/mytop-sync", tag = "v0.2.3" }
 # windowcast's host identity folder, the one droidtop-agent and windowcast share,
 # at the commit droidtop-agent pins.
-windowcast-identity = { git = "https://github.com/mytop-project/windowcast", rev = "126430806917d0b09b9daddf661a65f5ab7e1f5c" }
+windowcast-identity = { git = "https://github.com/mytop-project/windowcast", rev = "e70bb8afe31b3f1f90a6871858e4270079383889" }
 # KDE Connect, both ways (mytop-project/tracker#645): mytop-kdeconnect's device and its one
 # operation table, the same one droidtop's native library passes through, at its v0.1.0 release.
 kdeconnect-service = { git = "https://github.com/mytop-project/mytop-kdeconnect", tag = "v0.1.0" }
