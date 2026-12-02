@@ -132,6 +132,7 @@ import dev.droidtop.shell.gamepad.input.PadModality
 import dev.droidtop.shell.gamepad.requestFocusWhenAttached
 import dev.droidtop.shell.gamepad.pc.CardSize
 import dev.droidtop.shell.gamepad.pc.GamingLibraryEmptyState
+import dev.droidtop.shell.gamepad.pc.GamingLibraryControls
 import dev.droidtop.shell.gamepad.pc.GamingLibraryGrid
 import dev.droidtop.shell.gamepad.pc.gamingLibraryDisplayOptions
 import dev.droidtop.shell.gamepad.pc.handleGamingLibraryEntryAction
@@ -1165,22 +1166,12 @@ internal fun LibraryScreen(
                                                 focusSearchOnReturn = false
                                             }
                                         }
-                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            val filterCount = listOf(installed, favourites, updatesOnly, unidentifiedOnly).count { it } +
-                                                listOfNotNull(platformFilter, systemFilter, storeFilter, runnerFilter, collectionFilter).size
-                                            ShellChip(
-                                                if (filterCount == 0) "Filter" else "Filter · $filterCount",
-                                                on = filterCount > 0,
-                                                modifier = Modifier.focusRequester(filterFocus)
-                                                    .onFocusChanged { filterFocused = it.isFocused },
-                                                onClick = { filteringLibrary = true },
-                                            )
-                                            ShellChip(
-                                                "Sort by ${sort.label}",
-                                                modifier = Modifier.focusRequester(sortFocus),
-                                                onClick = { sortingLibrary = true },
-                                            )
-                                            gamingLibraryDisplayOptions(
+                                        val filterCount = listOf(installed, favourites, updatesOnly, unidentifiedOnly).count { it } +
+                                            listOfNotNull(platformFilter, systemFilter, storeFilter, runnerFilter, collectionFilter).size
+                                        GamingLibraryControls(
+                                            filterCount = filterCount,
+                                            sortLabel = sort.label,
+                                            displayOptions = gamingLibraryDisplayOptions(
                                                 namesUnderImages,
                                                 cardSize,
                                                 onNamesUnderImages = { next ->
@@ -1195,24 +1186,22 @@ internal fun LibraryScreen(
                                                         save = { connection.call { setLibraryCardSize(next.name) } },
                                                     ) { cardSize = next }
                                                 },
-                                            ).forEach { option ->
-                                                ShellChip(
-                                                    label = option.value?.let { "${option.label} · $it" } ?: option.label,
-                                                    on = option.checked == true,
-                                                    enabled = startupConfigRead && !savingDisplayPreference,
-                                                    onClick = option.onSelect,
-                                                )
-                                            }
-                                            ShellChip(
-                                                label = when {
-                                                    s.refreshingGames -> "Refreshing…"
-                                                    s.games is TypedAnswer.Other -> "Retry loading games"
-                                                    s.gamesRefreshError != null -> "Retry refresh"
-                                                    else -> "Refresh"
-                                                },
-                                                enabled = !s.refreshingGames,
-                                                onClick = { libraryScope.launch { libraryFeed.observeGames(rescan = true) } },
-                                            )
+                                            ),
+                                            displayOptionsEnabled = startupConfigRead && !savingDisplayPreference,
+                                            refreshLabel = when {
+                                                s.refreshingGames -> "Refreshing…"
+                                                s.games is TypedAnswer.Other -> "Retry loading games"
+                                                s.gamesRefreshError != null -> "Retry refresh"
+                                                else -> "Refresh"
+                                            },
+                                            refreshing = s.refreshingGames,
+                                            onFilter = { filteringLibrary = true },
+                                            onSort = { sortingLibrary = true },
+                                            onRefresh = { libraryScope.launch { libraryFeed.observeGames(rescan = true) } },
+                                            filterModifier = Modifier.focusRequester(filterFocus)
+                                                .onFocusChanged { filterFocused = it.isFocused },
+                                            sortModifier = Modifier.focusRequester(sortFocus),
+                                        ) {
                                             if (!libraryCards.isNullOrEmpty()) {
                                                 ShellChip(
                                                     storeDiscoveryLabel,
