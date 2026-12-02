@@ -644,22 +644,27 @@ internal fun LibraryScreen(
         return true
     }
     // Observe while the shell is connected so opening the menu does not race the first running-game snapshot.
-    val runningGames by produceState(emptyMap<String, Boolean>(), connection, connected) {
-        value = emptyMap()
+    val runningSnapshot by produceState(PythiaRunningGamesSnapshot(), connection, connected) {
+        value = PythiaRunningGamesSnapshot()
         if (connected) connection.libraryRevision.collect {
-            val result = connection.runningGames()
-            if (result is TypedAnswer.Ok) {
-                value = result.value.games.groupBy { it.gameId }.mapValues { (_, records) -> records.any { it.quittable } }
+            value = when (val result = connection.runningGames()) {
+                is TypedAnswer.Ok -> PythiaRunningGamesSnapshot(
+                    games = result.value.games.groupBy { it.gameId }
+                        .mapValues { (_, records) -> records.any { it.quittable } },
+                    loaded = true,
+                )
+                is TypedAnswer.Other -> value.copy(error = result.answer)
             }
         }
     }
+    val runningGames = runningSnapshot.games
     // Keep the in-flight quit when the Quick Menu closes and reopens.
     val runningGameActions = remember(connection, libraryScope) { PythiaRunningGameActions(connection, libraryScope) }
     var quickQuitAccepted by remember(connection) { mutableStateOf<String?>(null) }
     if (keyboardSmoke != null) {
-        LaunchedEffect(quickQuitAccepted, runningGames) {
+        LaunchedEffect(quickQuitAccepted, runningSnapshot) {
             val gameId = quickQuitAccepted
-            if (gameId != null && gameId !in runningGames) {
+            if (gameId != null && runningSnapshot.current && gameId !in runningGames) {
                 uiLog("ui: Quick Menu stopped game id=$gameId")
             }
         }
@@ -1727,7 +1732,7 @@ internal fun LibraryScreen(
                         uiLog("ui: reached Quick Menu Downloads")
                         keyboardSmoke.report(GamingSmokeStep.QUICK_DOWNLOADS)
                     }
-                    val stoppedGame = quickQuitAccepted?.takeIf { it !in runningGames }
+                    val stoppedGame = quickQuitAccepted?.takeIf { runningSnapshot.current && it !in runningGames }
                     LaunchedEffect(stoppedGame) {
                         if (stoppedGame != null) {
                             uiLog("ui: Quick Menu returned to Downloads after stopping id=$stoppedGame")
@@ -1742,7 +1747,7 @@ internal fun LibraryScreen(
                 }
                 when (section) {
                     QuickSection.APPS -> PythiaRunningGamesPane(
-                        connection, runningCards, runningGames, runningGameActions, keyboardSmoke,
+                        connection, runningCards, runningSnapshot, runningGameActions, keyboardSmoke,
                         onQuitAccepted = { if (keyboardSmoke != null) quickQuitAccepted = it },
                         onOpen = { game ->
                             openRunningGame(game)

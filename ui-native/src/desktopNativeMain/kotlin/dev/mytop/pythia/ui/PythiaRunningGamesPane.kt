@@ -22,6 +22,14 @@ import dev.mytop.pythia.ui.backend.Card
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
+internal data class PythiaRunningGamesSnapshot(
+    val games: Map<String, Boolean> = emptyMap(),
+    val loaded: Boolean = false,
+    val error: Answer? = null,
+) {
+    val current: Boolean get() = loaded && error == null
+}
+
 internal class PythiaRunningGameActions(
     private val connection: PythiaConnection,
     private val scope: CoroutineScope,
@@ -53,14 +61,19 @@ internal class PythiaRunningGameActions(
 internal fun PythiaRunningGamesPane(
     connection: PythiaConnection,
     runningCards: List<Card>,
-    runningGames: Map<String, Boolean>,
+    snapshot: PythiaRunningGamesSnapshot,
     actions: PythiaRunningGameActions,
     keyboardSmoke: GamingSmoke?,
     onQuitAccepted: (String) -> Unit,
     onOpen: (Card) -> Unit,
 ) {
     val cardsById = remember(runningCards) { runningCards.associateBy(Card::id) }
-    GamingRunningAppsPane(empty = runningGames.isEmpty()) {
+    val runningGames = snapshot.games
+    GamingRunningAppsPane(
+        empty = snapshot.current && runningGames.isEmpty(),
+        loadingLabel = "Reading running games…".takeIf { !snapshot.loaded && snapshot.error == null },
+    ) {
+        snapshot.error?.let { AnswerMessage(it) }
         for ((gameId, quittable) in runningGames) key(gameId) {
             val game = cardsById[gameId]
             if (keyboardSmoke != null) LaunchedEffect(gameId) {
@@ -82,12 +95,12 @@ internal fun PythiaRunningGamesPane(
                 },
                 onOpen = if (game == null) null else ({ onOpen(game) }),
                 closeLabel = if (actions.stopping == gameId) "Closing…" else "Quit",
-                closeEnabled = actions.stopping == null,
+                closeEnabled = snapshot.current && actions.stopping == null,
                 onClose = if (quittable) ({ actions.stop(gameId, onQuitAccepted) }) else null,
             )
         }
         actions.result?.let { (gameId, answer) ->
-            AnswerMessage(answer, if (gameId in runningGames) "Quit requested." else "Game closed.")
+            AnswerMessage(answer, if (snapshot.current && gameId !in runningGames) "Game closed." else "Quit requested.")
         }
     }
 }
