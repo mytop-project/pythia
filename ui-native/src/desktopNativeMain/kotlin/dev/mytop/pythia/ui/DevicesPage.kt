@@ -55,7 +55,9 @@ internal fun DevicesPage(
     val scope = rememberCoroutineScope()
     val revisions by connection.viewRevisions.collectAsState()
     val connectionState by connection.state.collectAsState()
-    val connected = connectionState is PythiaState.Ready
+    val backendGeneration = (connectionState as? PythiaState.Ready)?.generation
+    val connected = backendGeneration != null
+    var deviceListGeneration by remember(connection) { mutableStateOf<Long?>(null) }
     val pairingJobId = (codePairingRequest as? Answer.Ok)?.fields?.get("job")?.text()
     var pairingJob by remember(connection, pairingJobId) { mutableStateOf<JsonObject?>(null) }
     var pairingStatusRetry by remember(connection, pairingJobId) { mutableIntStateOf(0) }
@@ -106,12 +108,19 @@ internal fun DevicesPage(
         }
     }
     val completedPairing = pairingJobId.takeIf { pairingJobState == "done" }
-    LaunchedEffect(connection, connected, deviceRefresh, completedPairing, revisions["handheldsChanged"]) {
+    LaunchedEffect(connection, backendGeneration, deviceRefresh, completedPairing, revisions["handheldsChanged"]) {
+        if (backendGeneration == null) {
+            retryingDevices = false
+            return@LaunchedEffect
+        }
         retryingDevices = true
         val requestedRefresh = deviceRefresh
         val snapshot = connection.call { getHandhelds() }
         devicesError = snapshot.takeUnless { it is Answer.Ok }
-        if (snapshot is Answer.Ok) devices = snapshot
+        if (snapshot is Answer.Ok) {
+            devices = snapshot
+            deviceListGeneration = backendGeneration
+        }
         retryingDevices = false
         if (sharingRefresh?.let { requestedRefresh >= it } == true) sharingRefresh = null
     }
@@ -120,7 +129,8 @@ internal fun DevicesPage(
         retryingDevices = true
         deviceRefresh++
     }
-    val deviceListCurrent = connected && devices != null && devicesError == null && !retryingDevices
+    val deviceListCurrent = connected && deviceListGeneration == backendGeneration &&
+        devices != null && devicesError == null && !retryingDevices
     var pairingPollFailed by remember(connection, mode) { mutableStateOf(false) }
     var offerSession by remember(connection, mode) { mutableStateOf<PythiaSession?>(null) }
     // Serialize withdrawal while this connection survives. A lost IPC client still needs a backend-owned offer lease.

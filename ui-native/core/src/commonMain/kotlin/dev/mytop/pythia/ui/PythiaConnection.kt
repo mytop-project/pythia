@@ -32,6 +32,7 @@ sealed interface PythiaState {
         val games: TypedAnswer<GetGamesResult>? = null,
         val gamesRefreshError: Answer? = null,
         val refreshingGames: Boolean = false,
+        val generation: Long = 0,
     ) : PythiaState
 
     /** Not connected; [reason] says why in words a screen can show. */
@@ -86,6 +87,7 @@ class PythiaConnection(
 
     private val retry = Channel<Unit>(Channel.CONFLATED)
     private var counter = 0L
+    private var generation = 0L
     private var backend: PythiaBackend? = null
     private val pairing = PairingLifecycle { backend?.let { current -> PythiaSession(current) { backend === current } } }
     private val refresh = Channel<Unit>(Channel.CONFLATED)
@@ -178,7 +180,7 @@ class PythiaConnection(
                     var refreshing: Job? = null
                     var readingInfo: Job? = null
                     try {
-                        _state.value = PythiaState.Ready(opened.hello, null)
+                        _state.value = PythiaState.Ready(opened.hello, null, generation = ++generation)
                         refreshing = scope.launch {
                             updateGames(current)
                             for (ignored in refresh) updateGames(current)
