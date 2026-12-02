@@ -2658,259 +2658,255 @@ private fun GamePage(
             }
             gameActionResult?.let { (answer, message) -> AnswerMessage(answer, message) }
         },
-    ) {
-        when (val d = detail) {
-            null -> item {
-                lastLoadedTitle?.let { Text(it, style = MaterialTheme.typography.headlineMedium) }
-                LoadingStatus("Loading game details…")
-            }
-            is TypedAnswer.Other -> item {
-                lastLoadedTitle?.let { Text(it, style = MaterialTheme.typography.headlineMedium) }
-                if ((d.answer as? Answer.Error)?.code == "no-such-game") {
+        unavailable = {
+            lastLoadedTitle?.let { Text(it, style = MaterialTheme.typography.headlineMedium) }
+            when (val state = detail) {
+                null -> LoadingStatus("Loading game details…")
+                is TypedAnswer.Other -> if ((state.answer as? Answer.Error)?.code == "no-such-game") {
                     Text("This game is no longer in your library.")
                 } else {
-                    AnswerMessage(d.answer)
+                    AnswerMessage(state.answer)
                     TextButton(onClick = {
                         detail = null
                         detailRetry++
                     }) { Text("Try again") }
                 }
+                is TypedAnswer.Ok -> Unit
             }
-            is TypedAnswer.Ok -> {
-                val game = d.value.fields
-                val localFolders = game.localFolders.orEmpty().distinctBy { it.path }
-                when (detailTab) {
-                    PageTab.OVERVIEW -> {
-                        val systemsAndRunners = (game.platforms + game.runners).distinct()
-                        if (systemsAndRunners.isNotEmpty()) item {
-                            GamingFactRow("Platforms and runners", systemsAndRunners.joinToString(" · "))
-                        }
-                        val overview = gamingOverviewFacts(
-                            game.description.catalogText(),
-                            installed = if (primary.action == GameAction.INSTALL) false else null,
-                        )
-                        for (fact in overview) item(key = "overview:${fact.title}") {
-                            GamingDetailFactRow(fact, showFullDescription = true)
-                        }
-                        if (systemsAndRunners.isEmpty() && overview.isEmpty()) {
-                            item(key = "empty:${detailTab.name}") { GamingEmptyPageTab(detailTab) }
-                        }
+        },
+    ) tabContent@{ detailTab ->
+        val game = game ?: return@tabContent
+        val localFolders = game.localFolders.orEmpty().distinctBy { it.path }
+        when (detailTab) {
+            PageTab.OVERVIEW -> {
+                val systemsAndRunners = (game.platforms + game.runners).distinct()
+                if (systemsAndRunners.isNotEmpty()) item {
+                    GamingFactRow("Platforms and runners", systemsAndRunners.joinToString(" · "))
+                }
+                val overview = gamingOverviewFacts(
+                    game.description.catalogText(),
+                    installed = if (primary.action == GameAction.INSTALL) false else null,
+                )
+                for (fact in overview) item(key = "overview:${fact.title}") {
+                    GamingDetailFactRow(fact, showFullDescription = true)
+                }
+                if (systemsAndRunners.isEmpty() && overview.isEmpty()) {
+                    item(key = "empty:${detailTab.name}") { GamingEmptyPageTab(detailTab) }
+                }
+            }
+            PageTab.VERSIONS -> {
+                val localVersions = game.localFolders?.map { it.version.orEmpty() }?.toSet()
+                val launchVersions = game.localFolders.orEmpty()
+                    .filter { it.kind !in setOf("mod", "patch", "translation") }
+                    .map { it.version.orEmpty() }.toSet()
+                    .takeIf { it.isNotEmpty() } ?: localVersions
+                val versionFacts = if (game.versions.isEmpty()) emptyList() else gamingVersionPreferenceFacts(
+                    game.versions.map { it.version.orEmpty() }.distinct(),
+                    game.currentVersion?.text().orEmpty(),
+                    localVersions,
+                    launchVersions,
+                    choose = if (busy) null else ::chooseVersion,
+                )
+                val updates = game.availableUpdates.distinct().map { update ->
+                    val version = update["version"]?.text().orEmpty()
+                    val source = update["source"]?.text()?.takeIf(String::isNotBlank)
+                    val folder = update["for"]?.text()?.takeIf(String::isNotBlank)
+                    val f95Update = source == "f95checker"
+                    val linkedThreads = if (folder == null) game.stores else game.localStoreFolders.orEmpty()[folder].orEmpty()
+                    val thread = if (f95Update) {
+                        (update["thread_id"]?.text()?.takeIf(String::isNotBlank)
+                            ?: linkedThreads.filter { it.platform == "f95" }.map { it.id }.distinct().singleOrNull())
+                            ?.toLongOrNull()?.takeIf { it > 0 }
+                    } else null
+                    gamingVersionUpdateFact(
+                        version = version,
+                        source = if (f95Update) "F95Zone" else source,
+                        folder = folder,
+                        actionLabel = thread?.let { "Open F95Zone thread" },
+                        onOpen = thread?.takeUnless { updateLinkBusy }?.let { { openVersionUpdate(it) } },
+                    )
+                }
+                val baseVersions = localFolders.filter { it.kind == "game" }.mapNotNull { it.version }
+                    .filter(String::isNotBlank).distinct()
+                gamingPageVersions(
+                    versions = versionFacts,
+                    folders = localFolders,
+                    folderKey = { it.path },
+                    updates = updates,
+                    versionStatus = { versionResult?.let { AnswerMessage(it, "Version preference saved.") } },
+                    folderStatus = { folderLinkResult?.let { AnswerMessage(it, "Folder details saved.") } },
+                    updateStatus = { updateLinkError?.let { AnswerMessage(it) } },
+                ) { folder ->
+                    val vocabulary = folderVocabulary
+                    val languages = (vocabulary as? Answer.Ok)?.let {
+                        (it.fields["languages"] as? JsonObject).orEmpty().mapValues { (_, label) -> label.text() }
                     }
-                    PageTab.VERSIONS -> {
-                        val localVersions = game.localFolders?.map { it.version.orEmpty() }?.toSet()
-                        val launchVersions = game.localFolders.orEmpty()
-                            .filter { it.kind !in setOf("mod", "patch", "translation") }
-                            .map { it.version.orEmpty() }.toSet()
-                            .takeIf { it.isNotEmpty() } ?: localVersions
-                        val versionFacts = if (game.versions.isEmpty()) emptyList() else gamingVersionPreferenceFacts(
-                            game.versions.map { it.version.orEmpty() }.distinct(),
-                            game.currentVersion?.text().orEmpty(),
-                            localVersions,
-                            launchVersions,
-                            choose = if (busy) null else ::chooseVersion,
-                        )
-                        val updates = game.availableUpdates.distinct().map { update ->
-                            val version = update["version"]?.text().orEmpty()
-                            val source = update["source"]?.text()?.takeIf(String::isNotBlank)
-                            val folder = update["for"]?.text()?.takeIf(String::isNotBlank)
-                            val f95Update = source == "f95checker"
-                            val linkedThreads = if (folder == null) game.stores else game.localStoreFolders.orEmpty()[folder].orEmpty()
-                            val thread = if (f95Update) {
-                                (update["thread_id"]?.text()?.takeIf(String::isNotBlank)
-                                    ?: linkedThreads.filter { it.platform == "f95" }.map { it.id }.distinct().singleOrNull())
-                                    ?.toLongOrNull()?.takeIf { it > 0 }
-                            } else null
-                            gamingVersionUpdateFact(
-                                version = version,
-                                source = if (f95Update) "F95Zone" else source,
-                                folder = folder,
-                                actionLabel = thread?.let { "Open F95Zone thread" },
-                                onOpen = thread?.takeUnless { updateLinkBusy }?.let { { openVersionUpdate(it) } },
-                            )
-                        }
-                        val baseVersions = localFolders.filter { it.kind == "game" }.mapNotNull { it.version }
-                            .filter(String::isNotBlank).distinct()
-                        gamingPageVersions(
-                            versions = versionFacts,
-                            folders = localFolders,
-                            folderKey = { it.path },
-                            updates = updates,
-                            versionStatus = { versionResult?.let { AnswerMessage(it, "Version preference saved.") } },
-                            folderStatus = { folderLinkResult?.let { AnswerMessage(it, "Folder details saved.") } },
-                            updateStatus = { updateLinkError?.let { AnswerMessage(it) } },
-                        ) { folder ->
-                            val vocabulary = folderVocabulary
-                            val languages = (vocabulary as? Answer.Ok)?.let {
-                                (it.fields["languages"] as? JsonObject).orEmpty().mapValues { (_, label) -> label.text() }
-                            }
-                            GamingPageFolderControls(
-                                path = folder.path,
-                                version = folder.version,
-                                kind = folder.kind,
-                                language = folder.language.orEmpty(),
-                                baseVersion = folder.baseVersion,
-                                baseVersions = baseVersions,
-                                enabled = !busy,
-                                languages = languages,
-                                loadLanguages = ::loadFolderLanguages,
-                                onKind = { editFolder(folder.path, it, "unchanged") },
-                                onLanguage = { editFolder(folder.path, "", it) },
-                                onBaseVersion = { linkFolderBaseVersion(folder.path, it) },
-                                folderActions = { LocalFolderActions(folder.path) },
-                                languageStatus = {
-                                    if (vocabulary == null) LoadingStatus("Loading languages…")
-                                    else AnswerMessage(vocabulary)
-                                },
-                            )
-                        }
-                    }
-                    PageTab.ACTIVITY -> {
-                        val facts = listOfNotNull(
-                            gamingPlayTime(game.playtimeHours)?.let { gamingActivityFact("Play time", it) },
-                            game.playcount.toLong().takeIf { it > 0 }?.let {
-                                gamingActivityFact("Times played", ValueFormat.count(it))
-                            },
-                        )
-                        val history = game.timelineEvents.orEmpty().map { event ->
-                            gamingActivityFact(
-                                title = event["type"].orEmpty().replace('_', ' ').replaceFirstChar { it.uppercaseChar() },
-                                value = event["timestamp"]?.takeIf(String::isNotBlank)?.take(10),
-                                subtitle = event["detail"]?.takeIf(String::isNotBlank),
-                            )
-                        }
-                        gamingPageActivity(
-                            facts, history, showHistory,
-                            onToggleHistory = { showHistory = !showHistory },
-                            onFindBackups = { onFindBackups(game.title, game.saveKeys.orEmpty().toSet()) },
-                        )
-                    }
-                    PageTab.EXTRAS -> {
-                        val extras = listOf(
-                            gamingExtraFact("Screenshots…", onActivate = { showingScreenshots = true }),
-                            gamingExtraFact("Edit collections…", onActivate = { editingCollections = true }),
-                        )
-                        items(extras, key = { "extras:${it.title}" }) { fact ->
-                            GamingDetailFactRow(fact, onSelect = fact.onActivate, useComposeFocus = true)
-                        }
-                    }
-                    PageTab.DETAILS -> {
-                        val metadata = gamingMetadataFacts(
-                            developer = game.developer.catalogText(),
-                            publisher = game.publisher.catalogText(),
-                            released = game.year?.toString(),
-                            genre = game.genre.catalogText(),
-                            rating = game.rating.catalogText(),
-                        )
-                        if (metadata.isNotEmpty()) item(key = "detail:metadata") { GamingDetailMetadata(metadata) }
-                        item {
-                            TextButton(enabled = !busy, onClick = {
-                                renameResult = null
-                                renameDraft = game.title
-                            }) { Text("Rename game…") }
-                        }
-                        item(key = "game-notes") {
-                            GamingGameNotes(
-                                text = notesDraft ?: game.notes,
-                                editing = editingNotes,
-                                saving = savingNotes,
-                                enabled = !busy,
-                                onEdit = {
-                                    notesResult = null
-                                    editingNotes = true
-                                },
-                                onDone = { text ->
-                                    editingNotes = false
-                                    if (text == game.notes) {
-                                        notesDraft = null
-                                    } else {
-                                        notesDraft = text
-                                        savingNotes = true
-                                        scope.launch {
-                                            try {
-                                                val answer = connection.call { saveNotes(id, text) }
-                                                notesResult = answer
-                                                if (answer is Answer.Ok) {
-                                                    notesDraft = null
-                                                    reload()
-                                                    connection.refreshGames()
-                                                }
-                                            } finally { savingNotes = false }
+                    GamingPageFolderControls(
+                        path = folder.path,
+                        version = folder.version,
+                        kind = folder.kind,
+                        language = folder.language.orEmpty(),
+                        baseVersion = folder.baseVersion,
+                        baseVersions = baseVersions,
+                        enabled = !busy,
+                        languages = languages,
+                        loadLanguages = ::loadFolderLanguages,
+                        onKind = { editFolder(folder.path, it, "unchanged") },
+                        onLanguage = { editFolder(folder.path, "", it) },
+                        onBaseVersion = { linkFolderBaseVersion(folder.path, it) },
+                        folderActions = { LocalFolderActions(folder.path) },
+                        languageStatus = {
+                            if (vocabulary == null) LoadingStatus("Loading languages…")
+                            else AnswerMessage(vocabulary)
+                        },
+                    )
+                }
+            }
+            PageTab.ACTIVITY -> {
+                val facts = listOfNotNull(
+                    gamingPlayTime(game.playtimeHours)?.let { gamingActivityFact("Play time", it) },
+                    game.playcount.toLong().takeIf { it > 0 }?.let {
+                        gamingActivityFact("Times played", ValueFormat.count(it))
+                    },
+                )
+                val history = game.timelineEvents.orEmpty().map { event ->
+                    gamingActivityFact(
+                        title = event["type"].orEmpty().replace('_', ' ').replaceFirstChar { it.uppercaseChar() },
+                        value = event["timestamp"]?.takeIf(String::isNotBlank)?.take(10),
+                        subtitle = event["detail"]?.takeIf(String::isNotBlank),
+                    )
+                }
+                gamingPageActivity(
+                    facts, history, showHistory,
+                    onToggleHistory = { showHistory = !showHistory },
+                    onFindBackups = { onFindBackups(game.title, game.saveKeys.orEmpty().toSet()) },
+                )
+            }
+            PageTab.EXTRAS -> {
+                val extras = listOf(
+                    gamingExtraFact("Screenshots…", onActivate = { showingScreenshots = true }),
+                    gamingExtraFact("Edit collections…", onActivate = { editingCollections = true }),
+                )
+                items(extras, key = { "extras:${it.title}" }) { fact ->
+                    GamingDetailFactRow(fact, onSelect = fact.onActivate, useComposeFocus = true)
+                }
+            }
+            PageTab.DETAILS -> {
+                val metadata = gamingMetadataFacts(
+                    developer = game.developer.catalogText(),
+                    publisher = game.publisher.catalogText(),
+                    released = game.year?.toString(),
+                    genre = game.genre.catalogText(),
+                    rating = game.rating.catalogText(),
+                )
+                if (metadata.isNotEmpty()) item(key = "detail:metadata") { GamingDetailMetadata(metadata) }
+                item {
+                    TextButton(enabled = !busy, onClick = {
+                        renameResult = null
+                        renameDraft = game.title
+                    }) { Text("Rename game…") }
+                }
+                item(key = "game-notes") {
+                    GamingGameNotes(
+                        text = notesDraft ?: game.notes,
+                        editing = editingNotes,
+                        saving = savingNotes,
+                        enabled = !busy,
+                        onEdit = {
+                            notesResult = null
+                            editingNotes = true
+                        },
+                        onDone = { text ->
+                            editingNotes = false
+                            if (text == game.notes) {
+                                notesDraft = null
+                            } else {
+                                notesDraft = text
+                                savingNotes = true
+                                scope.launch {
+                                    try {
+                                        val answer = connection.call { saveNotes(id, text) }
+                                        notesResult = answer
+                                        if (answer is Answer.Ok) {
+                                            notesDraft = null
+                                            reload()
+                                            connection.refreshGames()
                                         }
-                                    }
-                                },
-                                status = { notesResult?.let { AnswerMessage(it) } },
-                            )
-                        }
-                    }
-                    PageTab.THREAD -> {
-                        item {
-                            Text("Store links", style = MaterialTheme.typography.titleMedium)
-                            val localLinks = game.localStoreLinks.orEmpty()
-                            game.stores.distinctBy { it.platform to it.id }.filterNot { it in localLinks }.forEach { link ->
-                                GamingDetailFactRow(gamingSourceLinkFact(storeLinkLabel(link.platform, link.id)))
-                            }
-                            localLinks.distinctBy { it.platform }.forEach { link ->
-                                GamingDetailFactRow(gamingSourceLinkFact(storeLinkLabel(link.platform, link.id)))
-                                TextButton(enabled = !busy && !savingStore, onClick = {
-                                    storeResult = null
-                                    storeFolder = ""
-                                    removingStore = link.platform
-                                }) { Text("Remove ${storeLabel(link.platform)} link…") }
-                            }
-                            val url = (play as? Answer.Ok)?.fields?.get("store_url")?.text().orEmpty()
-                            if (url.isNotBlank()) {
-                                val open: (() -> Unit)? = if (busy || openingStore) null else ({
-                                    if (!openingStore) {
-                                        openingStore = true
-                                        openStoreError = null
-                                        scope.launch {
-                                            try {
-                                                val answer = connection.call { openUrl(url) }
-                                                if (answer !is Answer.Ok) openStoreError = answer
-                                            } finally {
-                                                openingStore = false
-                                            }
-                                        }
-                                    }
-                                })
-                                val link = gamingSourceLinkFact("Open store page", tip = url, onActivate = open)
-                                GamingDetailFactRow(link, onSelect = link.onActivate, useComposeFocus = true)
-                                if (openingStore) LoadingStatus("Opening store page…")
-                                openStoreError?.let { AnswerMessage(it) }
-                            }
-                            TextButton(enabled = !busy, onClick = {
-                                storeResult = null
-                                storeFolder = ""
-                                storeDraft = ""
-                            }) { Text("Link a store page…") }
-                            if (storeDraft == null && removingStore == null) {
-                                storeResult?.let { AnswerMessage(it, storeSuccess) }
-                            }
-                        }
-                        val folderLinks = game.localStoreFolders.orEmpty()
-                        if (folderLinks.isNotEmpty()) item {
-                            TextButton(onClick = { showFolders = !showFolders }) {
-                                Text(if (showFolders) "Hide folder store links" else "Show folder store links")
-                            }
-                        }
-                        if (showFolders) items(folderLinks.entries.toList(), key = { "store-folder:${it.key}" }) { (folder, links) ->
-                            Column {
-                                Text(folder)
-                                if (localFolders.none { it.path == folder }) LocalFolderActions(folder)
-                                TextButton(enabled = !busy && !savingStore, onClick = {
-                                    storeResult = null
-                                    storeFolder = folder
-                                    storeDraft = ""
-                                }) { Text("Link a store page to this folder…") }
-                                links.distinctBy { it.platform }.forEach { link ->
-                                    GamingDetailFactRow(gamingSourceLinkFact(storeLinkLabel(link.platform, link.id)))
-                                    TextButton(enabled = !busy && !savingStore, onClick = {
-                                        storeResult = null
-                                        storeFolder = folder
-                                        removingStore = link.platform
-                                    }) { Text("Remove ${storeLabel(link.platform)} link…") }
+                                    } finally { savingNotes = false }
                                 }
                             }
+                        },
+                        status = { notesResult?.let { AnswerMessage(it) } },
+                    )
+                }
+            }
+            PageTab.THREAD -> {
+                item {
+                    Text("Store links", style = MaterialTheme.typography.titleMedium)
+                    val localLinks = game.localStoreLinks.orEmpty()
+                    game.stores.distinctBy { it.platform to it.id }.filterNot { it in localLinks }.forEach { link ->
+                        GamingDetailFactRow(gamingSourceLinkFact(storeLinkLabel(link.platform, link.id)))
+                    }
+                    localLinks.distinctBy { it.platform }.forEach { link ->
+                        GamingDetailFactRow(gamingSourceLinkFact(storeLinkLabel(link.platform, link.id)))
+                        TextButton(enabled = !busy && !savingStore, onClick = {
+                            storeResult = null
+                            storeFolder = ""
+                            removingStore = link.platform
+                        }) { Text("Remove ${storeLabel(link.platform)} link…") }
+                    }
+                    val url = (play as? Answer.Ok)?.fields?.get("store_url")?.text().orEmpty()
+                    if (url.isNotBlank()) {
+                        val open: (() -> Unit)? = if (busy || openingStore) null else ({
+                            if (!openingStore) {
+                                openingStore = true
+                                openStoreError = null
+                                scope.launch {
+                                    try {
+                                        val answer = connection.call { openUrl(url) }
+                                        if (answer !is Answer.Ok) openStoreError = answer
+                                    } finally {
+                                        openingStore = false
+                                    }
+                                }
+                            }
+                        })
+                        val link = gamingSourceLinkFact("Open store page", tip = url, onActivate = open)
+                        GamingDetailFactRow(link, onSelect = link.onActivate, useComposeFocus = true)
+                        if (openingStore) LoadingStatus("Opening store page…")
+                        openStoreError?.let { AnswerMessage(it) }
+                    }
+                    TextButton(enabled = !busy, onClick = {
+                        storeResult = null
+                        storeFolder = ""
+                        storeDraft = ""
+                    }) { Text("Link a store page…") }
+                    if (storeDraft == null && removingStore == null) {
+                        storeResult?.let { AnswerMessage(it, storeSuccess) }
+                    }
+                }
+                val folderLinks = game.localStoreFolders.orEmpty()
+                if (folderLinks.isNotEmpty()) item {
+                    TextButton(onClick = { showFolders = !showFolders }) {
+                        Text(if (showFolders) "Hide folder store links" else "Show folder store links")
+                    }
+                }
+                if (showFolders) items(folderLinks.entries.toList(), key = { "store-folder:${it.key}" }) { (folder, links) ->
+                    Column {
+                        Text(folder)
+                        if (localFolders.none { it.path == folder }) LocalFolderActions(folder)
+                        TextButton(enabled = !busy && !savingStore, onClick = {
+                            storeResult = null
+                            storeFolder = folder
+                            storeDraft = ""
+                        }) { Text("Link a store page to this folder…") }
+                        links.distinctBy { it.platform }.forEach { link ->
+                            GamingDetailFactRow(gamingSourceLinkFact(storeLinkLabel(link.platform, link.id)))
+                            TextButton(enabled = !busy && !savingStore, onClick = {
+                                storeResult = null
+                                storeFolder = folder
+                                removingStore = link.platform
+                            }) { Text("Remove ${storeLabel(link.platform)} link…") }
                         }
                     }
                 }
