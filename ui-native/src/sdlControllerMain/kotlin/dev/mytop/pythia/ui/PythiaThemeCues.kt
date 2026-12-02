@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import cnames.structs.SDL_AudioStream
+import dev.droidtop.library.settings.DEFAULT_NAVIGATION_SOUND_PERCENT
 import dev.droidtop.shell.gamepad.theme.CueThrottle
 import dev.droidtop.shell.gamepad.theme.UiSound
 import dev.droidtop.shell.gamepad.theme.UiSoundSource
@@ -38,6 +39,7 @@ internal actual fun rememberPythiaThemeCue(paths: Map<String, String>): (UiSound
                 val stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, null, null, null)
                     ?: return@withContext
                 try {
+                    SDL_SetAudioStreamGain(stream, DEFAULT_NAVIGATION_SOUND_PERCENT / 100f)
                     if (!SDL_ResumeAudioStreamDevice(stream)) return@withContext
                     for (path in cues) playBundledWave(stream, path)
                 } finally {
