@@ -1535,13 +1535,19 @@ internal fun LibraryScreen(
                                     connection, folder = downloadFolder, onFolderChange = { downloadFolder = it },
                                     onActivity = { page = "Activity" },
                                 )
-                                "Activity" -> ActivityPage(connection, onViewUpdates = {
-                                    clearLibraryFilters()
-                                    updatesOnly = true
-                                    gamingNav.openSection(GamingSection.PC_GAMES)
-                                    returnFocus = null
-                                    page = "Library"
-                                })
+                                "Activity" -> {
+                                    if (keyboardSmoke != null) LaunchedEffect(Unit) {
+                                        uiLog("ui: rendered Activity")
+                                        keyboardSmoke.report(GamingSmokeStep.QUICK_SYSTEM_ACTIVITY)
+                                    }
+                                    ActivityPage(connection, onViewUpdates = {
+                                        clearLibraryFilters()
+                                        updatesOnly = true
+                                        gamingNav.openSection(GamingSection.PC_GAMES)
+                                        returnFocus = null
+                                        page = "Library"
+                                    })
+                                }
                                 "Accounts" -> AccountsPage(connection)
                                 "Plugins" -> PluginsPage(connection)
                                 "Devices" -> DevicesPage(
@@ -1755,6 +1761,7 @@ internal fun LibraryScreen(
                             close()
                         },
                         onActivity = openActivity,
+                        keyboardSmoke = keyboardSmoke != null,
                     )
                     else -> Unit
                 }

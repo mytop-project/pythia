@@ -250,7 +250,16 @@ if [ "$WINDOW" = "--window" ]; then
                             drive_keyboard F3
                             if wait_for_ui "^ui: Quick Menu stopped game id=launch-fixture$"; then
                               drive_keyboard Page_Down Page_Down
-                              wait_for_ui "^ui: Quick Menu returned to Downloads after stopping id=launch-fixture$"
+                              if wait_for_ui "^ui: Quick Menu returned to Downloads after stopping id=launch-fixture$"; then
+                                drive_keyboard Page_Up Down
+                                if wait_for_ui "^ui: Quick Menu focused System tile=Settings$"; then
+                                  drive_keyboard Right
+                                  if wait_for_ui "^ui: Quick Menu focused System tile=Activity$"; then
+                                    drive_keyboard Return
+                                    wait_for_ui "^ui: rendered Activity$"
+                                  fi
+                                fi
+                              fi
                             fi
                           fi
                         fi
@@ -285,6 +294,9 @@ if [ "$WINDOW" = "--window" ]; then
   grep -q '^ui: Quick Menu running game id=launch-fixture$' "$OUT/ui.log"
   grep -q '^ui: Quick Menu stopped game id=launch-fixture$' "$OUT/ui.log"
   grep -q '^ui: Quick Menu returned to Downloads after stopping id=launch-fixture$' "$OUT/ui.log"
+  grep -q '^ui: Quick Menu focused System tile=Settings$' "$OUT/ui.log"
+  grep -q '^ui: Quick Menu focused System tile=Activity$' "$OUT/ui.log"
+  grep -q '^ui: rendered Activity$' "$OUT/ui.log"
   grep -q '^ui: restored Home system focus=collection:all$' "$OUT/ui.log"
   if [ "$window_theme" = slate ]; then
     grep -qx 'ui: completed themed slide=systemToGamelist' "$OUT/ui.log"

@@ -3,6 +3,7 @@ package dev.mytop.pythia.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -68,7 +69,7 @@ internal fun PythiaQuickMenu(
 private data class SystemTile(val label: String, val glyph: QuickGlyph, val open: () -> Unit)
 
 @Composable
-internal fun PythiaQuickSystemPane(onSettings: () -> Unit, onActivity: () -> Unit) {
+internal fun PythiaQuickSystemPane(onSettings: () -> Unit, onActivity: () -> Unit, keyboardSmoke: Boolean) {
     var selected by remember { mutableIntStateOf(0) }
     val tiles = listOf(
         SystemTile("Settings", QuickGlyph.SETTINGS, onSettings),
@@ -82,6 +83,9 @@ internal fun PythiaQuickSystemPane(onSettings: () -> Unit, onActivity: () -> Uni
         tileKey = { it.glyph.name },
         header = { PythiaQuickStatusHeader() },
     ) { tile, focused, onClick ->
+        if (focused && keyboardSmoke) LaunchedEffect(tile.glyph) {
+            uiLog("ui: Quick Menu focused System tile=${tile.label}")
+        }
         GamingQuickTile(
             label = tile.label,
             glyph = tile.glyph,
