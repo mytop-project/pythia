@@ -7,14 +7,23 @@ from pathlib import Path
 from time import monotonic, sleep
 from unittest.mock import patch
 
-from pythia import instance
-from pythia.ipc import host, transport
-from pythia.ipc.client import Client
+# The backend caches its data paths when it is imported.
+if __name__ == "__main__":
+    fixture_directory = os.environ.get("PYTHIA_DATA_DIR")
+    if not fixture_directory:
+        sys.exit("PYTHIA_DATA_DIR must name a throwaway directory.")
+    fixture_path = Path(fixture_directory).resolve()
+    fixture_path.mkdir(parents=True, exist_ok=True)
+    os.environ.setdefault("PYTHIA_DATADIR_OVERRIDE", str(fixture_path / "datadir"))
 
-from pythia.database.games import save_entry_and_sync_cache
-from pythia.database.schema import syncdb
-from pythia.identity import get_system_uuid
-from pythia.ui.backend import Backend
+from pythia import instance  # noqa: E402
+from pythia.ipc import host, transport  # noqa: E402
+from pythia.ipc.client import Client  # noqa: E402
+
+from pythia.database.games import save_entry_and_sync_cache  # noqa: E402
+from pythia.database.schema import syncdb  # noqa: E402
+from pythia.identity import get_system_uuid  # noqa: E402
+from pythia.ui.backend import Backend  # noqa: E402
 
 
 def folder_fixture() -> dict:
