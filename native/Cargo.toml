@@ -17,14 +17,14 @@ crate-type = ["cdylib"]
 # crates/python: Embedder, configure, register; mytop-project/tracker#867), and what Pythia's own submodules use
 # directly: the shared libraries at the tags droidtop-agent pins, and droidtop-agent's service. Every pin
 # here must be droidtop-agent's at the same commit, so one copy of each crate is linked.
-droidtop-agent-python = { git = "https://github.com/mytop-project/droidtop-agent", rev = "b173775b2bcacccb17c17a4469836d5b76fbc2e0" }
-droidtop-agent-service = { git = "https://github.com/mytop-project/droidtop-agent", rev = "b173775b2bcacccb17c17a4469836d5b76fbc2e0" }
-droidtop-agent-stream = { git = "https://github.com/mytop-project/droidtop-agent", rev = "b173775b2bcacccb17c17a4469836d5b76fbc2e0" }
+droidtop-agent-python = { git = "https://github.com/mytop-project/droidtop-agent", rev = "6525d81bab35e1202ffbb3dbb445bc333390ff02" }
+droidtop-agent-service = { git = "https://github.com/mytop-project/droidtop-agent", rev = "6525d81bab35e1202ffbb3dbb445bc333390ff02" }
+droidtop-agent-stream = { git = "https://github.com/mytop-project/droidtop-agent", rev = "6525d81bab35e1202ffbb3dbb445bc333390ff02" }
 droidtop-agent-core = { package = "sync-core", git = "https://github.com/mytop-project/mytop-sync", tag = "v0.2.3" }
 droidtop-agent-store = { package = "sync-store", git = "https://github.com/mytop-project/mytop-sync", tag = "v0.2.3" }
 # windowcast's host identity folder, the one droidtop-agent and windowcast share,
 # at the commit droidtop-agent pins.
-windowcast-identity = { git = "https://github.com/mytop-project/windowcast", rev = "1873cbf2882a510da43ab7ff12de983e97d1a178" }
+windowcast-identity = { git = "https://github.com/mytop-project/windowcast", rev = "25fd0fdf3a726f674eec5ba4232b44ca13560f55" }
 # KDE Connect, both ways (mytop-project/tracker#645): mytop-kdeconnect's device and its one
 # operation table, the same one droidtop's native library passes through, at its v0.1.0 release.
 kdeconnect-service = { git = "https://github.com/mytop-project/mytop-kdeconnect", tag = "v0.1.0" }

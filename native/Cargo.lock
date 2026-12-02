@@ -1191,7 +1191,7 @@ checksum = "75b325c5dbd37f80359721ad39aca5a29fb04c89279657cffdda8736d0c0b9d2"
 [[package]]
 name = "droidtop-agent-python"
 version = "0.1.0"
-source = "git+https://github.com/mytop-project/droidtop-agent?rev=b173775b2bcacccb17c17a4469836d5b76fbc2e0#b173775b2bcacccb17c17a4469836d5b76fbc2e0"
+source = "git+https://github.com/mytop-project/droidtop-agent?rev=6525d81bab35e1202ffbb3dbb445bc333390ff02#6525d81bab35e1202ffbb3dbb445bc333390ff02"
 dependencies = [
  "droidtop-agent-service",
  "games-scan",
@@ -1207,7 +1207,7 @@ dependencies = [
 [[package]]
 name = "droidtop-agent-relay"
 version = "0.1.0"
-source = "git+https://github.com/mytop-project/droidtop-agent?rev=b173775b2bcacccb17c17a4469836d5b76fbc2e0#b173775b2bcacccb17c17a4469836d5b76fbc2e0"
+source = "git+https://github.com/mytop-project/droidtop-agent?rev=6525d81bab35e1202ffbb3dbb445bc333390ff02#6525d81bab35e1202ffbb3dbb445bc333390ff02"
 dependencies = [
  "ed25519-dalek 2.2.0",
  "rand_core 0.6.4",
@@ -1217,7 +1217,7 @@ dependencies = [
 [[package]]
 name = "droidtop-agent-service"
 version = "0.1.0"
-source = "git+https://github.com/mytop-project/droidtop-agent?rev=b173775b2bcacccb17c17a4469836d5b76fbc2e0#b173775b2bcacccb17c17a4469836d5b76fbc2e0"
+source = "git+https://github.com/mytop-project/droidtop-agent?rev=6525d81bab35e1202ffbb3dbb445bc333390ff02#6525d81bab35e1202ffbb3dbb445bc333390ff02"
 dependencies = [
  "dirs",
  "droidtop-agent-relay",
@@ -1242,7 +1242,7 @@ dependencies = [
 [[package]]
 name = "droidtop-agent-stream"
 version = "0.1.0"
-source = "git+https://github.com/mytop-project/droidtop-agent?rev=b173775b2bcacccb17c17a4469836d5b76fbc2e0#b173775b2bcacccb17c17a4469836d5b76fbc2e0"
+source = "git+https://github.com/mytop-project/droidtop-agent?rev=6525d81bab35e1202ffbb3dbb445bc333390ff02#6525d81bab35e1202ffbb3dbb445bc333390ff02"
 dependencies = [
  "bytes",
  "tokio",
@@ -6377,7 +6377,7 @@ checksum = "712e227841d057c1ee1cd2fb22fa7e5a5461ae8e48fa2ca79ec42cfc1931183f"
 [[package]]
 name = "windowcast-accounts"
 version = "0.39.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=1873cbf2882a510da43ab7ff12de983e97d1a178#1873cbf2882a510da43ab7ff12de983e97d1a178"
+source = "git+https://github.com/mytop-project/windowcast?rev=25fd0fdf3a726f674eec5ba4232b44ca13560f55#25fd0fdf3a726f674eec5ba4232b44ca13560f55"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -6402,7 +6402,7 @@ dependencies = [
 [[package]]
 name = "windowcast-agent-windows"
 version = "0.39.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=1873cbf2882a510da43ab7ff12de983e97d1a178#1873cbf2882a510da43ab7ff12de983e97d1a178"
+source = "git+https://github.com/mytop-project/windowcast?rev=25fd0fdf3a726f674eec5ba4232b44ca13560f55#25fd0fdf3a726f674eec5ba4232b44ca13560f55"
 dependencies = [
  "tokio",
  "vigem-client",
@@ -6418,7 +6418,7 @@ dependencies = [
 [[package]]
 name = "windowcast-discovery"
 version = "0.39.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=1873cbf2882a510da43ab7ff12de983e97d1a178#1873cbf2882a510da43ab7ff12de983e97d1a178"
+source = "git+https://github.com/mytop-project/windowcast?rev=25fd0fdf3a726f674eec5ba4232b44ca13560f55#25fd0fdf3a726f674eec5ba4232b44ca13560f55"
 dependencies = [
  "thiserror 1.0.69",
 ]
@@ -6426,7 +6426,7 @@ dependencies = [
 [[package]]
 name = "windowcast-host"
 version = "0.39.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=1873cbf2882a510da43ab7ff12de983e97d1a178#1873cbf2882a510da43ab7ff12de983e97d1a178"
+source = "git+https://github.com/mytop-project/windowcast?rev=25fd0fdf3a726f674eec5ba4232b44ca13560f55#25fd0fdf3a726f674eec5ba4232b44ca13560f55"
 dependencies = [
  "async-trait",
  "audiopus_sys",
@@ -6460,7 +6460,7 @@ dependencies = [
 [[package]]
 name = "windowcast-identity"
 version = "0.39.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=1873cbf2882a510da43ab7ff12de983e97d1a178#1873cbf2882a510da43ab7ff12de983e97d1a178"
+source = "git+https://github.com/mytop-project/windowcast?rev=25fd0fdf3a726f674eec5ba4232b44ca13560f55#25fd0fdf3a726f674eec5ba4232b44ca13560f55"
 dependencies = [
  "ed25519-dalek 2.2.0",
  "rand_core 0.6.4",
@@ -6485,7 +6485,7 @@ dependencies = [
 [[package]]
 name = "windowcast-pairing"
 version = "0.39.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=1873cbf2882a510da43ab7ff12de983e97d1a178#1873cbf2882a510da43ab7ff12de983e97d1a178"
+source = "git+https://github.com/mytop-project/windowcast?rev=25fd0fdf3a726f674eec5ba4232b44ca13560f55#25fd0fdf3a726f674eec5ba4232b44ca13560f55"
 dependencies = [
  "hkdf 0.12.4",
  "hmac 0.12.1",
@@ -6500,7 +6500,7 @@ dependencies = [
 [[package]]
 name = "windowcast-protocol"
 version = "0.39.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=1873cbf2882a510da43ab7ff12de983e97d1a178#1873cbf2882a510da43ab7ff12de983e97d1a178"
+source = "git+https://github.com/mytop-project/windowcast?rev=25fd0fdf3a726f674eec5ba4232b44ca13560f55#25fd0fdf3a726f674eec5ba4232b44ca13560f55"
 dependencies = [
  "bincode",
  "serde",
@@ -6510,7 +6510,7 @@ dependencies = [
 [[package]]
 name = "windowcast-pty"
 version = "0.39.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=1873cbf2882a510da43ab7ff12de983e97d1a178#1873cbf2882a510da43ab7ff12de983e97d1a178"
+source = "git+https://github.com/mytop-project/windowcast?rev=25fd0fdf3a726f674eec5ba4232b44ca13560f55#25fd0fdf3a726f674eec5ba4232b44ca13560f55"
 dependencies = [
  "portable-pty",
 ]
@@ -6518,7 +6518,7 @@ dependencies = [
 [[package]]
 name = "windowcast-rdp"
 version = "0.39.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=1873cbf2882a510da43ab7ff12de983e97d1a178#1873cbf2882a510da43ab7ff12de983e97d1a178"
+source = "git+https://github.com/mytop-project/windowcast?rev=25fd0fdf3a726f674eec5ba4232b44ca13560f55#25fd0fdf3a726f674eec5ba4232b44ca13560f55"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6564,7 +6564,7 @@ dependencies = [
 [[package]]
 name = "windowcast-rendezvous"
 version = "0.39.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=1873cbf2882a510da43ab7ff12de983e97d1a178#1873cbf2882a510da43ab7ff12de983e97d1a178"
+source = "git+https://github.com/mytop-project/windowcast?rev=25fd0fdf3a726f674eec5ba4232b44ca13560f55#25fd0fdf3a726f674eec5ba4232b44ca13560f55"
 dependencies = [
  "ed25519-dalek 2.2.0",
  "rand_core 0.6.4",
@@ -6580,7 +6580,7 @@ dependencies = [
 [[package]]
 name = "windowcast-secure-helper"
 version = "0.39.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=1873cbf2882a510da43ab7ff12de983e97d1a178#1873cbf2882a510da43ab7ff12de983e97d1a178"
+source = "git+https://github.com/mytop-project/windowcast?rev=25fd0fdf3a726f674eec5ba4232b44ca13560f55#25fd0fdf3a726f674eec5ba4232b44ca13560f55"
 dependencies = [
  "bincode",
  "serde",
@@ -6591,7 +6591,7 @@ dependencies = [
 [[package]]
 name = "windowcast-transport"
 version = "0.39.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=1873cbf2882a510da43ab7ff12de983e97d1a178#1873cbf2882a510da43ab7ff12de983e97d1a178"
+source = "git+https://github.com/mytop-project/windowcast?rev=25fd0fdf3a726f674eec5ba4232b44ca13560f55#25fd0fdf3a726f674eec5ba4232b44ca13560f55"
 dependencies = [
  "async-trait",
  "bytes",
