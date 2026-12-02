@@ -1236,10 +1236,19 @@ internal fun LibraryScreen(
                                             GamingLibraryEmptyState(
                                                 message = "No games match this view",
                                                 actionLabel = "Clear search and filters",
-                                                actionModifier = Modifier.focusRequester(emptyLibraryActionFocus),
+                                                actionModifier = Modifier.focusRequester(emptyLibraryActionFocus)
+                                                    .onPad(preview = true) { press ->
+                                                        if (libraryTheme == null) return@onPad false
+                                                        when (press.action) {
+                                                            GamepadAction.LEFT -> stepSystem(-1)
+                                                            GamepadAction.RIGHT -> stepSystem(1)
+                                                            else -> false
+                                                        }
+                                                    },
                                                 onAction = {
                                                     searchFocus.requestFocus()
                                                     clearLibraryFilters()
+                                                    if (hasHomeGroup()) systemFilter = themeSystem
                                                 },
                                             )
                                         } else if (libraryTheme != null) {
