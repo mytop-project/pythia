@@ -100,9 +100,22 @@ fun main(args: Array<String>) {
     } else {
         environmentVariable("PYTHIA_GAMING_THEME")?.takeIf(String::isNotBlank)
     }
+    val appDirectory = pythiaApplicationDirectory()
+    fun bundledAsset(overrideName: String, relativePath: String, maxBytes: Int): String? =
+        environmentVariable(overrideName)?.takeIf(String::isNotBlank)
+            ?: appDirectory?.let { "$it/$relativePath" }?.takeIf { path ->
+                readFileBytes(path, maxBytes)?.isNotEmpty() == true
+            }
     val bundledSoundDirectory = environmentVariable("PYTHIA_BUNDLED_UI_SOUNDS")?.takeIf(String::isNotBlank)
-    val bundledThemeFile = environmentVariable("PYTHIA_BUNDLED_GAMING_THEME")?.takeIf(String::isNotBlank)
-    val portraitThemeFile = environmentVariable("PYTHIA_BUNDLED_PORTRAIT_THEME")?.takeIf(String::isNotBlank)
+        ?: appDirectory?.let { "$it/ui-sounds" }?.takeIf {
+            readFileBytes("$it/move.wav", 1024 * 1024)?.isNotEmpty() == true
+        }
+    val bundledThemeFile = bundledAsset(
+        "PYTHIA_BUNDLED_GAMING_THEME", "themes/${GamingBundledThemes.LANDSCAPE}/theme.xml", 4 * 1024 * 1024,
+    )
+    val portraitThemeFile = bundledAsset(
+        "PYTHIA_BUNDLED_PORTRAIT_THEME", "themes/${GamingBundledThemes.PORTRAIT}/theme.xml", 4 * 1024 * 1024,
+    )
     val bundledThemePaths = mapOf(
         GamingBundledThemes.LANDSCAPE to bundledThemeFile,
         GamingBundledThemes.PORTRAIT to portraitThemeFile,

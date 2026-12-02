@@ -91,7 +91,8 @@ backend, then the installed `--ui native` launcher, authenticated IPC and quit.
 These checks run in disposable data directories.
 
 `packaging/stage_gaming_themes.py` stages the pinned Gaming Mode themes and sound pack
-beside the native executable. The Linux integration script uses it before window testing.
+beside the native executable. The native frontend discovers assets there without
+environment overrides. The Linux integration script exercises this layout.
 The relocatable Linux release assembly in `.github/workflows/ui-native.yml` currently
 collects the executable and SDL libraries. It needs the staging step before upload to
 carry the shared assets into the standalone folder and installers. Setting

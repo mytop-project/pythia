@@ -297,3 +297,7 @@ internal actual fun raisePythiaWindow(title: String): Unit = memScoped {
         SDL_free(windows)
     }
 }
+
+@OptIn(ExperimentalForeignApi::class)
+internal actual fun pythiaApplicationDirectory(): String? =
+    SDL_GetBasePath()?.toKString()?.replace('\\', '/')?.trimEnd('/')

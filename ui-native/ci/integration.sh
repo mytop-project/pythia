@@ -174,23 +174,27 @@ if [ "$WINDOW" = "--window" ]; then
   DATA=$(mktemp -d "$TMP/pythia-window.XXXXXX")
   staged_frontend="$DATA/native-ui"
   python -I "$ROOT/packaging/stage_gaming_themes.py" "$staged_frontend"
+  window_bin="$staged_frontend/pythia-ui"
+  cp "$BIN" "$window_bin"
+  if [ -d "$(dirname "$BIN")/lib" ]; then
+    cp -a "$(dirname "$BIN")/lib" "$staged_frontend/"
+  fi
   export XDG_CONFIG_HOME="$DATA/config" XDG_DATA_HOME="$DATA/data"
   export XDG_CACHE_HOME="$DATA/cache" XDG_STATE_HOME="$DATA/state"
   export PYTHIA_DATADIR_OVERRIDE="$DATA/datadir"
   PYTHIA_DATA_DIR="$DATA" python -I "$ROOT/ui-native/ci/check_folder_launch.py" --seed-only
   PYTHIA_SERVE_EMIT=gamesChanged start_server "$DATA" "$OUT/server-window.log"
   export PYTHIA_DATA_DIR="$DATA" LIBGL_ALWAYS_SOFTWARE=1 SDL_VIDEODRIVER=x11
-  export OUT BIN ROOT
+  export OUT window_bin ROOT
   window_theme=${PYTHIA_WINDOW_SMOKE_THEME:-decaffe}
+  unset PYTHIA_GAMING_THEME PYTHIA_BUNDLED_GAMING_THEME PYTHIA_BUNDLED_PORTRAIT_THEME PYTHIA_BUNDLED_UI_SOUNDS
   case "$window_theme" in
-    decaffe|slate) ;;
+    decaffe) ;;
+    slate) export PYTHIA_BUNDLED_GAMING_THEME="$staged_frontend/themes/slate-es-de/theme.xml" ;;
     *) echo "Unknown window smoke theme: $window_theme" >&2; exit 2 ;;
   esac
-  unset PYTHIA_GAMING_THEME PYTHIA_BUNDLED_PORTRAIT_THEME
-  export PYTHIA_BUNDLED_GAMING_THEME="$staged_frontend/themes/$window_theme-es-de/theme.xml"
-  export PYTHIA_BUNDLED_UI_SOUNDS="$staged_frontend/ui-sounds"
   xvfb-run -a -s "-screen 0 1280x800x24" bash -c '
-    "$BIN" --smoke-keyboard >"$OUT/ui.log" 2>&1 &
+    "$window_bin" --smoke-keyboard >"$OUT/ui.log" 2>&1 &
     app=$!
     for _ in $(seq 1 150); do
       grep -q "^smoke: " "$OUT/ui.log" && break
