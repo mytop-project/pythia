@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.ImageBitmap
@@ -30,6 +31,8 @@ import dev.droidtop.shell.gamepad.DroidtopTypography
 import dev.droidtop.shell.gamepad.gamingTextureBrush
 import dev.droidtop.shell.gamepad.isCapsOnlyFont
 import dev.droidtop.shell.gamepad.withFamilies
+import dev.droidtop.shell.gamepad.theme.EsDeTiledImage
+import dev.droidtop.shell.gamepad.theme.esDeTileSize
 import dev.droidtop.shell.gamepad.theme.EsDeSystemContext
 import dev.droidtop.shell.gamepad.theme.EsDeThemedGamelistInfo
 import dev.droidtop.shell.gamepad.theme.EsDeThemedRating
@@ -169,7 +172,7 @@ internal fun loadPythiaThemeLayers(
         .flatMap { pass -> layers.elements(pass).map { element -> pass to element } }
         .filter { (_, element) ->
             when (element.type) {
-                "image" -> element.boolOrNull("tile") != true || esDeImageGradient(element) != null
+                "image" -> true
                 "clock", "systemstatus", "gamelistinfo", "rating", "badges", "video" -> true
                 "datetime" -> element.strOrNull("metadata") in listOf("lastplayed", "releasedate")
                 "text" -> element.strOrNull("metadata") in listOf(null, "name", "favorite", "playtime", "description", "developer", "publisher", "genre") ||
@@ -423,6 +426,25 @@ internal fun PythiaThemeBackdrop(
                         onImageUnavailable = { failed = failed + role },
                     )
                 } else if (bitmap != null) {
+                    if (element.type == "image" && element.boolOrNull("tile") == true) {
+                        val declared = element.pairOrNull("tileSize")
+                        val tileSize = with(LocalDensity.current) {
+                            esDeTileSize(
+                                declared?.let { (width * it.x.coerceIn(0f, 1f)).toPx() },
+                                declared?.let { (height * it.y.coerceIn(0f, 1f)).toPx() },
+                                bitmap.width.toFloat(),
+                                bitmap.height.toFloat(),
+                            )
+                        }
+                        if (tileSize != null) {
+                            val paint = esDeStaticImagePaint(element, width, height, area, intrinsic = null)
+                            EsDeTiledImage(
+                                element, bitmap, paint.modifier, opacity, paint.colorFilter,
+                                tileWidthPx = tileSize.first, tileHeightPx = tileSize.second,
+                            )
+                            return@forEach
+                        }
+                    }
                     val paint = esDeStaticImagePaint(element, width, height, area, bitmap.width.toFloat() to bitmap.height.toFloat())
                     val painter = remember(bitmap, paint.filterQuality) { BitmapPainter(bitmap, filterQuality = paint.filterQuality) }
                     Image(
