@@ -3541,46 +3541,40 @@ private fun EngineCompatibilityDialog(
     val preparation = target
     if (preparation != null) {
         val (platformToPrepare, path) = preparation
-        AlertDialog(
-            onDismissRequest = { if (!starting) target = null },
-            title = { Text("Add $platformToPrepare support?") },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text("The engine plugin adds runtime files to the game folder.")
-                    if (path.isNotBlank()) Text(path)
-                    if (starting) LoadingStatus("Starting preparation…")
-                    failure?.let {
-                        AnswerMessage(it)
-                        TextButton(onClick = {
-                            onClose()
-                            onActivity()
-                        }) { Text("View Activity") }
-                    }
+        PythiaConfirmationDialog(
+            question = "Add $platformToPrepare support?",
+            action = "Add support",
+            detail = buildString {
+                append("The engine plugin adds runtime files to the game folder.")
+                if (path.isNotBlank()) append('\n').append(path)
+            },
+            busy = starting,
+            onCancel = { target = null },
+            feedback = {
+                if (starting) LoadingStatus("Starting preparation…")
+                failure?.let {
+                    AnswerMessage(it)
+                    TextButton(onClick = {
+                        onClose()
+                        onActivity()
+                    }) { Text("View Activity") }
                 }
             },
-            confirmButton = {
-                TextButton(enabled = !starting, onClick = prepare@{
-                    if (starting) return@prepare
-                    starting = true
-                    failure = null
-                    scope.launch {
-                        try {
-                            val response = connection.call {
-                                enablePlatform(gameId, platformToPrepare, expectedPath = path)
-                            }
-                            if (response is Answer.Ok) {
-                                onClose()
-                                onActivity()
-                            } else failure = response
-                        } finally { starting = false }
-                    }
-                }) { Text("Add support") }
-            },
-            dismissButton = {
-                TextButton(enabled = !starting, onClick = { target = null }) { Text("Cancel") }
+            onConfirm = prepare@{
+                if (starting) return@prepare
+                starting = true
+                failure = null
+                scope.launch {
+                    try {
+                        val response = connection.call {
+                            enablePlatform(gameId, platformToPrepare, expectedPath = path)
+                        }
+                        if (response is Answer.Ok) {
+                            onClose()
+                            onActivity()
+                        } else failure = response
+                    } finally { starting = false }
+                }
             },
         )
         return
