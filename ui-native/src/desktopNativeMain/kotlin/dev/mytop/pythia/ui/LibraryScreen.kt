@@ -1832,6 +1832,12 @@ internal fun LibraryScreen(
                 }
             },
             quickMenu = { startSection, requestId, dismiss ->
+                if (keyboardSmoke != null && selected != null) {
+                    LaunchedEffect(selected) {
+                        uiLog("ui: opened Quick Menu over game detail id=$selected")
+                        keyboardSmoke.report(GamingSmokeStep.DETAIL_QUICK_MENU)
+                    }
+                }
                 val jobs = rememberPythiaJobs(connection)
                 PythiaQuickMenu(
                     onDismiss = dismiss,
