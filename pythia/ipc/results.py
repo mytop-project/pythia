@@ -241,6 +241,10 @@ class GetGamingThemeCatalogResult(TypedDict):
     themes: list[GamingThemeCatalogEntry]
 
 
+class GetGamingThemePreviewResult(TypedDict):
+    path: str
+
+
 class InstallGamingThemeResult(TypedDict):
     path: str
 

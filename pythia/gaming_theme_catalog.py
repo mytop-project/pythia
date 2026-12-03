@@ -15,6 +15,7 @@ from pythia.util.desktop_open import desktop_process_environment
 
 _INDEX_ROOT = "https://gitlab.com/es-de/themes/themes-list/-/raw/master/"
 _MAX_INDEX_BYTES = 4 * 1024 * 1024
+_MAX_PREVIEW_BYTES = 4 * 1024 * 1024
 _INDEX_MAX_AGE = 7 * 24 * 60 * 60
 
 
@@ -58,7 +59,7 @@ def _desktop_entries(data: bytes) -> list:
     return document["themes"]
 
 
-def _save_index(cache: Path, data: bytes) -> None:
+def _save_cache_file(cache: Path, data: bytes) -> None:
     cache.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(dir=cache.parent, delete=False) as output:
         pending = Path(output.name)
@@ -90,7 +91,7 @@ def _read_index(cache: Path | None) -> list:
         raise
     if cache is not None:
         try:
-            _save_index(cache, data)
+            _save_cache_file(cache, data)
         except OSError:
             pass  # A read-only cache should not hide the fetched catalog.
     return entries
@@ -118,6 +119,35 @@ def read(destination: Path | None = None, cache: Path | None = None) -> list[Gam
             "installed_path": str(theme) if theme is not None and _installed(theme) else None,
         })
     return list(entries.values())
+
+
+def preview(theme_id: str, cache: Path) -> Path | None:
+    """Cache a catalog screenshot locally and return its path for the native image loader."""
+    entry = next((entry for entry in read(cache=cache) if entry["id"] == theme_id), None)
+    if entry is None or not entry["preview_url"]:
+        return None
+    url = entry["preview_url"]
+    key = hashlib.sha256(url.encode()).hexdigest()
+    directory = cache.parent / "gaming-theme-previews"
+    for extension in ("png", "jpg", "webp"):
+        cached = directory / f"{key}.{extension}"
+        if cached.is_file():
+            return cached
+    with urlopen(url, timeout=15) as response:
+        data = response.read(_MAX_PREVIEW_BYTES + 1)
+    if len(data) > _MAX_PREVIEW_BYTES:
+        return None
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        extension = "png"
+    elif data.startswith(b"\xff\xd8\xff"):
+        extension = "jpg"
+    elif data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+        extension = "webp"
+    else:
+        return None
+    path = directory / f"{key}.{extension}"
+    _save_cache_file(path, data)
+    return path
 
 
 def install(theme_id: str, destination: Path, cache: Path | None = None) -> Path:

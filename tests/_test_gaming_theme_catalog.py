@@ -94,3 +94,19 @@ class ThemeCatalogTest(TestCase):
             os.utime(cache, (0, 0))
             self.assertEqual(gaming_theme_catalog.read(cache=cache)[0]["id"], "example")
             request.assert_called_once()
+
+
+    def test_theme_preview_is_cached_and_returned_as_a_local_image(self):
+        entry = {"id": "example", "preview_url": "https://example.org/example.jpg"}
+        image = bytes.fromhex("ffd8ff") + b"fixture"
+        with (
+            mock.patch.object(gaming_theme_catalog, "read", return_value=[entry]),
+            mock.patch.object(gaming_theme_catalog, "urlopen", return_value=io.BytesIO(image)) as request,
+        ):
+            result = self.backend.get_gaming_theme_preview("example")
+            self.assertEqual(result["status"], "ok", result)
+            path = Path(result["path"])
+            self.assertEqual((path.suffix, path.read_bytes()), (".jpg", image))
+            self.assertEqual(self.backend.get_gaming_theme_preview("example"), result)
+            self.assertEqual(self.backend.get_gaming_theme_preview("missing")["status"], "unavailable")
+            request.assert_called_once_with(entry["preview_url"], timeout=15)

@@ -2624,6 +2624,22 @@ class Backend:
     @method("string", returns="answer")
     @_guarded
     @_off_the_main_thread
+    @ipc_results.returns(ipc_results.GetGamingThemePreviewResult)
+    def get_gaming_theme_preview(self, theme_id: str):
+        """Return a local screenshot from the theme catalog when one is available."""
+        from pythia import gaming_theme_catalog, settings
+
+        try:
+            path = gaming_theme_catalog.preview(theme_id, Path(settings.CACHE_DIR) / "gaming-theme-index.json")
+        except (OSError, ValueError):
+            path = None
+        if path is None:
+            return {"status": "unavailable", "message": "No preview is available for this theme."}
+        return {"status": "ok", "path": str(path)}
+
+    @method("string", returns="answer")
+    @_guarded
+    @_off_the_main_thread
     @ipc_results.returns(ipc_results.InstallGamingThemeResult)
     def install_gaming_theme(self, theme_id: str):
         """Install a community theme by catalog ID and return its local theme.xml."""

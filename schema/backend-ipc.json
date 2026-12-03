@@ -664,6 +664,13 @@
         }
       }
     },
+    "GetGamingThemePreviewResult": {
+      "fields": {
+        "path": {
+          "type": "string"
+        }
+      }
+    },
     "GetRunningGamesResult": {
       "fields": {
         "games": {
@@ -1433,6 +1440,18 @@
       "returns": "answer",
       "async": true,
       "result": "GetGamingThemeCatalogResult"
+    },
+    {
+      "name": "get_gaming_theme_preview",
+      "params": [
+        {
+          "name": "theme_id",
+          "type": "string"
+        }
+      ],
+      "returns": "answer",
+      "async": true,
+      "result": "GetGamingThemePreviewResult"
     },
     {
       "name": "get_handheld_games",
