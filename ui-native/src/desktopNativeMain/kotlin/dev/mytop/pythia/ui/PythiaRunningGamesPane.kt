@@ -88,7 +88,11 @@ internal fun PythiaRunningGamesPane(
             }
             GamingRunningAppRow(
                 title = game?.title ?: "Game missing from library",
-                subtitle = if (quittable) "Running" else "Quit from the game or its launcher",
+                subtitle = when {
+                    !snapshot.current -> "Running status unavailable"
+                    quittable -> "Running"
+                    else -> "Quit from the game or its launcher"
+                },
                 leading = {
                     val artwork = Modifier.padding(start = 12.dp).size(36.dp)
                     if (game != null && "cover" in game.art) GameCover(connection, gameId, thumbnail = true, imageModifier = artwork)
@@ -99,7 +103,7 @@ internal fun PythiaRunningGamesPane(
                         uiLog("ui: Quick Menu focused running game id=$gameId")
                     }
                 },
-                onOpen = if (game == null) null else ({ onOpen(game) }),
+                onOpen = if (game == null || !snapshot.current) null else ({ onOpen(game) }),
                 openLabel = "Open running-game controls",
                 closeLabel = if (actions.stopping == gameId) "Closing…" else "Quit",
                 closeEnabled = snapshot.current && actions.stopping == null,
