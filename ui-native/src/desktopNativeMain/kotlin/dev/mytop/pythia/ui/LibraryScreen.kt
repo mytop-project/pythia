@@ -317,6 +317,7 @@ internal fun LibraryScreen(
     val selected = gamingNav.detailId
     // A queued shortcut belongs to this connection. Reconnecting must not replay Play.
     var pendingPlayId by remember(connection, connected) { mutableStateOf<String?>(null) }
+    var pendingOptionsId by remember(connection, connected) { mutableStateOf<String?>(null) }
     var detailOrigin by remember { mutableStateOf<Rect?>(null) }
     var leavingDetail by remember { mutableStateOf(false) }
     val keyboardSmoke = gamingSmoke?.takeIf { it.keyboard }
@@ -325,6 +326,7 @@ internal fun LibraryScreen(
     fun closeGame() {
         if (keyboardSmoke != null) keyboardReturnTarget = gamingNav.detailId
         pendingPlayId = null
+        pendingOptionsId = null
         leavingDetail = false
         detailOrigin = null
         gamingNav.back()
@@ -333,6 +335,7 @@ internal fun LibraryScreen(
     fun requestDetailBack() {
         if (leavingDetail) return
         pendingPlayId = null
+        pendingOptionsId = null
         if (detailOrigin == null) closeGame() else leavingDetail = true
     }
     var query by remember { mutableStateOf(TextFieldValue()) }
@@ -445,8 +448,9 @@ internal fun LibraryScreen(
             keyboardSmoke?.report(GamingSmokeStep.GAME_FOCUS)
         }
     }
-    fun openLibraryGame(id: String, origin: Rect?, playNow: Boolean) {
+    fun openLibraryGame(id: String, origin: Rect?, playNow: Boolean, openOptions: Boolean = false) {
         pendingPlayId = id.takeIf { playNow }
+        pendingOptionsId = id.takeIf { openOptions }
         detailOrigin = origin
         leavingDetail = false
         returnFocus = id
@@ -1032,7 +1036,10 @@ internal fun LibraryScreen(
                         ))
                     else -> buildList {
                         if (showingDetail) addAll(detailHints.filter { it.first != GamepadAction.B })
-                        if (selected == null && focusedCard != null) add(GamepadAction.A to "Open")
+                        if (selected == null && focusedCard != null) {
+                            add(GamepadAction.A to "Open")
+                            add(GamepadAction.L2 to "Game options")
+                        }
                         if (selected == null && focusedCard?.canPlayFromLibrary(runningIds) == true) add(GamepadAction.X to "Play now")
                         if (page == "Library" && selected == null) {
                             add(GamepadAction.Y to "Search")
@@ -1049,6 +1056,7 @@ internal fun LibraryScreen(
                         action,
                         onOpen = { openLibraryGame(card.id, origin, playNow = false) },
                         onPlay = if (card.canPlayFromLibrary(runningIds)) ({ openLibraryGame(card.id, origin, playNow = true) }) else null,
+                        onOptions = { openLibraryGame(card.id, origin, playNow = false, openOptions = true) },
                     )
                 }
                 val pressHint: (GamepadAction) -> Unit = pressHint@{ action ->
@@ -1067,7 +1075,7 @@ internal fun LibraryScreen(
                             openLibrarySearch()
                         } else if (focusedCard != null && libraryTheme != null) {
                             themedGameAction(action, focusedCard)
-                        } else if (action == GamepadAction.X) {
+                        } else if (action == GamepadAction.X || action == GamepadAction.L2) {
                             activateFocusedCard(action)
                         }
                         GamepadAction.SELECT -> openLibraryOptions()
@@ -1217,6 +1225,8 @@ internal fun LibraryScreen(
                                             playOnOpen = pendingPlayId == gameId && !leavingDetail,
                                             playOnOpenOrigin = detailOrigin,
                                             onPlayOnOpenHandled = { pendingPlayId = null },
+                                            optionsOnOpen = pendingOptionsId == gameId && !leavingDetail,
+                                            onOptionsOnOpenHandled = { pendingOptionsId = null },
                                             launchFeedback = launchFeedback,
                                             onBack = ::requestDetailBack, backLabel = if (gamingNav.section == GamingSection.HOME && !hasHomeGroup()) "Back to Home" else "Back to library", onRemoved = {
                                             returnFocus = null
@@ -1571,6 +1581,9 @@ internal fun LibraryScreen(
                                                         namesUnderImages = namesUnderImages,
                                                         restoreFocus = returnFocus == game.id,
                                                         restored = { acknowledgeLibraryFocus(game.id) },
+                                                        openOptions = { origin ->
+                                                            openLibraryGame(game.id, origin, playNow = false, openOptions = true)
+                                                        },
                                                         onFocus = { focused, coordinates ->
                                                             if (focused) {
                                                                 focusedLibraryGame = game.id
@@ -1746,6 +1759,7 @@ internal fun LibraryScreen(
             ) { destination ->
                 if (hasHomeGroup()) systemFilter = emptySet()
                 pendingPlayId = null
+                pendingOptionsId = null
                 if (destination != "Library" || selected == null) returnFocus = null
                 when (destination) {
                     "Home" -> {
@@ -2067,6 +2081,7 @@ private fun LibraryCapsule(
     restoreFocus: Boolean,
     restored: () -> Unit,
     onFocus: (Boolean, LayoutCoordinates?) -> Unit,
+    openOptions: (Rect?) -> Unit,
     open: (Rect?, Boolean) -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -2088,6 +2103,7 @@ private fun LibraryCapsule(
         selected = focused,
         width = width,
         onOpen = { origin -> open(origin, false) },
+        onOptions = openOptions,
         onPlay = if (canPlay) {
             { origin -> open(origin, true) }
         } else null,
@@ -2241,6 +2257,8 @@ private fun GamePage(
     playOnOpen: Boolean,
     playOnOpenOrigin: Rect?,
     onPlayOnOpenHandled: () -> Unit,
+    optionsOnOpen: Boolean,
+    onOptionsOnOpenHandled: () -> Unit,
     launchFeedback: GamingLaunchFeedbackState<GamingLaunchPresentation>,
     backLabel: String,
     onBack: () -> Unit,
@@ -2706,6 +2724,11 @@ private fun GamePage(
         if (busy || detail !is TypedAnswer.Ok) return
         returnToOptionsButton = fromButton
         if (alreadyRunning) runningControlsOpen = true else gameOptionsOpen = true
+    }
+    LaunchedEffect(optionsOnOpen, refreshingControls, detail, busy) {
+        if (!optionsOnOpen || refreshingControls || detail == null || busy) return@LaunchedEffect
+        onOptionsOnOpenHandled()
+        openGameOptions(fromButton = true)
     }
     val pageActions = (detail as? TypedAnswer.Ok)?.value?.fields?.let { game ->
         GamingPageActions(

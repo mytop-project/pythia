@@ -37,11 +37,13 @@ internal fun PythiaGameCapsule(
     nameUnder: Boolean = false,
     thumbnail: Boolean = false,
     onPlay: ((Rect?) -> Unit)? = null,
+    onOptions: ((Rect?) -> Unit)? = null,
 ) {
     var coordinates by remember(game.id) { mutableStateOf<LayoutCoordinates?>(null) }
     val open = {
         onOpen(coordinates.visibleBoundsInRoot())
     }
+    val options = onOptions?.let { action -> { action(coordinates.visibleBoundsInRoot()) } }
     val cover = "cover".takeIf { it in game.art }
     val landscape = "background".takeIf { hero && it in game.art }
     val banner = "banner".takeIf { hero && it in game.art }
@@ -58,12 +60,13 @@ internal fun PythiaGameCapsule(
         ring = selected,
         width = width,
         onTap = open,
-        onLongPress = open,
+        onLongPress = options ?: open,
         modifier = modifier.onGloballyPositioned { coordinates = it }.onPad { press ->
             handleGamingLibraryEntryAction(
                 press.action,
                 onOpen = open,
                 onPlay = onPlay?.let { play -> { play(coordinates.visibleBoundsInRoot()) } },
+                onOptions = options,
             )
         }.semantics {
             onClick {
