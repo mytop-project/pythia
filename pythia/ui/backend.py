@@ -2229,11 +2229,11 @@ class Backend:
             self.refresh_games()
         return result
 
-    @method("string", returns="answer")
+    @method("string", "string", returns="answer")
     @_guarded
     @_off_the_main_thread
     @ipc_results.returns(ipc_results.PlayGameResult)
-    def play_game(self, game_id: str):
+    def play_game(self, game_id: str, expected_action: str = ""):
         """Starts the game through its store, Pythia's runner, or the folder's own program."""
         with self._lock:
             if game_id in self._launching_games:
@@ -2248,15 +2248,15 @@ class Backend:
         try:
             if running.TRACKER.is_running(game_id):
                 return {"status": "error", "message": _GAME_ALREADY_RUNNING}
-            return self._play_game(game_id)
+            return self._play_game(game_id, expected_action)
         finally:
             with self._lock:
                 self._launching_games.remove(game_id)
 
-    def _play_game(self, game_id: str) -> dict:
+    def _play_game(self, game_id: str, expected_action: str) -> dict:
         from pythia import play
 
-        result = play.play(game_id, self._entries_of(game_id))
+        result = play.play(game_id, self._entries_of(game_id), expected_action)
         if result.get("status") == "ok" and result.get("url"):
             starts_steam = result.get("via") == "steam" and not result.get("install")
             url = result["url"]

@@ -258,9 +258,12 @@ def check_launch(client: Client, game_id: str) -> None:
     assert detail_before["status"] == "ok", detail_before
     ready = client.call("get_play_state", [game_id])
     assert ready["status"] == "ok" and ready["primary"]["enabled"], ready
+    stale_install = client.call("play_game", [game_id, "install"])
+    assert stale_install["status"] == "error" and stale_install["code"] == "game_action_changed", stale_install
+    assert not client.call("get_running_games")["games"], stale_install
 
     try:
-        launched = client.call("play_game", [game_id])
+        launched = client.call("play_game", [game_id, "play"])
         assert launched["status"] == "ok" and launched["via"] == "folder", launched
         assert not (problems := answer_problems(launched, PlayGameResult)), problems
         running = client.call("get_running_games")
@@ -560,13 +563,15 @@ def check_steam_install(client: Client) -> None:
         "versions": [],
     })
     assert client.call("reload_games")["status"] == "ok"
+    stale_play = client.call("play_game", [game_id, "play"])
+    assert stale_play["status"] == "error" and stale_play["code"] == "game_action_changed", stale_play
     # Installation neither enters the start guard nor creates a running record.
     for _ in range(2):
         state = client.call("get_play_state", [game_id])
         assert state["status"] == "ok", state
         primary = state["primary"]
         assert primary["action"] == "install" and primary["enabled"] and not primary.get("starting"), primary
-        install = client.call("play_game", [game_id])
+        install = client.call("play_game", [game_id, "install"])
         assert install["status"] == "ok" and install["install"] is True and install["via"] == "steam", install
         assert not (problems := answer_problems(install, PlayGameResult)), problems
         running = client.call("get_running_games")

@@ -2847,7 +2847,7 @@ private fun GamePage(
         scope.launch {
             try {
                 val afterEvent = connection.events.value.firstOrNull()?.number ?: 0L
-                val launch = gameLauncher.launch(id)
+                val launch = gameLauncher.launch(PythiaLaunchRequest(id, primary.action))
                 val launched = launch.asAnswer()
                 val launchResult = (launch as? TypedAnswer.Ok)?.value
                 val installing = launchResult?.install == true

@@ -132,7 +132,8 @@ class PythiaConnection(
 
     suspend fun launchChoices(id: String) = read { getLaunchChoices(id) }
 
-    suspend fun launchGame(id: String) = read { playGame(id) }.validatedLaunch()
+    suspend fun launchGame(id: String, expectedAction: String) =
+        read { playGame(id, expectedAction) }.validatedLaunch()
 
     suspend fun gamingThemeCatalog() = read { getGamingThemeCatalog() }
 

@@ -2019,6 +2019,11 @@
         {
           "name": "game_id",
           "type": "string"
+        },
+        {
+          "name": "expected_action",
+          "type": "string",
+          "optional": true
         }
       ],
       "returns": "answer",
