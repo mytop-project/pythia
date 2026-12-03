@@ -234,6 +234,7 @@ class GamingThemeCatalogEntry(TypedDict):
     author: str
     deprecated: bool
     preview_url: str
+    installed_path: str | None
 
 
 class GetGamingThemeCatalogResult(TypedDict):

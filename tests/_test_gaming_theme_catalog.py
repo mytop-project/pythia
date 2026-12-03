@@ -33,6 +33,7 @@ class ThemeCatalogTest(TestCase):
             "author": "Theme author",
             "deprecated": True,
             "preview_url": gaming_theme_catalog._INDEX_ROOT + "screens/first%20preview.png",
+            "installed_path": None,
         }])
 
     def test_a_failed_catalog_read_is_retryable(self):
@@ -52,7 +53,7 @@ class ThemeCatalogTest(TestCase):
 
         with (
             TemporaryDirectory() as directory,
-            mock.patch.object(gaming_theme_catalog, "read", return_value=[entry]),
+            mock.patch.object(gaming_theme_catalog, "read", return_value=[entry]) as read,
             mock.patch.object(gaming_theme_catalog.subprocess, "run", side_effect=clone) as run,
         ):
             target = Path(directory)
@@ -61,6 +62,7 @@ class ThemeCatalogTest(TestCase):
             self.assertEqual(gaming_theme_catalog.install("example", target), theme)
             self.assertEqual(list(target.iterdir()), [theme.parent])
             run.assert_called_once()
+            read.assert_called_once()
 
     def test_invalid_download_leaves_no_installed_theme(self):
         entry = {"id": "example", "url": "https://example.org/theme.git"}

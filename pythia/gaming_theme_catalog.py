@@ -10,6 +10,7 @@ from urllib.parse import quote, urlsplit
 from urllib.request import urlopen
 
 from pythia.ipc.results import GamingThemeCatalogEntry
+from pythia.util.desktop_open import desktop_process_environment
 
 _INDEX_ROOT = "https://gitlab.com/es-de/themes/themes-list/-/raw/master/"
 _MAX_INDEX_BYTES = 4 * 1024 * 1024
@@ -38,7 +39,15 @@ def _preview_url(screenshots: object) -> str:
     return ""
 
 
-def read() -> list[GamingThemeCatalogEntry]:
+def _theme_file(destination: Path, theme_id: str) -> Path:
+    return destination / hashlib.sha256(theme_id.encode()).hexdigest() / "theme.xml"
+
+
+def _installed(theme: Path) -> bool:
+    return not theme.parent.is_symlink() and theme.is_file() and not theme.is_symlink()
+
+
+def read(destination: Path | None = None) -> list[GamingThemeCatalogEntry]:
     with urlopen(_INDEX_ROOT + "themes.json", timeout=15) as response:
         data = response.read(_MAX_INDEX_BYTES + 1)
     if len(data) > _MAX_INDEX_BYTES:
@@ -56,6 +65,7 @@ def read() -> list[GamingThemeCatalogEntry]:
         if not isinstance(url, str) or not _https(url):
             continue
         author = item.get("author")
+        theme = _theme_file(destination, key) if destination is not None else None
         entries.setdefault(key, {
             "id": key,
             "name": name,
@@ -63,26 +73,29 @@ def read() -> list[GamingThemeCatalogEntry]:
             "author": author if isinstance(author, str) else "",
             "deprecated": item.get("deprecated") is True,
             "preview_url": _preview_url(item.get("screenshots")),
+            "installed_path": str(theme) if theme is not None and _installed(theme) else None,
         })
     return list(entries.values())
 
 
 def install(theme_id: str, destination: Path) -> Path:
     """Install a catalog entry in a private directory, publishing it only when complete."""
+    theme = _theme_file(destination, theme_id)
+    if _installed(theme):
+        return theme
+    target = theme.parent
+    if target.exists() or target.is_symlink():
+        raise ValueError("The theme destination already exists.")
     entry = next((entry for entry in read() if entry["id"] == theme_id), None)
     if entry is None:
         raise ValueError("This theme is no longer in the catalog.")
-    name = hashlib.sha256(theme_id.encode()).hexdigest()
-    target = destination / name
-    if target.exists() or target.is_symlink():
-        theme = target / "theme.xml"
-        if not target.is_symlink() and theme.is_file() and not theme.is_symlink():
-            return theme
-        raise ValueError("The theme destination already exists.")
     destination.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".install-", dir=destination) as staging:
         checkout = Path(staging) / "theme"
-        environment = dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+        environment = dict(
+            desktop_process_environment(), GIT_TERMINAL_PROMPT="0",
+            GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+        )
         try:
             subprocess.run(
                 ["git", "-c", "protocol.allow=never", "-c", "protocol.https.allow=always",
@@ -95,4 +108,4 @@ def install(theme_id: str, destination: Path) -> Path:
         if not (checkout / "theme.xml").is_file() or any(path.is_symlink() for path in checkout.rglob("*")):
             raise ValueError("The download does not contain a supported ES-DE theme.")
         checkout.rename(target)
-    return target / "theme.xml"
+    return theme

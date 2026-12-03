@@ -493,6 +493,14 @@
         "id": {
           "type": "string"
         },
+        "installed_path": {
+          "type": {
+            "oneOf": [
+              "string",
+              "null"
+            ]
+          }
+        },
         "name": {
           "type": "string"
         },

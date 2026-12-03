@@ -2610,10 +2610,10 @@ class Backend:
     @ipc_results.returns(ipc_results.GetGamingThemeCatalogResult)
     def get_gaming_theme_catalog(self):
         """Return ES-DE's desktop theme catalog for the shared Gaming Mode browser."""
-        from pythia import gaming_theme_catalog
+        from pythia import gaming_theme_catalog, settings
 
         try:
-            themes = gaming_theme_catalog.read()
+            themes = gaming_theme_catalog.read(Path(settings.DATA_DIR) / "gaming-themes")
         except (OSError, ValueError) as ex:
             logger.warning("Could not read the community theme catalog: %s", ex)
             return {"status": "error", "message": "Could not load the theme catalog. Check your connection and try again."}
