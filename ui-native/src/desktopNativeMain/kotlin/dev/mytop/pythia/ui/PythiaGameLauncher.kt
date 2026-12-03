@@ -11,6 +11,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 
 internal class PythiaGameLauncher(private val connection: PythiaConnection) : GameLauncher<String, Answer> {
     override suspend fun launch(game: String): Answer = connection.call { playGame(game) }
@@ -47,6 +49,9 @@ internal fun probeLaunch(gameId: String, steam: Boolean = false): Int = runBlock
             check(!gameRunning()) { "Game $gameId was already running before the probe." }
             val answer = PythiaGameLauncher(connection).launch(gameId)
             check(answer is Answer.Ok) { "Pythia refused the launch: $answer" }
+            check((answer.fields["install"] as? JsonPrimitive)?.booleanOrNull != true) {
+                "Pythia requested installation instead of launching game $gameId."
+            }
             if (appId != null) {
                 check(answer.fields["via"]?.text() == "steam" &&
                     answer.fields["url"]?.text() == "steam://rungameid/$appId"

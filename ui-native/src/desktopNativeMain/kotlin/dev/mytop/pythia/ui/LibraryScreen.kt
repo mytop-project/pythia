@@ -2598,9 +2598,9 @@ private fun GamePage(
             try {
                 val launched = gameLauncher.launch(id)
                 val launchFields = (launched as? Answer.Ok)?.fields
+                val installing = (launchFields?.get("install") as? JsonPrimitive)?.booleanOrNull == true
                 val feedback = when {
-                    (launchFields?.get("install") as? JsonPrimitive)?.booleanOrNull == true ->
-                        "Installation requested in the store launcher."
+                    installing -> "Installation requested in the store launcher."
                     launchFields?.get("via")?.text() == "steam" -> "Launch requested in Steam."
                     else -> "Launch requested."
                 }
@@ -2610,7 +2610,7 @@ private fun GamePage(
                     else -> gameActionResult = launched to feedback
                 }
                 if (launched is Answer.Ok) {
-                    if (feedbackAttempt != null) {
+                    if (feedbackAttempt != null && !installing) {
                         pendingLaunch = PendingGameLaunch(launched, feedbackAttempt)
                         // Steam may be starting its client or preparing the game before it reports an active app.
                         launchStatusChecks = if (launchFields?.get("via")?.text() == "steam") 30 else 5
