@@ -66,18 +66,19 @@ internal actual fun PythiaController(onLabelsChanged: (Map<GamepadAction, String
         )
         val layerShortcuts = bindings.values.toSet() + triggerBindings.values
         val settle = KeySettle<ControllerKeyEdge>(
-            deliver = { edge ->
+            deliver = deliver@{ edge ->
                 val focused = SDL_GetKeyboardFocus()?.let { SDL_GetWindowID(it) }
-                focused == edge.window && pushControllerKeyEdge(edge.window, edge.scancode, edge.down, edge.repeat)
+                if (focused != edge.window) return@deliver false
+                val sent = pushControllerKeyEdge(edge.window, edge.scancode, edge.down, edge.repeat)
+                if (sent && edge.tap) pushControllerKeyEdge(edge.window, edge.scancode, down = false)
+                sent
             },
             // SDL only confirms dispatch, so give any fresh shortcut that can change the page a frame to settle.
             opens = { it.down && !it.repeat && it.scancode in layerShortcuts },
             nextFrame = { resume -> launch { withFrameNanos {}; resume() } },
         )
         fun tap(window: UInt, scancode: UInt) {
-            if (settle.dispatch(ControllerKeyEdge(window, scancode, down = true))) {
-                settle.dispatch(ControllerKeyEdge(window, scancode, down = false))
-            }
+            settle.dispatch(ControllerKeyEdge(window, scancode, down = true, tap = true))
         }
         var discoveryTick = 0
         var previousWindow = 0u
@@ -253,7 +254,11 @@ private fun sampleDirections(pad: OpenPad, window: UInt, acceptsInput: Boolean):
 }
 
 @OptIn(ExperimentalForeignApi::class)
-private fun routeDirections(window: UInt, held: Set<UInt>, keys: MutableMap<UInt, Long>, now: Long,
+private fun routeDirections(
+    window: UInt,
+    held: Set<UInt>,
+    keys: MutableMap<UInt, Long>,
+    now: Long,
     dispatch: (ControllerKeyEdge) -> Boolean,
 ) {
     val iterator = keys.iterator()
@@ -305,6 +310,7 @@ private data class ControllerKeyEdge(
     val scancode: UInt,
     val down: Boolean,
     val repeat: Boolean = false,
+    val tap: Boolean = false,
 )
 
 @OptIn(ExperimentalForeignApi::class)
