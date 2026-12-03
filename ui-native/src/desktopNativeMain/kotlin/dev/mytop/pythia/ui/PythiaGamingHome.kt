@@ -45,6 +45,7 @@ import dev.droidtop.shell.gamepad.pc.HomeTabKind
 import dev.droidtop.shell.gamepad.pc.HOME_NEWS_CAP
 import dev.droidtop.shell.gamepad.pc.capHomeNews
 import dev.droidtop.shell.gamepad.pc.orderHomeNews
+import dev.droidtop.shell.gamepad.pc.HomeColumn
 import dev.droidtop.shell.gamepad.pc.recentHomeAdditions
 import dev.droidtop.shell.gamepad.pc.homeActivityTabs
 import dev.droidtop.shell.gamepad.keepInView
@@ -176,7 +177,7 @@ internal fun PythiaGamingHome(
     }
     LaunchedEffect(stripPending, shown.isEmpty()) {
         if (stripPending) {
-            val index = if (shown.isEmpty()) 0 else 1
+            val index = HomeColumn.strip(shown.size)
             if (column.layoutInfo.visibleItemsInfo.none { it.key == "home-strip" }) column.scrollToItem(index)
             val focused = requestFocusWhenAttached(stripFocus, "Home activity")
             stripPending = false
@@ -243,7 +244,7 @@ internal fun PythiaGamingHome(
     val restoreTarget = restoreRow?.games?.getOrNull(restoreItem)?.id
     LaunchedEffect(restoreRow?.id, restoreShelf, restoreItem) {
         if (restoreRow == null || restoreItem < 0) return@LaunchedEffect
-        if (column.layoutInfo.visibleItemsInfo.none { it.key == restoreRow.id }) column.scrollToItem(restoreShelf + if (restoreShelf > 0) 1 else 0)
+        if (column.layoutInfo.visibleItemsInfo.none { it.key == restoreRow.id }) column.scrollToItem(HomeColumn.shelf(home = true, shelf = restoreShelf))
         val rowState = shelfState.row(restoreRow.id)
         if (rowState.layoutInfo.visibleItemsInfo.none { it.key == restoreTarget }) rowState.scrollToItem(restoreItem)
     }
@@ -256,7 +257,7 @@ internal fun PythiaGamingHome(
             pendingMove = null
             return@LaunchedEffect
         }
-        if (column.layoutInfo.visibleItemsInfo.none { it.key == row.id }) column.scrollToItem(shelfIndex + if (shelfIndex > 0) 1 else 0)
+        if (column.layoutInfo.visibleItemsInfo.none { it.key == row.id }) column.scrollToItem(HomeColumn.shelf(home = true, shelf = shelfIndex))
         val rowState = shelfState.row(row.id)
         if (rowState.layoutInfo.visibleItemsInfo.none { it.key == target.second }) rowState.scrollToItem(item)
     }
