@@ -1314,6 +1314,15 @@ internal fun LibraryScreen(
                                         },
                                     )
                                     val displayOptionsEnabled = startupConfigRead && !savingDisplayPreference
+                                    val refreshLabel = when {
+                                        s.refreshingGames -> "Refreshing…"
+                                        s.games is TypedAnswer.Other -> "Retry loading games"
+                                        s.gamesRefreshError != null -> "Retry refresh"
+                                        else -> "Refresh"
+                                    }
+                                    val refreshLibrary: () -> Unit = {
+                                        libraryScope.launch { libraryFeed.observeGames(rescan = true) }
+                                    }
                                     if (!themedGroupList) {
                                         GamingSearchField(
                                             value = query,
@@ -1350,16 +1359,11 @@ internal fun LibraryScreen(
                                             sortLabel = sort.label,
                                             displayOptions = displayOptions,
                                             displayOptionsEnabled = displayOptionsEnabled,
-                                            refreshLabel = when {
-                                                s.refreshingGames -> "Refreshing…"
-                                                s.games is TypedAnswer.Other -> "Retry loading games"
-                                                s.gamesRefreshError != null -> "Retry refresh"
-                                                else -> "Refresh"
-                                            },
+                                            refreshLabel = refreshLabel,
                                             refreshing = s.refreshingGames,
                                             onFilter = { filteringLibrary = true },
                                             onSort = { sortingLibrary = true },
-                                            onRefresh = { libraryScope.launch { libraryFeed.observeGames(rescan = true) } },
+                                            onRefresh = refreshLibrary,
                                             filterModifier = Modifier.focusRequester(filterFocus)
                                                 .onFocusChanged { filterFocused = it.isFocused },
                                             sortModifier = Modifier.focusRequester(sortFocus),
@@ -1476,6 +1480,13 @@ internal fun LibraryScreen(
                                                     displayOptions = displayOptions.takeIf { libraryTheme == null }.orEmpty(),
                                                     displayOptionsEnabled = displayOptionsEnabled,
                                                     displayPreferenceError = displayPreferenceError,
+                                                    refresh = ActionRow(
+                                                        refreshLabel,
+                                                        onSelect = if (s.refreshingGames) null else ({
+                                                            libraryOptionsOpen = false
+                                                            refreshLibrary()
+                                                        }),
+                                                    ),
                                                     smoke = keyboardSmoke != null,
                                                     onDismiss = { libraryOptionsOpen = false },
                                                     onFilter = { filteringLibrary = true },
@@ -2167,6 +2178,7 @@ private fun PythiaListOptions(
     displayOptions: List<GamingLibraryDisplayOption>,
     displayOptionsEnabled: Boolean,
     displayPreferenceError: Answer?,
+    refresh: ActionRow,
     smoke: Boolean,
     onDismiss: () -> Unit,
     onFilter: () -> Unit,
@@ -2203,6 +2215,7 @@ private fun PythiaListOptions(
                     onSelect = option.onSelect.takeIf { displayOptionsEnabled },
                 ))
             }
+            add(refresh)
             add(ActionRow("Close", onSelect = onDismiss))
         }
         val title = if (jumpMenu.pickingLetter) "Jump to letter" else "List options"
