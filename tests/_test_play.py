@@ -156,6 +156,23 @@ class PlayTest(TestCase):
             retried = Backend.play_game(backend, "g1")
             self.assertEqual((retried["status"], retried["via"]), ("ok", "steam"))
 
+    def test_runner_exit_refreshes_activity_after_delivering_stop(self):
+        backend = Backend.__new__(Backend)
+        events = mock.Mock()
+        backend.gameStarted.connect(events.started)
+        backend.gameStopped.connect(events.stopped)
+        backend.refresh_games = events.refresh
+        running_game = {"game_id": "g1", "via": "runner", "exit_code": 0}
+
+        backend._on_running_game("started", running_game)
+        backend._on_running_game("stopped", running_game)
+
+        self.assertEqual(events.mock_calls, [
+            mock.call.started(running_game),
+            mock.call.stopped(running_game),
+            mock.call.refresh(),
+        ])
+
     def test_second_launch_is_rejected_while_first_worker_is_handed_off(self):
         backend = Backend.__new__(Backend)
         backend._lock = Lock()

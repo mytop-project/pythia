@@ -4263,6 +4263,12 @@ class Backend:
             with self._lock:
                 self._steam_launch_until.pop(info["game_id"], None)
         (self.gameStarted if kind == "started" else self.gameStopped).emit(_jsonable(info))
+        if kind == "stopped" and info.get("via") == "runner":
+            # The separate runner process saved Activity before it exited.
+            try:
+                self.refresh_games()
+            except Exception:  # noqa: BLE001 -- an Activity read failure must not interrupt running-state updates
+                logger.exception("Could not refresh Activity after runner game %s stopped", info["game_id"])
 
     @method(returns="answer")
     @_guarded
