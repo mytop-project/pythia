@@ -207,7 +207,7 @@ jobs:
         if: contains(fromJSON('["unstable","testing","stable"]'), github.ref_name) || inputs.qt_free
         run: |
           chmod +x dist/standalone/pythia/native-ui/pythia-ui
-          LIBGL_ALWAYS_SOFTWARE=1 SDL_VIDEODRIVER=x11 xvfb-run -a dist/standalone/pythia/pythia --pythia-script packaging/check_qt_free.py
+          PYTHIA_REQUIRE_PACKAGED_THEMES=1 LIBGL_ALWAYS_SOFTWARE=1 SDL_VIDEODRIVER=x11 xvfb-run -a dist/standalone/pythia/pythia --pythia-script packaging/check_qt_free.py
       - name: deb and rpm
         run: |
           VERSION=$(python packaging/version.py --package)
@@ -222,7 +222,7 @@ jobs:
           test -f /usr/share/applications/net.pythia.Pythia.desktop
           HOME="$RUNNER_TEMP/home2" pythia --list-games
           if [ "$PYTHIA_QT_FREE" = 1 ]; then
-            LIBGL_ALWAYS_SOFTWARE=1 SDL_VIDEODRIVER=x11 xvfb-run -a pythia --pythia-script packaging/check_qt_free.py
+            PYTHIA_REQUIRE_PACKAGED_THEMES=1 LIBGL_ALWAYS_SOFTWARE=1 SDL_VIDEODRIVER=x11 xvfb-run -a pythia --pythia-script packaging/check_qt_free.py
           fi
       - name: Install the rpm on Fedora and run it
         run: |
