@@ -20,7 +20,9 @@ import dev.droidtop.shell.gamepad.theme.UiSound
 import dev.droidtop.shell.gamepad.theme.menuMoveSound
 import dev.droidtop.shell.gamepad.input.PadModality
 
-private val desktopQuickSections = listOf(QuickSection.APPS, QuickSection.SYSTEM, QuickSection.DOWNLOADS, QuickSection.PLUGINS)
+private val desktopQuickSections = QuickSection.entries.filter { section ->
+    section in setOf(QuickSection.APPS, QuickSection.SYSTEM, QuickSection.DOWNLOADS, QuickSection.PLUGINS)
+}
 
 @Composable
 internal fun PythiaQuickMenu(
