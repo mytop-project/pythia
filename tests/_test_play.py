@@ -331,6 +331,23 @@ REGISTRY = """"Registry"
 
 
 class SteamRunningTest(TestCase):
+    def test_observer_keeps_steam_running_across_one_empty_sample(self):
+        library = [{"game_id": "g1", "entries": [entry(ids=[("steam", "620")])]}]
+        tracker = running.Tracker()
+        observed = []
+        tracker.subscribe(lambda kind, _info: observed.append(kind))
+        steam = mock.Mock(side_effect=[{"620"}, set(), {"620"}, set(), set()])
+        observer = running_external.Observer(lambda: library, "me", tracker, steam=steam, process_list=list)
+
+        for _ in range(4):
+            observer.poll()
+            self.assertTrue(tracker.is_running("g1"))
+            self.assertEqual(observed, ["started"])
+
+        observer.poll()
+        self.assertFalse(tracker.is_running("g1"))
+        self.assertEqual(observed, ["started", "stopped"])
+
     def test_running_game_detection_matches_the_local_steam_launch_id(self):
         entries = [entry(system="other", ids=[("steam", "440")]), entry(ids=[("steam", "000620")])]
         library = [{"game_id": "g1", "entries": entries}]

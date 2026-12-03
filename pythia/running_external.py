@@ -300,16 +300,21 @@ class Observer:
     ) -> None:
         self._games, self._uuid, self._tracker = games, system_uuid, tracker
         self._steam, self._processes, self._interval = steam, process_list, interval
+        self._last_steam_sample: set[str] = set()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 
     def poll(self) -> None:
         try:
-            found = detect(self._games(), self._uuid, self._steam(), self._processes(), skip=self._tracker.is_tracked)
+            steam_sample = self._steam()
+            # A registry rewrite can briefly look empty. Require a second absent sample before publishing a stop.
+            steam_apps = steam_sample | self._last_steam_sample
+            found = detect(self._games(), self._uuid, steam_apps, self._processes(), skip=self._tracker.is_tracked)
         except Exception as ex:  # noqa: BLE001 -- keep the last snapshot when a read fails
             logger.warning("Could not read which games are running: %s", ex)
             return
         if not self._stop.is_set():
+            self._last_steam_sample = steam_sample
             self._tracker.set_external(found)
 
     def start(self) -> None:
