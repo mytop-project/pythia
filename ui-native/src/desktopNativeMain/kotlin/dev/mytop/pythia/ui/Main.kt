@@ -85,12 +85,12 @@ fun main(args: Array<String>) {
     }
     if (args.firstOrNull() == "--probe-launch") {
         val gameId = args.getOrNull(1)?.takeIf { it.isNotBlank() && !it.startsWith("-") }
-        val steam = args.size == 3 && args[2] == "--steam"
-        if (gameId == null || (args.size != 2 && !steam)) {
-            println("Usage: pythia-ui --probe-launch <game-id> [--steam]")
+        val option = args.getOrNull(2)
+        if (gameId == null || args.size > 3 || option !in setOf(null, "--steam", "--steam-until-exit")) {
+            println("Usage: pythia-ui --probe-launch <game-id> [--steam | --steam-until-exit]")
             exitProcess(2)
         }
-        exitProcess(probeLaunch(gameId, steam = steam))
+        exitProcess(probeLaunch(gameId, steam = option != null, waitForSteamExit = option == "--steam-until-exit"))
     }
     if ("--probe" in args) exitProcess(probe())
     if ("--watch" in args) exitProcess(watch())

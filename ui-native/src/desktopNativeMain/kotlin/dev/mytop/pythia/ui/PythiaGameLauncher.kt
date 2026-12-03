@@ -19,11 +19,16 @@ internal class PythiaGameLauncher(private val connection: PythiaConnection) : Ga
 }
 
 /** Checks the desktop launch adapter against a folder fixture or an explicitly requested Steam game. */
-internal fun probeLaunch(gameId: String, steam: Boolean = false): Int = runBlocking {
+internal fun probeLaunch(gameId: String, steam: Boolean, waitForSteamExit: Boolean): Int = runBlocking {
     val connection = PythiaConnection(this)
     try {
         val expectedLauncher = if (steam) "steam" else "folder"
-        val launchedAppId = withTimeout(if (steam) 90_000 else 30_000) {
+        val timeout = when {
+            waitForSteamExit -> 390_000L
+            steam -> 90_000L
+            else -> 30_000L
+        }
+        val launchedAppId = withTimeout(timeout) {
             connection.start()
             val ready = connection.state.first { it is PythiaState.Ready && it.games is TypedAnswer.Ok } as PythiaState.Ready
             val games = ready.games as? TypedAnswer.Ok
@@ -57,6 +62,10 @@ internal fun probeLaunch(gameId: String, steam: Boolean = false): Int = runBlock
                     answer.fields["url"]?.text() == "steam://rungameid/$appId"
                 ) { "The launch did not report a Steam play handoff for app $appId." }
                 withTimeout(60_000) { while (!gameRunning(requireSteam = true)) delay(500) }
+                if (waitForSteamExit) {
+                    println("probe-launch: Steam app $appId for game $gameId is running. Exit the game to finish the check.")
+                    withTimeout(300_000) { while (gameRunning(requireSteam = true)) delay(500) }
+                }
                 return@withTimeout appId
             }
             var failure: Throwable? = null
@@ -84,8 +93,11 @@ internal fun probeLaunch(gameId: String, steam: Boolean = false): Int = runBlock
             while (gameRunning()) delay(100)
             null
         }
-        if (launchedAppId != null) println("probe-launch: Steam app $launchedAppId for game $gameId is running")
-        else println("probe-launch: the desktop launch adapter started the fixture and read its running state")
+        when {
+            waitForSteamExit -> println("probe-launch: Steam app $launchedAppId for game $gameId exited")
+            launchedAppId != null -> println("probe-launch: Steam app $launchedAppId for game $gameId is running")
+            else -> println("probe-launch: the desktop launch adapter started the fixture and read its running state")
+        }
         0
     } finally {
         coroutineContext.cancelChildren()
