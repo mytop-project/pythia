@@ -379,6 +379,35 @@ class GameStopped(RunningGame):
     exit_code: int | None
 
 
+class _PlayPrimary(TypedDict):
+    action: Literal["play", "install", "update"]
+    enabled: bool
+
+
+class PlayPrimary(_PlayPrimary, total=False):
+    via: str | None
+    reason: str | None
+    appid: str
+    store: str
+    url: str
+    launch: dict[str, Any]
+    fix: str
+    choose: bool
+    folder: str
+    fallback_from_version: str
+    running: bool
+    starting: bool
+
+
+class _GetPlayStateResult(TypedDict):
+    primary: PlayPrimary
+
+
+class GetPlayStateResult(_GetPlayStateResult, total=False):
+    update: dict[str, Any]
+    store_url: str | None
+
+
 class _PlayGameResult(TypedDict):
     via: Literal["steam", "folder", "runner", "gog", "egs"]
 

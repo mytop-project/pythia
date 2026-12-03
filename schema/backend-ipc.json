@@ -671,6 +671,30 @@
         }
       }
     },
+    "GetPlayStateResult": {
+      "fields": {
+        "primary": {
+          "type": {
+            "object": "PlayPrimary"
+          }
+        },
+        "store_url": {
+          "type": {
+            "oneOf": [
+              "string",
+              "null"
+            ]
+          },
+          "optional": true
+        },
+        "update": {
+          "type": {
+            "map": "any"
+          },
+          "optional": true
+        }
+      }
+    },
     "GetRunningGamesResult": {
       "fields": {
         "games": {
@@ -760,6 +784,82 @@
               "egs"
             ]
           }
+        }
+      }
+    },
+    "PlayPrimary": {
+      "fields": {
+        "action": {
+          "type": {
+            "enum": [
+              "play",
+              "install",
+              "update"
+            ]
+          }
+        },
+        "appid": {
+          "type": "string",
+          "optional": true
+        },
+        "choose": {
+          "type": "boolean",
+          "optional": true
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "fallback_from_version": {
+          "type": "string",
+          "optional": true
+        },
+        "fix": {
+          "type": "string",
+          "optional": true
+        },
+        "folder": {
+          "type": "string",
+          "optional": true
+        },
+        "launch": {
+          "type": {
+            "map": "any"
+          },
+          "optional": true
+        },
+        "reason": {
+          "type": {
+            "oneOf": [
+              "string",
+              "null"
+            ]
+          },
+          "optional": true
+        },
+        "running": {
+          "type": "boolean",
+          "optional": true
+        },
+        "starting": {
+          "type": "boolean",
+          "optional": true
+        },
+        "store": {
+          "type": "string",
+          "optional": true
+        },
+        "url": {
+          "type": "string",
+          "optional": true
+        },
+        "via": {
+          "type": {
+            "oneOf": [
+              "string",
+              "null"
+            ]
+          },
+          "optional": true
         }
       }
     },
@@ -1559,7 +1659,8 @@
         }
       ],
       "returns": "answer",
-      "async": true
+      "async": true,
+      "result": "GetPlayStateResult"
     },
     {
       "name": "get_plugin_repositories",

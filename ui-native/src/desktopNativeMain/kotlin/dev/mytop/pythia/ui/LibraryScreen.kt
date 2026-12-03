@@ -207,6 +207,7 @@ import dev.droidtop.shell.gamepad.pc.rememberGamingPageTabsState
 import dev.droidtop.shell.gamepad.pc.StripFact
 import dev.mytop.pythia.ui.backend.Card
 import dev.mytop.pythia.ui.backend.GetGameDetailResult
+import dev.mytop.pythia.ui.backend.GetPlayStateResult
 import dev.mytop.pythia.ui.backend.GameFields
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
@@ -2474,7 +2475,7 @@ private fun GamePage(
     var detail by remember(id) { mutableStateOf<TypedAnswer<GetGameDetailResult>?>(null) }
     var lastLoadedTitle by remember(id) { mutableStateOf<String?>(null) }
     var detailRetry by remember(id) { mutableIntStateOf(0) }
-    var play by remember(id) { mutableStateOf<Answer?>(null) }
+    var play by remember(id) { mutableStateOf<TypedAnswer<GetPlayStateResult>?>(null) }
     var choices by remember(id) { mutableStateOf<Answer?>(null) }
     var launchChoiceResult by remember(id) { mutableStateOf<Answer?>(null) }
     var showChoices by remember(id) { mutableStateOf(false) }
@@ -2617,7 +2618,7 @@ private fun GamePage(
                     refreshRunningStatus()
                     if (launchStatusChecks == 1) {
                         // Read the current Play state before removing the local pending guard.
-                        play = connection.call { getPlayState(id) }
+                        play = connection.playState(id)
                         val launch = pendingLaunch
                         val via = launch?.via
                         val message = when {
@@ -2648,7 +2649,7 @@ private fun GamePage(
                 return@withLock
             }
             lastLoadedTitle = loadedDetail.value.fields.title
-            play = connection.call { getPlayState(id) }
+            play = connection.playState(id)
         } finally {
             refreshingControls = false
         }
@@ -2799,7 +2800,7 @@ private fun GamePage(
             reloadLock.withLock {
                 if (primaryAction(play).starting) {
                     refreshRunningStatus()
-                    play = connection.call { getPlayState(id) }
+                    play = connection.playState(id)
                 }
             }
         }
@@ -2827,7 +2828,7 @@ private fun GamePage(
         restoreAllowed = !menuOrDialogOpen && !busy && !refreshingControls,
     )
     LaunchedEffect(play, primary.canChooseLaunch) {
-        if (play is Answer.Ok && !primary.canChooseLaunch && showChoices) {
+        if (play is TypedAnswer.Ok && !primary.canChooseLaunch && showChoices) {
             showChoices = false
             pageFocus.restoreTo(PageButton.RUN_WITH)
         }
@@ -2840,9 +2841,7 @@ private fun GamePage(
         val feedbackAttempt = if (primary.action == GameAction.PLAY) {
             cue(UiSound.LAUNCH)
             val origin = shortcutOrigin ?: pageFocus.primaryCoordinates.visibleBoundsInRoot()
-            val route = (play as? Answer.Ok)?.fields?.get("primary") as? JsonObject
-            val launcherName = if (route?.get("via")?.text() == "steam") "Steam" else primary.runnerName
-            launchFeedback.show(GamingLaunchPresentation(id, game.title, launcherName, origin))
+            launchFeedback.show(GamingLaunchPresentation(id, game.title, primary.runnerName, origin))
                 .also { ownedFeedbackAttempt = it }
         } else null
         scope.launch {
@@ -3030,7 +3029,7 @@ private fun GamePage(
                     value = listed?.filterValues { it is JsonObject }?.keys ?: artworkRoles.toSet()
                 }
                 val statuses = buildList {
-                    if (play is Answer.Ok && !refreshingControls && runningStatusError == null) {
+                    if (play is TypedAnswer.Ok && !refreshingControls && runningStatusError == null) {
                         val readiness = gamingPageReadiness(
                             ready = primary.enabled && primary.action == GameAction.PLAY,
                             runner = primary.runnerName,
@@ -3065,17 +3064,17 @@ private fun GamePage(
         },
         launchStatus = {
             val playState = play
-            val launch = (playState as? Answer.Ok)?.fields?.get("primary") as? JsonObject
+            val launch = (playState as? TypedAnswer.Ok)?.value?.primary
             GamingPageLaunchStatus(
                 checking = playState == null,
                 runningStatusUnavailable = runningStatusError != null,
-                selectedFolder = launch?.get("folder")?.text()?.takeIf(String::isNotBlank),
-                preferredVersion = launch?.get("fallback_from_version")?.text()?.takeIf(String::isNotBlank),
+                selectedFolder = launch?.folder?.takeIf(String::isNotBlank),
+                preferredVersion = launch?.fallbackFromVersion?.takeIf(String::isNotBlank),
                 canRetry = !busy && !refreshingControls,
                 canSetUpRunner = !busy,
                 onRetry = if (primary.retryable || runningStatusError != null) ::retryGameControls else null,
-                onSetUpRunner = if (launch?.get("fix")?.text() == "wine") ({ confirmWineSetup = true }) else null,
-                launchError = { if (playState != null && playState !is Answer.Ok) AnswerMessage(playState) },
+                onSetUpRunner = if (launch?.fix == "wine") ({ confirmWineSetup = true }) else null,
+                launchError = { if (playState is TypedAnswer.Other) AnswerMessage(playState.answer) },
                 runningError = { runningStatusError?.let { AnswerMessage(it) } },
             )
         },
@@ -3249,7 +3248,7 @@ private fun GamePage(
                     storeLinkLabel(platform, id), storeLabel(platform), { removeLink(folder, platform) },
                 )
                 val localLinks = game.localStoreLinks.orEmpty()
-                val url = (play as? Answer.Ok)?.fields?.get("store_url")?.text().orEmpty()
+                val url = (play as? TypedAnswer.Ok)?.value?.storeUrl.orEmpty()
                 val openPage = url.takeIf(String::isNotBlank)?.let {
                     gamingSourceLinkFact(
                         title = "Open store page",

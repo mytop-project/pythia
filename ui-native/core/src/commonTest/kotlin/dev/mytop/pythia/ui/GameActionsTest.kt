@@ -3,6 +3,7 @@ package dev.mytop.pythia.ui
 import dev.droidtop.lib.ui.contract.Answer
 import dev.droidtop.lib.ui.format.GameAction
 import dev.mytop.pythia.ui.backend.GameStopped
+import dev.mytop.pythia.ui.backend.GetPlayStateResult
 import dev.mytop.pythia.ui.backend.GetRunningGamesResult
 import dev.mytop.pythia.ui.backend.PlayGameResult
 import dev.mytop.pythia.ui.backend.RunningGame
@@ -13,22 +14,24 @@ import kotlin.test.*
 class GameActionsTest {
     private fun answer(json: String) = Answer.Ok(BackendJson.parseToJsonElement(json).jsonObject)
 
+    private fun playState(json: String) = answer(json).typed(GetPlayStateResult.serializer())
+
     @Test fun anOkStateCanStillRefusePlay() {
-        val state = primaryAction(answer("""{"primary":{"action":"play","enabled":false,"reason":"Choose how it runs."}}"""))
+        val state = primaryAction(playState("""{"primary":{"action":"play","enabled":false,"reason":"Choose how it runs."}}"""))
         assertFalse(state.enabled)
         assertEquals("Choose how it runs.", state.reason)
         assertEquals("Play", state.label)
     }
 
     @Test fun aRunningGameCannotPlayEvenIfAnAnswerSetsEnabled() {
-        val state = primaryAction(answer("""{"primary":{"action":"play","enabled":true,"running":true}}"""))
+        val state = primaryAction(playState("""{"primary":{"action":"play","enabled":true,"running":true}}"""))
         assertTrue(state.running)
         assertFalse(state.enabled)
         assertEquals("Running", state.label)
     }
 
     @Test fun aPendingSteamHandoffShowsStartingAndCannotPlayAgain() {
-        val state = primaryAction(answer("""{"primary":{"action":"play","enabled":false,"via":"steam","starting":true}}"""))
+        val state = primaryAction(playState("""{"primary":{"action":"play","enabled":false,"via":"steam","starting":true}}"""))
         assertTrue(state.starting)
         assertFalse(state.enabled)
         assertEquals("Starting…", state.label)
@@ -134,26 +137,27 @@ class GameActionsTest {
     }
 
     @Test fun installUsesTheBackendsActionAndUnknownActionsNeverRun() {
-        assertEquals(PrimaryAction(GameAction.INSTALL, true, null), primaryAction(answer("""{"primary":{"action":"install","enabled":true}}""")))
-        assertFalse(primaryAction(answer("""{"primary":{"action":"erase","enabled":true}}""")).enabled)
-        assertFalse(primaryAction(answer("{}" )).enabled)
-        assertEquals("Disconnected", primaryAction(Answer.Unavailable("Disconnected")).reason)
+        assertEquals(PrimaryAction(GameAction.INSTALL, true, null), primaryAction(playState("""{"primary":{"action":"install","enabled":true}}""")))
+        assertFalse(primaryAction(playState("""{"primary":{"action":"erase","enabled":true}}""")).enabled)
+        assertFalse(primaryAction(playState("{}")).enabled)
+        assertFalse(primaryAction(playState("""{"primary":{"action":"play"}}""")).enabled)
+        assertEquals("Disconnected", primaryAction(TypedAnswer.Other(Answer.Unavailable("Disconnected"))).reason)
     }
 
     @Test fun launchFeedbackUsesTheBackendsSelectedRunner() {
-        val runner = answer("""{"primary":{"action":"play","enabled":true,"via":"runner"}}""")
+        val runner = playState("""{"primary":{"action":"play","enabled":true,"via":"runner"}}""")
         assertEquals("Wine", primaryAction(runner, listOf("Wine")).runnerName)
         assertNull(primaryAction(runner, listOf("Wine", "DOSBox")).runnerName)
-        assertEquals("Steam", primaryAction(answer("""{"primary":{"action":"play","enabled":true,"via":"steam"}}"""), listOf("Wine")).runnerName)
-        assertEquals("Wine", primaryAction(answer("""{"primary":{"action":"play","enabled":true,"via":"folder","launch":{"via":"wine"}}}""")).runnerName)
-        assertNull(primaryAction(answer("""{"primary":{"action":"install","enabled":true,"via":"steam"}}""")).runnerName)
-        assertNull(primaryAction(answer("""{"primary":{"action":"play","enabled":false,"via":"steam"}}""")).runnerName)
+        assertEquals("Steam", primaryAction(playState("""{"primary":{"action":"play","enabled":true,"via":"steam"}}"""), listOf("Wine")).runnerName)
+        assertEquals("Wine", primaryAction(playState("""{"primary":{"action":"play","enabled":true,"via":"folder","launch":{"via":"wine"}}}""")).runnerName)
+        assertNull(primaryAction(playState("""{"primary":{"action":"install","enabled":true,"via":"steam"}}""")).runnerName)
+        assertNull(primaryAction(playState("""{"primary":{"action":"play","enabled":false,"via":"steam"}}""")).runnerName)
     }
 
     @Test fun launchSelectorUsesTheBackendCapabilityEvenWhenPlayIsDisabled() {
-        val folder = answer("""{"primary":{"action":"play","enabled":false,"choose":true}}""")
-        val steam = answer("""{"primary":{"action":"play","enabled":true,"via":"steam"}}""")
-        val install = answer("""{"primary":{"action":"install","enabled":true,"choose":true}}""")
+        val folder = playState("""{"primary":{"action":"play","enabled":false,"choose":true}}""")
+        val steam = playState("""{"primary":{"action":"play","enabled":true,"via":"steam"}}""")
+        val install = playState("""{"primary":{"action":"install","enabled":true,"choose":true}}""")
         assertTrue(primaryAction(folder).canChooseLaunch)
         assertFalse(primaryAction(steam).canChooseLaunch)
         assertFalse(primaryAction(install).canChooseLaunch)

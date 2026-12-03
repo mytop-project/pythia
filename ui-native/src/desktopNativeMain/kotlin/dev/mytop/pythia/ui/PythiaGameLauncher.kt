@@ -11,7 +11,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import kotlinx.serialization.json.JsonObject
 
 internal class PythiaGameLauncher(private val connection: PythiaConnection) : GameLauncher<String, TypedAnswer<PlayGameResult>> {
     override suspend fun launch(game: String): TypedAnswer<PlayGameResult> = connection.launchGame(game)
@@ -32,11 +31,11 @@ internal fun probeLaunch(gameId: String, steam: Boolean, waitForSteamExit: Boole
             val ready = connection.state.first { it is PythiaState.Ready && it.games is TypedAnswer.Ok } as PythiaState.Ready
             val games = ready.games as? TypedAnswer.Ok
             check(games?.value?.games?.any { it.id == gameId } == true) { "Game $gameId is missing from the library." }
-            val playState = connection.call { getPlayState(gameId) }
+            val playState = connection.playState(gameId)
             val play = primaryAction(playState)
             check(play.enabled && play.action == GameAction.PLAY) { "Game $gameId cannot play: ${play.reason}" }
-            val primary = (playState as? Answer.Ok)?.fields?.get("primary") as? JsonObject
-            check(primary?.get("via")?.text() == expectedLauncher) {
+            val primary = (playState as? TypedAnswer.Ok)?.value?.primary
+            check(primary?.via == expectedLauncher) {
                 "Game $gameId is not configured to launch through $expectedLauncher."
             }
 
@@ -47,7 +46,7 @@ internal fun probeLaunch(gameId: String, steam: Boolean, waitForSteamExit: Boole
             }
 
             suspend fun verifyPlayState(expectedRunning: Boolean) {
-                val primary = primaryAction(connection.call { getPlayState(gameId) })
+                val primary = primaryAction(connection.playState(gameId))
                 check(primary.action == GameAction.PLAY && primary.running == expectedRunning &&
                     primary.enabled != expectedRunning && !primary.starting
                 ) {
@@ -56,7 +55,7 @@ internal fun probeLaunch(gameId: String, steam: Boolean, waitForSteamExit: Boole
             }
 
             val appId = if (steam) {
-                primary?.get("appid")?.text()?.takeIf { id -> id.toLongOrNull()?.let { it > 0 } == true }
+                primary?.appid?.takeIf { id -> id.toLongOrNull()?.let { it > 0 } == true }
                     ?: error("Pythia did not report a usable Steam app ID for $gameId.")
             } else null
             check(!gameRunning()) { "Game $gameId was already running before the probe." }

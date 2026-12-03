@@ -2,6 +2,7 @@ package dev.mytop.pythia.ui
 
 import dev.droidtop.lib.ui.contract.Answer
 import dev.droidtop.lib.ui.format.GameAction
+import dev.mytop.pythia.ui.backend.GetPlayStateResult
 import dev.mytop.pythia.ui.backend.GetRunningGamesResult
 import dev.mytop.pythia.ui.backend.PlayGameResult
 import dev.mytop.pythia.ui.backend.RunningGame
@@ -38,39 +39,34 @@ data class PrimaryAction(
     }
 }
 
-fun primaryAction(answer: Answer?, configuredRunners: List<String> = emptyList()): PrimaryAction {
-    if (answer !is Answer.Ok) return PrimaryAction(GameAction.PLAY, false, when (answer) {
+fun primaryAction(state: TypedAnswer<GetPlayStateResult>?, configuredRunners: List<String> = emptyList()): PrimaryAction {
+    if (state !is TypedAnswer.Ok) return PrimaryAction(GameAction.PLAY, false, when (val answer = state?.asAnswer()) {
         is Answer.Error -> answer.message
         is Answer.Unavailable -> answer.message
         else -> null
-    }, retryable = answer != null)
-    val primary = answer.fields["primary"] as? JsonObject
-        ?: return PrimaryAction(GameAction.PLAY, false, "Pythia did not report how this game starts.", retryable = true)
-    val action = when ((primary["action"] as? JsonPrimitive)?.contentOrNull) {
+    }, retryable = state != null)
+    val primary = state.value.primary
+    val action = when (primary.action) {
         "play" -> GameAction.PLAY
         "install" -> GameAction.INSTALL
         "update" -> GameAction.UPDATE
         else -> return PrimaryAction(GameAction.PLAY, false, "Pythia reported an unknown launch action.", retryable = true)
     }
-    val enabled = (primary["enabled"] as? JsonPrimitive)?.booleanOrNull
-        ?: return PrimaryAction(action, false, "Pythia did not report whether this action is available.", retryable = true)
-    val starting = action == GameAction.PLAY && (primary["starting"] as? JsonPrimitive)?.booleanOrNull == true
-    val running = action == GameAction.PLAY && (primary["running"] as? JsonPrimitive)?.booleanOrNull == true
-    val runnerName = if (action == GameAction.PLAY && enabled && !starting && !running) {
-        when ((primary["via"] as? JsonPrimitive)?.contentOrNull) {
+    val starting = action == GameAction.PLAY && primary.starting == true
+    val running = action == GameAction.PLAY && primary.running == true
+    val enabled = primary.enabled && !starting && !running
+    val runnerName = if (action == GameAction.PLAY && enabled) {
+        when (primary.via) {
             "steam" -> "Steam"
             "runner" -> configuredRunners.filter(String::isNotBlank).distinct().singleOrNull()
-            "folder" -> {
-                val launch = primary["launch"] as? JsonObject
-                "Wine".takeIf { (launch?.get("via") as? JsonPrimitive)?.contentOrNull == "wine" }
-            }
+            "folder" -> "Wine".takeIf { (primary.launch?.get("via") as? JsonPrimitive)?.contentOrNull == "wine" }
             else -> null
         }
     } else null
     return PrimaryAction(
-        action, enabled && !starting && !running, (primary["reason"] as? JsonPrimitive)?.contentOrNull,
+        action, enabled, primary.reason,
         runnerName = runnerName,
-        canChooseLaunch = action == GameAction.PLAY && (primary["choose"] as? JsonPrimitive)?.booleanOrNull == true,
+        canChooseLaunch = action == GameAction.PLAY && primary.choose == true,
         starting = starting,
         running = running,
     )

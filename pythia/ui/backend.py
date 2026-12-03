@@ -2093,6 +2093,7 @@ class Backend:
     @method("string", returns="answer")
     @_guarded
     @_off_the_main_thread
+    @ipc_results.returns(ipc_results.GetPlayStateResult)
     def get_play_state(self, game_id: str):
         """Play, Install or Update for the game page's primary slot, each with
         whether it can run and why not, and the game's store page."""
