@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -54,6 +53,7 @@ import dev.droidtop.shell.gamepad.pc.homeActivityTabs
 import dev.droidtop.shell.gamepad.keepInView
 import dev.droidtop.shell.gamepad.pc.recentGamesShelf
 import dev.droidtop.shell.gamepad.pc.mostPlayedHomeShelf
+import dev.droidtop.shell.gamepad.ShellChip
 import dev.droidtop.shell.gamepad.pc.GamingShelves
 import dev.droidtop.shell.gamepad.pc.homeMovesToStrip
 import dev.droidtop.shell.gamepad.pc.homeShelfFromStrip
@@ -150,6 +150,8 @@ internal fun PythiaGamingHome(
     }
     val stripFocus = remember { FocusRequester() }
     val libraryFocus = remember { FocusRequester() }
+    var libraryFocused by remember { mutableStateOf(false) }
+    var libraryPending by remember { mutableStateOf(false) }
     var stripFocused by remember { mutableStateOf(false) }
     var stripPending by remember { mutableStateOf(false) }
     val stripTab = shelfState.activityCursor.tabIndex(tabKinds)
@@ -175,6 +177,15 @@ internal fun PythiaGamingHome(
             stripPending = false
             if (focused && restoringStrip) onFocusRestored()
         }
+    }
+    LaunchedEffect(libraryPending, shown.size) {
+        if (!libraryPending) return@LaunchedEffect
+        if (column.layoutInfo.visibleItemsInfo.none { it.key == "home-destinations" }) {
+            val last = column.layoutInfo.totalItemsCount - 1
+            if (last >= 0) column.scrollToItem(last)
+        }
+        requestFocusWhenAttached(libraryFocus, "Home library shortcut")
+        libraryPending = false
     }
     val stripIndex = shelfState.activityCursor.card.coerceIn(0, stripCards.lastIndex.coerceAtLeast(0))
     LaunchedEffect(shelfState.activityCursor.tab, stripIndex, stripCards.size) {
@@ -274,6 +285,7 @@ internal fun PythiaGamingHome(
                                                 val shelf = next?.let(shown::get)
                                                 val card = shelf?.let { it.games.getOrNull(rememberedIndex(it) ?: 0) }
                                                 if (shelf != null && card != null) pendingMove = shelf.id to card.id
+                                                else if (press.action == GamepadAction.DOWN) libraryPending = true
                                                 else return@onPad false
                                             }
                                             else -> return@onPad false
@@ -289,9 +301,20 @@ internal fun PythiaGamingHome(
                                     if (requestFocusWhenAttached(libraryFocus, "Home library shortcut")) onFocusRestored()
                                 }
                             }
-                            TextButton(onClick = onOpenLibrary, modifier = modifier.focusRequester(libraryFocus)) {
-                                Text("Open library")
-                            }
+                            ShellChip(
+                                "Open library",
+                                modifier = modifier.focusRequester(libraryFocus)
+                                    .onFocusChanged { libraryFocused = it.isFocused }
+                                    .onPad(preview = true) { press ->
+                                        if (press.action != GamepadAction.UP) return@onPad false
+                                        val shelf = shown.lastOrNull()?.takeIf { shown.size > 1 }
+                                        val card = shelf?.let { it.games.getOrNull(rememberedIndex(it) ?: 0) }
+                                        if (shelf != null && card != null) pendingMove = shelf.id to card.id
+                                        else stripPending = true
+                                        true
+                                    },
+                                onClick = onOpenLibrary,
+                            )
                         },
                         capsule = { shelf, item, card, selected, width, aspect, hero ->
                             val shelfId = shown[shelf].id
@@ -334,6 +357,10 @@ internal fun PythiaGamingHome(
                                                 return@onPad true
                                             }
                                             val next = shown.getOrNull(shelf + if (press.action == GamepadAction.UP) -1 else 1)
+                                            if (next == null && press.action == GamepadAction.DOWN) {
+                                                libraryPending = true
+                                                return@onPad true
+                                            }
                                             next?.let { row ->
                                                 row.games.getOrNull(rememberedIndex(row) ?: 0)?.let { row.id to it.id }
                                             }
@@ -360,12 +387,12 @@ internal fun PythiaGamingHome(
                         },
                     )
                 }
-                val target = focusedGame?.takeIf { focused != null && !stripFocused }
+                val target = focusedGame?.takeIf { focused != null && !stripFocused && !libraryFocused }
                 val canPlay = focused?.let { (shelf, item) -> shown[shelf].games[item].canPlayFromLibrary(runningIds) } == true
                 if (LocalHelpRowOwner.current == HelpRowOwner.SCREEN) {
                     GamingHintBar(
                         hints = buildList {
-                            if (target != null) add(GamepadAction.A to "Open")
+                            if (target != null || libraryFocused) add(GamepadAction.A to "Open")
                             if (target != null && canPlay) add(GamepadAction.X to "Play now")
                             if (stripFocused && stripCards.isNotEmpty()) add(GamepadAction.A to "Open")
                             if (stripFocused) {
@@ -378,7 +405,8 @@ internal fun PythiaGamingHome(
                         press = { action ->
                             when (action) {
                                 GamepadAction.A, GamepadAction.X -> {
-                                    if (stripFocused && action == GamepadAction.A) openStripCard(stripIndex)
+                                    if (libraryFocused && action == GamepadAction.A) onOpenLibrary()
+                                    else if (stripFocused && action == GamepadAction.A) openStripCard(stripIndex)
                                     else if (target != null && (action == GamepadAction.A || canPlay)) {
                                         val (shelfId, gameId) = target
                                         onOpenGame(gameId, shelfId, positions[target].visibleBoundsInRoot(), action == GamepadAction.X)
