@@ -25,6 +25,7 @@ if __name__ == "__main__":
 from pythia import instance  # noqa: E402
 from pythia.ipc import host, transport  # noqa: E402
 from pythia.ipc.client import Client  # noqa: E402
+from pythia.ipc.results import GetLaunchChoicesResult, GetPlayStateResult, PlayGameResult, answer_problems  # noqa: E402
 
 from pythia.database.games import save_entry_and_sync_cache  # noqa: E402
 from pythia.database.schema import syncdb  # noqa: E402
@@ -85,6 +86,7 @@ def main() -> None:
             check_screensaver_preferences(client)
             check_theme_catalog(client)
             check_collection_management(client, game_id)
+            check_run_with(client, game_id)
             check_launch(client, game_id)
             for exit_code in (0, 7):
                 check_immediate_exit(client, game_id, exit_code)
@@ -216,6 +218,34 @@ def check_collection_management(client: Client, game_id: str) -> None:
     assert games["status"] == "ok" and [card["id"] for card in games["games"]] == [game_id], games
 
 
+def check_run_with(client: Client, game_id: str) -> None:
+    program = {"exe": "Fixture.sh", "via": "native"}
+    original = client.call("get_launch_choices", [game_id])
+    assert original["status"] == "ok" and not original["chose"], original
+    assert not (problems := answer_problems(original, GetLaunchChoicesResult)), problems
+    assert "native" in original["vias"] and any(
+        candidate["exe"] == program["exe"] and candidate["kind"] == "linux"
+        for candidate in original["candidates"]
+    ), original
+
+    saved = client.call("set_launch", [game_id, program["exe"], program["via"]])
+    assert saved["status"] == "ok", saved
+    try:
+        selected = client.call("get_launch_choices", [game_id])
+        assert selected["status"] == "ok" and selected["chose"] and selected["current"] == program, selected
+        assert not (problems := answer_problems(selected, GetLaunchChoicesResult)), problems
+        state = client.call("get_play_state", [game_id])
+        assert state["status"] == "ok" and state["primary"]["launch"] == program, state
+        assert not (problems := answer_problems(state, GetPlayStateResult)), problems
+    finally:
+        automatic = client.call("set_launch", [game_id, "", "native"])
+        assert automatic["status"] == "ok", automatic
+
+    reset = client.call("get_launch_choices", [game_id])
+    assert reset["status"] == "ok" and not reset["chose"], reset
+    assert reset["current"] == original["current"], reset
+
+
 def check_launch(client: Client, game_id: str) -> None:
     games = client.call("get_games")
     assert [card["id"] for card in games["games"]] == [game_id], games
@@ -227,6 +257,7 @@ def check_launch(client: Client, game_id: str) -> None:
     try:
         launched = client.call("play_game", [game_id])
         assert launched["status"] == "ok" and launched["via"] == "folder", launched
+        assert not (problems := answer_problems(launched, PlayGameResult)), problems
         running = client.call("get_running_games")
         assert [game["game_id"] for game in running["games"]] == [game_id], running
         playing = client.call("get_play_state", [game_id])
@@ -532,6 +563,7 @@ def check_steam_install(client: Client) -> None:
         assert primary["action"] == "install" and primary["enabled"] and not primary.get("starting"), primary
         install = client.call("play_game", [game_id])
         assert install["status"] == "ok" and install["install"] is True and install["via"] == "steam", install
+        assert not (problems := answer_problems(install, PlayGameResult)), problems
         running = client.call("get_running_games")
         assert running["status"] == "ok" and not running["games"], running
 
