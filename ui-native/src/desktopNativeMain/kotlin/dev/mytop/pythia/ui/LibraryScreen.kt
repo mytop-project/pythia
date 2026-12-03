@@ -1128,7 +1128,7 @@ internal fun LibraryScreen(
                     }
                 }
                 GamingShellFrame(
-                    screenKey = page,
+                    screenKey = focusRoute,
                     focusAnchor = shellFocusAnchor,
                     helpOwner = if (connected) {
                         esDeHelpRowOwner(showHints = true, touchFirst = window.touchFirst, claim = helpClaim)
@@ -1144,7 +1144,7 @@ internal fun LibraryScreen(
                     animateScreenChanges = false,
                     menus = shellMenus,
                     shoulderStrips = shoulderStrips,
-                ) { screenKey ->
+                ) { (screenKey, _) ->
                     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         when (val s = state) {
                             PythiaState.Connecting -> LoadingStatus("Connecting to Pythia…")
