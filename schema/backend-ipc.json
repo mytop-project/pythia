@@ -2024,6 +2024,16 @@
           "name": "expected_action",
           "type": "string",
           "optional": true
+        },
+        {
+          "name": "expected_via",
+          "type": "string",
+          "optional": true
+        },
+        {
+          "name": "expected_appid",
+          "type": "string",
+          "optional": true
         }
       ],
       "returns": "answer",

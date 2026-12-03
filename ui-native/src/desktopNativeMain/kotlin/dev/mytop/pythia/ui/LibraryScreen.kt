@@ -2790,7 +2790,8 @@ private fun GamePage(
         detailTabs.select(index, detailPageState, pagePositions)
     }
     val configuredRunners = (detail as? TypedAnswer.Ok)?.value?.fields?.runners.orEmpty()
-    val primary = primaryAction(play, configuredRunners)
+    val detailPlayState = play
+    val primary = primaryAction(detailPlayState, configuredRunners)
     val alreadyRunning = primary.running || observedRunning || runningQuittable != null
     val recoveringLaunchHandoff = primary.starting && launchStatusChecks == 0 && !alreadyRunning
     LaunchedEffect(connection, id, recoveringLaunchHandoff) {
@@ -2836,6 +2837,8 @@ private fun GamePage(
     val cue = LocalPythiaThemeCue.current
     fun launchGame(game: GameFields, shortcutOrigin: Rect? = null) {
         if (!canLaunch()) return
+        val target = (detailPlayState as? TypedAnswer.Ok)?.value?.primary ?: return
+        val request = PythiaLaunchRequest(id, primary.action, target.via, target.appid)
         busy = true
         gameActionResult = null
         val feedbackAttempt = if (primary.action == GameAction.PLAY) {
@@ -2847,7 +2850,7 @@ private fun GamePage(
         scope.launch {
             try {
                 val afterEvent = connection.events.value.firstOrNull()?.number ?: 0L
-                val launch = gameLauncher.launch(PythiaLaunchRequest(id, primary.action))
+                val launch = gameLauncher.launch(request)
                 val launched = launch.asAnswer()
                 val launchResult = (launch as? TypedAnswer.Ok)?.value
                 val installing = launchResult?.install == true

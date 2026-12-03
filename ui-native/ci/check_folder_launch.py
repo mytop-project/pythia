@@ -464,6 +464,10 @@ def check_steam_fixture(native_ui: str | None = None) -> None:
                 assert [(card["id"], card["stores"]) for card in linked] == [(game_id, ["steam"])], linked
                 ready = client.call("get_play_state", [game_id])
                 assert ready["primary"]["appid"] == "620" and ready["primary"]["enabled"], ready
+                for target in (["folder"], ["steam", "440"]):
+                    stale = client.call("play_game", [game_id, "play", *target])
+                    assert stale["status"] == "error" and stale["code"] == "game_launch_target_changed", stale
+                handoff.assert_not_called()
                 refused = client.call("play_game", [game_id])
                 assert refused["status"] == "error" and "Steam did not open" in refused["message"], refused
                 assert refused["code"] == "store_handoff_failed", refused

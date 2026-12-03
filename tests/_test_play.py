@@ -189,7 +189,7 @@ class PlayTest(TestCase):
         started = Event()
         release = Event()
 
-        def handoff(_game_id, _expected_action):
+        def handoff(_game_id, _expected_action, _expected_via, _expected_appid):
             started.set()
             if not release.wait(5):
                 raise TimeoutError("The test did not release the first launch worker.")
@@ -221,7 +221,7 @@ class PlayTest(TestCase):
             release.set()
 
         self.assertEqual(settled.get(timeout=5), {"status": "ok", "request": first["request"]})
-        backend._play_game.assert_called_once_with("g1", "")
+        backend._play_game.assert_called_once_with("g1", "", "", "")
         self.assertEqual(backend._launching_games, set())
 
     def test_folder_launch_stays_successful_when_activity_cannot_be_saved(self):

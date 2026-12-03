@@ -12,12 +12,17 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
-internal data class PythiaLaunchRequest(val gameId: String, val action: GameAction)
+internal data class PythiaLaunchRequest(
+    val gameId: String,
+    val action: GameAction,
+    val via: String?,
+    val appId: String?,
+)
 
 internal class PythiaGameLauncher(private val connection: PythiaConnection) :
     GameLauncher<PythiaLaunchRequest, TypedAnswer<PlayGameResult>> {
     override suspend fun launch(game: PythiaLaunchRequest): TypedAnswer<PlayGameResult> =
-        connection.launchGame(game.gameId, game.action.name.lowercase())
+        connection.launchGame(game.gameId, game.action.name.lowercase(), game.via, game.appId)
 }
 
 /** Checks the desktop launch adapter against a folder fixture or an explicitly requested Steam game. */
@@ -64,7 +69,9 @@ internal fun probeLaunch(gameId: String, steam: Boolean, waitForSteamExit: Boole
             } else null
             check(!gameRunning()) { "Game $gameId was already running before the probe." }
             val afterEvent = connection.events.value.firstOrNull()?.number ?: 0L
-            val answer = PythiaGameLauncher(connection).launch(PythiaLaunchRequest(gameId, GameAction.PLAY))
+            val answer = PythiaGameLauncher(connection).launch(
+                PythiaLaunchRequest(gameId, GameAction.PLAY, expectedLauncher, appId),
+            )
             check(answer is TypedAnswer.Ok) { "Pythia refused the launch: $answer" }
             check(answer.value.install != true) {
                 "Pythia requested installation instead of launching game $gameId."

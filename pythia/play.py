@@ -229,7 +229,13 @@ def steam_launch_url(appid: str) -> str:
     return f"steam://rungameid/{appid}"
 
 
-def play(game_id: str, entries: list[dict] | None = None, expected_action: str = "") -> dict:
+def play(
+    game_id: str,
+    entries: list[dict] | None = None,
+    expected_action: str = "",
+    expected_via: str = "",
+    expected_appid: str = "",
+) -> dict:
     """Starts the game the way state() says. Steam's start is a ``url`` the
     backend hands to the desktop (steam://rungameid/<id>); a runner start runs Pythia's
     own ``pythia:rungameid`` in a process of its own."""
@@ -243,6 +249,12 @@ def play(game_id: str, entries: list[dict] | None = None, expected_action: str =
             "status": "error",
             "code": "game_action_changed",
             "message": "The available game action changed. Check the game page and try again.",
+        }
+    if (expected_via and primary.get("via") != expected_via) or (expected_appid and primary.get("appid") != expected_appid):
+        return {
+            "status": "error",
+            "code": "game_launch_target_changed",
+            "message": "The launch target changed. Check the game page and try again.",
         }
     if primary["action"] == "install" and primary["enabled"]:
         logger.info("Installing %s through %s", entries[0].get("canonical_name") or game_id, primary["store"])
