@@ -3,6 +3,8 @@ package dev.mytop.pythia.ui
 import dev.droidtop.lib.ui.contract.Answer
 import dev.droidtop.lib.ui.format.GameAction
 import dev.mytop.pythia.ui.backend.GetRunningGamesResult
+import dev.mytop.pythia.ui.backend.RunningGame
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.*
 
@@ -38,6 +40,22 @@ class GameActionsTest {
         assertFalse(running.confirmsLaunch("quittable", requireSteam = true))
         assertFalse(running.confirmsLaunch("missing", requireSteam = true))
         assertTrue(running.confirmsLaunch("steam-game", requireSteam = true))
+    }
+
+    @Test fun aShortSteamLaunchUsesOnlyNewStartEvidenceForThatGame() {
+        val args = BackendJson.parseToJsonElement(
+            """[{"game_id":"steam-game","via":"steam","started_at":1,"pid":null,"quittable":false}]""",
+        ).jsonArray
+        val started = assertNotNull(args.typedEvent(RunningGame.serializer()))
+        val history = listOf(
+            LoggedEvent(12, "gameStopped", ""),
+            LoggedEvent(11, "gameStarted", "", started),
+        )
+        assertTrue(history.sawGameStart("steam-game", afterEvent = 10, requireSteam = true))
+        assertFalse(history.sawGameStart("steam-game", afterEvent = 11, requireSteam = true))
+        assertFalse(history.sawGameStart("another-game", afterEvent = 10, requireSteam = true))
+        val processStart = listOf(LoggedEvent(11, "gameStarted", "", started.copy(via = "process")))
+        assertFalse(processStart.sawGameStart("steam-game", afterEvent = 10, requireSteam = true))
     }
 
     @Test fun installUsesTheBackendsActionAndUnknownActionsNeverRun() {

@@ -3,6 +3,7 @@ package dev.mytop.pythia.ui
 import dev.droidtop.lib.ui.contract.Answer
 import dev.droidtop.lib.ui.format.GameAction
 import dev.mytop.pythia.ui.backend.GetRunningGamesResult
+import dev.mytop.pythia.ui.backend.RunningGame
 import kotlinx.serialization.json.*
 
 /** A successful read does not mean Play is enabled: the primary action carries its own availability. */
@@ -75,4 +76,10 @@ fun launchOptions(answer: Answer?): List<LaunchOption> {
 
 /** A Steam handoff is confirmed by Steam's running record for the selected game. */
 fun GetRunningGamesResult.confirmsLaunch(gameId: String, requireSteam: Boolean): Boolean =
-    games.any { it.gameId == gameId && (!requireSteam || (it.via == "steam" && !it.quittable)) }
+    games.any { it.confirmsLaunch(gameId, requireSteam) }
+
+internal fun List<LoggedEvent>.sawGameStart(gameId: String, afterEvent: Long, requireSteam: Boolean): Boolean =
+    any { it.number > afterEvent && it.startedGame?.confirmsLaunch(gameId, requireSteam) == true }
+
+private fun RunningGame.confirmsLaunch(gameId: String, requireSteam: Boolean): Boolean =
+    this.gameId == gameId && (!requireSteam || (via == "steam" && !quittable))

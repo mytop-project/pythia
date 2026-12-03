@@ -85,11 +85,7 @@ class PythiaConnection(
     /** The newest events first, the last [MAX_EVENTS] of them. */
     val events: StateFlow<List<LoggedEvent>> get() = _events
     fun sawGameStart(gameId: String, afterEvent: Long, requireSteam: Boolean): Boolean =
-        events.value.any { event ->
-            event.number > afterEvent && event.startedGame?.let { game ->
-                game.gameId == gameId && (!requireSteam || (game.via == "steam" && !game.quittable))
-            } == true
-        }
+        events.value.sawGameStart(gameId, afterEvent, requireSteam)
 
     private val _libraryRevision = MutableStateFlow(0L)
     val libraryRevision: StateFlow<Long> get() = _libraryRevision
