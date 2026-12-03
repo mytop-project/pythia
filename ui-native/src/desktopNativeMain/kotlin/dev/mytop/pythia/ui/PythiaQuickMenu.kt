@@ -9,7 +9,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import dev.droidtop.shell.gamepad.GamingHintBar
 import dev.droidtop.shell.gamepad.GamingQuickTile
 import dev.droidtop.shell.gamepad.GamingQuickSettingsPane
 import dev.droidtop.shell.gamepad.QuickGlyph
@@ -19,7 +18,6 @@ import dev.droidtop.shell.gamepad.LocalShellWindow
 import dev.droidtop.shell.gamepad.QuickSection
 import dev.droidtop.shell.gamepad.theme.UiSound
 import dev.droidtop.shell.gamepad.theme.menuMoveSound
-import dev.droidtop.shell.gamepad.input.GamepadAction
 import dev.droidtop.shell.gamepad.input.PadModality
 
 private val desktopQuickSections = listOf(QuickSection.APPS, QuickSection.SYSTEM, QuickSection.DOWNLOADS, QuickSection.PLUGINS)
@@ -45,12 +43,6 @@ internal fun PythiaQuickMenu(
             GamingQuickMenuSections(
                 desktopQuickSections, QuickSection.SYSTEM,
                 if (downloadsActive) setOf(QuickSection.DOWNLOADS) else emptySet(),
-            )
-        },
-        footer = { close ->
-            GamingHintBar(
-                hints = listOf(GamepadAction.START to "Menu", GamepadAction.B to "Close"),
-                press = { if (it == GamepadAction.START) openLeftMenu() else close() },
             )
         },
         dialog = { _, panel -> panel() },
