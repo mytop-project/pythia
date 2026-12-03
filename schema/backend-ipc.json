@@ -736,6 +736,33 @@
         }
       }
     },
+    "PlayGameResult": {
+      "fields": {
+        "activity_warning": {
+          "type": "string",
+          "optional": true
+        },
+        "install": {
+          "type": "boolean",
+          "optional": true
+        },
+        "url": {
+          "type": "string",
+          "optional": true
+        },
+        "via": {
+          "type": {
+            "enum": [
+              "steam",
+              "folder",
+              "runner",
+              "gog",
+              "egs"
+            ]
+          }
+        }
+      }
+    },
     "QueryGamesResult": {
       "fields": {
         "facets": {
@@ -1816,7 +1843,8 @@
         }
       ],
       "returns": "answer",
-      "async": true
+      "async": true,
+      "result": "PlayGameResult"
     },
     {
       "name": "play_on_device",

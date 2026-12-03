@@ -2230,6 +2230,7 @@ class Backend:
     @method("string", returns="answer")
     @_guarded
     @_off_the_main_thread
+    @ipc_results.returns(ipc_results.PlayGameResult)
     def play_game(self, game_id: str):
         """Starts the game through its store, Pythia's runner, or the folder's own program."""
         with self._lock:

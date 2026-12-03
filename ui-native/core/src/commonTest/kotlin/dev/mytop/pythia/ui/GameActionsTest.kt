@@ -4,6 +4,7 @@ import dev.droidtop.lib.ui.contract.Answer
 import dev.droidtop.lib.ui.format.GameAction
 import dev.mytop.pythia.ui.backend.GameStopped
 import dev.mytop.pythia.ui.backend.GetRunningGamesResult
+import dev.mytop.pythia.ui.backend.PlayGameResult
 import dev.mytop.pythia.ui.backend.RunningGame
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -101,6 +102,18 @@ class GameActionsTest {
         assertFalse(history.sawSteamStop("game", afterEvent = 12))
         assertFalse(history.sawSteamStop("other", afterEvent = 11))
         assertFalse(listOf(history.single().copy(stoppedGame = stopped.copy(via = "process"))).sawSteamStop("game", 11))
+    }
+
+    @Test fun launchReceiptRequiresItsBackendRoute() {
+        val missingRoute = answer("""{"install":false}""").typed(PlayGameResult.serializer()).asAnswer()
+        assertEquals("malformed", assertIs<Answer.Error>(missingRoute).code)
+
+        val launched = answer("""{"via":"folder","activity_warning":"History unavailable"}""")
+            .typed(PlayGameResult.serializer())
+        val result = assertIs<TypedAnswer.Ok<PlayGameResult>>(launched).value
+        assertEquals("folder", result.via)
+        assertEquals("History unavailable", result.activityWarning)
+        assertNull(result.install)
     }
 
     @Test fun installUsesTheBackendsActionAndUnknownActionsNeverRun() {

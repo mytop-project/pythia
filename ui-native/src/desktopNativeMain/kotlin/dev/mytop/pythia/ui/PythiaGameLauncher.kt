@@ -3,6 +3,7 @@ package dev.mytop.pythia.ui
 import dev.droidtop.lib.ui.contract.Answer
 import dev.droidtop.lib.ui.format.GameAction
 import dev.mytop.gaming.GameLauncher
+import dev.mytop.pythia.ui.backend.PlayGameResult
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
@@ -11,11 +12,9 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
 
-internal class PythiaGameLauncher(private val connection: PythiaConnection) : GameLauncher<String, Answer> {
-    override suspend fun launch(game: String): Answer = connection.call { playGame(game) }
+internal class PythiaGameLauncher(private val connection: PythiaConnection) : GameLauncher<String, TypedAnswer<PlayGameResult>> {
+    override suspend fun launch(game: String): TypedAnswer<PlayGameResult> = connection.launchGame(game)
 }
 
 /** Checks the desktop launch adapter against a folder fixture or an explicitly requested Steam game. */
@@ -63,13 +62,12 @@ internal fun probeLaunch(gameId: String, steam: Boolean, waitForSteamExit: Boole
             check(!gameRunning()) { "Game $gameId was already running before the probe." }
             val afterEvent = connection.events.value.firstOrNull()?.number ?: 0L
             val answer = PythiaGameLauncher(connection).launch(gameId)
-            check(answer is Answer.Ok) { "Pythia refused the launch: $answer" }
-            check((answer.fields["install"] as? JsonPrimitive)?.booleanOrNull != true) {
+            check(answer is TypedAnswer.Ok) { "Pythia refused the launch: $answer" }
+            check(answer.value.install != true) {
                 "Pythia requested installation instead of launching game $gameId."
             }
             if (appId != null) {
-                check(answer.fields["via"]?.text() == "steam" &&
-                    answer.fields["url"]?.text() == "steam://rungameid/$appId"
+                check(answer.value.via == "steam" && answer.value.url == "steam://rungameid/$appId"
                 ) { "The launch did not report a Steam play handoff for app $appId." }
                 withTimeout(60_000) {
                     while (!connection.sawGameStart(gameId, afterEvent, expectedLauncher) || !gameRunning(expectedLauncher)) {

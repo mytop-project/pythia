@@ -128,6 +128,8 @@ class PythiaConnection(
 
     suspend fun runningGames() = read { getRunningGames() }
 
+    suspend fun launchGame(id: String) = read { playGame(id) }
+
     suspend fun gamingThemeCatalog() = read { getGamingThemeCatalog() }
 
     suspend fun gamingThemePreview(id: String) = read { getGamingThemePreview(id) }

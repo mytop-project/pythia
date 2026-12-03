@@ -2440,7 +2440,7 @@ private data class ThemedGameListSnapshot(
     val focusRevision: Int,
 )
 
-private data class PendingGameLaunch(val answer: Answer.Ok, val feedbackAttempt: Int, val afterEvent: Long)
+private data class PendingGameLaunch(val answer: Answer.Ok, val via: String, val feedbackAttempt: Int, val afterEvent: Long)
 
 private fun Answer.withLaunchActivityWarning(message: String): String =
     listOfNotNull(message, (this as? Answer.Ok)?.fields?.get("activity_warning")?.text()).joinToString(" ")
@@ -2565,7 +2565,7 @@ private fun GamePage(
     }
     suspend fun refreshRunningStatus() {
         val launch = pendingLaunch
-        val expectedVia = launch?.answer?.fields?.get("via")?.text()
+        val expectedVia = launch?.via
         val sawStart = launch != null && connection.sawGameStart(id, launch.afterEvent, expectedVia)
         val active = connection.runningGames()
         when (active) {
@@ -2619,7 +2619,7 @@ private fun GamePage(
                         // Read the current Play state before removing the local pending guard.
                         play = connection.call { getPlayState(id) }
                         val launch = pendingLaunch
-                        val via = launch?.answer?.fields?.get("via")?.text()
+                        val via = launch?.via
                         val message = when {
                             runningStatusError != null -> "Launch requested. Pythia couldn’t verify whether the game started."
                             launch != null && connection.sawGameStart(id, launch.afterEvent, via) ->
@@ -2848,12 +2848,13 @@ private fun GamePage(
         scope.launch {
             try {
                 val afterEvent = connection.events.value.firstOrNull()?.number ?: 0L
-                val launched = gameLauncher.launch(id)
-                val launchFields = (launched as? Answer.Ok)?.fields
-                val installing = (launchFields?.get("install") as? JsonPrimitive)?.booleanOrNull == true
+                val launch = gameLauncher.launch(id)
+                val launched = launch.asAnswer()
+                val launchResult = (launch as? TypedAnswer.Ok)?.value
+                val installing = launchResult?.install == true
                 val feedback = when {
                     installing -> "Installation requested in the store launcher."
-                    launchFields?.get("via")?.text() == "steam" -> "Launch requested in Steam."
+                    launchResult?.via == "steam" -> "Launch requested in Steam."
                     else -> "Launch requested."
                 }
                 when (launched) {
@@ -2861,10 +2862,10 @@ private fun GamePage(
                     else -> gameActionResult = launched to launched.withLaunchActivityWarning(feedback)
                 }
                 if (feedbackAttempt != null) {
-                    if (launched is Answer.Ok && !installing) {
-                        pendingLaunch = PendingGameLaunch(launched, feedbackAttempt, afterEvent)
+                    if (launch is TypedAnswer.Ok && !installing) {
+                        pendingLaunch = PendingGameLaunch(launch.answer, launch.value.via, feedbackAttempt, afterEvent)
                         // Steam may be starting its client or preparing the game before it reports an active app.
-                        launchStatusChecks = if (launchFields?.get("via")?.text() == "steam") 30 else 5
+                        launchStatusChecks = if (launch.value.via == "steam") 30 else 5
                     } else {
                         launchFeedback.dismiss(feedbackAttempt)
                     }

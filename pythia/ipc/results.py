@@ -379,6 +379,16 @@ class GameStopped(RunningGame):
     exit_code: int | None
 
 
+class _PlayGameResult(TypedDict):
+    via: Literal["steam", "folder", "runner", "gog", "egs"]
+
+
+class PlayGameResult(_PlayGameResult, total=False):
+    url: str
+    install: bool
+    activity_warning: str
+
+
 class QuitGameResult(TypedDict):
     game_id: str
     asked: bool
