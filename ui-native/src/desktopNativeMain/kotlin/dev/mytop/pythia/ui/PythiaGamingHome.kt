@@ -51,6 +51,8 @@ import dev.droidtop.shell.gamepad.pc.recentHomeAdditions
 import dev.droidtop.shell.gamepad.pc.homeActivityTabs
 import dev.droidtop.shell.gamepad.keepInView
 import dev.droidtop.shell.gamepad.pc.recentGamesShelf
+import dev.droidtop.shell.gamepad.pc.randomHomeGame
+import dev.droidtop.shell.gamepad.theme.UiSound
 import dev.droidtop.shell.gamepad.pc.mostPlayedHomeShelf
 import dev.droidtop.shell.gamepad.pc.GamingHomeDestinations
 import dev.droidtop.shell.gamepad.pc.GamingShelves
@@ -84,6 +86,13 @@ internal class PythiaHomeShelfState {
 }
 
 internal enum class PythiaHomeGameAction { OPEN, PLAY, OPTIONS }
+
+private enum class HomeDestination(val label: String) {
+    LIBRARY("PC Games"),
+    RANDOM_GAME("Random game"),
+}
+
+private const val RANDOM_GAME_DESTINATION = "home-destination:random-game"
 
 @Composable
 internal fun PythiaGamingHome(
@@ -157,8 +166,25 @@ internal fun PythiaGamingHome(
         }
     }
     val stripFocus = remember { FocusRequester() }
-    val libraryFocus = remember { FocusRequester() }
-    var libraryFocused by remember { mutableStateOf(false) }
+    val destinationFocus = remember { HomeDestination.entries.map { FocusRequester() } }
+    var focusedDestination by remember { mutableStateOf<HomeDestination?>(null) }
+    val libraryFocused = focusedDestination != null
+    val restoringRandomGame = restoreFocus != null && restoreShelfId == RANDOM_GAME_DESTINATION
+    val cue = LocalPythiaThemeCue.current
+
+    fun openDestination(destination: HomeDestination) {
+        when (destination) {
+            HomeDestination.LIBRARY -> onOpenLibrary()
+            HomeDestination.RANDOM_GAME -> {
+                val game = randomHomeGame(cards.orEmpty(), Card::id)
+                if (game == null) cue(UiSound.BUMP)
+                else {
+                    cue(UiSound.CONFIRM)
+                    onOpenGame(game.id, RANDOM_GAME_DESTINATION, null, PythiaHomeGameAction.OPEN)
+                }
+            }
+        }
+    }
     var libraryPending by remember { mutableStateOf(false) }
     var stripFocused by remember { mutableStateOf(false) }
     var stripPending by remember { mutableStateOf(false) }
@@ -187,13 +213,16 @@ internal fun PythiaGamingHome(
             if (focused && restoringStrip) onFocusRestored()
         }
     }
-    LaunchedEffect(libraryPending, shown.size) {
-        if (!libraryPending) return@LaunchedEffect
+    LaunchedEffect(libraryPending, restoringRandomGame, shown.size) {
+        if (!libraryPending && !restoringRandomGame) return@LaunchedEffect
         if (column.layoutInfo.visibleItemsInfo.none { it.key == "home-destinations" }) {
             val last = column.layoutInfo.totalItemsCount - 1
             if (last >= 0) column.scrollToItem(last)
         }
-        requestFocusWhenAttached(libraryFocus, "Home library shortcut")
+        val destination = if (restoringRandomGame) HomeDestination.RANDOM_GAME else HomeDestination.LIBRARY
+        if (requestFocusWhenAttached(destinationFocus[destination.ordinal], destination.label) && restoringRandomGame) {
+            onFocusRestored()
+        }
         libraryPending = false
     }
     val stripIndex = shelfState.activityCursor.card.coerceIn(0, stripCards.lastIndex.coerceAtLeast(0))
@@ -237,8 +266,8 @@ internal fun PythiaGamingHome(
             if (item >= 0) shelf to item else null
         }
     }
-    val (restoreShelf, restoreItem) = remember(shown, restoreFocus, restoreShelfId) {
-        if (restoreFocus == null || restoringStrip) -1 to -1 else shelfFocusAfter(
+    val (restoreShelf, restoreItem) = remember(shown, restoreFocus, restoreShelfId, restoringRandomGame) {
+        if (restoreFocus == null || restoringStrip || restoringRandomGame) -1 to -1 else shelfFocusAfter(
             shown, restoreShelfId, restoreFocus, fallbackShelf = 0, fallbackItem = 0,
             shelfId = { it.id }, entries = { it.games }, gameId = Card::id,
         )
@@ -316,18 +345,28 @@ internal fun PythiaGamingHome(
                         emptyMessage = "Nothing on the shelves yet",
                         destinations = { modifier ->
                             LaunchedEffect(restoreFocus, shown.isEmpty()) {
-                                if (restoreFocus != null && !restoringStrip && shown.isEmpty()) {
-                                    if (requestFocusWhenAttached(libraryFocus, "Home library shortcut")) onFocusRestored()
+                                if (restoreFocus != null && !restoringStrip && !restoringRandomGame && shown.isEmpty()) {
+                                    if (requestFocusWhenAttached(destinationFocus[HomeDestination.LIBRARY.ordinal], "Home library shortcut")) onFocusRestored()
                                 }
                             }
                             GamingHomeDestinations(
-                                labels = listOf("PC Games"),
+                                labels = HomeDestination.entries.map(HomeDestination::label),
+                                selected = focusedDestination?.ordinal,
                                 modifier = modifier,
-                                onOpen = { onOpenLibrary() },
-                                tileModifier = {
-                                    Modifier.focusRequester(libraryFocus)
-                                        .onFocusChanged { libraryFocused = it.isFocused }
+                                onOpen = { openDestination(HomeDestination.entries[it]) },
+                                tileModifier = { index ->
+                                    val destination = HomeDestination.entries[index]
+                                    Modifier.focusRequester(destinationFocus[index])
+                                        .onFocusChanged {
+                                            if (it.isFocused) focusedDestination = destination
+                                            else if (focusedDestination == destination) focusedDestination = null
+                                        }
                                         .onPad(preview = true) { press ->
+                                            if (press.action == GamepadAction.LEFT || press.action == GamepadAction.RIGHT) {
+                                                val next = index + if (press.action == GamepadAction.LEFT) -1 else 1
+                                                destinationFocus.getOrNull(next)?.requestFocus()
+                                                return@onPad true
+                                            }
                                             if (press.action != GamepadAction.UP) return@onPad false
                                             val shelf = shown.lastOrNull()?.takeIf { shown.size > 1 }
                                             val card = shelf?.let { it.games.getOrNull(rememberedIndex(it) ?: 0) }
@@ -429,7 +468,7 @@ internal fun PythiaGamingHome(
                         press = { action ->
                             when (action) {
                                 GamepadAction.A, GamepadAction.X, GamepadAction.L2 -> {
-                                    if (libraryFocused && action == GamepadAction.A) onOpenLibrary()
+                                    if (libraryFocused && action == GamepadAction.A) focusedDestination?.let(::openDestination)
                                     else if (stripFocused && action == GamepadAction.A) openStripCard(stripIndex)
                                     else if (target != null) {
                                         val (shelfId, gameId) = target
