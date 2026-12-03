@@ -2715,7 +2715,7 @@ private fun GamePage(
     }
     val configuredRunners = (detail as? TypedAnswer.Ok)?.value?.fields?.runners.orEmpty()
     val primary = primaryAction(play, configuredRunners)
-    val alreadyRunning = observedRunning || runningQuittable != null
+    val alreadyRunning = primary.running || observedRunning || runningQuittable != null
     val recoveringSteamHandoff = primary.starting && launchStatusChecks == 0 && !alreadyRunning
     LaunchedEffect(connection, id, recoveringSteamHandoff) {
         if (!recoveringSteamHandoff) return@LaunchedEffect
@@ -2925,8 +2925,8 @@ private fun GamePage(
             verb = when {
                 busy -> "Working…"
                 refreshingControls -> "Checking game status…"
-                runningStatusError != null -> "Game status unavailable"
                 alreadyRunning -> "Running"
+                runningStatusError != null -> "Game status unavailable"
                 launchStatusChecks > 0 -> "Starting…"
                 else -> primary.label
             },

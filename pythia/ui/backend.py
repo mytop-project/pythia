@@ -2093,7 +2093,7 @@ class Backend:
         primary = state.get("primary")
         if primary and primary.get("action") == "play":
             if running.TRACKER.is_running(game_id):
-                state["primary"] = {**primary, "enabled": False, "reason": _GAME_ALREADY_RUNNING}
+                state["primary"] = {**primary, "enabled": False, "running": True, "reason": _GAME_ALREADY_RUNNING}
             elif primary.get("via") == "steam":
                 url = play.steam_launch_url(primary["appid"])
                 with self._lock:

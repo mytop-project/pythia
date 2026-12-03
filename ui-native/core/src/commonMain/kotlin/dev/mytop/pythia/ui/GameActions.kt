@@ -15,8 +15,13 @@ data class PrimaryAction(
     val runnerName: String? = null,
     val canChooseLaunch: Boolean = false,
     val starting: Boolean = false,
+    val running: Boolean = false,
 ) {
-    val label: String get() = if (starting) "Starting…" else action.label
+    val label: String get() = when {
+        running -> "Running"
+        starting -> "Starting…"
+        else -> action.label
+    }
 }
 
 fun primaryAction(answer: Answer?, configuredRunners: List<String> = emptyList()): PrimaryAction {
@@ -36,7 +41,8 @@ fun primaryAction(answer: Answer?, configuredRunners: List<String> = emptyList()
     val enabled = (primary["enabled"] as? JsonPrimitive)?.booleanOrNull
         ?: return PrimaryAction(action, false, "Pythia did not report whether this action is available.", retryable = true)
     val starting = action == GameAction.PLAY && (primary["starting"] as? JsonPrimitive)?.booleanOrNull == true
-    val runnerName = if (action == GameAction.PLAY && enabled && !starting) {
+    val running = action == GameAction.PLAY && (primary["running"] as? JsonPrimitive)?.booleanOrNull == true
+    val runnerName = if (action == GameAction.PLAY && enabled && !starting && !running) {
         when ((primary["via"] as? JsonPrimitive)?.contentOrNull) {
             "steam" -> "Steam"
             "runner" -> configuredRunners.filter(String::isNotBlank).distinct().singleOrNull()
@@ -48,10 +54,11 @@ fun primaryAction(answer: Answer?, configuredRunners: List<String> = emptyList()
         }
     } else null
     return PrimaryAction(
-        action, enabled && !starting, (primary["reason"] as? JsonPrimitive)?.contentOrNull,
+        action, enabled && !starting && !running, (primary["reason"] as? JsonPrimitive)?.contentOrNull,
         runnerName = runnerName,
         canChooseLaunch = action == GameAction.PLAY && (primary["choose"] as? JsonPrimitive)?.booleanOrNull == true,
         starting = starting,
+        running = running,
     )
 }
 

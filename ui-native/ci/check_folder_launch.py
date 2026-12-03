@@ -227,6 +227,7 @@ def check_launch(client: Client, game_id: str) -> None:
         assert [game["game_id"] for game in running["games"]] == [game_id], running
         playing = client.call("get_play_state", [game_id])
         assert playing["status"] == "ok" and not playing["primary"]["enabled"], playing
+        assert playing["primary"]["running"] is True, playing
         duplicate = client.call("play_game", [game_id])
         assert duplicate["status"] == "error" and "already running" in duplicate["message"], duplicate
     finally:

@@ -18,6 +18,13 @@ class GameActionsTest {
         assertEquals("Play", state.label)
     }
 
+    @Test fun aRunningGameCannotPlayEvenIfAnAnswerSetsEnabled() {
+        val state = primaryAction(answer("""{"primary":{"action":"play","enabled":true,"running":true}}"""))
+        assertTrue(state.running)
+        assertFalse(state.enabled)
+        assertEquals("Running", state.label)
+    }
+
     @Test fun aPendingSteamHandoffShowsStartingAndCannotPlayAgain() {
         val state = primaryAction(answer("""{"primary":{"action":"play","enabled":false,"via":"steam","starting":true}}"""))
         assertTrue(state.starting)
