@@ -37,6 +37,7 @@ internal fun PythiaThemeBrowser(
     var refresh by remember(connection) { mutableIntStateOf(0) }
     var busy by remember(connection) { mutableStateOf(false) }
     var applying by remember(connection) { mutableStateOf(false) }
+    var installedPaths by remember(connection) { mutableStateOf<Map<String, String>>(emptyMap()) }
     var statuses by remember(connection) { mutableStateOf<Map<String, String>>(emptyMap()) }
     val scope = rememberCoroutineScope()
 
@@ -84,9 +85,10 @@ internal fun PythiaThemeBrowser(
                 value = withContext(blockingDispatcher) { loadThemedHomeImage(preview.value.path) }
             }
             val preview = image
+            val installedPath = installedPaths[entry.id] ?: entry.installedPath
             GamingThemeRow(
                 name = entry.name,
-                status = statuses[entry.id] ?: if (entry.installedPath == null) "Select to download" else "Select to use",
+                status = statuses[entry.id] ?: if (installedPath == null) "Select to download" else "Select to use",
                 modifier = modifier,
                 byline = entry.author.takeIf(String::isNotBlank)?.let { "by $it" },
                 warning = "Deprecated".takeIf { entry.deprecated },
@@ -100,11 +102,14 @@ internal fun PythiaThemeBrowser(
                     busy = true
                     scope.launch {
                         try {
-                            var path = entry.installedPath
+                            var path = installedPath
                             if (path == null) {
                                 statuses = statuses + (entry.id to "Downloading…")
                                 when (val installed = connection.installCatalogTheme(entry.id)) {
-                                    is TypedAnswer.Ok -> path = installed.value.path
+                                    is TypedAnswer.Ok -> {
+                                        path = installed.value.path
+                                        installedPaths = installedPaths + (entry.id to installed.value.path)
+                                    }
                                     is TypedAnswer.Other -> {
                                         statuses = statuses + (entry.id to installed.answer.themeError())
                                         return@launch
