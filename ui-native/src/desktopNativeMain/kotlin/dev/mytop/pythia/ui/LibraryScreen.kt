@@ -2675,6 +2675,7 @@ private fun GamePage(
         GamingPageActions(
             onPrimary = { launchGame(game) },
             primaryAvailable = playAvailable,
+            secondaryAvailable = !busy,
             onFavourite = { toggleFavourite(game) },
             onOptions = { openGameOptions(fromButton = true) },
             onRunWith = {
@@ -2721,7 +2722,6 @@ private fun GamePage(
         hasRunWith = primary.canChooseLaunch,
         strip = listOfNotNull(primary.runnerName?.let { StripFact("Runs with", it) }),
         actions = pageActions,
-        secondaryEnabled = !busy,
         shortcutsEnabled = !menuOrDialogOpen && !editingNotes,
         backLabel = backLabel,
         onBack = onBack,
