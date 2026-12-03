@@ -293,7 +293,14 @@ if [ "$WINDOW" = "--window" ]; then
                     fi
                     drive_keyboard F5
                     if wait_for_ui "^ui: game options ready id=launch-fixture$"; then
-                      drive_keyboard --keep-focus Return
+                      next_options_line=$(( $(wc -l <"$OUT/ui.log") + 1 ))
+                      drive_keyboard --keep-focus hold:Escape
+                      if wait_for_ui "^ui: overlay blocked repeat action=B$" "$next_options_line"; then
+                        drive_keyboard F5
+                        if wait_for_ui "^ui: game options ready id=launch-fixture$" "$next_options_line"; then
+                          drive_keyboard --keep-focus Return
+                        fi
+                      fi
                     fi
                     if wait_for_ui "^ui: launch feedback cleared id=launch-fixture$" &&
                       wait_for_ui "^ui: retained game detail Play focus while running id=launch-fixture$"; then

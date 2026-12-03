@@ -1,5 +1,6 @@
 package dev.mytop.pythia.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
@@ -25,6 +26,7 @@ internal fun PythiaMenuPopup(
     val window = LocalShellWindow.current
     val margin = with(LocalDensity.current) { window.edgePadding.roundToPx() }
     val gap = with(LocalDensity.current) { GamingAnchoredMenuSize.gap.roundToPx() }
+    val keys = pythiaOverlayKeyModifier()
     val placement = remember(margin, gap, anchor) {
         object : PopupPositionProvider {
             override fun calculatePosition(
@@ -45,6 +47,6 @@ internal fun PythiaMenuPopup(
         }
     }
     Popup(placement, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
-        content()
+        Box(keys) { content() }
     }
 }

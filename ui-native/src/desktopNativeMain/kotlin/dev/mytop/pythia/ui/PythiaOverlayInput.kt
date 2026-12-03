@@ -82,16 +82,22 @@ internal fun PythiaOverlayInputHost(logBlockedRepeats: Boolean, content: @Compos
 }
 
 @Composable
-internal fun PythiaGamingDialog(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
+internal fun pythiaOverlayKeyModifier(): Modifier {
     val input = LocalPythiaOverlayInput.current
     val token = remember { Any() }
     DisposableEffect(input, token) {
         input?.open(token)
         onDispose { input?.close(token) }
     }
+    return Modifier.onPreviewKeyEvent { event ->
+        input?.let { it.intercept(event, layer = it.layerOf(token)) } ?: false
+    }
+}
+
+@Composable
+internal fun PythiaGamingDialog(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
+    val keys = pythiaOverlayKeyModifier()
     Dialog(onDismissRequest = onDismissRequest) {
-        Box(Modifier.onPreviewKeyEvent { event ->
-            input?.let { it.intercept(event, layer = it.layerOf(token)) } ?: false
-        }) { content() }
+        Box(keys) { content() }
     }
 }
