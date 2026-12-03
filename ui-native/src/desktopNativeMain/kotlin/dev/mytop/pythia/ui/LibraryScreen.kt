@@ -699,7 +699,9 @@ internal fun LibraryScreen(
     }
     val runningGames = runningSnapshot.games
     // Keep the in-flight quit when the Quick Menu closes and reopens.
-    val runningGameActions = remember(connection, libraryScope) { PythiaRunningGameActions(connection, libraryScope) }
+    val runningGameActions = remember(connection, libraryScope) {
+        PythiaRunningGameActions(connection, libraryScope) { runningRefresh++ }
+    }
     var quickQuitAccepted by remember(connection) { mutableStateOf<String?>(null) }
     if (keyboardSmoke != null) {
         LaunchedEffect(quickQuitAccepted, runningSnapshot) {

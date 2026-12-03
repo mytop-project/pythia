@@ -34,6 +34,7 @@ internal data class PythiaRunningGamesSnapshot(
 internal class PythiaRunningGameActions(
     private val connection: PythiaConnection,
     private val scope: CoroutineScope,
+    private val refreshRunningGames: () -> Unit,
 ) {
     var stopping by mutableStateOf<String?>(null)
         private set
@@ -51,7 +52,10 @@ internal class PythiaRunningGameActions(
         stopping = gameId
         result = null
         return try {
-            connection.call { quitGame(gameId).asAnswer() }.also { result = gameId to it }
+            connection.call { quitGame(gameId).asAnswer() }.also {
+                result = gameId to it
+                refreshRunningGames()
+            }
         } finally {
             stopping = null
         }
