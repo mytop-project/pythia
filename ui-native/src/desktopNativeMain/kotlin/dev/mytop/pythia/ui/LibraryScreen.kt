@@ -3662,47 +3662,52 @@ private fun GameManagerDialog(connection: PythiaConnection, gameId: String, onCl
     }
     val managers = lookup.rows("managers").filter { !it["manager_id"]?.text().isNullOrBlank() }
         .distinctBy { it["manager_id"]?.text() }
-    AlertDialog(
-        onDismissRequest = { if (!opening) onClose() },
-        title = { Text("Open in game manager") },
-        text = {
-            LazyColumn(Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item {
-                    when (val loaded = lookup) {
-                        null -> LoadingStatus("Finding game managers…")
-                        is Answer.Ok -> Text(if (managers.isEmpty()) {
-                            "No game manager was found for this game."
-                        } else {
-                            "Choose a game manager to open it in a separate application."
-                        })
-                        else -> {
-                            AnswerMessage(loaded)
-                            TextButton(onClick = { lookup = null; retry++ }) { Text("Try again") }
-                        }
+    val dismiss: () -> Unit = { if (!opening) onClose() }
+    val actions = buildList {
+        add(ActionRow("Close", onSelect = if (opening) null else dismiss))
+        if (lookup != null && lookup !is Answer.Ok) {
+            add(ActionRow("Try again", onSelect = { lookup = null; retry++ }))
+        }
+        managers.forEach { manager ->
+            val managerId = manager.getValue("manager_id").text() ?: return@forEach
+            val name = manager["manager_name"]?.text().orEmpty().ifBlank { managerId }
+            val available = manager["available"]?.text() == "true"
+            val open: (() -> Unit)? = if (available && !opening && outcome !is Answer.Ok) ({
+                if (!opening && outcome !is Answer.Ok) {
+                    opening = true
+                    outcome = null
+                    scope.launch {
+                        try {
+                            outcome = connection.call { openInManager(gameId, managerId) }
+                        } finally { opening = false }
                     }
                 }
-                items(managers) { manager ->
-                    val managerId = manager.getValue("manager_id").text() ?: return@items
-                    val name = manager["manager_name"]?.text().orEmpty().ifBlank { managerId }
-                    val available = manager["available"]?.text() == "true"
-                    TextButton(enabled = available && !opening && outcome !is Answer.Ok, onClick = {
-                        opening = true
-                        outcome = null
-                        scope.launch {
-                            try {
-                                outcome = connection.call { openInManager(gameId, managerId) }
-                            } finally { opening = false }
-                        }
-                    }) { Text(if (available) "Open $name" else "$name unavailable") }
+            }) else null
+            add(ActionRow(if (available) "Open $name" else "$name unavailable", onSelect = open))
+        }
+    }
+    val window = LocalShellWindow.current
+    Dialog(onDismissRequest = dismiss) {
+        GamingActionSheet(
+            title = "Open in game manager",
+            actions = actions,
+            onDismiss = dismiss,
+            modifier = Modifier.width(window.panelWidth(460.dp)),
+            summary = {
+                when (val loaded = lookup) {
+                    null -> LoadingStatus("Finding game managers…")
+                    is Answer.Ok -> Text(if (managers.isEmpty()) {
+                        "No game manager was found for this game."
+                    } else {
+                        "Choose a game manager to open it in a separate application."
+                    })
+                    else -> AnswerMessage(loaded)
                 }
-                item {
-                    if (opening) LoadingStatus("Requesting game manager…")
-                    outcome?.let { AnswerMessage(it, "Game manager launch requested.") }
-                }
-            }
-        },
-        confirmButton = { TextButton(enabled = !opening, onClick = onClose) { Text("Close") } },
-    )
+                if (opening) LoadingStatus("Requesting game manager…")
+                outcome?.let { AnswerMessage(it, "Game manager launch requested.") }
+            },
+        )
+    }
 }
 
 @Composable
