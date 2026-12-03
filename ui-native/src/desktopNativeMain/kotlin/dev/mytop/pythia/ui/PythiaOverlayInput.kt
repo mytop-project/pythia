@@ -6,7 +6,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -20,8 +23,22 @@ import androidx.compose.ui.window.Dialog
 import dev.droidtop.shell.gamepad.input.OverlayKeys
 
 private class PythiaOverlayInput(private val logBlockedRepeats: Boolean) {
-    val keys = OverlayKeys()
+    private val keys = OverlayKeys()
+    var modalOpen by mutableStateOf(false)
+        private set
     private val held = mutableSetOf<Long>()
+
+    fun open(token: Any) {
+        keys.push(token)
+        modalOpen = true
+    }
+
+    fun close(token: Any) {
+        keys.pop(token)
+        modalOpen = keys.open
+    }
+
+    fun layerOf(token: Any): Int = keys.layerOf(token)
 
     fun forgetHeld() {
         held.clear()
@@ -50,7 +67,7 @@ private class PythiaOverlayInput(private val logBlockedRepeats: Boolean) {
 private val LocalPythiaOverlayInput = staticCompositionLocalOf<PythiaOverlayInput?> { null }
 
 @Composable
-internal fun PythiaOverlayInputHost(logBlockedRepeats: Boolean, content: @Composable () -> Unit) {
+internal fun PythiaOverlayInputHost(logBlockedRepeats: Boolean, content: @Composable (Boolean) -> Unit) {
     val input = remember(logBlockedRepeats) { PythiaOverlayInput(logBlockedRepeats) }
     val window = LocalWindowInfo.current
     // Compose Native dialogs are layers of the same window. Losing the actual window can lose key-up events.
@@ -60,7 +77,7 @@ internal fun PythiaOverlayInputHost(logBlockedRepeats: Boolean, content: @Compos
         }
     }
     CompositionLocalProvider(LocalPythiaOverlayInput provides input) {
-        Box(Modifier.fillMaxSize().onPreviewKeyEvent { input.intercept(it, layer = 0) }) { content() }
+        Box(Modifier.fillMaxSize().onPreviewKeyEvent { input.intercept(it, layer = 0) }) { content(input.modalOpen) }
     }
 }
 
@@ -69,12 +86,12 @@ internal fun PythiaGamingDialog(onDismissRequest: () -> Unit, content: @Composab
     val input = LocalPythiaOverlayInput.current
     val token = remember { Any() }
     DisposableEffect(input, token) {
-        input?.keys?.push(token)
-        onDispose { input?.keys?.pop(token) }
+        input?.open(token)
+        onDispose { input?.close(token) }
     }
     Dialog(onDismissRequest = onDismissRequest) {
         Box(Modifier.onPreviewKeyEvent { event ->
-            input?.let { it.intercept(event, layer = it.keys.layerOf(token)) } ?: false
+            input?.let { it.intercept(event, layer = it.layerOf(token)) } ?: false
         }) { content() }
     }
 }

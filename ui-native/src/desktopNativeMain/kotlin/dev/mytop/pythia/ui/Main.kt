@@ -241,25 +241,25 @@ fun main(args: Array<String>) {
                         LocalPythiaControllerLabels provides controllerLabels,
                         LocalPythiaThemeCue provides playThemeCue,
                     ) {
-                        GamingMode(
-                            theme = { body ->
-                                GamingModeTheme(
-                                    palette,
-                                    texture = theme?.texture,
-                                    typography = theme?.typography ?: DroidtopTypography,
-                                    content = body,
-                                )
-                            },
-                            window = {
-                                GamingModeWindow(
-                                    geometry = geometry,
-                                    recoveryEnabled = LocalWindowInfo.current.isWindowFocused,
-                                    hintLabels = pythiaHintLabels(),
-                                    keyAction = { event -> event.gamingAction() },
-                                )
-                            },
-                        ) {
-                            PythiaOverlayInputHost(logBlockedRepeats = keyboardSmoke) {
+                        PythiaOverlayInputHost(logBlockedRepeats = keyboardSmoke) { modalOpen ->
+                            GamingMode(
+                                theme = { body ->
+                                    GamingModeTheme(
+                                        palette,
+                                        texture = theme?.texture,
+                                        typography = theme?.typography ?: DroidtopTypography,
+                                        content = body,
+                                    )
+                                },
+                                window = {
+                                    GamingModeWindow(
+                                        geometry = geometry,
+                                        recoveryEnabled = !modalOpen && LocalWindowInfo.current.isWindowFocused,
+                                        hintLabels = pythiaHintLabels(),
+                                        keyAction = { event -> event.gamingAction() },
+                                    )
+                                },
+                            ) {
                                 LibraryScreen(
                                     connection,
                                     startInDiagnostics = "--error-console" in args,
