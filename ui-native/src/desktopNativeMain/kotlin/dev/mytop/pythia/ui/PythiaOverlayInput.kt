@@ -32,10 +32,10 @@ private class PythiaOverlayInput {
         if (event.gamingAction() == null) return false
         val code = event.key.keyCode
         return when (event.type) {
-            KeyEventType.KeyDown -> !keys.route(layer, code.hashCode(), down = true, repeatCount = if (held.add(code)) 0 else 1)
+            KeyEventType.KeyDown -> !keys.route(layer, code, down = true, repeatCount = if (held.add(code)) 0 else 1)
             KeyEventType.KeyUp -> {
                 held.remove(code)
-                !keys.route(layer, code.hashCode(), down = false, repeatCount = 0)
+                !keys.route(layer, code, down = false, repeatCount = 0)
             }
             else -> false
         }
