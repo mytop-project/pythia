@@ -269,7 +269,10 @@ if [ "$WINDOW" = "--window" ]; then
                   if wait_for_ui "^ui: rendered game detail id=launch-fixture tab=VERSIONS$"; then
                     drive_keyboard F2
                     if wait_for_ui "^ui: opened Quick Menu over game detail id=launch-fixture$"; then
-                      drive_keyboard Escape
+                      drive_keyboard F1
+                      if wait_for_ui "^ui: opened Main Menu over game detail id=launch-fixture$"; then
+                        drive_keyboard Escape
+                      fi
                     fi
                     drive_keyboard F5
                     if wait_for_ui "^ui: game options ready id=launch-fixture$"; then
@@ -355,6 +358,7 @@ if [ "$WINDOW" = "--window" ]; then
   grep -q '^ui: restored Library filter focus$' "$OUT/ui.log"
   grep -q '^ui: rendered game detail id=launch-fixture tab=VERSIONS$' "$OUT/ui.log"
   grep -q '^ui: opened Quick Menu over game detail id=launch-fixture$' "$OUT/ui.log"
+  grep -q '^ui: opened Main Menu over game detail id=launch-fixture$' "$OUT/ui.log"
   grep -q '^ui: activated game options primary action id=launch-fixture$' "$OUT/ui.log"
   grep -q '^ui: backend reports running game id=launch-fixture$' "$OUT/ui.log"
   grep -q '^ui: retained game detail Play focus while running id=launch-fixture$' "$OUT/ui.log"

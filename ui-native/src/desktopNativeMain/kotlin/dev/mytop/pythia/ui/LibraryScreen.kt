@@ -1809,6 +1809,12 @@ internal fun LibraryScreen(
             menus = menus,
             quickAvailable = connected,
             mainMenu = { dismiss ->
+                if (keyboardSmoke != null && selected != null) {
+                    LaunchedEffect(selected) {
+                        uiLog("ui: opened Main Menu over game detail id=$selected")
+                        keyboardSmoke.report(GamingSmokeStep.DETAIL_MAIN_MENU)
+                    }
+                }
                 val runningCard = runningCards.firstOrNull()
                 PythiaGamingNavigation(
                     section = gamingNav.section,
