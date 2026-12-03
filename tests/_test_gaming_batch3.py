@@ -503,8 +503,9 @@ class BatchThreeSlotsTest(TestCase):
             mock.patch.object(scanning.library, "enabled_plugins", return_value=[]),
             mock.patch.object(scanning.engine, "enabled_plugins", return_value=[]),
         ):
-            backend.start_scan("/g/games")
-            job = backend._jobs[0]["id"]
+            started = backend.start_scan(self.data.name)
+            self.assertEqual(started["status"], "ok", started)
+            job = started["job"]
             self.assertTrue(self.finished(job))
         self.assertEqual(len(done), 2)
         self.assertTrue(self.job(job)["cancelled"])
@@ -526,7 +527,10 @@ class BatchThreeSlotsTest(TestCase):
             self.assertTrue(self.finished(job))
         self.assertEqual(calls, ["a"])
         self.assertTrue(self.job(job)["cancelled"])
-        self.assertEqual(self.job(job)["summary"], "Stopped: Combined 2 records into one")
+        self.assertEqual(
+            self.job(job)["summary"],
+            "Combined 1 of 3 selected records into the record you kept. 2 were skipped when the merge stopped.",
+        )
 
     # ---- running ----
     def observer(self, steam, processes):
