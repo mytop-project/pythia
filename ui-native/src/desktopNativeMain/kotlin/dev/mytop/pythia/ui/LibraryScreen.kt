@@ -82,6 +82,7 @@ import dev.droidtop.shell.gamepad.blockGamingPageInput
 import dev.droidtop.shell.gamepad.Corners
 import dev.droidtop.shell.gamepad.GamingLaunchFailure
 import dev.droidtop.shell.gamepad.ActionRow
+import dev.droidtop.shell.gamepad.gamingFavouriteActionLabel
 import dev.droidtop.shell.gamepad.GamingActionSheet
 import dev.droidtop.shell.gamepad.AnchorRect
 import dev.droidtop.shell.gamepad.GamingLibraryJumpMenu
@@ -3181,21 +3182,33 @@ private fun GamePage(
         if (game == null) {
             LaunchedEffect(Unit) { dismiss() }
         } else {
-            val actions = listOf(
-                ActionRow("Open in game manager…") {
+            val actions = buildList {
+                if (playAvailable) {
+                    add(ActionRow(primary.label) {
+                        dismiss()
+                        launchGame(game)
+                    })
+                }
+                if (!busy) {
+                    add(ActionRow(gamingFavouriteActionLabel(game.favourite)) {
+                        dismiss()
+                        toggleFavourite(game)
+                    })
+                }
+                add(ActionRow("Open in game manager…") {
                     dismiss()
                     choosingManager = true
-                },
-                ActionRow("Engine compatibility…") {
+                })
+                add(ActionRow("Engine compatibility…") {
                     dismiss()
                     showingCompatibility = true
-                },
-                ActionRow("Remove from library…", danger = true) {
+                })
+                add(ActionRow("Remove from library…", danger = true) {
                     dismiss()
                     removeError = null
                     removeTitle = game.title
-                },
-            )
+                })
+            }
             GamingGameActionMenu(
                 title = "Game options",
                 anchor = pageFocus.optionsCoordinates.visibleMenuAnchor(),
