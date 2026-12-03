@@ -86,7 +86,8 @@ def main() -> None:
             check_theme_catalog(client)
             check_collection_management(client, game_id)
             check_launch(client, game_id)
-            check_immediate_exit(client, game_id)
+            for exit_code in (0, 7):
+                check_immediate_exit(client, game_id, exit_code)
             check_external_launch(client, game_id)
         if len(sys.argv) > 1:
             try:
@@ -262,12 +263,12 @@ def check_launch(client: Client, game_id: str) -> None:
     raise AssertionError("The launched game did not clear from the running list and publish both lifecycle events.")
 
 
-def check_immediate_exit(client: Client, game_id: str) -> None:
+def check_immediate_exit(client: Client, game_id: str, exit_code: int) -> None:
     executable = Path(os.environ["PYTHIA_DATA_DIR"]) / game_id / "Fixture.sh"
     original = executable.read_bytes()
     first_event = len(client.events)
     try:
-        executable.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        executable.write_text(f"#!/bin/sh\nexit {exit_code}\n", encoding="utf-8")
         launched = client.call("play_game", [game_id])
         assert launched["status"] == "ok" and launched["via"] == "folder", launched
         deadline = monotonic() + 12
@@ -282,13 +283,16 @@ def check_immediate_exit(client: Client, game_id: str) -> None:
             if any(event["event"] == "gameStopped" for event in events):
                 assert [event["event"] for event in events] == ["gameStarted", "gameStopped"], events
                 started, stopped = (event["args"][0] for event in events)
-                assert started["pid"] == stopped["pid"] and stopped["exit_code"] == 0, events
+                assert started["via"] == stopped["via"] == "folder", events
+                assert started["pid"] is not None and started["pid"] == stopped["pid"], events
+                assert started["started_at"] is not None and started["started_at"] == stopped["started_at"], events
+                assert stopped["exit_code"] == exit_code, events
                 primary = state["primary"]
                 if primary["enabled"]:
                     assert primary["action"] == "play", primary
                     return
             sleep(0.1)
-        raise AssertionError("The immediately exited folder game did not publish its stop event and return to playable state.")
+        raise AssertionError(f"Folder game exiting with code {exit_code} did not publish its stop event and restore Play.")
     finally:
         executable.write_bytes(original)
 
