@@ -2566,7 +2566,6 @@ private fun GamePage(
     suspend fun refreshRunningStatus() {
         val launch = pendingLaunch
         val expectedVia = launch?.via
-        val sawStart = launch != null && connection.sawGameStart(id, launch.afterEvent, expectedVia)
         val active = connection.runningGames()
         when (active) {
             is TypedAnswer.Ok -> {
@@ -2601,7 +2600,7 @@ private fun GamePage(
         val code = stopped?.exitCode
         when {
             code != null && code != 0L -> finishLaunchCheck("Game exited during startup (code $code).", failed = true)
-            stopped != null || (active is TypedAnswer.Ok && expectedVia == "steam" && sawStart) ->
+            stopped != null ->
                 finishLaunchCheck("Game started and is no longer running.")
         }
     }

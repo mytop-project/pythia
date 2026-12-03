@@ -95,17 +95,22 @@ class GameActionsTest {
         assertNull(history.launchStop("game", afterEvent = 11, expectedVia = "runner"))
     }
 
-    @Test fun steamStopEvidenceMustBeFreshAndFromSteam() {
+    @Test fun steamStopEvidenceRequiresAnObservedStartEvenWithoutAPid() {
         val args = BackendJson.parseToJsonElement(
             """[{"game_id":"game","via":"steam","started_at":null,"pid":null,"quittable":false,"exit_code":null}]""",
         ).jsonArray
+        val started = assertNotNull(args.typedEvent(RunningGame.serializer()))
         val stopped = assertNotNull(args.typedEvent(GameStopped.serializer()))
-        val history = listOf(LoggedEvent(12, "gameStopped", "", stoppedGame = stopped))
+        val start = LoggedEvent(12, "gameStarted", "", startedGame = started)
+        val stop = LoggedEvent(13, "gameStopped", "", stoppedGame = stopped)
+        val olderStop = stop.copy(number = 11)
+        val history = listOf(stop, start, olderStop)
 
-        assertTrue(history.sawSteamStop("game", afterEvent = 11))
-        assertFalse(history.sawSteamStop("game", afterEvent = 12))
-        assertFalse(history.sawSteamStop("other", afterEvent = 11))
-        assertFalse(listOf(history.single().copy(stoppedGame = stopped.copy(via = "process"))).sawSteamStop("game", 11))
+        assertEquals(stopped, history.launchStop("game", afterEvent = 10, expectedVia = "steam"))
+        assertNull(history.launchStop("game", afterEvent = 12, expectedVia = "steam"))
+        assertNull(listOf(start, olderStop).launchStop("game", afterEvent = 10, expectedVia = "steam"))
+        assertNull(listOf(stop.copy(stoppedGame = stopped.copy(via = "process")), start)
+            .launchStop("game", afterEvent = 10, expectedVia = "steam"))
     }
 
     @Test fun launchReceiptRequiresItsBackendRoute() {

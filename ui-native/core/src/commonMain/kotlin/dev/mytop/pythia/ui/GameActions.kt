@@ -93,19 +93,17 @@ fun GetRunningGamesResult.confirmsLaunch(gameId: String, expectedVia: String?): 
 internal fun List<LoggedEvent>.sawGameStart(gameId: String, afterEvent: Long, expectedVia: String?): Boolean =
     any { it.number > afterEvent && it.startedGame?.confirmsLaunch(gameId, expectedVia) == true }
 
-internal fun List<LoggedEvent>.sawSteamStop(gameId: String, afterEvent: Long): Boolean =
-    any { event ->
-        event.number > afterEvent && event.stoppedGame?.let { it.gameId == gameId && it.via == "steam" && !it.quittable } == true
-    }
-
 internal fun List<LoggedEvent>.launchStop(gameId: String, afterEvent: Long, expectedVia: String?): GameStopped? {
     val start = firstOrNull {
         it.number > afterEvent && it.startedGame?.confirmsLaunch(gameId, expectedVia) == true
     } ?: return null
     val game = start.startedGame ?: return null
-    val pid = game.pid ?: return null
+    if (game.pid == null && (game.via != "steam" || game.quittable)) return null
     return asSequence().takeWhile { it.number > start.number }.mapNotNull { it.stoppedGame }
-        .firstOrNull { it.gameId == gameId && it.via == game.via && it.pid == pid && it.startedAt == game.startedAt }
+        .firstOrNull {
+            it.gameId == gameId && it.via == game.via && it.pid == game.pid &&
+                it.startedAt == game.startedAt && it.quittable == game.quittable
+        }
 }
 
 private fun RunningGame.confirmsLaunch(gameId: String, expectedVia: String?): Boolean =
