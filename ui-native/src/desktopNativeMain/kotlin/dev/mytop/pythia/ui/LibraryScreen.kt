@@ -107,6 +107,7 @@ import dev.droidtop.library.settings.ScreensaverLook
 import dev.droidtop.library.settings.ScreensaverMode
 import dev.droidtop.shell.gamepad.GamingIdleScreensaver
 import dev.droidtop.shell.gamepad.GamingIdleTimer
+import dev.droidtop.shell.gamepad.gamingScreensaverInput
 import dev.droidtop.shell.gamepad.observeGamingIdlePointer
 import dev.droidtop.shell.gamepad.GamingScreensaver
 import dev.droidtop.shell.gamepad.GamingScreensaverSettings
@@ -864,7 +865,7 @@ internal fun LibraryScreen(
             event.changes.forEach { it.consume() }
             dismissScreensaver()
         }
-    }.gamingLaunchInput(
+    }.gamingScreensaverInput(screensaverShowing, ::dismissScreensaver).gamingLaunchInput(
         showing = launchPresentation != null,
         dismiss = { launchFeedback.dismiss() },
     ).onPad(preview = true) { press ->
