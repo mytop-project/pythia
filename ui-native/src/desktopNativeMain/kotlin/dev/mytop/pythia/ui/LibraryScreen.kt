@@ -71,7 +71,6 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import dev.droidtop.lib.ui.contract.Answer
 import dev.droidtop.lib.ui.format.GameAction
 import dev.droidtop.lib.ui.format.GamingSearch
@@ -1410,7 +1409,7 @@ internal fun LibraryScreen(
                                                         filteringLibrary = false
                                                         if (themedGroupList) restoreGroupedFocus = true else restoreFilterFocus = true
                                                     },
-                                                    dialog = { back, content -> Dialog(onDismissRequest = back) { content() } },
+                                                    dialog = { back, content -> PythiaGamingDialog(onDismissRequest = back) { content() } },
                                                 )
                                             }
                                             if (systemNamesFailed) {
@@ -1964,7 +1963,7 @@ internal fun LibraryScreen(
             if (game != null) openLibraryGame(game.id, origin = null, playNow = false)
         }
         val focus = remember { FocusRequester() }
-        Dialog(onDismissRequest = { gameSearchOpen = false }) {
+        PythiaGamingDialog(onDismissRequest = { gameSearchOpen = false }) {
             val searchWindow = LocalWindowInfo.current
             GamingSearchPanel(
                 title = "Search",
@@ -2052,7 +2051,7 @@ internal fun LibraryScreen(
                 restoreGroupedFocus = true
             } else closeSort()
         }
-        Dialog(onDismissRequest = dismissSort) {
+        PythiaGamingDialog(onDismissRequest = dismissSort) {
             GamingLibrarySortSheet(
                 choices = desktopLibrarySorts.map { choice ->
                     GamingSortChoice(choice.label, choice.orderLabel(choice == sort && sortReversed))
@@ -2092,7 +2091,7 @@ private fun PythiaListOptions(
     val firstByLetter = remember(games) { gamingLibraryLetterTargets(games, Card::title) }
     val back: () -> Unit = { jumpMenu.back(onDismiss) }
     val jump: (Int) -> Unit = { onJumpTo(games[it]) }
-    Dialog(onDismissRequest = back) {
+    PythiaGamingDialog(onDismissRequest = back) {
         if (smoke) {
             val dialogWindow = LocalWindowInfo.current
             LaunchedEffect(dialogWindow) {
@@ -2239,7 +2238,7 @@ private fun PythiaRunWithMenu(
         actions = actions,
         onDismiss = onDismiss,
         popup = { at, content -> PythiaMenuPopup(onDismiss, at) { content() } },
-        dialog = { content -> Dialog(onDismissRequest = onDismiss) { content() } },
+        dialog = { content -> PythiaGamingDialog(onDismissRequest = onDismiss) { content() } },
     ) {
         when {
             busy -> LoadingStatus("Saving launch choice…")
@@ -3163,7 +3162,7 @@ private fun GamePage(
             message,
             actions = actions,
             onDismiss = dismiss,
-            dialog = { close, content -> Dialog(onDismissRequest = close) { content() } },
+            dialog = { close, content -> PythiaGamingDialog(onDismissRequest = close) { content() } },
         )
     }
     if (showChoices) {
@@ -3213,7 +3212,7 @@ private fun GamePage(
             modalCue(UiSound.MODAL_SHOW)
             onDispose { modalCue(UiSound.MODAL_HIDE) }
         }
-        Dialog(onDismissRequest = dismiss) {
+        PythiaGamingDialog(onDismissRequest = dismiss) {
             if (keyboardSmoke != null) {
                 val dialogWindow = LocalWindowInfo.current
                 LaunchedEffect(dialogWindow) {
@@ -3296,7 +3295,7 @@ private fun GamePage(
                 actions = actions,
                 onDismiss = dismiss,
                 popup = { anchor, content -> PythiaMenuPopup(onDismiss = dismiss, anchor = anchor) { content() } },
-                dialog = { content -> Dialog(onDismissRequest = dismiss) { content() } },
+                dialog = { content -> PythiaGamingDialog(onDismissRequest = dismiss) { content() } },
             ) {
                 if (keyboardSmoke != null && playAvailable) {
                     val menuWindow = LocalWindowInfo.current
@@ -3488,7 +3487,7 @@ private fun GamePage(
         )
         val window = LocalShellWindow.current
         val focus = remember { mutableIntStateOf(0) }
-        Dialog(onDismissRequest = dismiss) {
+        PythiaGamingDialog(onDismissRequest = dismiss) {
             GamingActionSheetItems(
                 items = actions,
                 focus = focus,
@@ -3553,7 +3552,7 @@ private fun GameScreenshotsDialog(connection: PythiaConnection, gameId: String, 
         index to row["uri"]?.text()?.takeIf(String::isNotBlank)
     }
     val cue = LocalPythiaThemeCue.current
-    Dialog(onDismissRequest = onClose) {
+    PythiaGamingDialog(onDismissRequest = onClose) {
         key(connection, gameId) {
             GamingMediaViewer(
                 title = "Screenshots",
@@ -3694,7 +3693,7 @@ private fun EngineCompatibilityDialog(
         }
     }
     val window = LocalShellWindow.current
-    Dialog(onDismissRequest = dismiss) {
+    PythiaGamingDialog(onDismissRequest = dismiss) {
         GamingActionSheet(
             title = "Engine compatibility",
             actions = actions,
@@ -3755,7 +3754,7 @@ private fun GameManagerDialog(connection: PythiaConnection, gameId: String, onCl
         }
     }
     val window = LocalShellWindow.current
-    Dialog(onDismissRequest = dismiss) {
+    PythiaGamingDialog(onDismissRequest = dismiss) {
         GamingActionSheet(
             title = "Open in game manager",
             actions = actions,
@@ -4342,7 +4341,7 @@ private fun ActivityPage(
                 })))
             }
         }
-        Dialog(onDismissRequest = dismiss) {
+        PythiaGamingDialog(onDismissRequest = dismiss) {
             GamingActionSheet(
                 title = title,
                 actions = actions,

@@ -11,7 +11,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import dev.droidtop.lib.ui.contract.Answer
 import dev.droidtop.shell.gamepad.ActionRow
 import dev.droidtop.shell.gamepad.GamingActionSheet
@@ -145,7 +144,7 @@ internal fun ManageCollectionsDialog(
         add(ActionRow("Close", onSelect = dismiss))
     }
     val window = LocalShellWindow.current
-    Dialog(onDismissRequest = dismiss) {
+    PythiaGamingDialog(onDismissRequest = dismiss) {
         GamingActionSheet(
             title = target?.second ?: "Manage collections",
             actions = actions,
@@ -191,7 +190,7 @@ internal fun GameCollectionsDialog(connection: PythiaConnection, gameId: String,
             containsGame = (row["game_ids"] as? JsonArray).orEmpty().any { it.text() == gameId },
         )
     }.distinctBy { it.id }
-    Dialog(onDismissRequest = { if (!saving) onClose() }) {
+    PythiaGamingDialog(onDismissRequest = { if (!saving) onClose() }) {
         GamingCollectionMembershipEditor(
             title = "Collections",
             gameTitle = title,

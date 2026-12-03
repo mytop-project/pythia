@@ -13,7 +13,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.window.Dialog
 import dev.droidtop.lib.ui.contract.Answer
 import dev.droidtop.shell.gamepad.GamingHintBar
 import dev.droidtop.shell.gamepad.gamingThemeGround
@@ -58,7 +57,7 @@ internal fun PythiaThemeBrowser(
             onClose()
         }
     }
-    Dialog(onDismissRequest = close) {
+    PythiaGamingDialog(onDismissRequest = close) {
         GamingThemeBrowser(
             title = "Browse themes",
             loadingLabel = "Loading…",

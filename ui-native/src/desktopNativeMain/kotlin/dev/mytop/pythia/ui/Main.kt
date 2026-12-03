@@ -259,49 +259,51 @@ fun main(args: Array<String>) {
                                 )
                             },
                         ) {
-                            LibraryScreen(
-                                connection,
-                                startInDiagnostics = "--error-console" in args,
-                                startInLibrary = smoke && !keyboardSmoke,
-                                gamingSmoke = gamingSmoke,
-                                themeBackdrops = theme?.backdrops.orEmpty(),
-                                themeViews = theme?.views.orEmpty(),
-                                themeTransitions = theme?.transitions.orEmpty(),
-                                themeSource = activeTheme?.let {
-                                    PythiaThemeSource(it.path, it.ratio)
-                                },
-                                selectedThemeFile = themeFile,
-                                selectedThemeLabel = if (selectedFile != null && selectedFile == unavailableThemeFile) {
-                                    "Couldn’t load the selected theme. Using the default appearance."
-                                } else {
-                                    activeTheme?.takeIf { it.path == selectedFile }?.appearance?.displayName
-                                },
-                                bundledThemes = buildMap {
-                                    bundledThemePaths.forEach { (id, path) ->
-                                        if (path != null) put(path, gamingThemeDisplayName(id))
-                                    }
-                                },
-                                selectThemeFile = { path ->
-                                    val appearance = path?.let { readTheme(it) }
-                                    if (path != null && appearance == null) {
-                                        Answer.Error("Couldn't read an ES-DE theme from that file.")
+                            PythiaOverlayInputHost {
+                                LibraryScreen(
+                                    connection,
+                                    startInDiagnostics = "--error-console" in args,
+                                    startInLibrary = smoke && !keyboardSmoke,
+                                    gamingSmoke = gamingSmoke,
+                                    themeBackdrops = theme?.backdrops.orEmpty(),
+                                    themeViews = theme?.views.orEmpty(),
+                                    themeTransitions = theme?.transitions.orEmpty(),
+                                    themeSource = activeTheme?.let {
+                                        PythiaThemeSource(it.path, it.ratio)
+                                    },
+                                    selectedThemeFile = themeFile,
+                                    selectedThemeLabel = if (selectedFile != null && selectedFile == unavailableThemeFile) {
+                                        "Couldn’t load the selected theme. Using the default appearance."
                                     } else {
-                                        val bundledId = path?.let { selected ->
-                                            bundledThemePaths.entries.firstOrNull { it.value == selected }?.key
+                                        activeTheme?.takeIf { it.path == selectedFile }?.appearance?.displayName
+                                    },
+                                    bundledThemes = buildMap {
+                                        bundledThemePaths.forEach { (id, path) ->
+                                            if (path != null) put(path, gamingThemeDisplayName(id))
                                         }
-                                        val setting = bundledId?.let { "$BUNDLED_THEME_PREFIX$it" } ?: path.orEmpty()
-                                        val result = connection.call { setGamingThemeFile(setting) }
-                                        if (result is Answer.Ok) {
-                                            themeChanged = true
-                                            if (path != null && appearance != null) {
-                                                loadedTheme = LoadedGamingTheme(path, ratio, appearance)
+                                    },
+                                    selectThemeFile = { path ->
+                                        val appearance = path?.let { readTheme(it) }
+                                        if (path != null && appearance == null) {
+                                            Answer.Error("Couldn't read an ES-DE theme from that file.")
+                                        } else {
+                                            val bundledId = path?.let { selected ->
+                                                bundledThemePaths.entries.firstOrNull { it.value == selected }?.key
                                             }
-                                            themeFile = path
+                                            val setting = bundledId?.let { "$BUNDLED_THEME_PREFIX$it" } ?: path.orEmpty()
+                                            val result = connection.call { setGamingThemeFile(setting) }
+                                            if (result is Answer.Ok) {
+                                                themeChanged = true
+                                                if (path != null && appearance != null) {
+                                                    loadedTheme = LoadedGamingTheme(path, ratio, appearance)
+                                                }
+                                                themeFile = path
+                                            }
+                                            result
                                         }
-                                        result
-                                    }
-                                },
-                            )
+                                    },
+                                )
+                            }
                         }
                     }
                 }

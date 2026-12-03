@@ -12,7 +12,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import dev.droidtop.library.settings.GamingQuitPrompt
 import dev.droidtop.shell.gamepad.GamingConfirmation
 import dev.droidtop.shell.gamepad.GamingMenuPanel
@@ -66,7 +65,7 @@ internal fun PythiaConfirmationDialog(
         onConfirm = onConfirm,
         feedback = feedback,
     ) { onPad, content ->
-        Dialog(onDismissRequest = cancel) {
+        PythiaGamingDialog(onDismissRequest = cancel) {
             GamingMenuPanel(
                 modifier = Modifier.width(window.panelWidth(400.dp)),
                 focusLabel = "Confirm",
