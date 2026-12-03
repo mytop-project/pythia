@@ -2637,7 +2637,8 @@ private fun GamePage(
     }
     fun canLaunch() = !busy && !refreshingControls && runningStatusError == null && !alreadyRunning && launchStatusChecks == 0 && primary.enabled
     val menuOrDialogOpen = showChoices || runningControlsOpen || gameOptionsOpen || choosingManager ||
-        showingCompatibility || showingScreenshots || editingCollections || confirmQuit || removeTitle != null || launchFailure != null
+        showingCompatibility || showingScreenshots || editingCollections || confirmQuit || confirmWineSetup ||
+        removeTitle != null || launchFailure != null || storeDraft != null || removingStore != null
     LaunchedEffect(returnExtrasFocus, menuOrDialogOpen, detailTab, detail is TypedAnswer.Ok) {
         val requester = returnExtrasFocus ?: return@LaunchedEffect
         if (menuOrDialogOpen) return@LaunchedEffect
