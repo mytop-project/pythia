@@ -26,7 +26,7 @@ internal class PythiaGamingLibraryFeed(
 
     override suspend fun observeApps(rescan: Boolean) = Unit
 
-    private fun cards(state: PythiaState): List<Card>? =
+    fun cards(state: PythiaState): List<Card>? =
         ((state as? PythiaState.Ready)?.games as? TypedAnswer.Ok)?.value?.games
 }
 

@@ -285,11 +285,10 @@ internal fun LibraryScreen(
     val state by connection.state.collectAsState()
     val libraryScope = rememberCoroutineScope()
     val libraryFeed = remember(connection, libraryScope) { PythiaGamingLibraryFeed(connection, libraryScope) }
-    val feedCards by libraryFeed.games.collectAsState()
     val readyGames = (state as? PythiaState.Ready)?.games
     val readyLibrary = (readyGames as? TypedAnswer.Ok)?.value
-    // The connection and its mapped feed publish independently. Wait for the matching snapshot.
-    val libraryCards = feedCards?.takeIf { it == readyLibrary?.games }
+    // Read cards and connection status from the same emission so a refresh keeps the library mounted.
+    val libraryCards = libraryFeed.cards(state)
     val gamesVersion = readyLibrary?.version
     val hasSystems = remember(libraryCards) { libraryCards.orEmpty().any { it.systems.isNotEmpty() } }
     var systemNames by remember(connection) { mutableStateOf(emptyMap<String, String>()) }
