@@ -97,8 +97,11 @@ def check_window(executable: Path) -> None:
 def main() -> None:
     from pythia.ui.startup_error import bundled_frontend
 
-    root = Path(sys.executable).parent
+    launcher = Path(sys.executable)
     executable = bundled_frontend()
+    # A packaged Linux command can be a symlink in /usr/bin. Scan its actual
+    # installation tree while launching through the same command as the caller.
+    root = executable.parent.parent if sys.platform.startswith("linux") else launcher.parent
     assert executable.is_file() and os.access(executable, os.X_OK), f"Missing or non-executable shared UI: {executable}"
     if sys.argv[1:] == ["--window-only"]:
         check_window(executable)
@@ -145,7 +148,8 @@ def main() -> None:
         from pythia import instance
         from pythia.ui.native_host import _frontend_environment
 
-        launcher = root / "Pythia.exe" if sys.platform == "win32" else Path(sys.executable)
+        if sys.platform == "win32":
+            launcher = root / "Pythia.exe"
         with tempfile.TemporaryFile(mode="w+") as log:
             launcher_env = os.environ.copy()
             launcher_env.pop("PYTHIA_NATIVE_UI", None)
