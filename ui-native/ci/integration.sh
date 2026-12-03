@@ -246,8 +246,14 @@ if [ "$WINDOW" = "--window" ]; then
         drive_keyboard Return
         if wait_for_ui "^ui: opened Home system list=collection:all$" &&
           wait_for_ui "^ui: focused themed library game=launch-fixture group=collection:all$"; then
-          drive_keyboard Escape
-          wait_for_ui "^ui: restored Home system focus=collection:all$"
+          drive_keyboard F6
+          if wait_for_ui "^ui: reached Library list options$"; then
+            drive_keyboard --keep-focus Down Down Down Down Down Return
+            if wait_for_ui "^ui: refreshed themed library group=collection:all$"; then
+              drive_keyboard Escape
+              wait_for_ui "^ui: restored Home system focus=collection:all$"
+            fi
+          fi
         fi
       fi
       drive_keyboard F4
@@ -264,8 +270,9 @@ if [ "$WINDOW" = "--window" ]; then
           drive_keyboard F2 Page_Down
         fi
         if wait_for_ui "^ui: reached Quick Menu Downloads$"; then
+          next_list_options_line=$(( $(wc -l <"$OUT/ui.log") + 1 ))
           drive_keyboard Escape F6
-          if wait_for_ui "^ui: reached Library list options$"; then
+          if wait_for_ui "^ui: reached Library list options$" "$next_list_options_line"; then
             drive_keyboard --keep-focus Down Down Down Return
             if wait_for_ui "^ui: reached Library letter picker$"; then
               drive_keyboard --keep-focus Escape
@@ -395,6 +402,7 @@ if [ "$WINDOW" = "--window" ]; then
   grep -q '^ui: reached Quick Menu Downloads$' "$OUT/ui.log"
   grep -Eq '^ui: Quick Downloads focused (View activity|Manage downloads)$' "$OUT/ui.log"
   grep -q '^ui: reached Library list options$' "$OUT/ui.log"
+  grep -q '^ui: refreshed themed library group=collection:all$' "$OUT/ui.log"
   grep -q '^ui: restored Library letter action focus$' "$OUT/ui.log"
   grep -q '^ui: reached Library filters$' "$OUT/ui.log"
   grep -q '^ui: restored Library filter focus$' "$OUT/ui.log"

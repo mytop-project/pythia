@@ -1321,7 +1321,16 @@ internal fun LibraryScreen(
                                         else -> "Refresh"
                                     }
                                     val refreshLibrary: () -> Unit = {
-                                        libraryScope.launch { libraryFeed.observeGames(rescan = true) }
+                                        val group = gamingNav.groupKey
+                                        libraryScope.launch {
+                                            libraryFeed.observeGames(rescan = true)
+                                            if (keyboardSmoke != null && group != null && gamingNav.groupKey == group) {
+                                                val refreshed = connection.state.value as? PythiaState.Ready
+                                                if (refreshed != null && refreshed.games is TypedAnswer.Ok && refreshed.gamesRefreshError == null) {
+                                                    uiLog("ui: refreshed themed library group=$group")
+                                                }
+                                            }
+                                        }
                                     }
                                     if (!themedGroupList) {
                                         GamingSearchField(
