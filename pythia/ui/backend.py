@@ -62,6 +62,7 @@ _JOB_LOG_LINES = 40
 _JOB_LOG_LINE_LENGTH = 256
 _STEAM_START_TIMEOUT = 60
 _GAME_ALREADY_RUNNING = "This game is already running."
+_LAUNCH_IN_PROGRESS = "A launch or install request is already in progress for this game."
 # Slot arguments that are secrets: never written to the log, shown as "***".
 _SECRET_ARG_SLOTS = {"set_account_credential": {2}}
 
@@ -2094,15 +2095,17 @@ class Backend:
         if primary and primary.get("action") == "play":
             if running.TRACKER.is_running(game_id):
                 state["primary"] = {**primary, "enabled": False, "running": True, "reason": _GAME_ALREADY_RUNNING}
-            elif primary.get("via") == "steam":
-                url = play.steam_launch_url(primary["appid"])
+            else:
+                steam_url = play.steam_launch_url(primary["appid"]) if primary.get("via") == "steam" else None
                 with self._lock:
+                    launching = game_id in self._launching_games
                     now = monotonic()
-                    starting = any(uri == url and until > now for uri, until in self._steam_launch_until.values())
-                if starting:
-                    state["primary"] = {
-                        **primary, "enabled": False, "starting": True, "reason": "Steam is still starting this game.",
-                    }
+                    steam_starting = steam_url is not None and any(
+                        uri == steam_url and until > now for uri, until in self._steam_launch_until.values()
+                    )
+                if launching or steam_starting:
+                    reason = "Steam is still starting this game." if steam_starting else _LAUNCH_IN_PROGRESS
+                    state["primary"] = {**primary, "enabled": False, "starting": True, "reason": reason}
         return state
 
     @method(returns="answer")
@@ -2223,7 +2226,7 @@ class Backend:
         """Starts the game through its store, Pythia's runner, or the folder's own program."""
         with self._lock:
             if game_id in self._launching_games:
-                return {"status": "error", "message": "A launch or install request is already in progress for this game."}
+                return {"status": "error", "message": _LAUNCH_IN_PROGRESS}
             now = monotonic()
             self._steam_launch_until = {
                 key: request for key, request in self._steam_launch_until.items() if request[1] > now

@@ -2716,9 +2716,9 @@ private fun GamePage(
     val configuredRunners = (detail as? TypedAnswer.Ok)?.value?.fields?.runners.orEmpty()
     val primary = primaryAction(play, configuredRunners)
     val alreadyRunning = primary.running || observedRunning || runningQuittable != null
-    val recoveringSteamHandoff = primary.starting && launchStatusChecks == 0 && !alreadyRunning
-    LaunchedEffect(connection, id, recoveringSteamHandoff) {
-        if (!recoveringSteamHandoff) return@LaunchedEffect
+    val recoveringLaunchHandoff = primary.starting && launchStatusChecks == 0 && !alreadyRunning
+    LaunchedEffect(connection, id, recoveringLaunchHandoff) {
+        if (!recoveringLaunchHandoff) return@LaunchedEffect
         while (primaryAction(play).starting) {
             delay(2_000)
             reloadLock.withLock {

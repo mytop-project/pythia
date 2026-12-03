@@ -173,10 +173,21 @@ class PlayTest(TestCase):
             return {"status": "ok"}
 
         backend._play_game = mock.Mock(side_effect=handoff)
+        backend._entries_of = mock.Mock(return_value=[])
         first = backend.play_game("g1")
         try:
             self.assertEqual(first["status"], "pending")
             self.assertTrue(started.wait(5))
+            with mock.patch.object(play, "state", return_value={
+                "status": "ok", "primary": {"action": "play", "via": "folder", "enabled": True},
+            }):
+                pending_state = backend.get_play_state("g1")
+                self.assertEqual(pending_state["status"], "pending")
+                starting_state = settled.get(timeout=5)
+            self.assertEqual(starting_state["request"], pending_state["request"])
+            self.assertTrue(starting_state["primary"]["starting"])
+            self.assertFalse(starting_state["primary"]["enabled"])
+
             second = backend.play_game("g1")
             self.assertEqual(second["status"], "pending")
             rejection = settled.get(timeout=5)
