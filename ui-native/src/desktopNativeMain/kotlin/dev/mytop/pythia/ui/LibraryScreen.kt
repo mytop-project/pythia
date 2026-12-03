@@ -664,8 +664,7 @@ internal fun LibraryScreen(
                 returnFocus = null
                 auxiliaryPage = null
             }
-        } else if (gamingNav.section != GamingSection.HOME) {
-            gamingNav.openSection(GamingSection.HOME)
+        } else if (gamingNav.backToHome()) {
             returnFocus = null
             if (keyboardSmoke != null && gamingNav.place == homePlace) {
                 uiLog("ui: returned from Library to Home")
