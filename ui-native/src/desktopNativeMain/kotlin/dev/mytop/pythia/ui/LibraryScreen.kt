@@ -604,7 +604,7 @@ internal fun LibraryScreen(
     val menus = remember { ShellMenuState() }
     val focusRoute = route
     var menuReturn by remember { mutableStateOf<GamingFocusReturn<PythiaShellRoute>?>(null) }
-    val shellMenuOpen = menus.leftOpen || (connected && (menus.quickOpen || libraryOptionsOpen))
+    val shellMenuOpen = menus.leftOpen || (connected && (menus.quickOpen || libraryOptionsOpen || managingCollections))
     fun saveMenuReturn() {
         if (shellMenuOpen) return
         menuReturn = GamingFocusReturn(focusRoute, pageFocus.saveFocusedChild())
@@ -1371,6 +1371,12 @@ internal fun LibraryScreen(
                                                     onClick = ::discoverStoreGames,
                                                 )
                                             }
+                                            if (libraryCards != null) {
+                                                ShellChip("Manage collections…", onClick = {
+                                                    saveMenuReturn()
+                                                    managingCollections = true
+                                                })
+                                            }
                                         }
                                     }
                                     if (!libraryCards.isNullOrEmpty()) storeDiscoveryError?.let { AnswerMessage(it) }
@@ -1398,7 +1404,6 @@ internal fun LibraryScreen(
                                                 }
                                                 gamingSmoke?.report(GamingSmokeStep.LIBRARY)
                                             }
-                                            if (!themedGroupList) TextButton(onClick = { managingCollections = true }) { Text("Manage collections…") }
                                             if (filteringLibrary) {
                                                 // Keep selected values visible so they can be removed after a backend refresh.
                                                 val platforms = remember(systemCards, platformFilter) {
