@@ -6,7 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import dev.droidtop.shell.gamepad.GamingHintBar
@@ -18,6 +18,7 @@ import dev.droidtop.shell.gamepad.GamingQuickMenuSections
 import dev.droidtop.shell.gamepad.LocalShellWindow
 import dev.droidtop.shell.gamepad.QuickSection
 import dev.droidtop.shell.gamepad.theme.UiSound
+import dev.droidtop.shell.gamepad.theme.menuMoveSound
 import dev.droidtop.shell.gamepad.input.GamepadAction
 import dev.droidtop.shell.gamepad.input.PadModality
 
@@ -69,7 +70,8 @@ private data class SystemTile(val label: String, val glyph: QuickGlyph, val open
 
 @Composable
 internal fun PythiaQuickSystemPane(onSettings: () -> Unit, onActivity: () -> Unit, keyboardSmoke: Boolean) {
-    var selected by remember { mutableIntStateOf(0) }
+    var selected by rememberSaveable { mutableIntStateOf(0) }
+    val cue = LocalPythiaThemeCue.current
     val tiles = listOf(
         SystemTile("Settings", QuickGlyph.SETTINGS, onSettings),
         SystemTile("Activity", QuickGlyph.GAUGE, onActivity),
@@ -78,6 +80,7 @@ internal fun PythiaQuickSystemPane(onSettings: () -> Unit, onActivity: () -> Uni
         tiles = tiles,
         selected = selected,
         onSelect = { selected = it },
+        moveCue = { moved, repeat -> menuMoveSound(moved, repeat)?.let(cue) },
         onActivate = { it.open() },
         tileKey = { it.glyph.name },
         header = { PythiaQuickStatusHeader() },
