@@ -135,11 +135,15 @@ class PythiaConnection(
         if (backend !== current) return@withLock
         _state.update { s -> if (s is PythiaState.Ready) s.copy(refreshingGames = true) else s }
         try {
-            val answer = if (reloadFromDisk) current.reloadGames() else current.getGames()
+            val previousGames = (_state.value as? PythiaState.Ready)?.games
+            val version = (previousGames as? TypedAnswer.Ok)?.value?.version.orEmpty()
+            val answer = if (reloadFromDisk) current.reloadGames() else current.getGames(version)
             // An old connection must never replace a new connection's library.
             if (backend === current) _state.update { s ->
                 when {
                     s !is PythiaState.Ready -> s
+                    answer is TypedAnswer.Ok && answer.value.unchanged && s.games is TypedAnswer.Ok ->
+                        s.copy(gamesRefreshError = null)
                     answer is TypedAnswer.Other && s.games is TypedAnswer.Ok -> s.copy(gamesRefreshError = answer.answer)
                     else -> s.copy(games = answer, gamesRefreshError = null)
                 }
