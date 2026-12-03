@@ -2331,6 +2331,7 @@ private fun PythiaRunWithMenu(
     choices: TypedAnswer<GetLaunchChoicesResult>?,
     result: Answer?,
     busy: Boolean,
+    refreshing: Boolean,
     retry: () -> Unit,
     save: (String, String) -> Unit,
     onDismiss: () -> Unit,
@@ -2340,19 +2341,20 @@ private fun PythiaRunWithMenu(
     val currentVia = fields?.current?.via
     val manual = fields?.chose == true
     val options = fields?.let(::launchOptions).orEmpty()
+    val canChoose = !busy && !refreshing
     val actions = buildList<ActionRow> {
-        if (!busy && choices is TypedAnswer.Other) add(ActionRow("Retry launch options", onSelect = retry))
-        if (!busy) {
-            options.distinct().forEach { option ->
-                val currentOption = option.exe == currentExe && option.via == currentVia
-                val method = if (option.via == "wine") "with Wine" else "natively"
-                if (!manual || !currentOption) {
-                    val label = if (currentOption) "Keep ${option.exe} $method as my choice" else "Choose ${option.exe} $method"
-                    add(ActionRow(label) { save(option.exe, option.via) })
-                }
-            }
-            if (manual) add(ActionRow("Use automatic choice") { save("", "native") })
+        if (choices is TypedAnswer.Other) {
+            add(ActionRow("Retry launch options", onSelect = retry.takeIf { canChoose }))
         }
+        options.distinct().forEach { option ->
+            val currentOption = option.exe == currentExe && option.via == currentVia
+            val method = if (option.via == "wine") "with Wine" else "natively"
+            if (!manual || !currentOption) {
+                val label = if (currentOption) "Keep ${option.exe} $method as my choice" else "Choose ${option.exe} $method"
+                add(ActionRow(label, onSelect = if (canChoose) ({ save(option.exe, option.via) }) else null))
+            }
+        }
+        if (manual) add(ActionRow("Use automatic choice", onSelect = if (canChoose) ({ save("", "native") }) else null))
     }
     GamingGameActionMenu(
         title = dev.droidtop.shell.gamepad.pc.RUN_WITH,
@@ -2364,7 +2366,7 @@ private fun PythiaRunWithMenu(
     ) {
         when {
             busy -> LoadingStatus("Saving launch choice…")
-            choices == null -> LoadingStatus("Reading launch options…")
+            choices == null || refreshing -> LoadingStatus("Reading launch options…")
             choices is TypedAnswer.Other -> AnswerMessage(choices.answer)
             options.isEmpty() -> Text("No compatible launch programs were found in this folder.")
         }
@@ -2635,7 +2637,6 @@ private fun GamePage(
     }
     suspend fun reload(): Unit = reloadLock.withLock {
         refreshingControls = true
-        choices = null
         try {
             // The backend handles requests in arrival order. Confirm a launch before asking for details.
             refreshRunningStatus()
@@ -2643,14 +2644,15 @@ private fun GamePage(
             detail = loadedDetail
             if (loadedDetail !is TypedAnswer.Ok) {
                 play = null
+                if (showChoices) choices = TypedAnswer.Other(loadedDetail.asAnswer())
                 return@withLock
             }
             lastLoadedTitle = loadedDetail.value.fields.title
             play = connection.playState(id)
+            if (showChoices) choices = connection.launchChoices(id)
         } finally {
             refreshingControls = false
         }
-        if (showChoices) choices = connection.launchChoices(id)
     }
     fun refreshLaunchChoices() {
         choices = null
@@ -2661,7 +2663,7 @@ private fun GamePage(
         }
     }
     fun saveLaunchChoice(executable: String, method: String) {
-        if (busy || choices !is TypedAnswer.Ok) return
+        if (busy || refreshingControls || choices !is TypedAnswer.Ok) return
         busy = true
         launchChoiceResult = null
         scope.launch {
@@ -3347,6 +3349,7 @@ private fun GamePage(
             choices = choices,
             result = launchChoiceResult,
             busy = busy,
+            refreshing = refreshingControls,
             retry = ::refreshLaunchChoices,
             save = ::saveLaunchChoice,
             onDismiss = {
