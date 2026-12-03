@@ -227,6 +227,19 @@ class SystemRow(TypedDict):
     last_played: int | None
 
 
+class GamingThemeCatalogEntry(TypedDict):
+    id: str
+    name: str
+    url: str
+    author: str
+    deprecated: bool
+    preview_url: str
+
+
+class GetGamingThemeCatalogResult(TypedDict):
+    themes: list[GamingThemeCatalogEntry]
+
+
 class GetGameSystemsResult(TypedDict):
     version: str
     systems: list[SystemRow]

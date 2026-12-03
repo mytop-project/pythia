@@ -482,6 +482,28 @@
         }
       }
     },
+    "GamingThemeCatalogEntry": {
+      "fields": {
+        "author": {
+          "type": "string"
+        },
+        "deprecated": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "preview_url": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      }
+    },
     "GetCollectionsResult": {
       "fields": {
         "collections": {
@@ -620,6 +642,17 @@
         },
         "version": {
           "type": "string"
+        }
+      }
+    },
+    "GetGamingThemeCatalogResult": {
+      "fields": {
+        "themes": {
+          "type": {
+            "array": {
+              "object": "GamingThemeCatalogEntry"
+            }
+          }
         }
       }
     },
@@ -1378,6 +1411,13 @@
       ],
       "returns": "answer",
       "result": "GetGamesResult"
+    },
+    {
+      "name": "get_gaming_theme_catalog",
+      "params": [],
+      "returns": "answer",
+      "async": true,
+      "result": "GetGamingThemeCatalogResult"
     },
     {
       "name": "get_handheld_games",
