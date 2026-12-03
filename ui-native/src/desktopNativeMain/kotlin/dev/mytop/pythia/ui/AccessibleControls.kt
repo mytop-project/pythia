@@ -2,9 +2,7 @@ package dev.mytop.pythia.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
@@ -36,14 +34,13 @@ internal fun ToggleRow(label: String, on: Boolean, enabled: Boolean = true, chan
 
 @Composable
 internal fun WineSetupDialog(onDismiss: () -> Unit, enabled: Boolean, onConfirm: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Set up Windows games?") },
-        text = {
-            Text("Pythia checks Kron4ek’s Wine-Builds for the latest Wine Staging and installs it in its own runners folder. Each Windows game runs in its own Wine prefix.")
-        },
-        confirmButton = { TextButton(enabled = enabled, onClick = onConfirm) { Text("Set up Wine") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    PythiaConfirmationDialog(
+        question = "Set up Windows games?",
+        action = "Set up Wine",
+        detail = "Pythia checks Kron4ek’s Wine-Builds for the latest Wine Staging and installs it in its own runners folder. Each Windows game runs in its own Wine prefix.",
+        busy = !enabled,
+        onCancel = onDismiss,
+        onConfirm = onConfirm,
     )
 }
 
