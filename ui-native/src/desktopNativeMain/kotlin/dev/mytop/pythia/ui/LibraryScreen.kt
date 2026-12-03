@@ -82,6 +82,7 @@ import dev.droidtop.shell.gamepad.blockGamingPageInput
 import dev.droidtop.shell.gamepad.Corners
 import dev.droidtop.shell.gamepad.GamingLaunchFailure
 import dev.droidtop.shell.gamepad.ActionRow
+import dev.droidtop.shell.gamepad.GamingActionSheet
 import dev.droidtop.shell.gamepad.AnchorRect
 import dev.droidtop.shell.gamepad.GamingLibraryJumpMenu
 import dev.droidtop.shell.gamepad.GamingLibraryOptionsBody
@@ -2246,6 +2247,7 @@ private fun GamePage(
     var choices by remember(id) { mutableStateOf<Answer?>(null) }
     var launchChoiceResult by remember(id) { mutableStateOf<Answer?>(null) }
     var showChoices by remember(id) { mutableStateOf(false) }
+    var runningControlsOpen by remember(id) { mutableStateOf(false) }
     var gameOptionsOpen by remember(id) { mutableStateOf(false) }
     var returnToOptionsButton by remember(id) { mutableStateOf(false) }
     var showHistory by remember(id) { mutableStateOf(false) }
@@ -2303,6 +2305,7 @@ private fun GamePage(
     var launchStatusChecks by remember(connection, id) { mutableIntStateOf(0) }
     var pendingLaunch by remember(connection, id) { mutableStateOf<PendingGameLaunch?>(null) }
     var confirmQuit by remember(id) { mutableStateOf(false) }
+    var returnToOptionsAfterQuit by remember(id) { mutableStateOf(false) }
     var quitRequest by remember(id) { mutableStateOf<Answer.Ok?>(null) }
     var runningStatusError by remember(id) { mutableStateOf<Answer?>(null) }
     var refreshingControls by remember(id) { mutableStateOf(true) }
@@ -2546,7 +2549,7 @@ private fun GamePage(
         }
     }
     fun canLaunch() = !busy && !refreshingControls && runningStatusError == null && !alreadyRunning && launchStatusChecks == 0 && primary.enabled
-    val menuOrDialogOpen = showChoices || gameOptionsOpen || choosingManager ||
+    val menuOrDialogOpen = showChoices || runningControlsOpen || gameOptionsOpen || choosingManager ||
         showingCompatibility || showingScreenshots || editingCollections || confirmQuit || removeTitle != null || launchFailure != null
     LaunchedEffect(returnExtrasFocus, menuOrDialogOpen, detailTab, detail is TypedAnswer.Ok) {
         val requester = returnExtrasFocus ?: return@LaunchedEffect
@@ -2674,7 +2677,7 @@ private fun GamePage(
     fun openGameOptions(fromButton: Boolean = false) {
         if (busy || detail !is TypedAnswer.Ok) return
         returnToOptionsButton = fromButton
-        gameOptionsOpen = true
+        if (alreadyRunning) runningControlsOpen = true else gameOptionsOpen = true
     }
     val pageActions = (detail as? TypedAnswer.Ok)?.value?.fields?.let { game ->
         GamingPageActions(
@@ -3043,6 +3046,41 @@ private fun GamePage(
             },
         )
     }
+    if (runningControlsOpen) {
+        val window = LocalShellWindow.current
+        val dismiss = {
+            runningControlsOpen = false
+            if (returnToOptionsButton) pageFocus.restoreTo(PageButton.OPTIONS)
+        }
+        val actions = buildList {
+            add(ActionRow("Game options", "This game's own menu") {
+                runningControlsOpen = false
+                gameOptionsOpen = true
+            })
+            if (runningQuittable == true && runningStatusError == null) {
+                val canQuit = !busy && !refreshingControls && runningGameActions.stopping == null && quitRequest == null
+                add(ActionRow(
+                    "Quit",
+                    if (quitRequest == null) "Ends the game the way it ends itself" else "Quit requested.",
+                    danger = true,
+                    onSelect = if (canQuit) ({
+                        runningControlsOpen = false
+                        returnToOptionsAfterQuit = returnToOptionsButton
+                        confirmQuit = true
+                    }) else null,
+                ))
+            }
+        }
+        Dialog(onDismissRequest = dismiss) {
+            GamingActionSheet(
+                title = lastLoadedTitle ?: "Running game",
+                subtitle = "Running",
+                actions = actions,
+                onDismiss = dismiss,
+                modifier = Modifier.width(window.panelWidth(480.dp)),
+            )
+        }
+    }
     if (gameOptionsOpen) {
         val game = (detail as? TypedAnswer.Ok)?.value?.fields
         val dismiss = {
@@ -3077,17 +3115,22 @@ private fun GamePage(
             )
         }
     }
+    fun dismissQuit() {
+        confirmQuit = false
+        if (returnToOptionsAfterQuit) pageFocus.restoreTo(PageButton.OPTIONS)
+        returnToOptionsAfterQuit = false
+    }
     if (confirmQuit && runningQuittable == true && runningStatusError == null) {
         PythiaQuitGameDialog(
             title = lastLoadedTitle,
-            onCancel = { confirmQuit = false },
+            onCancel = ::dismissQuit,
             onConfirm = {
-                confirmQuit = false
+                dismissQuit()
                 requestGameQuit()
             },
         )
     } else if (confirmQuit) {
-        LaunchedEffect(Unit) { confirmQuit = false }
+        LaunchedEffect(Unit) { dismissQuit() }
     }
     removeTitle?.let { title ->
         PythiaConfirmationDialog(
