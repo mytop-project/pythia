@@ -359,8 +359,22 @@ def check_steam_fixture(native_ui: str | None = None) -> None:
     apps.mkdir(parents=True)
     registry = steam / "registry.vdf"
     registry.write_text("", encoding="utf-8")
+    empty_registry = steam / "empty-registry.vdf"
+    empty_registry.touch()
     running_state = to_vdf({"Registry": {"HKCU": {"Software": {"Valve": {"Steam": {"RunningAppID": "620"}}}}}})
     scanner_release = Event()
+    sample_empty = Event()
+    sampled_empty = Event()
+    next_sample = Event()
+
+    def registry_files():
+        if sample_empty.is_set():
+            sample_empty.clear()
+            sampled_empty.set()
+            return [empty_registry]
+        if sampled_empty.is_set():
+            next_sample.set()
+        return [registry]
 
     def scan_installs(**_):
         assert scanner_release.wait(10), "The fixture did not release the store scan."
@@ -379,7 +393,7 @@ def check_steam_fixture(native_ui: str | None = None) -> None:
         patch.object(config, "STEAM_DATA_DIRS", (str(steam),)),
         patch.object(droidtop, "available", return_value=True),
         patch.object(store_installs, "submodule", return_value=scanner),
-        patch.object(running_external, "_steam_registry_files", return_value=[registry]),
+        patch.object(running_external, "_steam_registry_files", side_effect=registry_files),
         patch.object(desktop_open, "open_store_uri", side_effect=[False, True]) as handoff,
     ):
         server = host.start(Backend(), where=address)
@@ -436,6 +450,17 @@ def check_steam_fixture(native_ui: str | None = None) -> None:
                 quit_reply = client.call("quit_game", [game_id])
                 assert quit_reply["status"] == "unavailable" and "Steam" in quit_reply["message"], quit_reply
                 assert [item["game_id"] for item in client.call("get_running_games")["games"]] == [game_id]
+
+                first_new_event = len(client.events)
+                sample_empty.set()
+                assert next_sample.wait(12), "The observer did not complete the one empty registry sample."
+                active = client.call("get_play_state", [game_id])["primary"]
+                assert active["running"] and not active["enabled"], active
+                assert not any(
+                    event["event"] == "gameStopped" and event["args"][0]["game_id"] == game_id
+                    for event in client.events[first_new_event:]
+                ), client.events[first_new_event:]
+
                 registry.write_text("", encoding="utf-8")
                 await_steam_state(client, game_id, running=False)
                 ready_again = client.call("get_play_state", [game_id])["primary"]
