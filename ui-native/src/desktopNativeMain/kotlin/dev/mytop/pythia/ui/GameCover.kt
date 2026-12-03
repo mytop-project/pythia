@@ -1,11 +1,11 @@
 package dev.mytop.pythia.ui
 
+import dev.droidtop.shell.gamepad.GamingMediaLoadFailure
 import dev.droidtop.shell.gamepad.GamingLoadingStatus as LoadingStatus
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -99,17 +99,21 @@ internal fun GameCover(
             alignment = alignment, alpha = alpha, colorFilter = colorFilter,
         )
         imageLabel != null && loading -> LoadingStatus("Loading image…")
-        moved && onGalleryChanged != null -> androidx.compose.foundation.layout.Column {
-            Text("The screenshot list changed.")
-            androidx.compose.material3.TextButton(onClick = onGalleryChanged) { Text("Refresh screenshots") }
-        }
-        imageLabel != null -> androidx.compose.foundation.layout.Column {
-            Text("Could not display this image.")
-            androidx.compose.material3.TextButton(onClick = {
+        moved && onGalleryChanged != null -> GamingMediaLoadFailure(
+            message = "The screenshot list changed.",
+            actionLabel = "Refresh screenshots",
+            modifier = imageModifier,
+            onRetry = onGalleryChanged,
+        )
+        imageLabel != null -> GamingMediaLoadFailure(
+            message = "Could not display this image.",
+            actionLabel = "Retry image",
+            modifier = imageModifier,
+            onRetry = {
                 loading = true
                 retry++
-            }) { Text("Retry image") }
-        }
+            },
+        )
     }
 }
 
