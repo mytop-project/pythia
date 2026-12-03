@@ -28,6 +28,7 @@ import dev.droidtop.shell.gamepad.GamingHintBar
 import dev.droidtop.shell.gamepad.HelpRowOwner
 import dev.droidtop.shell.gamepad.LocalHelpRowOwner
 import dev.droidtop.shell.gamepad.LocalShellWindow
+import dev.droidtop.shell.gamepad.MenuTokens
 import dev.droidtop.shell.gamepad.ShellWindow
 import dev.droidtop.shell.gamepad.requestFocusWhenAttached
 import dev.droidtop.shell.gamepad.OwnShoulders
@@ -117,7 +118,9 @@ internal fun PythiaGamingHome(
     val positions = remember { mutableMapOf<Pair<String, String>, LayoutCoordinates>() }
     val activeJobs = rememberPythiaActiveJobs(connection)
     val homeBand: @Composable () -> Unit = {
-        GamingHomeBand { PythiaGamingStatus(activeJobs, onOpenQuickMenu, onOpenQuickDownloads) }
+        GamingHomeBand {
+            PythiaGamingStatus(activeJobs, onOpenQuickMenu, onOpenQuickDownloads, plate = MenuTokens.Surface)
+        }
     }
     val home = feed
     if (home == null) {

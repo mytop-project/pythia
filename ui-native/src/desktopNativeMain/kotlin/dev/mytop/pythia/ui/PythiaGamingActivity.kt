@@ -5,6 +5,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
 import dev.droidtop.library.settings.HeldJobProgress
 import dev.droidtop.library.settings.JobLook
 import dev.droidtop.library.settings.selectActivityJob
@@ -21,7 +22,12 @@ import dev.droidtop.shell.gamepad.QuickGlyphIcon
 import kotlinx.serialization.json.JsonObject
 
 @Composable
-internal fun PythiaGamingStatus(active: List<JsonObject>, openQuickMenu: () -> Unit, openDownloads: () -> Unit) {
+internal fun PythiaGamingStatus(
+    active: List<JsonObject>,
+    openQuickMenu: () -> Unit,
+    openDownloads: () -> Unit,
+    plate: Color = MenuTokens.FloatingPlate,
+) {
     val device = rememberPythiaDeviceStatus()
     val clock = rememberPythiaClock()
     val progress = remember { HeldJobProgress() }
@@ -39,6 +45,7 @@ internal fun PythiaGamingStatus(active: List<JsonObject>, openQuickMenu: () -> U
         selected?.let { it to fraction }
     }
     GamingStatusPill(
+        plate = plate,
         activity = {
             activity?.let { (job, fraction) ->
                 val title = job.pythiaJobTitle()
