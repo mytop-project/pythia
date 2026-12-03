@@ -4218,47 +4218,59 @@ private fun ActivityPage(
     if (inspectedJob != null) {
         val lines = (inspected?.get("log") as? JsonArray).orEmpty()
         val running = inspected?.get("state")?.text() == "running"
-        AlertDialog(
-            onDismissRequest = { inspectedJob = null },
-            title = { Text(inspected?.get("title")?.text().orEmpty().ifBlank { "Job log" }) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (retryingJobs) LoadingStatus("Refreshing job log…")
-                    else jobsError?.let { AnswerMessage(it) }
-                    if (inspected != null) {
-                        Text(statusLabel(inspected), style = MaterialTheme.typography.titleSmall)
-                        inspected["summary"]?.text()?.takeIf { it.isNotBlank() }?.let { summary ->
-                            SelectionContainer { Text(summary) }
+        val title = inspected?.get("title")?.text().orEmpty().ifBlank { "Job log" }
+        val dismiss = { inspectedJob = null }
+        val window = LocalShellWindow.current
+        val actions = buildList {
+            add(ActionRow("Close", onSelect = dismiss))
+            if (running || jobsError != null || retryingJobs) {
+                add(ActionRow("Refresh log", onSelect = if (retryingJobs) null else ({
+                    retryingJobs = true
+                    jobsRefresh++
+                })))
+            }
+        }
+        Dialog(onDismissRequest = dismiss) {
+            GamingActionSheet(
+                title = title,
+                actions = actions,
+                onDismiss = dismiss,
+                panel = { _, onPad, content ->
+                    GamingMenuPanel(
+                        modifier = Modifier.width(window.panelWidth(560.dp)),
+                        focusLabel = "Job log",
+                        title = title,
+                        onPad = onPad,
+                    ) {
+                        content()
+                        when {
+                            retryingJobs -> LoadingStatus("Refreshing job log…")
+                            jobsError != null -> AnswerMessage(jobsError)
+                            answer == null -> LoadingStatus("Loading job log…")
+                            inspected == null -> Text("This job is no longer in Activity.")
                         }
-                    }
-                    if (inspected?.get("log_truncated")?.text() == "true") {
-                        Text("Showing recent log entries. See Diagnostics for the full application log.")
-                    }
-                    if (inspected == null) {
-                        if (!retryingJobs && jobsError == null) Text("This job is no longer in Activity.")
-                    } else if (lines.isEmpty()) {
-                        Text("This job has no log entries yet.")
-                    } else {
-                        SelectionContainer {
-                            LazyColumn(modifier = Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                items(lines) { line -> Text(line.text()) }
+                        if (inspected != null) {
+                            Text(statusLabel(inspected), style = MaterialTheme.typography.titleSmall)
+                            inspected["summary"]?.text()?.takeIf(String::isNotBlank)?.let { summary ->
+                                SelectionContainer { Text(summary) }
+                            }
+                            if (inspected["log_truncated"]?.text() == "true") {
+                                Text("Showing recent log entries. See Diagnostics for the full application log.")
+                            }
+                            if (lines.isEmpty()) {
+                                Text("This job has no log entries yet.")
+                            } else {
+                                SelectionContainer {
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        lines.forEach { line -> Text(line.text()) }
+                                    }
+                                }
                             }
                         }
                     }
-                }
-            },
-            dismissButton = {
-                if (running || jobsError != null || retryingJobs) {
-                    TextButton(enabled = !retryingJobs, onClick = {
-                        if (!retryingJobs) {
-                            retryingJobs = true
-                            jobsRefresh++
-                        }
-                    }) { Text("Refresh log") }
-                }
-            },
-            confirmButton = { TextButton(onClick = { inspectedJob = null }) { Text("Close") } },
-        )
+                },
+            )
+        }
     }
     review?.let { decision ->
         val path = decision["path"]?.text()
