@@ -103,11 +103,13 @@ def main() -> None:
         with tempfile.TemporaryFile(mode="w+") as log:
             launcher_env = os.environ.copy()
             launcher_env.pop("PYTHIA_NATIVE_UI", None)
-            application = subprocess.Popen([str(launcher)], env=launcher_env, stdout=log, stderr=log)
+            applications = []
             try:
+                for _ in range(2):
+                    applications.append(subprocess.Popen([str(launcher)], env=launcher_env, stdout=log, stderr=log))
                 deadline = time.monotonic() + 120
                 while time.monotonic() < deadline:
-                    assert application.poll() is None, "installed native launcher exited during startup"
+                    assert any(app.poll() is None for app in applications), "both installed launchers exited during startup"
                     if instance.request("check_native_frontend", {"path": str(executable)}) != 0:
                         time.sleep(0.5)
                         continue
@@ -128,18 +130,24 @@ def main() -> None:
                     raise AssertionError("installed native launcher did not serve authenticated IPC")
                 key = instance.key_path()
                 assert key.is_file(), "installed launcher did not create its command-channel key"
-                assert application.poll() is None, "installed native launcher exited before quit"
+                deadline = time.monotonic() + 15
+                while all(app.poll() is None for app in applications) and time.monotonic() < deadline:
+                    time.sleep(0.1)
+                owners = [app for app in applications if app.poll() is None]
+                assert len(owners) == 1, "two simultaneous launches did not leave exactly one native host"
+                assert all(app.returncode == 0 for app in applications if app is not owners[0]), "the second launch did not reach the owner"
                 # Keep connection and authentication exceptions visible in CI. The ordinary
                 # CLI treats both as "no running instance" and attempts to start one.
                 with Client(instance.address(), authkey=bytes.fromhex(key.read_text("ascii").strip())) as channel:
                     channel.send({"op": "quit", "args": {}})
                     assert channel.poll(15), "installed command channel did not reply to quit"
                     assert channel.recv() == {"done": 0}, "installed host rejected quit"
-                assert application.wait(timeout=15) == 0, "installed native launcher failed"
+                assert owners[0].wait(timeout=15) == 0, "installed native launcher failed"
             finally:
-                if application.poll() is None:
-                    application.terminate()
-                    application.wait(timeout=15)
+                for app in applications:
+                    if app.poll() is None:
+                        app.terminate()
+                        app.wait(timeout=15)
                 log.seek(0)
                 print(log.read(), flush=True)
     print("qt-free installed bundle: ok", flush=True)
