@@ -79,6 +79,7 @@ import dev.droidtop.lib.ui.format.gamingLibrarySort
 import dev.droidtop.lib.ui.format.ValueFormat
 import dev.droidtop.shell.gamepad.esDeHelpRowOwner
 import dev.droidtop.shell.gamepad.GamingDetailSurface
+import dev.droidtop.shell.gamepad.GamingDetailTransition
 import dev.droidtop.shell.gamepad.blockGamingPageInput
 import dev.droidtop.shell.gamepad.Corners
 import dev.droidtop.shell.gamepad.GamingLaunchFailure
@@ -330,8 +331,7 @@ internal fun LibraryScreen(
     // A queued shortcut belongs to this connection. Reconnecting must not replay Play.
     var pendingPlayId by remember(connection, connected) { mutableStateOf<String?>(null) }
     var pendingOptionsId by remember(connection, connected) { mutableStateOf<String?>(null) }
-    var detailOrigin by remember { mutableStateOf<Rect?>(null) }
-    var leavingDetail by remember { mutableStateOf(false) }
+    val detailTransition = remember { GamingDetailTransition() }
     val keyboardSmoke = gamingSmoke?.takeIf { it.keyboard }
     var keyboardSystemReturnTarget by remember { mutableStateOf<String?>(null) }
     var keyboardReturnTarget by remember { mutableStateOf<String?>(null) }
@@ -339,16 +339,15 @@ internal fun LibraryScreen(
         if (keyboardSmoke != null) keyboardReturnTarget = gamingNav.detailId
         pendingPlayId = null
         pendingOptionsId = null
-        leavingDetail = false
-        detailOrigin = null
+        detailTransition.reset()
         gamingNav.back()
         auxiliaryPage = null
     }
     fun requestDetailBack() {
-        if (leavingDetail) return
+        if (detailTransition.leaving) return
         pendingPlayId = null
         pendingOptionsId = null
-        if (detailOrigin == null) closeGame() else leavingDetail = true
+        detailTransition.requestClose(::closeGame)
     }
     var query by remember { mutableStateOf(TextFieldValue()) }
     var installed by remember { mutableStateOf(false) }
@@ -463,8 +462,7 @@ internal fun LibraryScreen(
     fun openLibraryGame(id: String, origin: Rect?, playNow: Boolean, openOptions: Boolean = false) {
         pendingPlayId = id.takeIf { playNow }
         pendingOptionsId = id.takeIf { openOptions }
-        detailOrigin = origin
-        leavingDetail = false
+        detailTransition.reset(origin)
         returnFocus = id
         if (page != "Library" || !hasHomeGroup()) gamingNav.openSection(GamingSection.PC_GAMES)
         gamingNav.rememberFocus(id)
@@ -913,10 +911,10 @@ internal fun LibraryScreen(
         shellMenus,
         shoulderStrips,
         detailOpen = selected != null,
-        enabled = !screensaverShowing && !menus.leftOpen && !menus.quickOpen && !editingDetailText && !leavingDetail,
+        enabled = !screensaverShowing && !menus.leftOpen && !menus.quickOpen && !editingDetailText && !detailTransition.leaving,
         quickAvailable = connected,
     ).onPad(preview = true) { press ->
-        if (leavingDetail) return@onPad true
+        if (detailTransition.leaving) return@onPad true
         if (screensaverShowing || menus.leftOpen || menus.quickOpen || editingDetailText) return@onPad false
         when (press.action) {
             GamepadAction.SELECT -> {
@@ -1099,7 +1097,7 @@ internal fun LibraryScreen(
                     )
                 }
                 val pressHint: (GamepadAction) -> Unit = pressHint@{ action ->
-                    if (leavingDetail) return@pressHint
+                    if (detailTransition.leaving) return@pressHint
                     when (action) {
                         GamepadAction.A -> when {
                             selected != null -> pressDetailHint?.invoke(action)
@@ -1221,8 +1219,7 @@ internal fun LibraryScreen(
                                             onOpenGame = { gameId, shelfId, origin, action ->
                                                 pendingPlayId = gameId.takeIf { action == PythiaHomeGameAction.PLAY }
                                                 pendingOptionsId = gameId.takeIf { action == PythiaHomeGameAction.OPTIONS }
-                                                detailOrigin = origin
-                                                leavingDetail = false
+                                                detailTransition.reset(origin)
                                                 homeFocusShelfId = shelfId
                                                 gamingNav.openSection(GamingSection.HOME)
                                                 gamingNav.rememberFocus(gameId)
@@ -1249,8 +1246,8 @@ internal fun LibraryScreen(
                                         libraryCards?.firstOrNull { it.id == gameId }?.art.orEmpty()
                                     }
                                     GamingDetailSurface(
-                                        from = detailOrigin,
-                                        leaving = leavingDetail,
+                                        from = detailTransition.origin,
+                                        leaving = detailTransition.leaving,
                                         onLeft = ::closeGame,
                                         screenOrigin = { it.positionInRoot() },
                                     ) {
@@ -1263,10 +1260,10 @@ internal fun LibraryScreen(
                                             },
                                             keyboardSmoke = keyboardSmoke,
                                             observedRunning = gameId in runningIds,
-                                            playOnOpen = pendingPlayId == gameId && !leavingDetail,
-                                            playOnOpenOrigin = detailOrigin,
+                                            playOnOpen = pendingPlayId == gameId && !detailTransition.leaving,
+                                            playOnOpenOrigin = detailTransition.origin,
                                             onPlayOnOpenHandled = { pendingPlayId = null },
-                                            optionsOnOpen = pendingOptionsId == gameId && !leavingDetail,
+                                            optionsOnOpen = pendingOptionsId == gameId && !detailTransition.leaving,
                                             onOptionsOnOpenHandled = { pendingOptionsId = null },
                                             launchFeedback = launchFeedback,
                                             onBack = ::requestDetailBack, backLabel = if (gamingNav.section == GamingSection.HOME && !hasHomeGroup()) "Back to Home" else "Back to library", onRemoved = {
