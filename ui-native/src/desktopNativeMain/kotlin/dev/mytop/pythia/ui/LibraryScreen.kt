@@ -1264,7 +1264,7 @@ internal fun LibraryScreen(
                                                 pressDetailHint = press
                                             },
                                             keyboardSmoke = keyboardSmoke,
-                                            observedRunning = gameId in runningIds,
+                                            observedRunning = runningSnapshot.current && gameId in runningIds,
                                             playOnOpen = pendingPlayId == gameId && !detailTransition.leaving,
                                             playOnOpenOrigin = detailTransition.origin,
                                             onPlayOnOpenHandled = { pendingPlayId = null },
@@ -3283,6 +3283,9 @@ private fun GamePage(
         val dismiss = {
             runningControlsOpen = false
             if (returnToOptionsButton) pageFocus.restoreTo(PageButton.OPTIONS)
+        }
+        LaunchedEffect(alreadyRunning, refreshingControls, runningStatusError) {
+            if (!refreshingControls && runningStatusError == null && !alreadyRunning) dismiss()
         }
         val actions = buildList {
             add(ActionRow("Game options", "This game's own menu") {
