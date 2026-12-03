@@ -254,8 +254,14 @@ if [ "$WINDOW" = "--window" ]; then
         drive_keyboard --keep-focus l a u Return
       fi
       if wait_for_ui "^ui: rendered ungrouped library$" &&
-        wait_for_ui "^ui: focused library search result id=launch-fixture$"; then
-        drive_keyboard F2 Page_Down
+        wait_for_ui "^ui: focused library search result id=launch-fixture$" &&
+        drive_keyboard F4 &&
+        wait_for_ui "^ui: focused ungrouped library search$"; then
+        next_result_line=$(( $(wc -l <"$OUT/ui.log") + 1 ))
+        drive_keyboard --keep-focus Return
+        if wait_for_ui "^ui: focused library search result id=launch-fixture$" "$next_result_line"; then
+          drive_keyboard F2 Page_Down
+        fi
         if wait_for_ui "^ui: reached Quick Menu Downloads$"; then
           drive_keyboard Escape F6
           if wait_for_ui "^ui: reached Library list options$"; then
@@ -362,6 +368,7 @@ if [ "$WINDOW" = "--window" ]; then
   grep -q '^ui: focused Home search$' "$OUT/ui.log"
   grep -q '^ui: Home search found game id=launch-fixture$' "$OUT/ui.log"
   grep -q '^ui: focused library search result id=launch-fixture$' "$OUT/ui.log"
+  grep -q '^ui: focused ungrouped library search$' "$OUT/ui.log"
   grep -q '^ui: Home search returned cursor to field$' "$OUT/ui.log"
   grep -q '^ui: reached Quick Menu Downloads$' "$OUT/ui.log"
   grep -Eq '^ui: Quick Downloads focused (View activity|Manage downloads)$' "$OUT/ui.log"

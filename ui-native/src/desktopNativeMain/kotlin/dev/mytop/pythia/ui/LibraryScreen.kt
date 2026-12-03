@@ -1336,7 +1336,10 @@ internal fun LibraryScreen(
                                         )
                                         LaunchedEffect(focusSearchOnReturn, windowFocused, libraryOptionsOpen) {
                                             if (focusSearchOnReturn && windowFocused && !libraryOptionsOpen) {
-                                                requestFocusWhenAttached(searchFocus, "Library search shortcut")
+                                                val focused = requestFocusWhenAttached(searchFocus, "Library search shortcut")
+                                                if (focused && keyboardSmoke != null) {
+                                                    uiLog("ui: focused ungrouped library search")
+                                                }
                                                 focusSearchOnReturn = false
                                             }
                                         }
