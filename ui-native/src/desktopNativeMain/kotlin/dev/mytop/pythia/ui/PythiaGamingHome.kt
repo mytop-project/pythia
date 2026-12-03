@@ -52,7 +52,7 @@ import dev.droidtop.shell.gamepad.pc.homeActivityTabs
 import dev.droidtop.shell.gamepad.keepInView
 import dev.droidtop.shell.gamepad.pc.recentGamesShelf
 import dev.droidtop.shell.gamepad.pc.mostPlayedHomeShelf
-import dev.droidtop.shell.gamepad.ShellChip
+import dev.droidtop.shell.gamepad.pc.GamingHomeDestinations
 import dev.droidtop.shell.gamepad.pc.GamingShelves
 import dev.droidtop.shell.gamepad.pc.gamingHomeAdditionCard
 import dev.droidtop.shell.gamepad.pc.gamingHomeMoreCard
@@ -320,19 +320,22 @@ internal fun PythiaGamingHome(
                                     if (requestFocusWhenAttached(libraryFocus, "Home library shortcut")) onFocusRestored()
                                 }
                             }
-                            ShellChip(
-                                "Open library",
-                                modifier = modifier.focusRequester(libraryFocus)
-                                    .onFocusChanged { libraryFocused = it.isFocused }
-                                    .onPad(preview = true) { press ->
-                                        if (press.action != GamepadAction.UP) return@onPad false
-                                        val shelf = shown.lastOrNull()?.takeIf { shown.size > 1 }
-                                        val card = shelf?.let { it.games.getOrNull(rememberedIndex(it) ?: 0) }
-                                        if (shelf != null && card != null) pendingMove = shelf.id to card.id
-                                        else stripPending = true
-                                        true
-                                    },
-                                onClick = onOpenLibrary,
+                            GamingHomeDestinations(
+                                labels = listOf("PC Games"),
+                                modifier = modifier,
+                                onOpen = { onOpenLibrary() },
+                                tileModifier = {
+                                    Modifier.focusRequester(libraryFocus)
+                                        .onFocusChanged { libraryFocused = it.isFocused }
+                                        .onPad(preview = true) { press ->
+                                            if (press.action != GamepadAction.UP) return@onPad false
+                                            val shelf = shown.lastOrNull()?.takeIf { shown.size > 1 }
+                                            val card = shelf?.let { it.games.getOrNull(rememberedIndex(it) ?: 0) }
+                                            if (shelf != null && card != null) pendingMove = shelf.id to card.id
+                                            else stripPending = true
+                                            true
+                                        }
+                                },
                             )
                         },
                         capsule = { shelf, item, card, selected, width, aspect, hero ->
