@@ -145,14 +145,14 @@ class Tracker:
             before = self._external
             self._external = {g: dict(f) for g, f in found.items() if g not in self._runs}
             now = dict(self._external)
-        for game_id, item in now.items():
-            if game_id not in before:
-                self._tell("started", self._external_info(game_id, item))
         for game_id, item in before.items():
-            if game_id not in now:
+            if item["via"] != now.get(game_id, {}).get("via"):
                 info = self._external_info(game_id, item)
                 info["exit_code"] = None
                 self._tell("stopped", info)
+        for game_id, item in now.items():
+            if item["via"] != before.get(game_id, {}).get("via"):
+                self._tell("started", self._external_info(game_id, item))
 
     def track(self, game_id: str, proc: Any, via: str) -> None:
         """Records a game just started as ``proc`` (a subprocess.Popen)."""

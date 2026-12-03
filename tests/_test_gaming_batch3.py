@@ -298,6 +298,20 @@ class TrackerExternalTest(TestCase):
         self.assertEqual(self.told[1][1]["exit_code"], None)
         self.assertEqual(self.tracker.games(), [])
 
+    def test_changing_an_external_route_announces_both_sides_of_the_transition(self):
+        process = {"via": "process", "pid": 5, "pids": [5], "quittable": True}
+        steam = {"via": "steam", "pid": None, "pids": [], "quittable": False}
+        self.tracker.set_external({"g1": process})
+        self.tracker.set_external({"g1": {**process, "pid": 6, "pids": [6]}})
+        self.tracker.set_external({"g1": steam})
+        self.tracker.set_external({"g1": process})
+        self.assertEqual(
+            [(kind, item["via"]) for kind, item in self.told],
+            [("started", "process"), ("stopped", "process"), ("started", "steam"),
+             ("stopped", "steam"), ("started", "process")],
+        )
+        self.assertEqual(self.tracker.games()[0]["via"], "process")
+
     def test_a_game_found_by_its_folder_is_ended_through_the_system_and_steams_is_not(self):
         self.tracker.set_external(
             {
