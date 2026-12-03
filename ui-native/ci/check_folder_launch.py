@@ -228,12 +228,13 @@ def check_run_with(client: Client, game_id: str) -> None:
         for candidate in original["candidates"]
     ), original
 
-    stale = client.call("set_launch", [game_id, program["exe"], program["via"], original["folder"] + "-stale"])
+    selection = {"game_id": game_id, **program, "expected_folder": original["folder"]}
+    stale = client.call("set_launch", {**selection, "expected_folder": original["folder"] + "-stale"})
     assert stale["status"] == "error" and stale["code"] == "launch_folder_changed", stale
     unchanged = client.call("get_launch_choices", [game_id])
     assert unchanged["status"] == "ok" and not unchanged["chose"] and unchanged["current"] == original["current"], unchanged
 
-    saved = client.call("set_launch", [game_id, program["exe"], program["via"], original["folder"]])
+    saved = client.call("set_launch", selection)
     assert saved["status"] == "ok", saved
     try:
         selected = client.call("get_launch_choices", [game_id])
@@ -464,8 +465,17 @@ def check_steam_fixture(native_ui: str | None = None) -> None:
                 assert [(card["id"], card["stores"]) for card in linked] == [(game_id, ["steam"])], linked
                 ready = client.call("get_play_state", [game_id])
                 assert ready["primary"]["appid"] == "620" and ready["primary"]["enabled"], ready
-                for target in (["folder"], ["steam", "440"]):
-                    stale = client.call("play_game", [game_id, "play", *target])
+                play_request = {
+                    "game_id": game_id,
+                    "expected_action": "play",
+                    "expected_via": "steam",
+                    "expected_appid": "620",
+                }
+                for target in (
+                    {"game_id": game_id, "expected_action": "play", "expected_via": "folder"},
+                    {**play_request, "expected_appid": "440"},
+                ):
+                    stale = client.call("play_game", target)
                     assert stale["status"] == "error" and stale["code"] == "game_launch_target_changed", stale
                 handoff.assert_not_called()
                 refused = client.call("play_game", [game_id])
@@ -474,7 +484,7 @@ def check_steam_fixture(native_ui: str | None = None) -> None:
                 assert client.call("get_running_games")["games"] == []
 
                 # A failed desktop handoff must release the per-game request guard.
-                launched = client.call("play_game", [game_id])
+                launched = client.call("play_game", play_request)
                 assert launched["via"] == "steam" and launched["url"] == "steam://rungameid/620", launched
                 starting = client.call("get_play_state", [game_id])["primary"]
                 assert starting["starting"] is True and starting["enabled"] is False, starting
