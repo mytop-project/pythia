@@ -47,6 +47,15 @@ internal fun probeLaunch(gameId: String, steam: Boolean, waitForSteamExit: Boole
                 return running.value.confirmsLaunch(gameId, requireSteam)
             }
 
+            suspend fun verifyPlayState(expectedRunning: Boolean) {
+                val primary = primaryAction(connection.call { getPlayState(gameId) })
+                check(primary.action == GameAction.PLAY && primary.running == expectedRunning &&
+                    primary.enabled != expectedRunning && !primary.starting
+                ) {
+                    "Game $gameId has unexpected Play state after ${if (expectedRunning) "start" else "exit"}: $primary"
+                }
+            }
+
             val appId = if (steam) {
                 primary?.get("appid")?.text()?.takeIf { id -> id.toLongOrNull()?.let { it > 0 } == true }
                     ?: error("Pythia did not report a usable Steam app ID for $gameId.")
@@ -62,13 +71,11 @@ internal fun probeLaunch(gameId: String, steam: Boolean, waitForSteamExit: Boole
                     answer.fields["url"]?.text() == "steam://rungameid/$appId"
                 ) { "The launch did not report a Steam play handoff for app $appId." }
                 withTimeout(60_000) { while (!gameRunning(requireSteam = true)) delay(500) }
+                verifyPlayState(expectedRunning = true)
                 if (waitForSteamExit) {
                     println("probe-launch: Steam app $appId for game $gameId is running. Exit the game to finish the check.")
                     withTimeout(300_000) { while (gameRunning()) delay(500) }
-                    val nextPlay = primaryAction(connection.call { getPlayState(gameId) })
-                    check(nextPlay.enabled && nextPlay.action == GameAction.PLAY && !nextPlay.starting) {
-                        "Play did not become available after Steam app $appId exited: ${nextPlay.reason}"
-                    }
+                    verifyPlayState(expectedRunning = false)
                 }
                 return@withTimeout appId
             }
@@ -77,6 +84,7 @@ internal fun probeLaunch(gameId: String, steam: Boolean, waitForSteamExit: Boole
                 withTimeout(10_000) {
                     while (!gameRunning()) delay(100)
                 }
+                verifyPlayState(expectedRunning = true)
             } catch (error: Throwable) {
                 failure = error
                 throw error
@@ -95,6 +103,7 @@ internal fun probeLaunch(gameId: String, steam: Boolean, waitForSteamExit: Boole
                 }
             }
             while (gameRunning()) delay(100)
+            verifyPlayState(expectedRunning = false)
             null
         }
         when {
