@@ -288,6 +288,7 @@ internal fun DownloadsPage(
 @Composable
 internal fun PythiaQuickDownloadsPane(
     jobs: Answer?,
+    onRetry: () -> Unit,
     onViewUpdates: () -> Unit,
     onActivity: () -> Unit,
     onOpenJob: (String) -> Unit,
@@ -309,6 +310,9 @@ internal fun PythiaQuickDownloadsPane(
         }
         add(ActionRow("View activity", onSelect = onActivity))
         add(ActionRow("Manage downloads", onSelect = onManage))
+        if (jobs != null && jobs !is Answer.Ok) {
+            add(ActionRow("Retry loading jobs", onSelect = onRetry))
+        }
     }
     val focus = remember { mutableIntStateOf(0) }
     GamingActionSheetItems(

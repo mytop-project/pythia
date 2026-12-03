@@ -1872,7 +1872,8 @@ internal fun LibraryScreen(
                         keyboardSmoke.report(GamingSmokeStep.DETAIL_QUICK_MENU)
                     }
                 }
-                val jobs = rememberPythiaJobs(connection)
+                var jobsRetry by remember(connection) { mutableIntStateOf(0) }
+                val jobs = rememberPythiaJobs(connection, jobsRetry)
                 PythiaQuickMenu(
                     onDismiss = dismiss,
                     openLeftMenu = ::openLeftMenu,
@@ -1909,6 +1910,7 @@ internal fun LibraryScreen(
                         }
                         QuickSection.DOWNLOADS -> PythiaQuickDownloadsPane(
                             jobs = jobs,
+                            onRetry = { jobsRetry++ },
                             onDismiss = close,
                             keyboardSmoke = keyboardSmoke,
                             onActivity = { openActivity(); close() },

@@ -89,9 +89,9 @@ private fun rememberPythiaClock(): String {
 }
 
 @Composable
-internal fun rememberPythiaJobs(connection: PythiaConnection): Answer? {
+internal fun rememberPythiaJobs(connection: PythiaConnection, retry: Int = 0): Answer? {
     val revisions by connection.viewRevisions.collectAsState()
-    val jobs by produceState<Answer?>(null, connection, revisions["jobsChanged"]) {
+    val jobs by produceState<Answer?>(null, connection, revisions["jobsChanged"], retry) {
         value = connection.call { getJobs() }
     }
     return jobs
