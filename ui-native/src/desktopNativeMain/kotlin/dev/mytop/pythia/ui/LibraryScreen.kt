@@ -1179,8 +1179,9 @@ internal fun LibraryScreen(
                                             restoreFocus = gamingNav.focusHere?.takeUnless(::isHomeSystemGroup),
                                             restoreShelfId = homeFocusShelfId,
                                             onFocusRestored = { gamingNav.rememberFocus(null) },
-                                            onOpenGame = { gameId, shelfId, origin, playNow ->
-                                                pendingPlayId = gameId.takeIf { playNow }
+                                            onOpenGame = { gameId, shelfId, origin, action ->
+                                                pendingPlayId = gameId.takeIf { action == PythiaHomeGameAction.PLAY }
+                                                pendingOptionsId = gameId.takeIf { action == PythiaHomeGameAction.OPTIONS }
                                                 detailOrigin = origin
                                                 leavingDetail = false
                                                 homeFocusShelfId = shelfId

@@ -54,6 +54,7 @@ import dev.droidtop.shell.gamepad.ShellChip
 import dev.droidtop.shell.gamepad.pc.GamingShelves
 import dev.droidtop.shell.gamepad.pc.gamingHomeAdditionCard
 import dev.droidtop.shell.gamepad.pc.gamingHomeMoreCard
+import dev.droidtop.shell.gamepad.pc.handleGamingLibraryEntryAction
 import dev.droidtop.shell.gamepad.pc.homeMovesToStrip
 import dev.droidtop.shell.gamepad.pc.homeShelfFromStrip
 import dev.droidtop.shell.gamepad.pc.rankMostPlayed
@@ -80,6 +81,8 @@ internal class PythiaHomeShelfState {
     fun row(id: String): LazyListState = rows.getOrPut(id) { LazyListState() }
 }
 
+internal enum class PythiaHomeGameAction { OPEN, PLAY, OPTIONS }
+
 @Composable
 internal fun PythiaGamingHome(
     connection: PythiaConnection,
@@ -93,7 +96,7 @@ internal fun PythiaGamingHome(
     restoreFocus: String?,
     restoreShelfId: String?,
     onFocusRestored: () -> Unit,
-    onOpenGame: (String, String, Rect?, Boolean) -> Unit,
+    onOpenGame: (String, String, Rect?, PythiaHomeGameAction) -> Unit,
     onOpenLibrary: () -> Unit,
     onOpenUpdates: () -> Unit,
     onOpenSystem: (String) -> Unit,
@@ -206,7 +209,7 @@ internal fun PythiaGamingHome(
         val news = home.news.getOrNull(index)?.takeIf { it.card.id == card.id } ?: return
         when {
             news.showUpdates -> onOpenUpdates()
-            news.gameId != null -> onOpenGame(news.gameId, "home-strip:${card.id}", null, false)
+            news.gameId != null -> onOpenGame(news.gameId, "home-strip:${card.id}", null, PythiaHomeGameAction.OPEN)
             news.systemId != null -> onOpenSystem(news.systemId)
             else -> onOpenLibrary()
         }
@@ -329,7 +332,7 @@ internal fun PythiaGamingHome(
                         capsule = { shelf, item, card, selected, width, aspect, hero ->
                             val shelfId = shown[shelf].id
                             val key = shelfId to card.id
-                            val open = { origin: Rect? -> onOpenGame(card.id, shelfId, origin, false) }
+                            val open = { origin: Rect? -> onOpenGame(card.id, shelfId, origin, PythiaHomeGameAction.OPEN) }
                             DisposableEffect(key) {
                                 onDispose { positions.remove(key) }
                             }
@@ -354,8 +357,9 @@ internal fun PythiaGamingHome(
                                 selected = selected,
                                 width = width,
                                 onOpen = open,
+                                onOptions = { origin -> onOpenGame(card.id, shelfId, origin, PythiaHomeGameAction.OPTIONS) },
                                 onPlay = if (card.canPlayFromLibrary(runningIds)) {
-                                    { origin -> onOpenGame(card.id, shelfId, origin, true) }
+                                    { origin -> onOpenGame(card.id, shelfId, origin, PythiaHomeGameAction.PLAY) }
                                 } else null,
                                 modifier = Modifier.onPad(preview = true) { press ->
                                     val target = when (press.action) {
@@ -404,6 +408,7 @@ internal fun PythiaGamingHome(
                         hints = buildList {
                             if (target != null || libraryFocused) add(GamepadAction.A to "Open")
                             if (target != null && canPlay) add(GamepadAction.X to "Play now")
+                            if (target != null) add(GamepadAction.L2 to "Game options")
                             if (stripFocused && stripCards.isNotEmpty()) add(GamepadAction.A to "Open")
                             if (stripFocused) {
                                 add(GamepadAction.L to "Previous tab")
@@ -414,12 +419,20 @@ internal fun PythiaGamingHome(
                         },
                         press = { action ->
                             when (action) {
-                                GamepadAction.A, GamepadAction.X -> {
+                                GamepadAction.A, GamepadAction.X, GamepadAction.L2 -> {
                                     if (libraryFocused && action == GamepadAction.A) onOpenLibrary()
                                     else if (stripFocused && action == GamepadAction.A) openStripCard(stripIndex)
-                                    else if (target != null && (action == GamepadAction.A || canPlay)) {
+                                    else if (target != null) {
                                         val (shelfId, gameId) = target
-                                        onOpenGame(gameId, shelfId, positions[target].visibleBoundsInRoot(), action == GamepadAction.X)
+                                        val origin = positions[target].visibleBoundsInRoot()
+                                        handleGamingLibraryEntryAction(
+                                            action,
+                                            onOpen = { onOpenGame(gameId, shelfId, origin, PythiaHomeGameAction.OPEN) },
+                                            onPlay = if (canPlay) ({
+                                                onOpenGame(gameId, shelfId, origin, PythiaHomeGameAction.PLAY)
+                                            }) else null,
+                                            onOptions = { onOpenGame(gameId, shelfId, origin, PythiaHomeGameAction.OPTIONS) },
+                                        )
                                     }
                                 }
                                 GamepadAction.L -> if (stripFocused) stepStripTab(-1)
