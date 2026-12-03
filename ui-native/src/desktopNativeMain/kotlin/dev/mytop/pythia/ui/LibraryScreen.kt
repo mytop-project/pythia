@@ -89,6 +89,7 @@ import dev.droidtop.shell.gamepad.GamingLibraryOptionsBody
 import dev.droidtop.shell.gamepad.gamingLibraryLetterTargets
 import dev.droidtop.shell.gamepad.GamingGameActionMenu
 import dev.droidtop.shell.gamepad.GamingMenuPanel
+import dev.droidtop.shell.gamepad.gamingMenuMove
 import dev.droidtop.shell.gamepad.MenuTokens
 import dev.droidtop.shell.gamepad.input.onPad
 import dev.droidtop.shell.gamepad.input.ShellMenuState
@@ -138,6 +139,7 @@ import dev.droidtop.shell.gamepad.rememberGridPad
 import dev.droidtop.shell.gamepad.gridDirection
 import dev.droidtop.shell.gamepad.ShoulderStripRegistry
 import dev.droidtop.shell.gamepad.input.GamepadAction
+import dev.droidtop.shell.gamepad.input.PadPress
 import dev.droidtop.shell.gamepad.input.PadModality
 import dev.droidtop.shell.gamepad.requestFocusWhenAttached
 import dev.droidtop.shell.gamepad.pc.CardSize
@@ -3071,13 +3073,39 @@ private fun GamePage(
                 ))
             }
         }
+        val title = lastLoadedTitle ?: "Running game"
+        val modalCue by rememberUpdatedState(cue)
+        DisposableEffect(Unit) {
+            modalCue(UiSound.MODAL_SHOW)
+            onDispose { modalCue(UiSound.MODAL_HIDE) }
+        }
         Dialog(onDismissRequest = dismiss) {
             GamingActionSheet(
-                title = lastLoadedTitle ?: "Running game",
+                title = title,
                 subtitle = "Running",
                 actions = actions,
                 onDismiss = dismiss,
-                modifier = Modifier.width(window.panelWidth(480.dp)),
+                move = { index, count, press ->
+                    val next = gamingMenuMove(index, count, press)
+                    if (index != next) cue(UiSound.MOVE)
+                    else if (!press.repeat) cue(UiSound.BUMP)
+                    next
+                },
+                panel = { canChoose, onPad, content ->
+                    GamingMenuPanel(
+                        modifier = Modifier.width(window.panelWidth(480.dp)),
+                        focusLabel = title,
+                        title = title,
+                        onPad = onPad,
+                    ) {
+                        content()
+                        val hints = buildList {
+                            if (canChoose) add(GamepadAction.A to "Choose")
+                            add(GamepadAction.B to "Close")
+                        }
+                        GamingHintBar(hints = hints, press = { onPad(PadPress(it, repeat = false)) })
+                    }
+                },
             )
         }
     }
