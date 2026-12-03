@@ -3427,9 +3427,11 @@ private fun GamePage(
                 title = label,
                 value = draft,
                 onDone = {
-                    storeDraft = it
-                    storeResult = null
-                    clipboardEmpty = false
+                    if (!savingStore && storeDraft != null) {
+                        storeDraft = it
+                        storeResult = null
+                        clipboardEmpty = false
+                    }
                 },
             ),
             ActionRow("Paste link", onSelect = if (savingStore) null else ({
@@ -3441,12 +3443,13 @@ private fun GamePage(
                 }
             })),
             ActionRow("Link page", onSelect = if (savingStore || draft.isBlank()) null else save@{
-                if (savingStore || draft.isBlank()) return@save
+                val linkText = storeDraft?.trim()?.takeIf(String::isNotBlank) ?: return@save
+                if (savingStore) return@save
                 savingStore = true
                 storeResult = null
                 scope.launch {
                     try {
-                        val linked = connection.call { setStoreLink(id, storeFolder, draft.trim()) }
+                        val linked = connection.call { setStoreLink(id, storeFolder, linkText) }
                         storeResult = linked
                         if (linked is Answer.Ok) {
                             val details = linked.fields["link"] as? JsonObject
@@ -3498,7 +3501,12 @@ private fun GamePage(
                     )
                 },
                 editor = { row, done ->
-                    GamingInPlaceTextField(initial = row.value, hint = row.title, onDone = done)
+                    GamingInPlaceTextField(
+                        initial = row.value,
+                        hint = row.hint,
+                        title = row.title,
+                        onDone = done,
+                    )
                 },
                 heading = {},
                 note = {},
