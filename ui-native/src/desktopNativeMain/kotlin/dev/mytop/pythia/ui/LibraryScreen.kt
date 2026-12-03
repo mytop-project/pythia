@@ -3185,6 +3185,10 @@ private fun GamePage(
             val actions = buildList {
                 if (playAvailable) {
                     add(ActionRow(primary.label) {
+                        if (keyboardSmoke != null) {
+                            uiLog("ui: activated game options primary action id=$id")
+                            keyboardSmoke.report(GamingSmokeStep.OPTIONS_PRIMARY)
+                        }
                         dismiss()
                         launchGame(game)
                     })
@@ -3216,7 +3220,16 @@ private fun GamePage(
                 onDismiss = dismiss,
                 popup = { anchor, content -> PythiaMenuPopup(onDismiss = dismiss, anchor = anchor) { content() } },
                 dialog = { content -> Dialog(onDismissRequest = dismiss) { content() } },
-            )
+            ) {
+                if (keyboardSmoke != null && playAvailable) {
+                    val menuWindow = LocalWindowInfo.current
+                    LaunchedEffect(menuWindow) {
+                        snapshotFlow { menuWindow.isWindowFocused }.first { it }
+                        withFrameNanos {}
+                        uiLog("ui: game options ready id=$id")
+                    }
+                }
+            }
         }
     }
     fun dismissQuit() {
