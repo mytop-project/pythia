@@ -477,6 +477,8 @@ def check_steam_fixture(native_ui: str | None = None) -> None:
                 ):
                     stale = client.call("play_game", target)
                     assert stale["status"] == "error" and stale["code"] == "game_launch_target_changed", stale
+                incomplete = client.call("play_game", {"game_id": game_id, "expected_appid": "440"})
+                assert incomplete["status"] == "error" and incomplete["code"] == "bad_args", incomplete
                 handoff.assert_not_called()
                 refused = client.call("play_game", [game_id])
                 assert refused["status"] == "error" and "Steam did not open" in refused["message"], refused
