@@ -2609,14 +2609,16 @@ private fun GamePage(
                     is Answer.Unavailable -> launchFailure = launched.message
                     else -> gameActionResult = launched to feedback
                 }
-                if (launched is Answer.Ok) {
-                    if (feedbackAttempt != null && !installing) {
+                if (feedbackAttempt != null) {
+                    if (launched is Answer.Ok && !installing) {
                         pendingLaunch = PendingGameLaunch(launched, feedbackAttempt)
                         // Steam may be starting its client or preparing the game before it reports an active app.
                         launchStatusChecks = if (launchFields?.get("via")?.text() == "steam") 30 else 5
+                    } else {
+                        launchFeedback.dismiss(feedbackAttempt)
                     }
-                    connection.refreshGames()
                 }
+                if (launched is Answer.Ok) connection.refreshGames()
                 // A rejected or interrupted request may reflect backend state that changed since Play was enabled.
                 reload()
             } finally {
