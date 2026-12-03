@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import ModuleType
-from unittest import TestCase, mock
+from unittest import TestCase, mock, skipUnless
 
 ROOT = Path(__file__).resolve().parents[1]
 APPLICATIONS = ROOT / "share" / "applications"
@@ -83,6 +83,26 @@ class EntryPointDispatchTest(TestCase):
 
 
 class NativeFrontendSelectionTest(TestCase):
+    @skipUnless(sys.platform.startswith("linux"), "Linux package layout")
+    def test_linux_package_symlink_finds_the_frontend_next_to_the_host(self):
+        from pythia.ui import startup_error
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            host = root / "opt" / "pythia" / "pythia"
+            command = root / "usr" / "bin" / "pythia"
+            frontend = host.parent / "native-ui" / "pythia-ui"
+            frontend.parent.mkdir(parents=True)
+            command.parent.mkdir(parents=True)
+            host.touch()
+            frontend.touch()
+            command.symlink_to(host)
+            with (
+                mock.patch.object(sys, "platform", "linux"),
+                mock.patch.object(sys, "executable", str(command)),
+            ):
+                self.assertEqual(startup_error.bundled_frontend(), frontend.resolve())
+
     def test_packaged_gaming_mode_action_asks_the_resident_native_window_to_show(self):
         from pythia import instance
         from pythia.ui import app
