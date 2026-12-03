@@ -1803,7 +1803,8 @@ internal fun LibraryScreen(
         GamingMainMenuOverlay(menus) { dismiss ->
             val runningCard = runningCards.firstOrNull()
             PythiaGamingNavigation(
-                page,
+                section = gamingNav.section,
+                auxiliaryPage = auxiliaryPage,
                 dismiss = dismiss,
                 openQuickMenu = if (connected) ::openQuickMenu else null,
                 runningTitle = runningCard?.title,

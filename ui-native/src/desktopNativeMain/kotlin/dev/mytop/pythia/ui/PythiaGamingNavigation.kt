@@ -63,7 +63,8 @@ internal fun PythiaGamingNavigationButton(
 
 @Composable
 internal fun PythiaGamingNavigation(
-    page: String,
+    section: GamingSection,
+    auxiliaryPage: String?,
     dismiss: () -> Unit,
     openQuickMenu: (() -> Unit)?,
     runningTitle: String?,
@@ -71,15 +72,19 @@ internal fun PythiaGamingNavigation(
     navigate: (PythiaDestination) -> Unit,
 ) {
     val cue = LocalPythiaThemeCue.current
+    val current = destinations.firstOrNull { destination ->
+        if (auxiliaryPage == null) destination.section == section
+        else destination.section == null && destination.page == auxiliaryPage
+    }
     GamingMainMenu(
         window = LocalShellWindow.current,
         destinations = destinations,
-        initialDestination = destinations.indexOfFirst { it.page == page }.coerceAtLeast(0),
+        initialDestination = destinations.indexOfFirst { it == current }.coerceAtLeast(0),
         runningTitle = runningTitle,
         runningLabel = "Running",
         destinationKey = PythiaDestination::key,
         destinationLabel = PythiaDestination::page,
-        isCurrent = { it.page == page },
+        isCurrent = { it == current },
         onRunningGame = openRunningGame,
         onDestination = navigate,
         onOpenQuickMenu = openQuickMenu,
