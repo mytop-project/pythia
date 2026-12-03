@@ -1071,7 +1071,7 @@ internal fun LibraryScreen(
                             add(GamepadAction.SELECT to "List options")
                         }
                         add(GamepadAction.R2 to "Quick Menu")
-                        if (selected != null || (page == "Library" && hasHomeGroup())) add(GamepadAction.B to "Back")
+                        if (selected != null || page != "Home") add(GamepadAction.B to "Back")
                     }
                 }
                 fun activateFocusedCard(action: GamepadAction) {
@@ -1104,8 +1104,7 @@ internal fun LibraryScreen(
                             activateFocusedCard(action)
                         }
                         GamepadAction.SELECT -> openLibraryOptions()
-                        GamepadAction.START -> openLeftMenu()
-                        GamepadAction.R2 -> openQuickMenu()
+                        GamepadAction.START, GamepadAction.R2 -> shellMenus.handle(action, quickAvailable = connected)
                         GamepadAction.B -> {
                             val detailBack = pressDetailHint.takeIf { showingDetail && detailHints.any { it.first == action } }
                             if (detailBack != null) detailBack(action) else goBackFromLibrary()
