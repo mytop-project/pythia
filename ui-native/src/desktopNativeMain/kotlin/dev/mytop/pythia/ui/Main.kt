@@ -259,7 +259,7 @@ fun main(args: Array<String>) {
                                 )
                             },
                         ) {
-                            PythiaOverlayInputHost {
+                            PythiaOverlayInputHost(logBlockedRepeats = keyboardSmoke) {
                                 LibraryScreen(
                                     connection,
                                     startInDiagnostics = "--error-console" in args,

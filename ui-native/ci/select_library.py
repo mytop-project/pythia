@@ -29,6 +29,7 @@ def main(keys: list[str]) -> None:
     x11.XStringToKeysym.restype = c.c_ulong
     x11.XKeysymToKeycode.argtypes = [display_type, c.c_ulong]
     x11.XKeysymToKeycode.restype = c.c_uint
+    x11.XAutoRepeatOn.argtypes = [display_type]
     x11.XSync.argtypes = [display_type, c.c_int]
     x11.XCloseDisplay.argtypes = [display_type]
     xtest.XTestFakeKeyEvent.argtypes = [display_type, c.c_uint, c.c_int, c.c_ulong]
@@ -68,6 +69,8 @@ def main(keys: list[str]) -> None:
             x11.XGetInputFocus(display, c.byref(focused), c.byref(revert))
             if focused.value in (0, 1, x11.XDefaultRootWindow(display)):
                 raise RuntimeError("No application window has keyboard focus.")
+        if any(key.startswith("hold:") for key in keys):
+            x11.XAutoRepeatOn(display)
         for key in keys:
             held = key.startswith("hold:")
             symbol = key.removeprefix("hold:")

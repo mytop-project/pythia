@@ -332,6 +332,7 @@ if [ "$WINDOW" = "--window" ]; then
   '
   cat "$OUT/ui.log"
   cat "$OUT/ui.exit"
+  grep -q '^ui: overlay blocked repeat action=B$' "$OUT/ui.log"
   grep -q '^ui: rendered library games=1$' "$OUT/ui.log"
   grep -q '^ui: loaded bundled Gaming Mode theme$' "$OUT/ui.log"
   grep -q '^ui: focused Home search$' "$OUT/ui.log"
