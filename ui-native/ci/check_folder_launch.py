@@ -68,6 +68,7 @@ def main() -> None:
             assert cached["status"] == "ok" and cached["games"] == [], cached
             refreshed = client.call("reload_games")
             assert refreshed["status"] == "ok" and [card["id"] for card in refreshed["games"]] == [game_id], refreshed
+            check_rename(client, game_id, refreshed["version"])
             check_launch(client, game_id)
         if len(sys.argv) > 1:
             try:
@@ -76,7 +77,23 @@ def main() -> None:
                 backend.quit_game(game_id)
     finally:
         server.stop()
-    print("Pythia refreshed, launched, tracked and stopped the Linux folder fixture over its backend channel.")
+    print("Pythia refreshed, renamed, launched, tracked and stopped the Linux folder fixture over its backend channel.")
+
+
+def check_rename(client: Client, game_id: str, previous_version: str) -> None:
+    title = "Renamed launch fixture"
+    empty = client.call("rename_game", [game_id, "   "])
+    assert empty["status"] == "error", empty
+    renamed = client.call("rename_game", [game_id, f" {title} "])
+    assert renamed["status"] == "ok", renamed
+
+    library = client.call("get_games", [previous_version])
+    assert library["status"] == "ok" and library["version"] != previous_version, library
+    assert [(card["id"], card["title"]) for card in library["games"]] == [(game_id, title)], library
+
+    detail = client.call("get_game_detail", [game_id])
+    assert detail["status"] == "ok" and detail["fields"]["title"] == title, detail
+    assert any(event["type"] == "renamed" for event in detail["fields"]["timeline_events"]), detail
 
 
 def check_launch(client: Client, game_id: str) -> None:
