@@ -2263,7 +2263,10 @@ class Backend:
                 store = {"steam": "Steam", "gog": "GOG Galaxy", "egs": "The Epic Games Launcher"}.get(
                     result.get("via") or "", "Its launcher"
                 )
-                return {"status": "error", "message": f"{store} did not open. Is it installed?"}
+                return {
+                    "status": "error",
+                    "message": f"{store} did not open. Check that it is installed and set to open its game links.",
+                }
         if result.get("status") == "ok":
             action = "Install requested for" if result.get("install") else "Launch requested for"
             self._record("info", "pythia", f"{action} {game_id} ({result.get('via')})", "play_game")

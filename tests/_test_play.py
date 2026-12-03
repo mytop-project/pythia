@@ -148,7 +148,12 @@ class PlayTest(TestCase):
             tracker.set_external({})
             run.return_value.returncode = 3
             result = Backend.play_game(backend, "g1")
-            self.assertEqual(result, {"status": "error", "message": "Steam did not open. Is it installed?"})
+            self.assertEqual(result["status"], "error")
+            self.assertIn("set to open its game links", result["message"])
+
+            run.return_value.returncode = 0
+            retried = Backend.play_game(backend, "g1")
+            self.assertEqual((retried["status"], retried["via"]), ("ok", "steam"))
 
     def test_second_launch_is_rejected_while_first_worker_is_handed_off(self):
         backend = Backend.__new__(Backend)
