@@ -225,6 +225,10 @@ def check_launch(client: Client, game_id: str) -> None:
         assert launched["status"] == "ok" and launched["via"] == "folder", launched
         running = client.call("get_running_games")
         assert [game["game_id"] for game in running["games"]] == [game_id], running
+        playing = client.call("get_play_state", [game_id])
+        assert playing["status"] == "ok" and not playing["primary"]["enabled"], playing
+        duplicate = client.call("play_game", [game_id])
+        assert duplicate["status"] == "error" and "already running" in duplicate["message"], duplicate
     finally:
         quit_result = client.call("quit_game", [game_id])
     assert quit_result["status"] == "ok", quit_result
@@ -239,6 +243,8 @@ def check_launch(client: Client, game_id: str) -> None:
             if event["event"] in {"gameStarted", "gameStopped"} and event["args"][0]["game_id"] == game_id
         }
         if not running["games"] and events == {"gameStarted", "gameStopped"}:
+            ready_again = client.call("get_play_state", [game_id])
+            assert ready_again["status"] == "ok" and ready_again["primary"]["enabled"], ready_again
             return
         sleep(0.1)
     raise AssertionError("The launched game did not clear from the running list and publish both lifecycle events.")

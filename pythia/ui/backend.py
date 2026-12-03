@@ -61,7 +61,7 @@ _JOB_LIMIT = 100
 _JOB_LOG_LINES = 40
 _JOB_LOG_LINE_LENGTH = 256
 _STEAM_START_TIMEOUT = 60
-_STEAM_ALREADY_RUNNING = "This game is already running."
+_GAME_ALREADY_RUNNING = "This game is already running."
 # Slot arguments that are secrets: never written to the log, shown as "***".
 _SECRET_ARG_SLOTS = {"set_account_credential": {2}}
 
@@ -2091,17 +2091,18 @@ class Backend:
 
         state = play.state(game_id, self._entries_of(game_id))
         primary = state.get("primary")
-        if primary and primary.get("action") == "play" and primary.get("via") == "steam":
-            url = play.steam_launch_url(primary["appid"])
-            with self._lock:
-                now = monotonic()
-                starting = any(uri == url and until > now for uri, until in self._steam_launch_until.values())
+        if primary and primary.get("action") == "play":
             if running.TRACKER.is_running(game_id):
-                state["primary"] = {**primary, "enabled": False, "reason": _STEAM_ALREADY_RUNNING}
-            elif starting:
-                state["primary"] = {
-                    **primary, "enabled": False, "starting": True, "reason": "Steam is still starting this game.",
-                }
+                state["primary"] = {**primary, "enabled": False, "reason": _GAME_ALREADY_RUNNING}
+            elif primary.get("via") == "steam":
+                url = play.steam_launch_url(primary["appid"])
+                with self._lock:
+                    now = monotonic()
+                    starting = any(uri == url and until > now for uri, until in self._steam_launch_until.values())
+                if starting:
+                    state["primary"] = {
+                        **primary, "enabled": False, "starting": True, "reason": "Steam is still starting this game.",
+                    }
         return state
 
     @method(returns="answer")
@@ -2231,6 +2232,8 @@ class Backend:
                 return {"status": "error", "message": "Steam is still starting this game."}
             self._launching_games.add(game_id)
         try:
+            if running.TRACKER.is_running(game_id):
+                return {"status": "error", "message": _GAME_ALREADY_RUNNING}
             return self._play_game(game_id)
         finally:
             with self._lock:
@@ -2253,7 +2256,7 @@ class Backend:
                     self._steam_launch_until[game_id] = (url, now + _STEAM_START_TIMEOUT)
             try:
                 if starts_steam and running.TRACKER.is_running(game_id):
-                    return {"status": "error", "message": _STEAM_ALREADY_RUNNING}
+                    return {"status": "error", "message": _GAME_ALREADY_RUNNING}
                 opened = desktop_open.open_store_uri(url)
             finally:
                 if starts_steam and not opened:
