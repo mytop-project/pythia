@@ -4,6 +4,7 @@ import configparser
 import shlex
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import ModuleType
 from unittest import TestCase, mock
 
@@ -79,3 +80,19 @@ class EntryPointDispatchTest(TestCase):
 
     def test_a_pythia_link_goes_to_the_command_line(self):
         self.assertEqual(self.run_main("pythia:rungameid/abc123"), (False, True))
+
+
+class NativeFrontendSelectionTest(TestCase):
+    def test_an_unavailable_native_frontend_reports_a_startup_error(self):
+        from pythia.ui import app
+
+        with (
+            TemporaryDirectory() as directory,
+            mock.patch.object(sys, "frozen", True, create=True),
+            mock.patch.object(app, "bundled_frontend", return_value=Path(directory) / "pythia-ui"),
+            mock.patch.object(app, "request_existing_window", return_value=None) as existing,
+            mock.patch.object(app, "report_startup_error") as error,
+        ):
+            self.assertEqual(app.run(["pythia", "--ui", "native"]), 1)
+        self.assertTrue(existing.call_args.kwargs["native_only"])
+        self.assertIn("The shared Pythia UI is missing", error.call_args.args[0])
