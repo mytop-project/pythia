@@ -22,11 +22,14 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.droidtop.lib.ui.contract.Answer
-import dev.droidtop.library.settings.JobLook
+import dev.droidtop.shell.gamepad.CompactValue
 import dev.droidtop.shell.gamepad.GamingJobProgress
 import dev.droidtop.shell.gamepad.GamingRunningAppRow
 import dev.droidtop.shell.gamepad.MenuSectionLabel
+import dev.droidtop.shell.gamepad.MenuTokens
 import dev.droidtop.shell.gamepad.ShellChip
+import dev.droidtop.ui.shared.tabularFigures
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 
@@ -307,7 +310,18 @@ internal fun PythiaQuickDownloadsPane(
                 GamingRunningAppRow(
                     title = job.pythiaJobTitle(),
                     subtitle = if (id != null) "Open job log" else "Running",
-                    supporting = { JobLook.of(progress)?.let { GamingJobProgress(progress, it) } },
+                    supporting = {
+                        GamingJobProgress(
+                            fraction = progress,
+                            trailing = if (progress < 0f) null else ({
+                                CompactValue(
+                                    value = "${(progress * 100).roundToInt()}%",
+                                    style = MaterialTheme.typography.labelSmall.tabularFigures(),
+                                    color = MenuTokens.OnSurfaceMuted,
+                                )
+                            }),
+                        )
+                    },
                     onOpen = id?.let { { onOpenJob(it) } },
                     openLabel = "Open job log",
                 )
