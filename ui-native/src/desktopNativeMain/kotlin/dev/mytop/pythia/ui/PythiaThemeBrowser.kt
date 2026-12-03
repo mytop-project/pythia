@@ -21,6 +21,7 @@ import dev.droidtop.shell.gamepad.input.GamepadAction
 import dev.droidtop.shell.gamepad.theme.GamingThemeBrowser
 import dev.droidtop.shell.gamepad.theme.GamingThemeRow
 import dev.mytop.pythia.ui.backend.GamingThemeCatalogEntry
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -35,7 +36,8 @@ internal fun PythiaThemeBrowser(
     var loading by remember(connection) { mutableStateOf(true) }
     var error by remember(connection) { mutableStateOf<String?>(null) }
     var refresh by remember(connection) { mutableIntStateOf(0) }
-    var downloading by remember(connection) { mutableStateOf<String?>(null) }
+    var busy by remember(connection) { mutableStateOf(false) }
+    var applying by remember(connection) { mutableStateOf(false) }
     var statuses by remember(connection) { mutableStateOf<Map<String, String>>(emptyMap()) }
     val scope = rememberCoroutineScope()
 
@@ -49,7 +51,13 @@ internal fun PythiaThemeBrowser(
         loading = false
     }
 
-    val close = { if (downloading == null) onClose() }
+    val close = {
+        if (!applying) {
+            // The backend may finish the download in its own job. Closing ends this screen's selection request.
+            scope.coroutineContext.cancelChildren()
+            onClose()
+        }
+    }
     Dialog(onDismissRequest = close) {
         GamingThemeBrowser(
             title = "Browse themes",
@@ -83,14 +91,14 @@ internal fun PythiaThemeBrowser(
                 modifier = modifier,
                 byline = entry.author.takeIf(String::isNotBlank)?.let { "by $it" },
                 warning = "Deprecated".takeIf { entry.deprecated },
-                enabled = downloading == null,
+                enabled = !busy,
                 retainFocusWhenDisabled = true,
                 image = if (preview == null) null else { imageModifier ->
                     Image(preview, contentDescription = null, modifier = imageModifier, contentScale = ContentScale.Crop)
                 },
                 onChoose = choose@{
-                    if (downloading != null) return@choose
-                    downloading = entry.id
+                    if (busy) return@choose
+                    busy = true
                     scope.launch {
                         try {
                             var path = entry.installedPath
@@ -104,13 +112,15 @@ internal fun PythiaThemeBrowser(
                                     }
                                 }
                             }
+                            applying = true
                             statuses = statuses + (entry.id to "Applying theme…")
                             when (val selected = selectTheme(requireNotNull(path))) {
                                 is Answer.Ok -> onClose()
                                 else -> statuses = statuses + (entry.id to selected.themeError())
                             }
                         } finally {
-                            downloading = null
+                            applying = false
+                            busy = false
                         }
                     }
                 },
