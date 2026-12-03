@@ -2554,8 +2554,12 @@ private fun GamePage(
                         uiLog("ui: launch feedback cleared id=$id")
                         keyboardSmoke.report(GamingSmokeStep.LAUNCH)
                     }
-                } else if (sawStart && pendingLaunch === launch) {
-                    finishLaunchCheck("Game started and is no longer running.")
+                } else if (launch != null && sawStart && pendingLaunch === launch) {
+                    val code = connection.launchExitCode(id, launch.afterEvent, expectedVia)
+                    finishLaunchCheck(
+                        if (code != null && code != 0) "Game exited during startup (code $code)."
+                        else "Game started and is no longer running.",
+                    )
                 }
                 if (runningEntries.isEmpty()) {
                     quitRequest?.let { answer ->

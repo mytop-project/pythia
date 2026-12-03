@@ -1,6 +1,7 @@
 package dev.mytop.pythia.ui
 
 import dev.droidtop.lib.ui.contract.Answer
+import dev.mytop.pythia.ui.backend.GameStopped
 import dev.mytop.pythia.ui.backend.GetGamesResult
 import dev.mytop.pythia.ui.backend.PythiaBackend
 import dev.mytop.pythia.ui.backend.RunningGame
@@ -45,6 +46,7 @@ data class LoggedEvent(
     val name: String,
     val args: String,
     val startedGame: RunningGame? = null,
+    val stoppedGame: GameStopped? = null,
 )
 
 private fun eventPreview(value: JsonElement, depth: Int = 0): String = when (value) {
@@ -86,6 +88,9 @@ class PythiaConnection(
     val events: StateFlow<List<LoggedEvent>> get() = _events
     fun sawGameStart(gameId: String, afterEvent: Long, expectedVia: String?): Boolean =
         events.value.sawGameStart(gameId, afterEvent, expectedVia)
+
+    fun launchExitCode(gameId: String, afterEvent: Long, expectedVia: String?): Int? =
+        events.value.launchExitCode(gameId, afterEvent, expectedVia)
 
     private val _libraryRevision = MutableStateFlow(0L)
     val libraryRevision: StateFlow<Long> get() = _libraryRevision
@@ -185,7 +190,8 @@ class PythiaConnection(
                     val collecting = scope.launch(start = CoroutineStart.UNDISPATCHED) {
                         current.events.collect { e ->
                             val startedGame = if (e.name == "gameStarted") e.args.typedEvent(RunningGame.serializer()) else null
-                            val event = LoggedEvent(++counter, e.name, eventPreview(e.args), startedGame)
+                            val stoppedGame = if (e.name == "gameStopped") e.args.typedEvent(GameStopped.serializer()) else null
+                            val event = LoggedEvent(++counter, e.name, eventPreview(e.args), startedGame, stoppedGame)
                             _events.update { listOf(event) + it.take(MAX_EVENTS - 1) }
                             when (e.name) {
                                 "collectionsChanged", "libraryFoldersChanged", "jobsChanged", "intakeChanged",

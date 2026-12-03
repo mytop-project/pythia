@@ -2,6 +2,7 @@ package dev.mytop.pythia.ui
 
 import dev.droidtop.lib.ui.contract.Answer
 import dev.droidtop.lib.ui.format.GameAction
+import dev.mytop.pythia.ui.backend.GameStopped
 import dev.mytop.pythia.ui.backend.GetRunningGamesResult
 import dev.mytop.pythia.ui.backend.RunningGame
 import kotlinx.serialization.json.jsonArray
@@ -68,6 +69,23 @@ class GameActionsTest {
         assertFalse(processStart.sawGameStart("steam-game", afterEvent = 10, expectedVia = "folder"))
         val folderStart = listOf(LoggedEvent(11, "gameStarted", "", started.copy(via = "folder")))
         assertTrue(folderStart.sawGameStart("steam-game", afterEvent = 10, expectedVia = "folder"))
+    }
+
+    @Test fun shortLaunchExitCodeComesFromTheProcessThatStarted() {
+        val args = BackendJson.parseToJsonElement(
+            """[{"game_id":"game","via":"folder","started_at":1,"pid":42,"quittable":true,"exit_code":7}]""",
+        ).jsonArray
+        val started = assertNotNull(args.typedEvent(RunningGame.serializer()))
+        val stopped = assertNotNull(args.typedEvent(GameStopped.serializer()))
+        val history = listOf(
+            LoggedEvent(14, "gameStopped", "", stoppedGame = stopped.copy(pid = 99, exitCode = 8)),
+            LoggedEvent(13, "gameStopped", "", stoppedGame = stopped),
+            LoggedEvent(12, "gameStarted", "", startedGame = started),
+        )
+
+        assertEquals(7, history.launchExitCode("game", afterEvent = 11, expectedVia = "folder"))
+        assertNull(history.launchExitCode("game", afterEvent = 12, expectedVia = "folder"))
+        assertNull(history.launchExitCode("game", afterEvent = 11, expectedVia = "runner"))
     }
 
     @Test fun installUsesTheBackendsActionAndUnknownActionsNeverRun() {

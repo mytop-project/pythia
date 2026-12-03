@@ -88,6 +88,16 @@ fun GetRunningGamesResult.confirmsLaunch(gameId: String, expectedVia: String?): 
 internal fun List<LoggedEvent>.sawGameStart(gameId: String, afterEvent: Long, expectedVia: String?): Boolean =
     any { it.number > afterEvent && it.startedGame?.confirmsLaunch(gameId, expectedVia) == true }
 
+internal fun List<LoggedEvent>.launchExitCode(gameId: String, afterEvent: Long, expectedVia: String?): Int? {
+    val start = firstOrNull {
+        it.number > afterEvent && it.startedGame?.confirmsLaunch(gameId, expectedVia) == true
+    } ?: return null
+    val game = start.startedGame ?: return null
+    val pid = game.pid ?: return null
+    return asSequence().takeWhile { it.number > start.number }.mapNotNull { it.stoppedGame }
+        .firstOrNull { it.gameId == gameId && it.via == game.via && it.pid == pid }?.exitCode
+}
+
 private fun RunningGame.confirmsLaunch(gameId: String, expectedVia: String?): Boolean =
     this.gameId == gameId && (expectedVia == null || via == expectedVia) &&
         (expectedVia != "steam" || !quittable)
