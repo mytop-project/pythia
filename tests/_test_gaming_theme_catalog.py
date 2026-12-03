@@ -110,3 +110,25 @@ class ThemeCatalogTest(TestCase):
             self.assertEqual(self.backend.get_gaming_theme_preview("example"), result)
             self.assertEqual(self.backend.get_gaming_theme_preview("missing")["status"], "unavailable")
             request.assert_called_once_with(entry["preview_url"], timeout=15)
+
+
+    def test_concurrent_install_reuses_the_copy_published_by_the_other_request(self):
+        entry = {"id": "example", "url": "https://example.org/theme.git"}
+
+        def clone(command, **kwargs):
+            checkout = Path(command[-1])
+            checkout.mkdir()
+            (checkout / "theme.xml").write_text("<theme/>", encoding="utf-8")
+            installed.parent.mkdir()
+            installed.write_text("<theme><!-- first request --></theme>", encoding="utf-8")
+
+        with (
+            TemporaryDirectory() as directory,
+            mock.patch.object(gaming_theme_catalog, "read", return_value=[entry]),
+            mock.patch.object(gaming_theme_catalog.subprocess, "run", side_effect=clone),
+        ):
+            target = Path(directory)
+            installed = gaming_theme_catalog._theme_file(target, "example")
+            self.assertEqual(gaming_theme_catalog.install("example", target), installed)
+            self.assertIn("first request", installed.read_text(encoding="utf-8"))
+            self.assertEqual(list(target.iterdir()), [installed.parent])

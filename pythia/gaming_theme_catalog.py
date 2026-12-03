@@ -179,5 +179,10 @@ def install(theme_id: str, destination: Path, cache: Path | None = None) -> Path
             raise ValueError("Git is required to download community themes.") from ex
         if not (checkout / "theme.xml").is_file() or any(path.is_symlink() for path in checkout.rglob("*")):
             raise ValueError("The download does not contain a supported ES-DE theme.")
-        checkout.rename(target)
+        try:
+            checkout.rename(target)
+        except OSError:
+            if not _installed(theme):
+                raise
+            # Another request finished this theme while the download was in progress.
     return theme
