@@ -100,6 +100,7 @@ import dev.droidtop.shell.gamepad.MenuTokens
 import dev.droidtop.shell.gamepad.input.onPad
 import dev.droidtop.shell.gamepad.input.ShellMenuState
 import dev.droidtop.shell.gamepad.input.ShellMenus
+import dev.droidtop.shell.gamepad.input.handleShellShortcut
 import dev.droidtop.shell.gamepad.GamingHintBar
 import dev.droidtop.shell.gamepad.GamingSearchPanel
 import dev.droidtop.shell.gamepad.gamingSearchMove
@@ -900,9 +901,10 @@ internal fun LibraryScreen(
     ).onPad(preview = true) { press ->
         if (leavingDetail) return@onPad true
         if (screensaverShowing || menus.leftOpen || menus.quickOpen || editingDetailText) return@onPad false
+        if (shellMenus.handleShellShortcut(press.action, shoulderStrips, detailOpen = selected != null, quickAvailable = connected)) {
+            return@onPad true
+        }
         when (press.action) {
-            GamepadAction.START, GamepadAction.R2 ->
-                return@onPad shellMenus.handle(press.action, quickAvailable = connected)
             GamepadAction.SELECT -> {
                 if (page != "Library" || selected != null || libraryCards == null) return@onPad false
                 openLibraryOptions()
@@ -922,8 +924,6 @@ internal fun LibraryScreen(
                 return@onPad themedGameAction(press.action, game)
             }
             GamepadAction.B, GamepadAction.BACK -> return@onPad goBackFromLibrary()
-            GamepadAction.L, GamepadAction.R ->
-                return@onPad shoulderStrips.handle(press.action, detailOpen = selected != null)
             else -> return@onPad false
         }
         true
