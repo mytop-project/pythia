@@ -168,14 +168,14 @@ class GameActionsTest {
         val programs = """"candidates":[{"exe":"game.exe","kind":"windows"},{"exe":"game.sh","kind":"linux"}]"""
         fun choices(windows: Boolean): GetLaunchChoicesResult =
             assertIs<TypedAnswer.Ok<GetLaunchChoicesResult>>(
-                answer("""{$programs,"windows":$windows,"vias":["native","wine"]}""")
+                answer("""{$programs,"folder":"/fixture","windows":$windows,"vias":["native","wine"]}""")
                     .typed(GetLaunchChoicesResult.serializer()),
             ).value
         assertEquals(listOf(LaunchOption("game.exe", "wine"), LaunchOption("game.sh", "native")),
             launchOptions(choices(windows = false)))
         assertEquals(listOf(LaunchOption("game.exe", "native")), launchOptions(choices(windows = true)))
 
-        val missingProgram = answer("""{"candidates":[{"kind":"windows"}],"windows":true,"vias":["native"]}""")
+        val missingProgram = answer("""{"candidates":[{"kind":"windows"}],"folder":"/fixture","windows":true,"vias":["native"]}""")
             .typed(GetLaunchChoicesResult.serializer()).asAnswer()
         assertEquals("malformed", assertIs<Answer.Error>(missingProgram).code)
     }

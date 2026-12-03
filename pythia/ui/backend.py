@@ -2217,14 +2217,14 @@ class Backend:
 
         return play.launch_choices(game_id)
 
-    @method("string", "string", "string", returns="answer")
+    @method("string", "string", "string", "string", returns="answer")
     @_guarded
-    def set_launch(self, game_id: str, exe: str, via: str):
+    def set_launch(self, game_id: str, exe: str, via: str, expected_folder: str = ""):
         """Keeps what Play starts for a folder game; an empty exe goes back to
         Pythia's own pick."""
         from pythia import play
 
-        result = play.set_launch(game_id, exe, via)
+        result = play.set_launch(game_id, exe, via, expected_folder)
         if result.get("status") == "ok":
             self.refresh_games()
         return result

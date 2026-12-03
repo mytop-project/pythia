@@ -394,13 +394,13 @@ class LaunchCandidate(_LaunchCandidate, total=False):
 
 
 class _GetLaunchChoicesResult(TypedDict):
+    folder: str
     candidates: list[LaunchCandidate]
     vias: list[str]
     windows: bool
 
 
 class GetLaunchChoicesResult(_GetLaunchChoicesResult, total=False):
-    folder: str
     current: LaunchProgram | None
     chose: bool
     wine: str | None

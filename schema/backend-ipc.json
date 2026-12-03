@@ -696,8 +696,7 @@
           "optional": true
         },
         "folder": {
-          "type": "string",
-          "optional": true
+          "type": "string"
         },
         "vias": {
           "type": {
@@ -2434,6 +2433,11 @@
         {
           "name": "via",
           "type": "string"
+        },
+        {
+          "name": "expected_folder",
+          "type": "string",
+          "optional": true
         }
       ],
       "returns": "answer"

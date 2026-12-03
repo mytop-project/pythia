@@ -2663,14 +2663,15 @@ private fun GamePage(
         }
     }
     fun saveLaunchChoice(executable: String, method: String) {
-        if (busy || refreshingControls || choices !is TypedAnswer.Ok) return
+        if (busy || refreshingControls) return
+        val folder = (choices as? TypedAnswer.Ok)?.value?.folder ?: return
         busy = true
         launchChoiceResult = null
         scope.launch {
             try {
-                val changed = connection.call { setLaunch(id, executable, method) }
+                val changed = connection.call { setLaunch(id, executable, method, expectedFolder = folder) }
                 launchChoiceResult = changed
-                if (changed is Answer.Ok) reload()
+                if (changed is Answer.Ok || (changed as? Answer.Error)?.code == "launch_folder_changed") reload()
             } finally {
                 busy = false
             }

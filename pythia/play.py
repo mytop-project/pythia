@@ -314,7 +314,7 @@ def launch_choices(game_id: str) -> dict:
     }
 
 
-def set_launch(game_id: str, exe: str, via: str) -> dict:
+def set_launch(game_id: str, exe: str, via: str, expected_folder: str = "") -> dict:
     """Keeps the person's choice of what Play starts; an empty ``exe`` goes
     back to Pythia's pick. Only this computer's record holds it."""
     from pathlib import Path  # noqa: PLC0415
@@ -325,6 +325,12 @@ def set_launch(game_id: str, exe: str, via: str) -> dict:
     variant = folder_variant(own)
     if own is None or variant is None:
         return {"status": "error", "message": "It has no folder on this computer."}
+    if expected_folder and variant["path"] != expected_folder:
+        return {
+            "status": "error",
+            "code": "launch_folder_changed",
+            "message": "The selected game folder changed. Choose how to run the game again.",
+        }
     if not exe:
         variant.pop("launch", None)
     else:

@@ -228,7 +228,12 @@ def check_run_with(client: Client, game_id: str) -> None:
         for candidate in original["candidates"]
     ), original
 
-    saved = client.call("set_launch", [game_id, program["exe"], program["via"]])
+    stale = client.call("set_launch", [game_id, program["exe"], program["via"], original["folder"] + "-stale"])
+    assert stale["status"] == "error" and stale["code"] == "launch_folder_changed", stale
+    unchanged = client.call("get_launch_choices", [game_id])
+    assert unchanged["status"] == "ok" and not unchanged["chose"] and unchanged["current"] == original["current"], unchanged
+
+    saved = client.call("set_launch", [game_id, program["exe"], program["via"], original["folder"]])
     assert saved["status"] == "ok", saved
     try:
         selected = client.call("get_launch_choices", [game_id])
@@ -238,7 +243,7 @@ def check_run_with(client: Client, game_id: str) -> None:
         assert state["status"] == "ok" and state["primary"]["launch"] == program, state
         assert not (problems := answer_problems(state, GetPlayStateResult)), problems
     finally:
-        automatic = client.call("set_launch", [game_id, "", "native"])
+        automatic = client.call("set_launch", [game_id, "", "native", original["folder"]])
         assert automatic["status"] == "ok", automatic
 
     reset = client.call("get_launch_choices", [game_id])
