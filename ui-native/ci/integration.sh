@@ -309,8 +309,10 @@ if [ "$WINDOW" = "--window" ]; then
                                       drive_keyboard Return
                                       if wait_for_ui "^ui: rendered Activity$"; then
                                         drive_keyboard Escape
-                                        drive_keyboard Escape
-                                        wait_for_ui "^ui: returned from Library to Home$"
+                                        if wait_for_ui "^ui: returned from Activity to Library$"; then
+                                          drive_keyboard Escape
+                                          wait_for_ui "^ui: returned from Library to Home$"
+                                        fi
                                       fi
                                     fi
                                   fi

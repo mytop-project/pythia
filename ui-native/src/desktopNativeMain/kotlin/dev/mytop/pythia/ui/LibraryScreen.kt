@@ -656,7 +656,12 @@ internal fun LibraryScreen(
     }
     fun goBackFromLibrary(): Boolean {
         if (auxiliaryPage != null) {
+            val closingActivity = auxiliaryPage == "Activity"
             auxiliaryPage = null
+            if (keyboardSmoke != null && closingActivity && page == "Library") {
+                uiLog("ui: returned from Activity to Library")
+                keyboardSmoke.report(GamingSmokeStep.ACTIVITY_BACK_LIBRARY)
+            }
         } else if (gamingNav.detailId != null) {
             requestDetailBack()
         } else if (page == "Library" && hasHomeGroup()) {
