@@ -195,6 +195,7 @@ internal fun PythiaGamingHome(
     LaunchedEffect(stripTab, cardIds) { shelfState.activityCursor.reconcileCards(cardIds) }
     val restoreNewsId = restoreShelfId?.takeIf { it.startsWith("home-strip:") }?.removePrefix("home-strip:")
     val restoringStrip = restoreNewsId != null && restoreFocus != null
+    val restoringEmptyShelf = restoreFocus != null && shown.isEmpty() && !restoringStrip && !restoringRandomGame
     LaunchedEffect(restoringStrip, restoreNewsId, home.news) {
         if (restoringStrip) {
             shelfState.activityCursor.selectTab(0, tabKinds)
@@ -213,14 +214,16 @@ internal fun PythiaGamingHome(
             if (focused && restoringStrip) onFocusRestored()
         }
     }
-    LaunchedEffect(libraryPending, restoringRandomGame, shown.size) {
-        if (!libraryPending && !restoringRandomGame) return@LaunchedEffect
+    LaunchedEffect(libraryPending, restoringRandomGame, restoringEmptyShelf, shown.size, canPlaceInitialFocus) {
+        val restoringDestination = restoringRandomGame || restoringEmptyShelf
+        if (!libraryPending && !restoringDestination) return@LaunchedEffect
+        if (restoringDestination && !canPlaceInitialFocus) return@LaunchedEffect
         if (column.layoutInfo.visibleItemsInfo.none { it.key == "home-destinations" }) {
             val last = column.layoutInfo.totalItemsCount - 1
             if (last >= 0) column.scrollToItem(last)
         }
         val destination = if (restoringRandomGame) HomeDestination.RANDOM_GAME else HomeDestination.LIBRARY
-        if (requestFocusWhenAttached(destinationFocus[destination.ordinal], destination.label) && restoringRandomGame) {
+        if (requestFocusWhenAttached(destinationFocus[destination.ordinal], destination.label) && restoringDestination) {
             onFocusRestored()
         }
         libraryPending = false
@@ -344,11 +347,6 @@ internal fun PythiaGamingHome(
                         },
                         emptyMessage = "Nothing on the shelves yet",
                         destinations = { modifier ->
-                            LaunchedEffect(restoreFocus, shown.isEmpty()) {
-                                if (restoreFocus != null && !restoringStrip && !restoringRandomGame && shown.isEmpty()) {
-                                    if (requestFocusWhenAttached(destinationFocus[HomeDestination.LIBRARY.ordinal], "Home library shortcut")) onFocusRestored()
-                                }
-                            }
                             GamingHomeDestinations(
                                 labels = HomeDestination.entries.map(HomeDestination::label),
                                 selected = focusedDestination?.ordinal,
