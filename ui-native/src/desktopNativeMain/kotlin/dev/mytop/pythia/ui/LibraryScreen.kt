@@ -1472,9 +1472,11 @@ internal fun LibraryScreen(
                                                     searchSubmitted = true
                                                 }
                                             }
-                                            LaunchedEffect(searchSubmitted, restoreGroupedFocus, games, windowFocused) {
+                                            val canRestoreLibraryFocus = windowFocused && !gameSearchOpen &&
+                                                !shellMenuOpen && !filteringLibrary && !sortingLibrary
+                                            LaunchedEffect(searchSubmitted, restoreGroupedFocus, games, canRestoreLibraryFocus) {
                                                 if (!searchSubmitted && !restoreGroupedFocus) return@LaunchedEffect
-                                                if (themedGroupList && !windowFocused) return@LaunchedEffect
+                                                if (!canRestoreLibraryFocus) return@LaunchedEffect
                                                 if (focusedLibraryGame != null && games.none { it.id == focusedLibraryGame }) {
                                                     focusedLibraryGame = null
                                                     focusedLibraryCoordinates = null
