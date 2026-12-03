@@ -81,12 +81,13 @@ fun launchOptions(answer: Answer?): List<LaunchOption> {
     }
 }
 
-/** A Steam handoff is confirmed by Steam's running record for the selected game. */
-fun GetRunningGamesResult.confirmsLaunch(gameId: String, requireSteam: Boolean): Boolean =
-    games.any { it.confirmsLaunch(gameId, requireSteam) }
+/** A launch is confirmed by a running record for the selected game and its backend route. */
+fun GetRunningGamesResult.confirmsLaunch(gameId: String, expectedVia: String?): Boolean =
+    games.any { it.confirmsLaunch(gameId, expectedVia) }
 
-internal fun List<LoggedEvent>.sawGameStart(gameId: String, afterEvent: Long, requireSteam: Boolean): Boolean =
-    any { it.number > afterEvent && it.startedGame?.confirmsLaunch(gameId, requireSteam) == true }
+internal fun List<LoggedEvent>.sawGameStart(gameId: String, afterEvent: Long, expectedVia: String?): Boolean =
+    any { it.number > afterEvent && it.startedGame?.confirmsLaunch(gameId, expectedVia) == true }
 
-private fun RunningGame.confirmsLaunch(gameId: String, requireSteam: Boolean): Boolean =
-    this.gameId == gameId && (!requireSteam || (via == "steam" && !quittable))
+private fun RunningGame.confirmsLaunch(gameId: String, expectedVia: String?): Boolean =
+    this.gameId == gameId && (expectedVia == null || via == expectedVia) &&
+        (expectedVia != "steam" || !quittable)

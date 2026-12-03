@@ -2510,14 +2510,14 @@ private fun GamePage(
     }
     suspend fun refreshRunningStatus() {
         val launch = pendingLaunch
-        val expectedSteam = launch?.answer?.fields?.get("via")?.text() == "steam"
-        val sawStart = launch != null && connection.sawGameStart(id, launch.afterEvent, expectedSteam)
+        val expectedVia = launch?.answer?.fields?.get("via")?.text()
+        val sawStart = launch != null && connection.sawGameStart(id, launch.afterEvent, expectedVia)
         when (val active = connection.runningGames()) {
             is TypedAnswer.Ok -> {
                 runningStatusError = null
                 val runningEntries = active.value.games.filter { it.gameId == id }
                 runningQuittable = runningEntries.takeIf { it.isNotEmpty() }?.any { it.quittable }
-                if (launch != null && pendingLaunch === launch && active.value.confirmsLaunch(id, expectedSteam)) {
+                if (launch != null && pendingLaunch === launch && active.value.confirmsLaunch(id, expectedVia)) {
                     finishLaunchCheck("Game is running.")
                     if (keyboardSmoke != null) {
                         uiLog("ui: backend reports running game id=$id")

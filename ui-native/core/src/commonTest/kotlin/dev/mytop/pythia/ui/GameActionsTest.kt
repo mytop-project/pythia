@@ -42,14 +42,16 @@ class GameActionsTest {
         """.trimIndent()).typed(GetRunningGamesResult.serializer())
         val running = assertIs<TypedAnswer.Ok<GetRunningGamesResult>>(snapshot).value
 
-        assertTrue(running.confirmsLaunch("folder", requireSteam = false))
-        assertFalse(running.confirmsLaunch("folder", requireSteam = true))
-        assertFalse(running.confirmsLaunch("quittable", requireSteam = true))
-        assertFalse(running.confirmsLaunch("missing", requireSteam = true))
-        assertTrue(running.confirmsLaunch("steam-game", requireSteam = true))
+        assertTrue(running.confirmsLaunch("folder", expectedVia = null))
+        assertFalse(running.confirmsLaunch("folder", expectedVia = "folder"))
+        assertFalse(running.confirmsLaunch("folder", expectedVia = "runner"))
+        assertFalse(running.confirmsLaunch("folder", expectedVia = "steam"))
+        assertFalse(running.confirmsLaunch("quittable", expectedVia = "steam"))
+        assertFalse(running.confirmsLaunch("missing", expectedVia = "steam"))
+        assertTrue(running.confirmsLaunch("steam-game", expectedVia = "steam"))
     }
 
-    @Test fun aShortSteamLaunchUsesOnlyNewStartEvidenceForThatGame() {
+    @Test fun aShortLaunchUsesOnlyNewStartEvidenceForThatGameAndRoute() {
         val args = BackendJson.parseToJsonElement(
             """[{"game_id":"steam-game","via":"steam","started_at":1,"pid":null,"quittable":false}]""",
         ).jsonArray
@@ -58,11 +60,14 @@ class GameActionsTest {
             LoggedEvent(12, "gameStopped", ""),
             LoggedEvent(11, "gameStarted", "", started),
         )
-        assertTrue(history.sawGameStart("steam-game", afterEvent = 10, requireSteam = true))
-        assertFalse(history.sawGameStart("steam-game", afterEvent = 11, requireSteam = true))
-        assertFalse(history.sawGameStart("another-game", afterEvent = 10, requireSteam = true))
+        assertTrue(history.sawGameStart("steam-game", afterEvent = 10, expectedVia = "steam"))
+        assertFalse(history.sawGameStart("steam-game", afterEvent = 11, expectedVia = "steam"))
+        assertFalse(history.sawGameStart("another-game", afterEvent = 10, expectedVia = "steam"))
         val processStart = listOf(LoggedEvent(11, "gameStarted", "", started.copy(via = "process")))
-        assertFalse(processStart.sawGameStart("steam-game", afterEvent = 10, requireSteam = true))
+        assertFalse(processStart.sawGameStart("steam-game", afterEvent = 10, expectedVia = "steam"))
+        assertFalse(processStart.sawGameStart("steam-game", afterEvent = 10, expectedVia = "folder"))
+        val folderStart = listOf(LoggedEvent(11, "gameStarted", "", started.copy(via = "folder")))
+        assertTrue(folderStart.sawGameStart("steam-game", afterEvent = 10, expectedVia = "folder"))
     }
 
     @Test fun installUsesTheBackendsActionAndUnknownActionsNeverRun() {

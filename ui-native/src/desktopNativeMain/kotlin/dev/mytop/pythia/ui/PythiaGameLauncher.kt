@@ -41,10 +41,10 @@ internal fun probeLaunch(gameId: String, steam: Boolean, waitForSteamExit: Boole
                 "Game $gameId is not configured to launch through $expectedLauncher."
             }
 
-            suspend fun gameRunning(requireSteam: Boolean = false): Boolean {
+            suspend fun gameRunning(expectedVia: String? = null): Boolean {
                 val running = connection.runningGames()
                 check(running is TypedAnswer.Ok) { "Pythia could not read the running games: $running" }
-                return running.value.confirmsLaunch(gameId, requireSteam)
+                return running.value.confirmsLaunch(gameId, expectedVia)
             }
 
             suspend fun verifyPlayState(expectedRunning: Boolean) {
@@ -70,7 +70,7 @@ internal fun probeLaunch(gameId: String, steam: Boolean, waitForSteamExit: Boole
                 check(answer.fields["via"]?.text() == "steam" &&
                     answer.fields["url"]?.text() == "steam://rungameid/$appId"
                 ) { "The launch did not report a Steam play handoff for app $appId." }
-                withTimeout(60_000) { while (!gameRunning(requireSteam = true)) delay(500) }
+                withTimeout(60_000) { while (!gameRunning(expectedLauncher)) delay(500) }
                 verifyPlayState(expectedRunning = true)
                 if (waitForSteamExit) {
                     println("probe-launch: Steam app $appId for game $gameId is running. Exit the game to finish the check.")
@@ -82,7 +82,7 @@ internal fun probeLaunch(gameId: String, steam: Boolean, waitForSteamExit: Boole
             var failure: Throwable? = null
             try {
                 withTimeout(10_000) {
-                    while (!gameRunning()) delay(100)
+                    while (!gameRunning(expectedLauncher)) delay(100)
                 }
                 verifyPlayState(expectedRunning = true)
             } catch (error: Throwable) {
