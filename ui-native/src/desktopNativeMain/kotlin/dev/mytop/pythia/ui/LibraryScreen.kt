@@ -713,6 +713,9 @@ internal fun LibraryScreen(
     val runningGameActions = remember(connection, libraryScope) {
         PythiaRunningGameActions(connection, libraryScope) { runningRefresh++ }
     }
+    LaunchedEffect(runningGameActions, runningGameActions.result, runningSnapshot) {
+        runningGameActions.reconcile(runningSnapshot)
+    }
     var quickQuitAccepted by remember(connection) { mutableStateOf<String?>(null) }
     if (keyboardSmoke != null) {
         LaunchedEffect(quickQuitAccepted, runningSnapshot) {

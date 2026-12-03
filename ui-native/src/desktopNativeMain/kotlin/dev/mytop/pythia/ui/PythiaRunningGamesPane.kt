@@ -31,6 +31,8 @@ internal data class PythiaRunningGamesSnapshot(
     val current: Boolean get() = loaded && error == null
 }
 
+internal data class PythiaQuitResult(val gameId: String, val answer: Answer, val closed: Boolean = false)
+
 internal class PythiaRunningGameActions(
     private val connection: PythiaConnection,
     private val scope: CoroutineScope,
@@ -38,8 +40,19 @@ internal class PythiaRunningGameActions(
 ) {
     var stopping by mutableStateOf<String?>(null)
         private set
-    var result by mutableStateOf<Pair<String, Answer>?>(null)
+    var result by mutableStateOf<PythiaQuitResult?>(null)
         private set
+
+    fun reconcile(snapshot: PythiaRunningGamesSnapshot) {
+        val previous = result ?: return
+        if (!snapshot.current || previous.answer !is Answer.Ok) return
+        val running = previous.gameId in snapshot.games
+        if (!running && !previous.closed) {
+            result = previous.copy(closed = true)
+        } else if (running && previous.closed) {
+            result = null
+        }
+    }
 
     fun stop(gameId: String, onAccepted: (String) -> Unit) {
         scope.launch {
@@ -53,7 +66,7 @@ internal class PythiaRunningGameActions(
         result = null
         return try {
             connection.call { quitGame(gameId).asAnswer() }.also {
-                result = gameId to it
+                result = PythiaQuitResult(gameId, it)
                 refreshRunningGames()
             }
         } finally {
@@ -114,8 +127,8 @@ internal fun PythiaRunningGamesPane(
                 onClose = if (quittable) ({ confirmQuitId = gameId }) else null,
             )
         }
-        actions.result?.let { (gameId, answer) ->
-            AnswerMessage(answer, if (snapshot.current && gameId !in runningGames) "Game closed." else "Quit requested.")
+        actions.result?.let { result ->
+            AnswerMessage(result.answer, if (result.closed) "Game closed." else "Quit requested.")
         }
     }
     confirmQuitId?.let { gameId ->
