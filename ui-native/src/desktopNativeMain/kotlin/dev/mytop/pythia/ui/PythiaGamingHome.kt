@@ -104,6 +104,7 @@ internal fun PythiaGamingHome(
     onOpenQuickMenu: () -> Unit,
     onOpenQuickDownloads: () -> Unit,
     onOpenDownloads: () -> Unit,
+    onOpenJob: (String) -> Unit,
 ) {
     val feed by produceState<PythiaHomeFeed?>(null, cards, systemNames) {
         value = cards?.let { snapshot -> withContext(Dispatchers.Default) { homeFeed(snapshot, systemNames) } }
@@ -202,8 +203,9 @@ internal fun PythiaGamingHome(
     OwnShoulders(stepStripTab)
     fun openStripCard(index: Int) {
         val card = tabs.getOrNull(shelfState.activityCursor.tabIndex(tabKinds))?.cards?.getOrNull(index) ?: return
-        if (shelfState.activityCursor.tab != HomeTabKind.WHATS_NEW) {
-            onOpenDownloads()
+        if (shelfState.activityCursor.tab == HomeTabKind.DOWNLOADS) {
+            val jobId = activeJobs.getOrNull(index)?.get("id")?.text()?.takeIf(String::isNotBlank)
+            if (jobId != null && jobId == card.id) onOpenJob(jobId) else onOpenDownloads()
             return
         }
         val news = home.news.getOrNull(index)?.takeIf { it.card.id == card.id } ?: return

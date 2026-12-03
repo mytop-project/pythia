@@ -615,6 +615,11 @@ internal fun LibraryScreen(
         gamingNav.back()
         auxiliaryPage = "Downloads"
     }
+    fun openActivity(job: String? = null) {
+        requestedActivityJob = job
+        gamingNav.back()
+        auxiliaryPage = "Activity"
+    }
     fun goBackFromDetail() {
         if (page == "Save backups") auxiliaryPage = null else requestDetailBack()
     }
@@ -1198,6 +1203,7 @@ internal fun LibraryScreen(
                                             onOpenQuickMenu = ::openQuickMenu,
                                             onOpenQuickDownloads = ::openQuickDownloads,
                                             onOpenDownloads = ::openDownloads,
+                                            onOpenJob = ::openActivity,
                                             onOpenUpdates = ::openGameUpdates,
                                             onOpenSystem = ::openHomeSystem,
                                             onOpenLibrary = {
@@ -1811,12 +1817,7 @@ internal fun LibraryScreen(
                         }
                     }
                 }
-                val openActivity: (String?) -> Unit = { job ->
-                    requestedActivityJob = job
-                    auxiliaryPage = "Activity"
-                    gamingNav.back()
-                    close()
-                }
+
                 when (section) {
                     QuickSection.APPS -> {
                         LaunchedEffect(Unit) { runningRefresh++ }
@@ -1832,8 +1833,8 @@ internal fun LibraryScreen(
                     }
                     QuickSection.DOWNLOADS -> PythiaQuickDownloadsPane(
                         jobs = jobs,
-                        onActivity = { openActivity(null) },
-                        onOpenJob = openActivity,
+                        onActivity = { openActivity(); close() },
+                        onOpenJob = { job -> openActivity(job); close() },
                         onViewUpdates = {
                             openGameUpdates()
                             close()
@@ -1850,7 +1851,7 @@ internal fun LibraryScreen(
                             auxiliaryPage = "Settings"
                             close()
                         },
-                        onActivity = { openActivity(null) },
+                        onActivity = { openActivity(); close() },
                         keyboardSmoke = keyboardSmoke != null,
                     )
                     else -> Unit
