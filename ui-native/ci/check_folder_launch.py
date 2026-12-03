@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from threading import Event
 from time import monotonic, sleep
 from types import SimpleNamespace
@@ -337,11 +338,23 @@ def check_steam_fixture(native_ui: str | None = None) -> None:
 
                     handoff.side_effect = start_from_native
                     first_new_event = len(client.events)
-                    try:
-                        subprocess.run([native_ui, "--probe-launch", game_id, "--steam"], check=True, timeout=95)
-                        await_steam_state(client, game_id, running=True, from_event=first_new_event)
-                    finally:
-                        registry.write_text("", encoding="utf-8")
+                    with TemporaryDirectory(prefix="pythia-steam-probe-") as logs:
+                        output = Path(logs) / "stdout.log"
+                        with output.open("wb") as log, subprocess.Popen(
+                            ["stdbuf", "-oL", native_ui, "--probe-launch", game_id, "--steam-until-exit"],
+                            stdout=log,
+                        ) as probe:
+                            try:
+                                await_steam_state(client, game_id, running=True, from_event=first_new_event)
+                                wait_for_probe_start(probe, output)
+                                registry.write_text("", encoding="utf-8")
+                                assert probe.wait(timeout=15) == 0, output.read_text(encoding="utf-8")
+                                assert f"Steam app 620 for game {game_id} exited" in output.read_text(encoding="utf-8")
+                            finally:
+                                registry.write_text("", encoding="utf-8")
+                                if probe.poll() is None:
+                                    probe.kill()
+                                    probe.wait(timeout=5)
                     assert handoff.call_count == 3
                     await_steam_state(client, game_id, running=False, from_event=first_new_event)
 
@@ -353,6 +366,15 @@ def check_steam_fixture(native_ui: str | None = None) -> None:
             running_external.stop()
             server.stop()
     print("Pythia verified Steam play, start/stop and separate installation handoffs over its backend channel.")
+
+
+def wait_for_probe_start(probe: subprocess.Popen, output: Path) -> None:
+    deadline = monotonic() + 15
+    while monotonic() < deadline and probe.poll() is None:
+        if "Exit the game to finish the check." in output.read_text(encoding="utf-8"):
+            return
+        sleep(0.1)
+    raise AssertionError(f"Steam probe did not acknowledge game start: {output.read_text(encoding='utf-8')}")
 
 
 def check_steam_install(client: Client) -> None:

@@ -64,7 +64,7 @@ internal fun probeLaunch(gameId: String, steam: Boolean, waitForSteamExit: Boole
                 withTimeout(60_000) { while (!gameRunning(requireSteam = true)) delay(500) }
                 if (waitForSteamExit) {
                     println("probe-launch: Steam app $appId for game $gameId is running. Exit the game to finish the check.")
-                    withTimeout(300_000) { while (gameRunning(requireSteam = true)) delay(500) }
+                    withTimeout(300_000) { while (gameRunning()) delay(500) }
                 }
                 return@withTimeout appId
             }
