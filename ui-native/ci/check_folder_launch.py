@@ -193,15 +193,23 @@ def check_external_launch(client: Client, game_id: str) -> None:
     executable = Path(os.environ["PYTHIA_DATA_DIR"]) / game_id / "ExternalFixture"
     shutil.copy2(sleep_binary, executable)
     try:
-        first_event = len(client.events)
-        with subprocess.Popen([executable, "30"]) as game:
-            try:
-                await_external_state(client, game_id, game.pid, "gameStarted", first_event)
-                first_event = len(client.events)
-            finally:
-                game.terminate()
-                game.wait(timeout=5)
-            await_external_state(client, game_id, game.pid, "gameStopped", first_event)
+        for quit_from_backend in (False, True):
+            first_event = len(client.events)
+            with subprocess.Popen([executable, "45"], start_new_session=True) as game:
+                try:
+                    await_external_state(client, game_id, game.pid, "gameStarted", first_event)
+                    first_event = len(client.events)
+                    if quit_from_backend:
+                        answer = client.call("quit_game", [game_id])
+                        assert answer["status"] == "ok" and answer["asked"], answer
+                    else:
+                        game.terminate()
+                    assert game.wait(timeout=5) < 0, "The fixture should exit in response to a signal"
+                    await_external_state(client, game_id, game.pid, "gameStopped", first_event)
+                finally:
+                    if game.poll() is None:
+                        game.kill()
+                        game.wait(timeout=5)
     finally:
         executable.unlink()
 
