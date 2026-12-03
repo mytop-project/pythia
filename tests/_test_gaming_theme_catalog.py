@@ -1,15 +1,21 @@
 import io
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase, mock
 
-from pythia import gaming_theme_catalog
+from pythia import gaming_theme_catalog, settings
 from pythia.ui.backend import Backend
 
 
 class ThemeCatalogTest(TestCase):
     def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        cache = mock.patch.object(settings, "CACHE_DIR", directory.name)
+        cache.start()
+        self.addCleanup(cache.stop)
         self.backend = Backend.__new__(Backend)
         self.backend._answer_later = lambda _slot, work: work()
 
@@ -74,3 +80,17 @@ class ThemeCatalogTest(TestCase):
             with self.assertRaisesRegex(ValueError, "does not contain"):
                 gaming_theme_catalog.install("example", Path(directory))
             self.assertEqual(list(Path(directory).iterdir()), [])
+
+
+    def test_cached_catalog_can_be_reopened_and_survives_an_offline_refresh(self):
+        index = {"themes": [{"name": "Example", "reponame": "example", "url": "https://example.org/theme.git"}]}
+        cache = Path(settings.CACHE_DIR) / "catalog.json"
+        with mock.patch.object(gaming_theme_catalog, "urlopen", return_value=io.BytesIO(json.dumps(index).encode())):
+            self.assertEqual(gaming_theme_catalog.read(cache=cache)[0]["id"], "example")
+
+        with mock.patch.object(gaming_theme_catalog, "urlopen", side_effect=OSError("offline")) as request:
+            self.assertEqual(gaming_theme_catalog.read(cache=cache)[0]["id"], "example")
+            request.assert_not_called()
+            os.utime(cache, (0, 0))
+            self.assertEqual(gaming_theme_catalog.read(cache=cache)[0]["id"], "example")
+            request.assert_called_once()

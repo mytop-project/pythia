@@ -2613,7 +2613,9 @@ class Backend:
         from pythia import gaming_theme_catalog, settings
 
         try:
-            themes = gaming_theme_catalog.read(Path(settings.DATA_DIR) / "gaming-themes")
+            themes = gaming_theme_catalog.read(
+                Path(settings.DATA_DIR) / "gaming-themes", Path(settings.CACHE_DIR) / "gaming-theme-index.json"
+            )
         except (OSError, ValueError) as ex:
             logger.warning("Could not read the community theme catalog: %s", ex)
             return {"status": "error", "message": "Could not load the theme catalog. Check your connection and try again."}
@@ -2630,7 +2632,9 @@ class Backend:
         from pythia import gaming_theme_catalog, settings
 
         try:
-            theme = gaming_theme_catalog.install(theme_id, Path(settings.DATA_DIR) / "gaming-themes")
+            theme = gaming_theme_catalog.install(
+                theme_id, Path(settings.DATA_DIR) / "gaming-themes", Path(settings.CACHE_DIR) / "gaming-theme-index.json"
+            )
         except ValueError as ex:
             return {"status": "error", "message": str(ex)}
         except (OSError, subprocess.SubprocessError) as ex:

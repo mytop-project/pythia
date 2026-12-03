@@ -5,7 +5,8 @@ import json
 import os
 import subprocess
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import NamedTemporaryFile, TemporaryDirectory
+from time import time
 from urllib.parse import quote, urlsplit
 from urllib.request import urlopen
 
@@ -14,6 +15,7 @@ from pythia.util.desktop_open import desktop_process_environment
 
 _INDEX_ROOT = "https://gitlab.com/es-de/themes/themes-list/-/raw/master/"
 _MAX_INDEX_BYTES = 4 * 1024 * 1024
+_INDEX_MAX_AGE = 7 * 24 * 60 * 60
 
 
 def _https(value: str) -> bool:
@@ -47,16 +49,56 @@ def _installed(theme: Path) -> bool:
     return not theme.parent.is_symlink() and theme.is_file() and not theme.is_symlink()
 
 
-def read(destination: Path | None = None) -> list[GamingThemeCatalogEntry]:
-    with urlopen(_INDEX_ROOT + "themes.json", timeout=15) as response:
-        data = response.read(_MAX_INDEX_BYTES + 1)
+def _desktop_entries(data: bytes) -> list:
     if len(data) > _MAX_INDEX_BYTES:
         raise ValueError("The community theme index is too large.")
     document = json.loads(data)
     if not isinstance(document, dict) or not isinstance(document.get("themes"), list):
         raise ValueError("The community theme index has no desktop theme list.")
+    return document["themes"]
+
+
+def _save_index(cache: Path, data: bytes) -> None:
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=cache.parent, delete=False) as output:
+        pending = Path(output.name)
+        try:
+            output.write(data)
+            output.close()
+            pending.replace(cache)
+        finally:
+            pending.unlink(missing_ok=True)
+
+
+def _read_index(cache: Path | None) -> list:
+    cached = None
+    if cache is not None:
+        try:
+            with cache.open("rb") as handle:
+                cached = _desktop_entries(handle.read(_MAX_INDEX_BYTES + 1))
+            if time() - cache.stat().st_mtime < _INDEX_MAX_AGE:
+                return cached
+        except (OSError, ValueError):
+            pass
+    try:
+        with urlopen(_INDEX_ROOT + "themes.json", timeout=15) as response:
+            data = response.read(_MAX_INDEX_BYTES + 1)
+        entries = _desktop_entries(data)
+    except (OSError, ValueError):
+        if cached is not None:
+            return cached
+        raise
+    if cache is not None:
+        try:
+            _save_index(cache, data)
+        except OSError:
+            pass  # A read-only cache should not hide the fetched catalog.
+    return entries
+
+
+def read(destination: Path | None = None, cache: Path | None = None) -> list[GamingThemeCatalogEntry]:
     entries: dict[str, GamingThemeCatalogEntry] = {}
-    for item in document["themes"]:
+    for item in _read_index(cache):
         if not isinstance(item, dict):
             continue
         name, key, url = (item.get(field) for field in ("name", "reponame", "url"))
@@ -78,7 +120,7 @@ def read(destination: Path | None = None) -> list[GamingThemeCatalogEntry]:
     return list(entries.values())
 
 
-def install(theme_id: str, destination: Path) -> Path:
+def install(theme_id: str, destination: Path, cache: Path | None = None) -> Path:
     """Install a catalog entry in a private directory, publishing it only when complete."""
     theme = _theme_file(destination, theme_id)
     if _installed(theme):
@@ -86,7 +128,7 @@ def install(theme_id: str, destination: Path) -> Path:
     target = theme.parent
     if target.exists() or target.is_symlink():
         raise ValueError("The theme destination already exists.")
-    entry = next((entry for entry in read() if entry["id"] == theme_id), None)
+    entry = next((entry for entry in read(cache=cache) if entry["id"] == theme_id), None)
     if entry is None:
         raise ValueError("This theme is no longer in the catalog.")
     destination.mkdir(parents=True, exist_ok=True)
