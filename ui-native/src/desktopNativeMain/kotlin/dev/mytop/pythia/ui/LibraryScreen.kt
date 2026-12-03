@@ -725,7 +725,7 @@ internal fun LibraryScreen(
             }
         }
     }
-    val runningIds = runningGames.keys
+    val confirmedRunningIds = if (runningSnapshot.current) runningGames.keys else emptySet()
     val launchFeedback = remember(connection, selected, connected) {
         GamingLaunchFeedbackState<GamingLaunchPresentation>()
     }
@@ -878,7 +878,7 @@ internal fun LibraryScreen(
         label = "Gaming Mode after screensaver",
         onConsumed = { screensaverReturn = null },
     )
-    val screensaverAllowed = windowFocused && connected && runningIds.isEmpty() && !shellMenuOpen &&
+    val screensaverAllowed = windowFocused && connected && runningGames.isEmpty() && !shellMenuOpen &&
         launchPresentation == null && selected == null && !filteringLibrary && !sortingLibrary && !libraryOptionsOpen && !gameSearchOpen &&
         !managingCollections && (page == "Home" || page == "Library")
     GamingIdleScreensaver(
@@ -1092,7 +1092,7 @@ internal fun LibraryScreen(
                             add(GamepadAction.A to "Open")
                             add(GamepadAction.L2 to "Game options")
                         }
-                        if (selected == null && focusedCard?.canPlayFromLibrary(runningIds) == true) add(GamepadAction.X to "Play now")
+                        if (selected == null && focusedCard?.canPlayFromLibrary(confirmedRunningIds) == true) add(GamepadAction.X to "Play now")
                         if (page == "Library" && selected == null) {
                             add(GamepadAction.Y to "Search")
                             add(GamepadAction.SELECT to "List options")
@@ -1107,7 +1107,7 @@ internal fun LibraryScreen(
                     handleGamingLibraryEntryAction(
                         action,
                         onOpen = { openLibraryGame(card.id, origin, playNow = false) },
-                        onPlay = if (card.canPlayFromLibrary(runningIds)) ({ openLibraryGame(card.id, origin, playNow = true) }) else null,
+                        onPlay = if (card.canPlayFromLibrary(confirmedRunningIds)) ({ openLibraryGame(card.id, origin, playNow = true) }) else null,
                         onOptions = { openLibraryGame(card.id, origin, playNow = false, openOptions = true) },
                     )
                 }
@@ -1224,7 +1224,7 @@ internal fun LibraryScreen(
                                         }
                                     } else {
                                         PythiaGamingHome(
-                                            connection, libraryCards, runningIds, cardSize, namesUnderImages, systemNames,
+                                            connection, libraryCards, confirmedRunningIds, cardSize, namesUnderImages, systemNames,
                                             shelfState = homeShelves,
                                             canPlaceInitialFocus = windowFocused && !shellMenuOpen && !gameSearchOpen &&
                                                 !screensaverShowing && menuReturn == null && screensaverReturn == null,
@@ -1274,7 +1274,7 @@ internal fun LibraryScreen(
                                                 pressDetailHint = press
                                             },
                                             keyboardSmoke = keyboardSmoke,
-                                            observedRunning = runningSnapshot.current && gameId in runningIds,
+                                            observedRunning = gameId in confirmedRunningIds,
                                             playOnOpen = pendingPlayId == gameId && !detailTransition.leaving,
                                             playOnOpenOrigin = detailTransition.origin,
                                             onPlayOnOpenHandled = { pendingPlayId = null },
@@ -1654,8 +1654,8 @@ internal fun LibraryScreen(
                                                 ) { index, game, width ->
                                                     LibraryCapsule(
                                                         connection, game, width, requester = libraryPad.requester(index),
-                                                        running = game.id in runningIds,
-                                                        canPlay = game.canPlayFromLibrary(runningIds),
+                                                        running = game.id in confirmedRunningIds,
+                                                        canPlay = game.canPlayFromLibrary(confirmedRunningIds),
                                                         namesUnderImages = namesUnderImages,
                                                         restoreFocus = returnFocus == game.id,
                                                         restored = { acknowledgeLibraryFocus(game.id) },
@@ -1820,10 +1820,10 @@ internal fun LibraryScreen(
         if (systemViewFade.running) {
             Box(Modifier.matchParentSize().graphicsLayer { alpha = systemViewFade.opacity }.background(Color.Black))
         }
-        val runningCards = remember(connected, runningIds, libraryCards) {
+        val runningCards = remember(connected, runningGames, libraryCards) {
             if (!connected) emptyList() else {
                 val byId = libraryCards.orEmpty().associateBy(Card::id)
-                runningIds.distinct().mapNotNull(byId::get)
+                runningGames.keys.mapNotNull(byId::get)
             }
         }
         fun openRunningGameControls(game: Card) {
