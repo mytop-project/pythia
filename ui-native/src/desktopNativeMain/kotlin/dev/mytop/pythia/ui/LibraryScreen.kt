@@ -2390,6 +2390,10 @@ private data class ThemedGameListSnapshot(
 
 private data class PendingGameLaunch(val answer: Answer.Ok, val feedbackAttempt: Int, val afterEvent: Long)
 
+private fun Answer.withLaunchActivityWarning(message: String): String =
+    listOfNotNull(message, (this as? Answer.Ok)?.fields?.get("activity_warning")?.text()).joinToString(" ")
+
+
 private val wideGameArtworkRoles = listOf("background", "banner")
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
@@ -2500,7 +2504,9 @@ private fun GamePage(
         pendingLaunch = null
         launchStatusChecks = 0
         launchFeedback.dismiss(request.feedbackAttempt)
-        if (gameActionResult?.first === request.answer) gameActionResult = request.answer to message
+        if (gameActionResult?.first === request.answer) {
+            gameActionResult = request.answer to request.answer.withLaunchActivityWarning(message)
+        }
     }
     suspend fun refreshRunningStatus() {
         val launch = pendingLaunch
@@ -2784,7 +2790,7 @@ private fun GamePage(
                 }
                 when (launched) {
                     is Answer.Error, is Answer.Unavailable -> launchFailure = launched
-                    else -> gameActionResult = launched to feedback
+                    else -> gameActionResult = launched to launched.withLaunchActivityWarning(feedback)
                 }
                 if (feedbackAttempt != null) {
                     if (launched is Answer.Ok && !installing) {

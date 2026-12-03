@@ -2278,7 +2278,11 @@ class Backend:
             action = "Install requested for" if result.get("install") else "Launch requested for"
             self._record("info", "pythia", f"{action} {game_id} ({result.get('via')})", "play_game")
         if result.get("via") == "folder":
-            self.refresh_games()  # its last-played time, for Continue playing
+            try:
+                self.refresh_games()  # Its last-played time, for Continue playing.
+            except Exception:
+                logger.exception("Could not refresh the library after launching %s", game_id)
+                result.setdefault("activity_warning", "Could not refresh Activity after launching this game.")
         return result
 
     # ---- launcher hand-off --------------------------------------------------

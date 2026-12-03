@@ -14,6 +14,7 @@ game has a store link.
 """
 
 import os
+import sqlite3
 
 from pythia import datadir, running
 from pythia.identity import get_system_uuid
@@ -278,11 +279,16 @@ def _play_folder(game_id: str, name: str) -> dict:
     except (OSError, RuntimeError) as ex:
         return {"status": "error", "message": f"{name} did not start: {ex}"}
     running.TRACKER.track(game_id, proc, "folder")
-    variant["lastplayed"] = folder_launch.now()
-    variant["playcount"] = int(variant.get("playcount") or 0) + 1
-    games_db.save_entry_and_sync_cache(own)
+    result = {"status": "ok", "via": "folder"}
+    try:
+        variant["lastplayed"] = folder_launch.now()
+        variant["playcount"] = int(variant.get("playcount") or 0) + 1
+        games_db.save_entry_and_sync_cache(own)
+    except (OSError, sqlite3.Error, ValueError, TypeError):
+        logger.exception("Could not record Activity for folder game %s", game_id)
+        result["activity_warning"] = "Could not record this launch in Activity."
     logger.info("Started %s from its folder", name)
-    return {"status": "ok", "via": "folder"}
+    return result
 
 
 def launch_choices(game_id: str) -> dict:

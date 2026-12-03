@@ -8,7 +8,8 @@ from tempfile import TemporaryDirectory
 from threading import Event, Lock
 from unittest import TestCase, mock
 
-from pythia import play, running, running_external
+from pythia import folder_launch, play, running, running_external
+from pythia.database import games as games_db
 from pythia.ui.backend import Backend
 from pythia.util import desktop_open
 
@@ -200,6 +201,23 @@ class PlayTest(TestCase):
         self.assertEqual(settled.get(timeout=5), {"status": "ok", "request": first["request"]})
         backend._play_game.assert_called_once_with("g1")
         self.assertEqual(backend._launching_games, set())
+
+    def test_folder_launch_stays_successful_when_activity_cannot_be_saved(self):
+        own = entry()
+        variant = own["versions"][0]["variants"][0]
+        proc = mock.Mock()
+        with (
+            mock.patch.object(play, "_own", return_value=own),
+            mock.patch.object(play, "launch_of", return_value=(variant, {"exe": "game.sh", "via": "native"})),
+            mock.patch.object(folder_launch, "start", return_value=proc),
+            mock.patch.object(games_db, "save_entry_and_sync_cache", side_effect=OSError("read-only")),
+            mock.patch.object(running, "TRACKER") as tracker,
+        ):
+            result = play._play_folder("g1", "Tiny Game")
+
+        self.assertEqual((result["status"], result["via"]), ("ok", "folder"))
+        self.assertIn("Activity", result["activity_warning"])
+        tracker.track.assert_called_once_with("g1", proc, "folder")
 
     def test_store_launcher_rejects_other_schemes(self):
         with mock.patch.object(desktop_open, "_open_desktop_target") as launch:
