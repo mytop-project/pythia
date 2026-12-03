@@ -199,6 +199,23 @@ class MoreGamingSlotsTest(TestCase):
         self.assertEqual(next(s for s in settled if s["request"] == pending["request"])["code"], "no-such-game")
 
     # ---- the play count ---------------------------------------------------------------------------------------------
+    def test_runner_activity_only_updates_the_variant_it_used(self):
+        from pythia.database import games as games_db
+        from pythia.database import schema
+
+        schema.syncdb()
+        self.put("g9", "Played Twice", [
+            {"id": "folder", "path": "/g/folder", "playcount": 4},
+            {"id": "runner", "path": "/g/runner", "configpath": "runner-conf", "playcount": 1},
+        ])
+        games_db.update_runner_activity("g9", "runner-conf", lastplayed=123, playtime=0.5, playcount=2)
+        games_db.update_runner_activity("g9", "removed-conf", lastplayed=456, playtime=1.0, playcount=7)
+
+        kept = self.datadir_module.list_known_games()["g9"][0]
+        folder, runner = kept["versions"][0]["variants"]
+        self.assertEqual(folder["playcount"], 4)
+        self.assertEqual((runner["lastplayed"], runner["playtime"], runner["playcount"]), (123, 0.5, 2))
+
     def test_the_play_count_is_kept_with_the_variant_and_in_the_index_and_shows_on_the_card_and_detail(self):
         from pythia.database import games as games_db
         from pythia.database import schema

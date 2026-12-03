@@ -555,6 +555,21 @@ def update_existing(**params: Any) -> str | None:
     return game_id
 
 
+def update_runner_activity(game_id: str, configpath: str, *, lastplayed: int, playtime: float, playcount: int) -> None:
+    """Record Activity for the existing variant whose configuration the runner used."""
+    if not configpath:
+        return
+    entry = _load_entry(game_id)
+    if entry is None:
+        return
+    for group in entry.get("versions") or []:
+        for variant in group.get("variants") or []:
+            if variant.get("configpath") == configpath:
+                variant.update(lastplayed=lastplayed, playtime=playtime, playcount=playcount)
+                save_entry_and_sync_cache(entry)
+                return
+
+
 def get_matching_game(params: dict[str, Any]) -> str | None:
     game_fields, variant_fields = _split_game_and_variant_fields(params)
     return _find_owning_game_id(game_fields, variant_fields)
