@@ -316,11 +316,10 @@ internal fun LibraryScreen(
     val gamingNav = remember(connection) {
         ShellBackStack(if (startInLibrary) GamingSection.PC_GAMES else GamingSection.HOME)
     }
-    val page by remember(gamingNav) {
-        derivedStateOf {
-            auxiliaryPage ?: if (gamingNav.place == ShellPlace.Section(GamingSection.HOME)) "Home" else "Library"
-        }
+    val route by remember(gamingNav) {
+        derivedStateOf { PythiaShellRoute(gamingNav.place, auxiliaryPage) }
     }
+    val page by remember(gamingNav) { derivedStateOf { route.page } }
     val homePlace = ShellPlace.Section(GamingSection.HOME)
     fun systemGroup(system: String?): String = system?.let { "system:$it" } ?: "collection:all"
     fun isHomeSystemGroup(key: String): Boolean = key.startsWith("system:") || key == "collection:all"
@@ -594,8 +593,8 @@ internal fun LibraryScreen(
     val pageFocus = remember { FocusRequester() }
     val menuButtonFocus = remember { FocusRequester() }
     val menus = remember { ShellMenuState() }
-    val focusRoute = page to gamingNav.place
-    var menuReturn by remember { mutableStateOf<GamingFocusReturn<Pair<String, ShellPlace>>?>(null) }
+    val focusRoute = route
+    var menuReturn by remember { mutableStateOf<GamingFocusReturn<PythiaShellRoute>?>(null) }
     val shellMenuOpen = menus.leftOpen || (connected && (menus.quickOpen || libraryOptionsOpen))
     fun saveMenuReturn() {
         if (shellMenuOpen) return
@@ -853,7 +852,7 @@ internal fun LibraryScreen(
     }
     val idleTimer = remember { GamingIdleTimer() }
     var screensaverShowing by remember { mutableStateOf(false) }
-    var screensaverReturn by remember { mutableStateOf<GamingFocusReturn<Pair<String, ShellPlace>>?>(null) }
+    var screensaverReturn by remember { mutableStateOf<GamingFocusReturn<PythiaShellRoute>?>(null) }
     fun dismissScreensaver() {
         screensaverShowing = false
         idleTimer.noteInput()
@@ -1144,7 +1143,7 @@ internal fun LibraryScreen(
                     animateScreenChanges = false,
                     menus = shellMenus,
                     shoulderStrips = shoulderStrips,
-                ) { (screenKey, _) ->
+                ) { screenRoute ->
                     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         when (val s = state) {
                             PythiaState.Connecting -> LoadingStatus("Connecting to Pythia…")
@@ -1158,7 +1157,7 @@ internal fun LibraryScreen(
                                     if (windowFocused) requestFocusWhenAttached(retryFocus, "Reconnect to Pythia")
                                 }
                             }
-                            is PythiaState.Ready -> when (screenKey) {
+                            is PythiaState.Ready -> when (screenRoute.page) {
                                 "Home" -> {
                                     val games = s.games
                                     if (games is TypedAnswer.Other) {
@@ -2312,6 +2311,11 @@ private fun PythiaRunWithMenu(
         }
         result?.let { AnswerMessage(it, "Launch choice saved.") }
     }
+}
+
+private data class PythiaShellRoute(val place: ShellPlace, val auxiliaryPage: String?) {
+    val page: String
+        get() = auxiliaryPage ?: if (place == ShellPlace.Section(GamingSection.HOME)) "Home" else "Library"
 }
 
 private data class ThemedBackdropSnapshot(
