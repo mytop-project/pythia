@@ -277,8 +277,14 @@ if [ "$WINDOW" = "--window" ]; then
                       if wait_for_ui "^ui: focused running-game sheet id=launch-fixture$"; then
                         drive_keyboard --keep-focus Down Return
                         if wait_for_ui "^ui: game detail quit confirmation id=launch-fixture$"; then
-                          drive_keyboard --keep-focus Return
+                          drive_keyboard --keep-focus hold:Escape
                           wait_for_ui "^ui: cancelled game detail quit id=launch-fixture$"
+                          if grep -q "^ui: restored game focus id=launch-fixture$" "$OUT/ui.log"; then
+                            kill "$app" 2>/dev/null || true
+                            wait "$app" 2>/dev/null || true
+                            echo "Held Cancel leaked through the quit confirmation" >"$OUT/ui.exit"
+                            exit 0
+                          fi
                         fi
                       fi
                       drive_keyboard Escape

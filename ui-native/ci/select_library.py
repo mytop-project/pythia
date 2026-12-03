@@ -69,10 +69,19 @@ def main(keys: list[str]) -> None:
             if focused.value in (0, 1, x11.XDefaultRootWindow(display)):
                 raise RuntimeError("No application window has keyboard focus.")
         for key in keys:
-            code = x11.XKeysymToKeycode(display, x11.XStringToKeysym(key.encode("ascii")))
-            if not code or not all(xtest.XTestFakeKeyEvent(display, code, edge, 0) for edge in (1, 0)):
-                raise RuntimeError(f"Could not send {key} to Pythia.")
-            x11.XSync(display, 0)
+            held = key.startswith("hold:")
+            symbol = key.removeprefix("hold:")
+            code = x11.XKeysymToKeycode(display, x11.XStringToKeysym(symbol.encode("ascii")))
+            if not code or not xtest.XTestFakeKeyEvent(display, code, 1, 0):
+                raise RuntimeError(f"Could not press {symbol} in Pythia.")
+            try:
+                if held:
+                    x11.XSync(display, 0)
+                    time.sleep(1.2)
+            finally:
+                if not xtest.XTestFakeKeyEvent(display, code, 0, 0):
+                    raise RuntimeError(f"Could not release {symbol} in Pythia.")
+                x11.XSync(display, 0)
             time.sleep(0.3)
     finally:
         x11.XCloseDisplay(display)
