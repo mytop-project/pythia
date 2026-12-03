@@ -360,7 +360,8 @@ internal fun PythiaThemeBackdrop(
                 } else 0L
                 EsDeThemedDateTime(
                     element, width, height, epochSeconds, font,
-                    releaseYear = gameMetadata?.takeIf { it.gameId == game?.id }?.releaseYear,
+                    releaseYear = gameMetadata?.takeIf { it.gameId == game?.id }?.releaseYear
+                        ?: game?.year?.toString()?.toIntOrNull(),
                     formatDate = ::formatPythiaEsDeDate,
                 )
                 return@forEach
