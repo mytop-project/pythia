@@ -154,6 +154,7 @@ import dev.droidtop.shell.gamepad.input.PadModality
 import dev.droidtop.shell.gamepad.requestFocusWhenAttached
 import dev.droidtop.shell.gamepad.pc.CardSize
 import dev.droidtop.shell.gamepad.pc.GamingEmptyLibrary
+import dev.droidtop.shell.gamepad.pc.GamingLibraryLoading
 import dev.droidtop.shell.gamepad.pc.GamingLibraryEmptyState
 import dev.droidtop.shell.gamepad.pc.GamingLibraryControls
 import dev.droidtop.shell.gamepad.pc.GamingLibraryGrid
@@ -1361,10 +1362,10 @@ internal fun LibraryScreen(
                                         AnswerMessage(it)
                                     }
                                     when (val answer = s.games) {
-                                        null -> LoadingStatus("Reading your library…")
+                                        null -> GamingLibraryLoading()
                                         is TypedAnswer.Other -> AnswerMessage(answer.answer)
                                         is TypedAnswer.Ok -> if (libraryCards == null) {
-                                            LoadingStatus("Reading your library…")
+                                            GamingLibraryLoading()
                                         } else {
                                             val cards = libraryCards
                                             LaunchedEffect(answer.value.version, systemViewTransitionRunning) {
