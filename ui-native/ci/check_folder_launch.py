@@ -86,6 +86,7 @@ def main() -> None:
             check_theme_catalog(client)
             check_collection_management(client, game_id)
             check_launch(client, game_id)
+            check_immediate_exit(client, game_id)
             check_external_launch(client, game_id)
         if len(sys.argv) > 1:
             try:
@@ -259,6 +260,37 @@ def check_launch(client: Client, game_id: str) -> None:
             return
         sleep(0.1)
     raise AssertionError("The launched game did not clear from the running list and publish both lifecycle events.")
+
+
+def check_immediate_exit(client: Client, game_id: str) -> None:
+    executable = Path(os.environ["PYTHIA_DATA_DIR"]) / game_id / "Fixture.sh"
+    original = executable.read_bytes()
+    first_event = len(client.events)
+    try:
+        executable.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        launched = client.call("play_game", [game_id])
+        assert launched["status"] == "ok" and launched["via"] == "folder", launched
+        deadline = monotonic() + 12
+        while monotonic() < deadline:
+            state = client.call("get_play_state", [game_id])
+            assert state["status"] == "ok", state
+            events = [
+                event for event in client.events[first_event:]
+                if event["event"] in {"gameStarted", "gameStopped"}
+                and event["args"][0]["game_id"] == game_id
+            ]
+            if any(event["event"] == "gameStopped" for event in events):
+                assert [event["event"] for event in events] == ["gameStarted", "gameStopped"], events
+                started, stopped = (event["args"][0] for event in events)
+                assert started["pid"] == stopped["pid"] and stopped["exit_code"] == 0, events
+                primary = state["primary"]
+                if primary["enabled"]:
+                    assert primary["action"] == "play", primary
+                    return
+            sleep(0.1)
+        raise AssertionError("The immediately exited folder game did not publish its stop event and return to playable state.")
+    finally:
+        executable.write_bytes(original)
 
 
 def check_external_launch(client: Client, game_id: str) -> None:
