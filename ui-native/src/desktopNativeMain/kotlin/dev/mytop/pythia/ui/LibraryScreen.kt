@@ -1144,6 +1144,7 @@ internal fun LibraryScreen(
                     menus = shellMenus,
                     shoulderStrips = shoulderStrips,
                 ) { screenRoute ->
+                    val screenDetailId = (screenRoute.place as? ShellPlace.Detail)?.entryId
                     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         when (val s = state) {
                             PythiaState.Connecting -> LoadingStatus("Connecting to Pythia…")
@@ -1242,8 +1243,8 @@ internal fun LibraryScreen(
                                         )
                                     }
                                 }
-                                "Library" -> if (selected != null) key(selected) {
-                                    val gameId = selected
+                                "Library" -> if (screenDetailId != null) key(screenDetailId) {
+                                    val gameId = screenDetailId
                                     val artworkRoles = remember(libraryCards, gameId) {
                                         libraryCards?.firstOrNull { it.id == gameId }?.art.orEmpty()
                                     }
