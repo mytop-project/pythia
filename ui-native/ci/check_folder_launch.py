@@ -136,8 +136,16 @@ def check_screensaver_preferences(client: Client) -> None:
 def check_theme_catalog(client: Client) -> None:
     from pythia import gaming_theme_catalog
 
-    catalog = {"themes": [{"name": "Catalog fixture", "reponame": "fixture", "url": "https://example.org/theme.git"}]}
+    catalog = {"themes": [{
+        "name": "Catalog fixture", "reponame": "fixture", "url": "https://example.org/theme.git",
+        "screenshots": [{"image": "fixture.jpg"}],
+    }]}
     payload = json.dumps(catalog).encode("utf-8")
+    image = b"\xff\xd8\xfffixture"
+
+    def open_catalog_asset(url, **_kwargs):
+        assert url.endswith(("/themes.json", "/fixture.jpg")), url
+        return io.BytesIO(image if url.endswith("/fixture.jpg") else payload)
 
     def clone_theme(command, **_kwargs):
         checkout = Path(command[-1])
@@ -145,15 +153,21 @@ def check_theme_catalog(client: Client) -> None:
         (checkout / "theme.xml").write_text("<theme/>", encoding="utf-8")
 
     with (
-        patch.object(gaming_theme_catalog, "urlopen", side_effect=lambda *_args, **_kwargs: io.BytesIO(payload)),
+        patch.object(gaming_theme_catalog, "urlopen", side_effect=open_catalog_asset) as request,
         patch.object(gaming_theme_catalog.subprocess, "run", side_effect=clone_theme),
     ):
         listed = client.call("get_gaming_theme_catalog")
         assert listed["status"] == "ok" and listed["themes"][0]["installed_path"] is None, listed
+        preview = client.call("get_gaming_theme_preview", ["fixture"])
+        assert preview["status"] == "ok" and Path(preview["path"]).read_bytes() == image, preview
+        cached = client.call("get_gaming_theme_preview", ["fixture"])
+        assert cached["status"] == "ok" and cached["path"] == preview["path"], cached
+        assert client.call("get_gaming_theme_preview", ["missing"])["status"] == "unavailable"
         installed = client.call("install_gaming_theme", ["fixture"])
         assert installed["status"] == "ok" and Path(installed["path"]).is_file(), installed
         listed_again = client.call("get_gaming_theme_catalog")
         assert listed_again["themes"][0]["installed_path"] == installed["path"], listed_again
+        assert request.call_count == 2, request.call_args_list
 
     saved = client.call("set_gaming_theme_file", [installed["path"]])
     assert saved["status"] == "ok", saved
