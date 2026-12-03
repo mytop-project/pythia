@@ -255,7 +255,13 @@ if [ "$WINDOW" = "--window" ]; then
         if wait_for_ui "^ui: reached Quick Menu Downloads$"; then
           drive_keyboard Escape F6
           if wait_for_ui "^ui: reached Library list options$"; then
-            drive_keyboard --keep-focus Down Return
+            drive_keyboard --keep-focus Down Down Down Return
+            if wait_for_ui "^ui: reached Library letter picker$"; then
+              drive_keyboard --keep-focus Escape
+              if wait_for_ui "^ui: restored Library letter action focus$"; then
+                drive_keyboard --keep-focus Up Up Return
+              fi
+            fi
           fi
           if wait_for_ui "^ui: reached Library filters$"; then
             drive_keyboard --keep-focus Escape
@@ -354,6 +360,7 @@ if [ "$WINDOW" = "--window" ]; then
   grep -q '^ui: reached Quick Menu Downloads$' "$OUT/ui.log"
   grep -Eq '^ui: Quick Downloads focused (View activity|Manage downloads)$' "$OUT/ui.log"
   grep -q '^ui: reached Library list options$' "$OUT/ui.log"
+  grep -q '^ui: restored Library letter action focus$' "$OUT/ui.log"
   grep -q '^ui: reached Library filters$' "$OUT/ui.log"
   grep -q '^ui: restored Library filter focus$' "$OUT/ui.log"
   grep -q '^ui: rendered game detail id=launch-fixture tab=VERSIONS$' "$OUT/ui.log"

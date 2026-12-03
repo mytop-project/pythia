@@ -2169,6 +2169,18 @@ private fun PythiaListOptions(
             add(ActionRow("Close", onSelect = onDismiss))
         }
         val title = if (jumpMenu.pickingLetter) "Jump to letter" else "List options"
+        if (smoke) {
+            var visitedLetters by remember { mutableStateOf(false) }
+            val selectedAction = actions.getOrNull(jumpMenu.focus.intValue)?.title
+            LaunchedEffect(jumpMenu.pickingLetter, selectedAction) {
+                if (jumpMenu.pickingLetter && !visitedLetters) {
+                    visitedLetters = true
+                    uiLog("ui: reached Library letter picker")
+                } else if (!jumpMenu.pickingLetter && visitedLetters && selectedAction == "Jump to letter") {
+                    uiLog("ui: restored Library letter action focus")
+                }
+            }
+        }
         GamingLibraryOptionsBody(
             menu = jumpMenu,
             actions = actions,
