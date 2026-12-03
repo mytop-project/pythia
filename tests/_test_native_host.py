@@ -48,7 +48,12 @@ class NativeHostTest(TestCase):
             self.assertEqual(environment["PYTHIA_BUNDLED_UI_SOUNDS"], str(cue.parent.resolve()))
 
     def test_opening_native_twice_requests_activation_without_spawning_another_frontend(self):
-        executable = Path("/temporary/pythia-ui")
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        executable = Path(directory.name) / "pythia-ui"
+        executable.touch()
+        different = executable.with_name("other-pythia-ui")
+        different.touch()
         backend = native_host.Backend.__new__(native_host.Backend)
         activation = Event()
         backend.frontendActivationRequested.connect(activation.set)
@@ -76,6 +81,14 @@ class NativeHostTest(TestCase):
                 handlers = instance_factory.call_args.args[0]
                 errors = []
                 self.assertEqual(handlers["show_native"]({}, errors.append), 0)
+                self.assertTrue(activation.is_set())
+                self.assertEqual(errors, [])
+                activation.clear()
+                self.assertEqual(handlers["show_native_preview"]({"path": str(different)}, errors.append), 1)
+                self.assertIn("different frontend", errors[0])
+                self.assertFalse(activation.is_set())
+                errors.clear()
+                self.assertEqual(handlers["show_native_preview"]({"path": str(executable)}, errors.append), 0)
                 self.assertTrue(activation.is_set())
                 self.assertEqual(errors, [])
                 popen.assert_called_once()
