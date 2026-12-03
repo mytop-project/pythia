@@ -12,6 +12,7 @@ import dev.droidtop.library.theme.EsDeThemeElement
 import dev.droidtop.library.theme.EsDeTransitionAnimation
 import dev.droidtop.library.theme.systemLogoPaths
 import dev.droidtop.library.theme.esDePrimaryArtwork
+import dev.droidtop.shell.gamepad.restoredFocusIndex
 import dev.droidtop.shell.gamepad.input.PadModality
 import dev.droidtop.shell.gamepad.theme.UiSound
 import dev.droidtop.shell.gamepad.theme.EsDeSystemBrowser
@@ -118,7 +119,7 @@ internal fun PythiaThemedHome(
     EsDeSystemBrowser(
         primary = primary,
         items = items,
-        focusedIndex = systemsWithAllGames.indexOf(currentSystem),
+        focusedIndex = restoredFocusIndex(systemsWithAllGames, currentSystem),
         animation = systemTransition,
         fontFamily = assets.fontFamily,
         onFocus = { index ->
