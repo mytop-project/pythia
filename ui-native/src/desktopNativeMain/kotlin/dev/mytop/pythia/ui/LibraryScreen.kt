@@ -1451,6 +1451,17 @@ internal fun LibraryScreen(
                                                 Text(if (games.size == 1) "$count game" else "$count games")
                                             }
                                             if (cards.isEmpty()) {
+                                                var initialFocusPlaced by remember { mutableStateOf(false) }
+                                                val canFocusDiscovery = windowFocused && !shellMenuOpen && !gameSearchOpen &&
+                                                    !filteringLibrary && !sortingLibrary && !screensaverShowing &&
+                                                    !startingStoreDiscovery && launchPresentation == null
+                                                LaunchedEffect(canFocusDiscovery) {
+                                                    if (canFocusDiscovery && !initialFocusPlaced) {
+                                                        initialFocusPlaced = requestFocusWhenAttached(
+                                                            emptyLibraryActionFocus, "Find installed store games",
+                                                        )
+                                                    }
+                                                }
                                                 GamingLibraryEmptyState(
                                                     message = "Your library is empty.",
                                                     actionLabel = storeDiscoveryLabel,
