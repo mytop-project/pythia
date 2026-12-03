@@ -1163,6 +1163,8 @@ internal fun LibraryScreen(
                                         PythiaGamingHome(
                                             connection, libraryCards, runningIds, cardSize, namesUnderImages, systemNames,
                                             shelfState = homeShelves,
+                                            canPlaceInitialFocus = windowFocused && !shellMenuOpen && !gameSearchOpen &&
+                                                !screensaverShowing && menuReturn == null && screensaverReturn == null,
                                             restoreFocus = gamingNav.focusHere?.takeUnless(::isHomeSystemGroup),
                                             restoreShelfId = homeFocusShelfId,
                                             onFocusRestored = { gamingNav.rememberFocus(null) },

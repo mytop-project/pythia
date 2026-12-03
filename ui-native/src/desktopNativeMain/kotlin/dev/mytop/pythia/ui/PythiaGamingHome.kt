@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -90,6 +89,7 @@ internal fun PythiaGamingHome(
     namesUnderImages: Boolean,
     systemNames: Map<String, String>,
     shelfState: PythiaHomeShelfState,
+    canPlaceInitialFocus: Boolean,
     restoreFocus: String?,
     restoreShelfId: String?,
     onFocusRestored: () -> Unit,
@@ -154,6 +154,7 @@ internal fun PythiaGamingHome(
     var libraryPending by remember { mutableStateOf(false) }
     var stripFocused by remember { mutableStateOf(false) }
     var stripPending by remember { mutableStateOf(false) }
+    var initialFocusPlaced by remember { mutableStateOf(false) }
     val stripTab = shelfState.activityCursor.tabIndex(tabKinds)
     val stripCards = tabs[stripTab].cards
     val cardIds = remember(stripCards) { stripCards.map { it.id } }
@@ -211,6 +212,15 @@ internal fun PythiaGamingHome(
         }
     }
     fun rememberedIndex(row: PythiaShelf): Int? = rememberedItems[row.id]?.resolve(row.games, Card::id)
+    LaunchedEffect(canPlaceInitialFocus, shown, restoreFocus) {
+        if (!canPlaceInitialFocus || initialFocusPlaced) return@LaunchedEffect
+        initialFocusPlaced = true
+        if (restoreFocus != null || focusedGame != null || stripFocused || libraryFocused) return@LaunchedEffect
+        val shelf = shown.firstOrNull()
+        val card = shelf?.let { it.games.getOrNull(rememberedIndex(it) ?: 0) }
+        if (shelf != null && card != null) pendingMove = shelf.id to card.id
+        else stripPending = true
+    }
     val focused = remember(shown, focusedGame) {
         focusedGame?.let { (shelfId, gameId) ->
             val shelf = shown.indexOfFirst { it.id == shelfId }
