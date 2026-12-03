@@ -10,11 +10,13 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.window.Dialog
 import dev.droidtop.lib.ui.contract.Answer
 import dev.droidtop.shell.gamepad.GamingHintBar
+import dev.droidtop.shell.gamepad.gamingThemeGround
 import dev.droidtop.shell.gamepad.input.GamepadAction
 import dev.droidtop.shell.gamepad.theme.GamingThemeBrowser
 import dev.droidtop.shell.gamepad.theme.GamingThemeRow
@@ -59,6 +61,7 @@ internal fun PythiaThemeBrowser(
             fetching = loading,
             onDismiss = close,
             onRetry = if (error == null) null else ({ refresh++ }),
+            modifier = Modifier.gamingThemeGround(),
             footer = { modifier ->
                 GamingHintBar(
                     hints = listOf(GamepadAction.B to "Back"),
@@ -101,6 +104,7 @@ internal fun PythiaThemeBrowser(
                                     }
                                 }
                             }
+                            statuses = statuses + (entry.id to "Applying theme…")
                             when (val selected = selectTheme(requireNotNull(path))) {
                                 is Answer.Ok -> onClose()
                                 else -> statuses = statuses + (entry.id to selected.themeError())
