@@ -100,8 +100,7 @@ import dev.droidtop.shell.gamepad.MenuTokens
 import dev.droidtop.shell.gamepad.input.onPad
 import dev.droidtop.shell.gamepad.input.ShellMenuState
 import dev.droidtop.shell.gamepad.input.ShellMenus
-import dev.droidtop.shell.gamepad.input.GamingMainMenuOverlay
-import dev.droidtop.shell.gamepad.input.GamingQuickMenuOverlay
+import dev.droidtop.shell.gamepad.input.GamingShellMenuOverlays
 import dev.droidtop.shell.gamepad.input.handleShellShortcut
 import dev.droidtop.shell.gamepad.GamingHintBar
 import dev.droidtop.shell.gamepad.GamingSearchPanel
@@ -1800,97 +1799,101 @@ internal fun LibraryScreen(
             openLibraryGame(game.id, null, playNow = false, openOptions = true)
             auxiliaryPage = null
         }
-        GamingMainMenuOverlay(menus) { dismiss ->
-            val runningCard = runningCards.firstOrNull()
-            PythiaGamingNavigation(
-                section = gamingNav.section,
-                auxiliaryPage = auxiliaryPage,
-                dismiss = dismiss,
-                openQuickMenu = if (connected) ::openQuickMenu else null,
-                runningTitle = runningCard?.title,
-                openRunningGame = { runningCard?.let(::openRunningGameControls) },
-            ) { destination ->
-                if (hasHomeGroup()) systemFilter = emptySet()
-                pendingPlayId = null
-                pendingOptionsId = null
-                val section = destination.section
-                if (section != GamingSection.PC_GAMES || selected == null) returnFocus = null
-                if (section != null) {
-                    gamingNav.openSection(section)
-                    auxiliaryPage = null
-                } else {
-                    gamingNav.back()
-                    auxiliaryPage = destination.page
-                }
-                saveSearch = ""
-                saveKeys = emptySet()
-            }
-        }
-        GamingQuickMenuOverlay(menus, available = connected) { startSection, requestId, dismiss ->
-            val jobs = rememberPythiaJobs(connection)
-            PythiaQuickMenu(
-                onDismiss = dismiss,
-                openLeftMenu = ::openLeftMenu,
-                downloadsActive = jobs.pythiaActiveJobs().isNotEmpty(),
-                startSection = startSection,
-                startRequestId = requestId,
-            ) { section, close ->
-                if (section == QuickSection.DOWNLOADS && keyboardSmoke != null) {
-                    LaunchedEffect(Unit) {
-                        uiLog("ui: reached Quick Menu Downloads")
-                        keyboardSmoke.report(GamingSmokeStep.QUICK_DOWNLOADS)
+        GamingShellMenuOverlays(
+            menus = menus,
+            quickAvailable = connected,
+            mainMenu = { dismiss ->
+                val runningCard = runningCards.firstOrNull()
+                PythiaGamingNavigation(
+                    section = gamingNav.section,
+                    auxiliaryPage = auxiliaryPage,
+                    dismiss = dismiss,
+                    openQuickMenu = if (connected) ::openQuickMenu else null,
+                    runningTitle = runningCard?.title,
+                    openRunningGame = { runningCard?.let(::openRunningGameControls) },
+                ) { destination ->
+                    if (hasHomeGroup()) systemFilter = emptySet()
+                    pendingPlayId = null
+                    pendingOptionsId = null
+                    val section = destination.section
+                    if (section != GamingSection.PC_GAMES || selected == null) returnFocus = null
+                    if (section != null) {
+                        gamingNav.openSection(section)
+                        auxiliaryPage = null
+                    } else {
+                        gamingNav.back()
+                        auxiliaryPage = destination.page
                     }
-                    val stoppedGame = quickQuitAccepted?.takeIf { runningSnapshot.current && it !in runningGames }
-                    LaunchedEffect(stoppedGame) {
-                        if (stoppedGame != null) {
-                            uiLog("ui: Quick Menu returned to Downloads after stopping id=$stoppedGame")
-                            keyboardSmoke.report(GamingSmokeStep.AFTER_QUIT)
+                    saveSearch = ""
+                    saveKeys = emptySet()
+                }
+            },
+            quickMenu = { startSection, requestId, dismiss ->
+                val jobs = rememberPythiaJobs(connection)
+                PythiaQuickMenu(
+                    onDismiss = dismiss,
+                    openLeftMenu = ::openLeftMenu,
+                    downloadsActive = jobs.pythiaActiveJobs().isNotEmpty(),
+                    startSection = startSection,
+                    startRequestId = requestId,
+                ) { section, close ->
+                    if (section == QuickSection.DOWNLOADS && keyboardSmoke != null) {
+                        LaunchedEffect(Unit) {
+                            uiLog("ui: reached Quick Menu Downloads")
+                            keyboardSmoke.report(GamingSmokeStep.QUICK_DOWNLOADS)
+                        }
+                        val stoppedGame = quickQuitAccepted?.takeIf { runningSnapshot.current && it !in runningGames }
+                        LaunchedEffect(stoppedGame) {
+                            if (stoppedGame != null) {
+                                uiLog("ui: Quick Menu returned to Downloads after stopping id=$stoppedGame")
+                                keyboardSmoke.report(GamingSmokeStep.AFTER_QUIT)
+                            }
                         }
                     }
-                }
 
-                when (section) {
-                    QuickSection.APPS -> {
-                        LaunchedEffect(Unit) { runningRefresh++ }
-                        PythiaRunningGamesPane(
-                            connection, runningCards, runningSnapshot, runningGameActions, keyboardSmoke,
-                            onRetry = { runningRefresh++ },
-                            onQuitAccepted = { if (keyboardSmoke != null) quickQuitAccepted = it },
-                            onOpen = { game ->
-                                openRunningGameControls(game)
+                    when (section) {
+                        QuickSection.APPS -> {
+                            LaunchedEffect(Unit) { runningRefresh++ }
+                            PythiaRunningGamesPane(
+                                connection, runningCards, runningSnapshot, runningGameActions, keyboardSmoke,
+                                onRetry = { runningRefresh++ },
+                                onQuitAccepted = { if (keyboardSmoke != null) quickQuitAccepted = it },
+                                onOpen = { game ->
+                                    openRunningGameControls(game)
+                                    close()
+                                },
+                            )
+                        }
+                        QuickSection.DOWNLOADS -> PythiaQuickDownloadsPane(
+                            jobs = jobs,
+                            onDismiss = close,
+                            keyboardSmoke = keyboardSmoke,
+                            onActivity = { openActivity(); close() },
+                            onOpenJob = { job -> openActivity(job); close() },
+                            onViewUpdates = {
+                                openGameUpdates()
+                                close()
+                            },
+                            onManage = {
+                                openDownloads()
                                 close()
                             },
                         )
+                        QuickSection.PLUGINS -> PluginsPage(connection)
+                        QuickSection.SYSTEM -> PythiaQuickSystemPane(
+                            onSettings = {
+                                gamingNav.back()
+                                auxiliaryPage = "Settings"
+                                close()
+                            },
+                            onActivity = { openActivity(); close() },
+                            keyboardSmoke = keyboardSmoke != null,
+                        )
+                        else -> Unit
                     }
-                    QuickSection.DOWNLOADS -> PythiaQuickDownloadsPane(
-                        jobs = jobs,
-                        onDismiss = close,
-                        keyboardSmoke = keyboardSmoke,
-                        onActivity = { openActivity(); close() },
-                        onOpenJob = { job -> openActivity(job); close() },
-                        onViewUpdates = {
-                            openGameUpdates()
-                            close()
-                        },
-                        onManage = {
-                            openDownloads()
-                            close()
-                        },
-                    )
-                    QuickSection.PLUGINS -> PluginsPage(connection)
-                    QuickSection.SYSTEM -> PythiaQuickSystemPane(
-                        onSettings = {
-                            gamingNav.back()
-                            auxiliaryPage = "Settings"
-                            close()
-                        },
-                        onActivity = { openActivity(); close() },
-                        keyboardSmoke = keyboardSmoke != null,
-                    )
-                    else -> Unit
                 }
-            }
-        }
+            },
+        )
         if (screensaverShowing && screensaverAllowed) {
             val content = screensaverLook.content
             val slides by produceState<List<GamingScreensaverSlide>?>(null, connection, libraryCards, content) {
