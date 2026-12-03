@@ -152,6 +152,7 @@ import dev.droidtop.shell.gamepad.pc.GamingEmptyLibrary
 import dev.droidtop.shell.gamepad.pc.GamingLibraryEmptyState
 import dev.droidtop.shell.gamepad.pc.GamingLibraryControls
 import dev.droidtop.shell.gamepad.pc.GamingLibraryGrid
+import dev.droidtop.shell.gamepad.pc.GamingLibraryDisplayOption
 import dev.droidtop.shell.gamepad.pc.gamingLibraryDisplayOptions
 import dev.droidtop.shell.gamepad.pc.handleGamingLibraryEntryAction
 import dev.droidtop.shell.gamepad.pc.GridFollow
@@ -1253,6 +1254,23 @@ internal fun LibraryScreen(
                                     }
                                 } else {
                                     favoriteResult?.let { AnswerMessage(it) }
+                                    val displayOptions = gamingLibraryDisplayOptions(
+                                        namesUnderImages,
+                                        cardSize,
+                                        onNamesUnderImages = { next ->
+                                            changeDisplayPreference(
+                                                savesNamesUnderImages,
+                                                save = { connection.call { setLibraryNamesUnderImages(next) } },
+                                            ) { namesUnderImages = next }
+                                        },
+                                        onCardSize = { next ->
+                                            changeDisplayPreference(
+                                                savesCardSize,
+                                                save = { connection.call { setLibraryCardSize(next.name) } },
+                                            ) { cardSize = next }
+                                        },
+                                    )
+                                    val displayOptionsEnabled = startupConfigRead && !savingDisplayPreference
                                     if (!themedGroupList) {
                                         GamingSearchField(
                                             value = query,
@@ -1284,23 +1302,8 @@ internal fun LibraryScreen(
                                         GamingLibraryControls(
                                             filterCount = filterCount,
                                             sortLabel = sort.label,
-                                            displayOptions = gamingLibraryDisplayOptions(
-                                                namesUnderImages,
-                                                cardSize,
-                                                onNamesUnderImages = { next ->
-                                                    changeDisplayPreference(
-                                                        savesNamesUnderImages,
-                                                        save = { connection.call { setLibraryNamesUnderImages(next) } },
-                                                    ) { namesUnderImages = next }
-                                                },
-                                                onCardSize = { next ->
-                                                    changeDisplayPreference(
-                                                        savesCardSize,
-                                                        save = { connection.call { setLibraryCardSize(next.name) } },
-                                                    ) { cardSize = next }
-                                                },
-                                            ),
-                                            displayOptionsEnabled = startupConfigRead && !savingDisplayPreference,
+                                            displayOptions = displayOptions,
+                                            displayOptionsEnabled = displayOptionsEnabled,
                                             refreshLabel = when {
                                                 s.refreshingGames -> "Refreshing…"
                                                 s.games is TypedAnswer.Other -> "Retry loading games"
@@ -1413,6 +1416,9 @@ internal fun LibraryScreen(
                                             if (libraryOptionsOpen) {
                                                 PythiaListOptions(
                                                     games = games,
+                                                    displayOptions = displayOptions.takeIf { libraryTheme == null }.orEmpty(),
+                                                    displayOptionsEnabled = displayOptionsEnabled,
+                                                    displayPreferenceError = displayPreferenceError,
                                                     smoke = keyboardSmoke != null,
                                                     onDismiss = { libraryOptionsOpen = false },
                                                     onFilter = { filteringLibrary = true },
@@ -2053,6 +2059,9 @@ internal fun LibraryScreen(
 @Composable
 private fun PythiaListOptions(
     games: List<Card>,
+    displayOptions: List<GamingLibraryDisplayOption>,
+    displayOptionsEnabled: Boolean,
+    displayPreferenceError: Answer?,
     smoke: Boolean,
     onDismiss: () -> Unit,
     onFilter: () -> Unit,
@@ -2078,6 +2087,14 @@ private fun PythiaListOptions(
             add(ActionRow("Filter", onSelect = { onDismiss(); onFilter() }))
             add(ActionRow("Search", onSelect = { onDismiss(); onSearch() }))
             addAll(jumpMenu.gameActions(games.size, jump, onDismiss))
+            for (option in displayOptions) {
+                add(ActionRow(
+                    title = option.label,
+                    detail = option.value,
+                    switchOn = option.checked,
+                    onSelect = option.onSelect.takeIf { displayOptionsEnabled },
+                ))
+            }
             add(ActionRow("Close", onSelect = onDismiss))
         }
         val title = if (jumpMenu.pickingLetter) "Jump to letter" else "List options"
@@ -2092,8 +2109,10 @@ private fun PythiaListOptions(
                     focusLabel = title,
                     title = title,
                     onPad = onPad,
-                    content = content,
-                )
+                ) {
+                    content()
+                    if (!jumpMenu.pickingLetter) displayPreferenceError?.let { AnswerMessage(it) }
+                }
             },
         )
     }
