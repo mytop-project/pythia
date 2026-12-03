@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -22,12 +21,12 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.droidtop.lib.ui.contract.Answer
+import dev.droidtop.shell.gamepad.ActionRow
+import dev.droidtop.shell.gamepad.GamingActionSheetItems
+import dev.droidtop.shell.gamepad.GamingMenuPanel
+import dev.droidtop.shell.gamepad.GamingSheetActionRow
 import dev.droidtop.shell.gamepad.CompactValue
-import dev.droidtop.shell.gamepad.GamingJobProgress
-import dev.droidtop.shell.gamepad.GamingRunningAppRow
-import dev.droidtop.shell.gamepad.MenuSectionLabel
 import dev.droidtop.shell.gamepad.MenuTokens
-import dev.droidtop.shell.gamepad.ShellChip
 import dev.droidtop.ui.shared.tabularFigures
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -293,41 +292,55 @@ internal fun PythiaQuickDownloadsPane(
     onActivity: () -> Unit,
     onOpenJob: (String) -> Unit,
     onManage: () -> Unit,
+    onDismiss: () -> Unit,
 ) {
     val running = jobs.pythiaActiveJobs()
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { ShellChip("View games with updates", onClick = onViewUpdates) }
-        item { MenuSectionLabel("Running jobs") }
-        when {
-            jobs == null -> item { LoadingStatus("Loading running jobs…") }
-            jobs !is Answer.Ok -> item { AnswerMessage(jobs) }
-            running.isEmpty() -> item { Text("No jobs running.") }
-            else -> itemsIndexed(running, key = { index, job ->
-                job["id"]?.text()?.takeIf(String::isNotBlank) ?: "unknown-job:$index"
-            }) { _, job ->
-                val id = job["id"]?.text()?.takeIf(String::isNotBlank)
-                val progress = job.pythiaJobFraction()
-                GamingRunningAppRow(
-                    title = job.pythiaJobTitle(),
-                    subtitle = if (id != null) "Open job log" else "Running",
-                    supporting = {
-                        GamingJobProgress(
-                            fraction = progress,
-                            trailing = if (progress < 0f) null else ({
-                                CompactValue(
-                                    value = "${(progress * 100).roundToInt()}%",
-                                    style = MaterialTheme.typography.labelSmall.tabularFigures(),
-                                    color = MenuTokens.OnSurfaceMuted,
-                                )
-                            }),
-                        )
-                    },
-                    onOpen = id?.let { { onOpenJob(it) } },
-                    openLabel = "Open job log",
-                )
-            }
+    val actions = buildList {
+        add(ActionRow("View games with updates", onSelect = onViewUpdates))
+        for (job in running) {
+            val id = job["id"]?.text()?.takeIf(String::isNotBlank)
+            add(ActionRow(
+                title = job.pythiaJobTitle(),
+                detail = if (id != null) "Open job log" else "Running",
+                progress = job.pythiaJobFraction(),
+                onSelect = id?.let { { onOpenJob(it) } },
+            ))
         }
-        item { ShellChip("View activity", onClick = onActivity) }
-        item { ShellChip("Manage downloads", onClick = onManage) }
+        add(ActionRow("View activity", onSelect = onActivity))
+        add(ActionRow("Manage downloads", onSelect = onManage))
     }
+    val focus = remember { mutableIntStateOf(0) }
+    GamingActionSheetItems(
+        items = actions,
+        focus = focus,
+        onBack = onDismiss,
+        onDismiss = onDismiss,
+        panel = { _, onPad, content ->
+            GamingMenuPanel(focusLabel = "Quick Downloads", onPad = onPad) {
+                when {
+                    jobs == null -> LoadingStatus("Loading running jobs…")
+                    jobs !is Answer.Ok -> AnswerMessage(jobs)
+                    running.isEmpty() -> Text("No jobs running.")
+                }
+                content()
+            }
+        },
+        action = { row, selected, activate, select ->
+            val progress = row.progress?.takeIf { it >= 0f }
+            GamingSheetActionRow(
+                row, selected, activate, select,
+                titleAdornment = if (progress == null) null else ({
+                    CompactValue(
+                        value = "${(progress * 100).roundToInt()}%",
+                        style = MaterialTheme.typography.labelSmall.tabularFigures(),
+                        color = MenuTokens.OnSurfaceMuted,
+                    )
+                }),
+            )
+        },
+        textRow = { _, _, _ -> },
+        editor = { _, _ -> },
+        heading = {},
+        note = {},
+    )
 }

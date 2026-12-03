@@ -1845,6 +1845,7 @@ internal fun LibraryScreen(
                     }
                     QuickSection.DOWNLOADS -> PythiaQuickDownloadsPane(
                         jobs = jobs,
+                        onDismiss = close,
                         onActivity = { openActivity(); close() },
                         onOpenJob = { job -> openActivity(job); close() },
                         onViewUpdates = {
