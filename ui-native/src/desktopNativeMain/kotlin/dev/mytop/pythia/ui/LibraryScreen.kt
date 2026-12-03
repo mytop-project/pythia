@@ -1360,18 +1360,27 @@ internal fun LibraryScreen(
                                                 }
                                                 gamingSmoke?.report(GamingSmokeStep.LIBRARY)
                                             }
-                                            val platforms = remember(systemCards) { libraryFilterOptions(systemCards.flatMap { it.platforms }) }
-                                            val systems = remember(systemCards) { libraryFilterOptions(systemCards.flatMap { it.systems }) }
-                                            val stores = remember(systemCards) { libraryFilterOptions(systemCards.flatMap { it.stores }) }
-                                            val runners = remember(systemCards) { libraryFilterOptions(systemCards.flatMap { it.runners }) }
-                                            val collectionNames = remember(collections) {
-                                                collections.mapNotNull { row ->
-                                                    val id = row["id"]?.text()?.takeIf(String::isNotBlank) ?: return@mapNotNull null
-                                                    id to row["name"]?.text().orEmpty().ifBlank { id }
-                                                }.toMap()
-                                            }
                                             if (!themedGroupList) TextButton(onClick = { managingCollections = true }) { Text("Manage collections…") }
                                             if (filteringLibrary) {
+                                                // Keep selected values visible so they can be removed after a backend refresh.
+                                                val platforms = remember(systemCards, platformFilter) {
+                                                    libraryFilterOptions(systemCards.flatMap { it.platforms } + platformFilter)
+                                                }
+                                                val systems = remember(systemCards, systemFilter) {
+                                                    libraryFilterOptions(systemCards.flatMap { it.systems } + systemFilter)
+                                                }
+                                                val stores = remember(systemCards, storeFilter) {
+                                                    libraryFilterOptions(systemCards.flatMap { it.stores } + storeFilter)
+                                                }
+                                                val runners = remember(systemCards, runnerFilter) {
+                                                    libraryFilterOptions(systemCards.flatMap { it.runners } + runnerFilter)
+                                                }
+                                                val collectionNames = remember(collections) {
+                                                    collections.mapNotNull { row ->
+                                                        val id = row["id"]?.text()?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+                                                        id to row["name"]?.text().orEmpty().ifBlank { id }
+                                                    }.toMap()
+                                                }
                                                 if (keyboardSmoke != null) LaunchedEffect(Unit) {
                                                     uiLog("ui: reached Library filters")
                                                     keyboardSmoke?.report(GamingSmokeStep.FILTERS)
