@@ -178,6 +178,7 @@ fun main(args: Array<String>) {
                     val ratio = (maxWidth.value / maxHeight.value).takeIf { it.isFinite() && it > 0f }
                     var themeFile by remember { mutableStateOf(initialThemeFile) }
                     var loadedTheme by remember { mutableStateOf<LoadedGamingTheme?>(null) }
+                    var unavailableThemeFile by remember { mutableStateOf<String?>(null) }
                     suspend fun readTheme(path: String): PythiaThemeAppearance? = withContext(blockingDispatcher) {
                         try {
                             loadPythiaThemeAppearance(path, ratio).takeIf { it.views.isNotEmpty() }
@@ -208,11 +209,13 @@ fun main(args: Array<String>) {
                         .mapNotNull { bundledThemePaths[it] }
                     val bundledDefault = bundledCandidates.firstOrNull()
                     val themeCandidates = (listOfNotNull(themeFile) + bundledCandidates).distinct()
-                    LaunchedEffect(themeCandidates, ratio) {
+                    val selectedFile = themeFile
+                    LaunchedEffect(themeCandidates, ratio, selectedFile) {
                         loadedTheme = themeCandidates.firstNotNullOfOrNull { path ->
                             loadedTheme?.takeIf { it.path == path && it.ratio == ratio }
                                 ?: readTheme(path)?.let { LoadedGamingTheme(path, ratio, it) }
                         }
+                        unavailableThemeFile = selectedFile?.takeUnless { it == loadedTheme?.path }
                     }
                     val activeTheme = loadedTheme?.takeIf { it.path in themeCandidates }
                     val theme = activeTheme?.appearance
@@ -266,7 +269,11 @@ fun main(args: Array<String>) {
                                     PythiaThemeSource(it.path, it.ratio)
                                 },
                                 selectedThemeFile = themeFile,
-                                selectedThemeLabel = activeTheme?.takeIf { it.path == themeFile }?.appearance?.displayName,
+                                selectedThemeLabel = if (selectedFile != null && selectedFile == unavailableThemeFile) {
+                                    "Couldn’t load the selected theme. Using the default appearance."
+                                } else {
+                                    activeTheme?.takeIf { it.path == selectedFile }?.appearance?.displayName
+                                },
                                 bundledThemes = buildMap {
                                     bundledThemePaths.forEach { (id, path) ->
                                         if (path != null) put(path, gamingThemeDisplayName(id))
