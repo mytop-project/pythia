@@ -72,6 +72,7 @@ if [ "$(uname -s)" = Linux ]; then
     cp "$(dirname "$theme")/assets/images/background.png" "$theme_data/pattern.png"
     cp "$theme_data/pattern.png" "$theme_data/fixture.png"
     cp "$(dirname "$theme")/assets/fonts/bold.ttf" "$theme_data/theme-font.ttf"
+    cp "$ROOT/ui-native/vendor/mytop-ui/gaming-ui/src/main/assets/ui-sounds/move.wav" "$theme_data/cue.wav"
     cat > "$theme_data/fixture.svg" <<'SVG'
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 40">
   <rect x="10" y="5" width="60" height="30" fill="red"/>
@@ -80,6 +81,7 @@ SVG
     cat > "$theme_data/theme.xml" <<'XML'
 <theme>
   <view name="system">
+    <sound name="select"><path>./cue.wav</path></sound>
     <carousel name="systems"><staticImage>./${system.theme}.svg</staticImage><fontPath>theme-font.ttf</fontPath></carousel>
     <image name="background">
       <pos>0 0</pos><size>1 1</size><color>202830</color><tile>true</tile><path>pattern.png</path>
@@ -103,6 +105,7 @@ SVG
 </theme>
 XML
     "$BIN" --probe-theme "$theme_data/theme.xml" --expect-assets | tee "$OUT/theme-assets.txt"
+    grep -qx "probe-theme: navigation cues=select" "$OUT/theme-assets.txt"
   )
   echo "== Backend launch and running-state check"
   (
