@@ -116,6 +116,7 @@ jobs:
           mkdir -p out/native-ui/lib
           cp ui-native/out/pythia-ui out/native-ui/
           cp -a /usr/local/lib/libSDL3.so* out/native-ui/lib/
+          python3 -I packaging/stage_gaming_themes.py out/native-ui
           patchelf --set-rpath '$ORIGIN/lib' out/native-ui/pythia-ui
           ldd out/native-ui/pythia-ui | tee out/native-ui/linked-libraries.txt
           ! grep -q 'not found' out/native-ui/linked-libraries.txt
