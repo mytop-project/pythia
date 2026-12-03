@@ -156,6 +156,7 @@ def install_state(entries: list[dict]) -> dict:
                 "enabled": True,
                 "via": store,
                 "store": name,
+                "appid": appid,
                 "url": link.format(id=appid),
                 "reason": None,
             }

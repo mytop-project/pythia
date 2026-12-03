@@ -581,13 +581,22 @@ def check_steam_install(client: Client) -> None:
     assert client.call("reload_games")["status"] == "ok"
     stale_play = client.call("play_game", [game_id, "play"])
     assert stale_play["status"] == "error" and stale_play["code"] == "game_action_changed", stale_play
+    install_request = {
+        "game_id": game_id,
+        "expected_action": "install",
+        "expected_via": "steam",
+        "expected_appid": "440",
+    }
+    stale_install = client.call("play_game", {**install_request, "expected_appid": "620"})
+    assert stale_install["status"] == "error" and stale_install["code"] == "game_launch_target_changed", stale_install
     # Installation neither enters the start guard nor creates a running record.
     for _ in range(2):
         state = client.call("get_play_state", [game_id])
         assert state["status"] == "ok", state
         primary = state["primary"]
         assert primary["action"] == "install" and primary["enabled"] and not primary.get("starting"), primary
-        install = client.call("play_game", [game_id, "install"])
+        assert primary["appid"] == install_request["expected_appid"], primary
+        install = client.call("play_game", install_request)
         assert install["status"] == "ok" and install["install"] is True and install["via"] == "steam", install
         assert not (problems := answer_problems(install, PlayGameResult)), problems
         running = client.call("get_running_games")
