@@ -2,6 +2,7 @@
 decision 12). Windows: the per-user Run key. Linux: an autostart desktop entry. macOS: a per-user launch
 agent. Each starts `pythia --tray` (pythia.util.selfcmd.app_command)."""
 
+from configparser import ConfigParser, Error as ConfigError
 import os
 import plistlib
 import subprocess
@@ -58,7 +59,19 @@ def enabled() -> bool:
             return False
         program = Path(args[0])
         return args[-1] == "--tray" and program.is_absolute() and program.is_file() and os.access(program, os.X_OK)
-    return _DESKTOP.is_file()
+    desktop = ConfigParser(interpolation=None)
+    try:
+        with _DESKTOP.open(encoding="utf-8") as entry:
+            desktop.read_file(entry)
+        section = desktop["Desktop Entry"]
+        return (
+            section.get("Type") == "Application"
+            and bool(section.get("Exec", "").strip())
+            and not section.getboolean("Hidden", fallback=False)
+            and section.getboolean("X-GNOME-Autostart-enabled", fallback=True)
+        )
+    except (OSError, UnicodeError, ConfigError, KeyError, ValueError):
+        return False
 
 
 def set_enabled(on: bool) -> None:
