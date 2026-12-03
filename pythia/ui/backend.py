@@ -2209,6 +2209,7 @@ class Backend:
     @method("string", returns="answer")
     @_guarded
     @_off_the_main_thread
+    @ipc_results.returns(ipc_results.GetLaunchChoicesResult)
     def get_launch_choices(self, game_id: str):
         """What "Choose how it runs" offers for a folder game: the programs in
         its folder, what Play starts now, and the ways it can run here."""

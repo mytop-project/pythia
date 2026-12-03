@@ -671,6 +671,53 @@
         }
       }
     },
+    "GetLaunchChoicesResult": {
+      "fields": {
+        "candidates": {
+          "type": {
+            "array": {
+              "object": "LaunchCandidate"
+            }
+          }
+        },
+        "chose": {
+          "type": "boolean",
+          "optional": true
+        },
+        "current": {
+          "type": {
+            "oneOf": [
+              {
+                "object": "LaunchProgram"
+              },
+              "null"
+            ]
+          },
+          "optional": true
+        },
+        "folder": {
+          "type": "string",
+          "optional": true
+        },
+        "vias": {
+          "type": {
+            "array": "string"
+          }
+        },
+        "windows": {
+          "type": "boolean"
+        },
+        "wine": {
+          "type": {
+            "oneOf": [
+              "string",
+              "null"
+            ]
+          },
+          "optional": true
+        }
+      }
+    },
     "GetPlayStateResult": {
       "fields": {
         "primary": {
@@ -713,6 +760,37 @@
       "fields": {
         "path": {
           "type": "string"
+        }
+      }
+    },
+    "LaunchCandidate": {
+      "fields": {
+        "exe": {
+          "type": "string"
+        },
+        "kind": {
+          "type": {
+            "enum": [
+              "linux",
+              "windows"
+            ]
+          }
+        },
+        "size": {
+          "type": "integer",
+          "optional": true
+        }
+      }
+    },
+    "LaunchProgram": {
+      "fields": {
+        "exe": {
+          "type": "string",
+          "optional": true
+        },
+        "via": {
+          "type": "string",
+          "optional": true
         }
       }
     },
@@ -823,7 +901,7 @@
         },
         "launch": {
           "type": {
-            "map": "any"
+            "object": "LaunchProgram"
           },
           "optional": true
         },
@@ -1610,7 +1688,8 @@
         }
       ],
       "returns": "answer",
-      "async": true
+      "async": true,
+      "result": "GetLaunchChoicesResult"
     },
     {
       "name": "get_launcher_entries",

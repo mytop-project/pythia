@@ -379,6 +379,33 @@ class GameStopped(RunningGame):
     exit_code: int | None
 
 
+class LaunchProgram(TypedDict, total=False):
+    exe: str
+    via: str
+
+
+class _LaunchCandidate(TypedDict):
+    exe: str
+    kind: Literal["linux", "windows"]
+
+
+class LaunchCandidate(_LaunchCandidate, total=False):
+    size: int
+
+
+class _GetLaunchChoicesResult(TypedDict):
+    candidates: list[LaunchCandidate]
+    vias: list[str]
+    windows: bool
+
+
+class GetLaunchChoicesResult(_GetLaunchChoicesResult, total=False):
+    folder: str
+    current: LaunchProgram | None
+    chose: bool
+    wine: str | None
+
+
 class _PlayPrimary(TypedDict):
     action: Literal["play", "install", "update"]
     enabled: bool
@@ -390,7 +417,7 @@ class PlayPrimary(_PlayPrimary, total=False):
     appid: str
     store: str
     url: str
-    launch: dict[str, Any]
+    launch: LaunchProgram
     fix: str
     choose: bool
     folder: str

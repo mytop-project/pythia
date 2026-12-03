@@ -3,6 +3,7 @@ package dev.mytop.pythia.ui
 import dev.droidtop.lib.ui.contract.Answer
 import dev.droidtop.lib.ui.format.GameAction
 import dev.mytop.pythia.ui.backend.GameStopped
+import dev.mytop.pythia.ui.backend.GetLaunchChoicesResult
 import dev.mytop.pythia.ui.backend.GetPlayStateResult
 import dev.mytop.pythia.ui.backend.GetRunningGamesResult
 import dev.mytop.pythia.ui.backend.PlayGameResult
@@ -164,11 +165,18 @@ class GameActionsTest {
     }
 
     @Test fun launchChoicesMatchProgramsToTheHostAndRunner() {
-        val programs = """"candidates":[{"exe":"game.exe","kind":"windows"},{"exe":"game.sh","kind":"linux"},{"kind":"windows"}]"""
+        val programs = """"candidates":[{"exe":"game.exe","kind":"windows"},{"exe":"game.sh","kind":"linux"}]"""
+        fun choices(windows: Boolean): GetLaunchChoicesResult =
+            assertIs<TypedAnswer.Ok<GetLaunchChoicesResult>>(
+                answer("""{$programs,"windows":$windows,"vias":["native","wine"]}""")
+                    .typed(GetLaunchChoicesResult.serializer()),
+            ).value
         assertEquals(listOf(LaunchOption("game.exe", "wine"), LaunchOption("game.sh", "native")),
-            launchOptions(answer("""{$programs,"windows":false,"vias":["native","wine"]}""")))
-        assertEquals(listOf(LaunchOption("game.exe", "native")),
-            launchOptions(answer("""{$programs,"windows":true,"vias":["native","wine"]}""")))
-        assertTrue(launchOptions(Answer.Unavailable("No folder")).isEmpty())
+            launchOptions(choices(windows = false)))
+        assertEquals(listOf(LaunchOption("game.exe", "native")), launchOptions(choices(windows = true)))
+
+        val missingProgram = answer("""{"candidates":[{"kind":"windows"}],"windows":true,"vias":["native"]}""")
+            .typed(GetLaunchChoicesResult.serializer()).asAnswer()
+        assertEquals("malformed", assertIs<Answer.Error>(missingProgram).code)
     }
 }

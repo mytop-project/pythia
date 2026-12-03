@@ -2,11 +2,11 @@ package dev.mytop.pythia.ui
 
 import dev.droidtop.lib.ui.contract.Answer
 import dev.droidtop.lib.ui.format.GameAction
+import dev.mytop.pythia.ui.backend.GetLaunchChoicesResult
 import dev.mytop.pythia.ui.backend.GetPlayStateResult
 import dev.mytop.pythia.ui.backend.GetRunningGamesResult
 import dev.mytop.pythia.ui.backend.PlayGameResult
 import dev.mytop.pythia.ui.backend.RunningGame
-import kotlinx.serialization.json.*
 
 internal fun TypedAnswer<PlayGameResult>.validatedLaunch(): TypedAnswer<PlayGameResult> {
     if (this !is TypedAnswer.Ok) return this
@@ -59,7 +59,7 @@ fun primaryAction(state: TypedAnswer<GetPlayStateResult>?, configuredRunners: Li
         when (primary.via) {
             "steam" -> "Steam"
             "runner" -> configuredRunners.filter(String::isNotBlank).distinct().singleOrNull()
-            "folder" -> "Wine".takeIf { (primary.launch?.get("via") as? JsonPrimitive)?.contentOrNull == "wine" }
+            "folder" -> "Wine".takeIf { primary.launch?.via == "wine" }
             else -> null
         }
     } else null
@@ -75,21 +75,16 @@ fun primaryAction(state: TypedAnswer<GetPlayStateResult>?, configuredRunners: Li
 data class LaunchOption(val exe: String, val via: String)
 
 /** Linux programs cannot be run through Wine; on Windows only Windows programs are native candidates. */
-fun launchOptions(answer: Answer?): List<LaunchOption> {
-    if (answer !is Answer.Ok) return emptyList()
-    val candidates = answer.fields["candidates"] as? JsonArray ?: return emptyList()
-    val vias = (answer.fields["vias"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.toSet()
-    val windows = (answer.fields["windows"] as? JsonPrimitive)?.booleanOrNull == true
-    return candidates.flatMap { value ->
-        val row = value as? JsonObject ?: return@flatMap emptyList()
-        val exe = (row["exe"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@flatMap emptyList()
-        val kind = (row["kind"] as? JsonPrimitive)?.contentOrNull
+fun launchOptions(choices: GetLaunchChoicesResult): List<LaunchOption> =
+    choices.candidates.filter { it.exe.isNotBlank() }.flatMap { candidate ->
+        val nativeKind = if (choices.windows) "windows" else "linux"
         buildList {
-            if ("native" in vias && kind == if (windows) "windows" else "linux") add(LaunchOption(exe, "native"))
-            if (!windows && "wine" in vias && kind == "windows") add(LaunchOption(exe, "wine"))
+            if ("native" in choices.vias && candidate.kind == nativeKind) add(LaunchOption(candidate.exe, "native"))
+            if (!choices.windows && "wine" in choices.vias && candidate.kind == "windows") {
+                add(LaunchOption(candidate.exe, "wine"))
+            }
         }
     }
-}
 
 /** A launch is confirmed by a running record for the selected game and its backend route. */
 fun GetRunningGamesResult.confirmsLaunch(gameId: String, expectedVia: String?): Boolean =

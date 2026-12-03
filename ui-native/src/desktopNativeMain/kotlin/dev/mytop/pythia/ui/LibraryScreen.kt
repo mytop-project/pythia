@@ -207,6 +207,7 @@ import dev.droidtop.shell.gamepad.pc.rememberGamingPageTabsState
 import dev.droidtop.shell.gamepad.pc.StripFact
 import dev.mytop.pythia.ui.backend.Card
 import dev.mytop.pythia.ui.backend.GetGameDetailResult
+import dev.mytop.pythia.ui.backend.GetLaunchChoicesResult
 import dev.mytop.pythia.ui.backend.GetPlayStateResult
 import dev.mytop.pythia.ui.backend.GameFields
 import kotlinx.coroutines.delay
@@ -2327,23 +2328,20 @@ private fun LayoutCoordinates?.visibleMenuAnchor(): AnchorRect? =
 @Composable
 private fun PythiaRunWithMenu(
     anchor: AnchorRect?,
-    choices: Answer?,
+    choices: TypedAnswer<GetLaunchChoicesResult>?,
     result: Answer?,
     busy: Boolean,
     retry: () -> Unit,
     save: (String, String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val fields = (choices as? Answer.Ok)?.fields
-    val current = fields?.get("current") as? JsonObject
-    val currentExe = current?.get("exe")?.text().orEmpty()
-    val currentVia = current?.get("via")?.text()
-    val manual = fields?.get("chose")?.text() == "true"
-    val complete = fields?.get("candidates") is JsonArray && fields["vias"] is JsonArray &&
-        (fields["windows"] as? JsonPrimitive)?.booleanOrNull != null
-    val options = if (complete) launchOptions(choices) else emptyList()
+    val fields = (choices as? TypedAnswer.Ok)?.value
+    val currentExe = fields?.current?.exe.orEmpty()
+    val currentVia = fields?.current?.via
+    val manual = fields?.chose == true
+    val options = fields?.let(::launchOptions).orEmpty()
     val actions = buildList<ActionRow> {
-        if (!busy && choices != null && !complete) add(ActionRow("Retry launch options", onSelect = retry))
+        if (!busy && choices is TypedAnswer.Other) add(ActionRow("Retry launch options", onSelect = retry))
         if (!busy) {
             options.distinct().forEach { option ->
                 val currentOption = option.exe == currentExe && option.via == currentVia
@@ -2353,7 +2351,7 @@ private fun PythiaRunWithMenu(
                     add(ActionRow(label) { save(option.exe, option.via) })
                 }
             }
-            if (complete && manual) add(ActionRow("Use automatic choice") { save("", "native") })
+            if (manual) add(ActionRow("Use automatic choice") { save("", "native") })
         }
     }
     GamingGameActionMenu(
@@ -2367,8 +2365,7 @@ private fun PythiaRunWithMenu(
         when {
             busy -> LoadingStatus("Saving launch choice…")
             choices == null -> LoadingStatus("Reading launch options…")
-            choices !is Answer.Ok -> AnswerMessage(choices)
-            !complete -> Text("Pythia returned incomplete launch options.")
+            choices is TypedAnswer.Other -> AnswerMessage(choices.answer)
             options.isEmpty() -> Text("No compatible launch programs were found in this folder.")
         }
         if (currentExe.isNotBlank()) {
@@ -2376,7 +2373,7 @@ private fun PythiaRunWithMenu(
             Text("Play starts $currentExe $method.")
             Text(if (manual) "Custom choice" else "Automatic choice")
         }
-        if (options.any { it.via == "wine" } && fields?.get("wine")?.text().isNullOrBlank()) {
+        if (options.any { it.via == "wine" } && fields?.wine.isNullOrBlank()) {
             Text("Wine is required for the Windows programs listed here. Pythia could not find it.")
         }
         result?.let { AnswerMessage(it, "Launch choice saved.") }
@@ -2476,7 +2473,7 @@ private fun GamePage(
     var lastLoadedTitle by remember(id) { mutableStateOf<String?>(null) }
     var detailRetry by remember(id) { mutableIntStateOf(0) }
     var play by remember(id) { mutableStateOf<TypedAnswer<GetPlayStateResult>?>(null) }
-    var choices by remember(id) { mutableStateOf<Answer?>(null) }
+    var choices by remember(id) { mutableStateOf<TypedAnswer<GetLaunchChoicesResult>?>(null) }
     var launchChoiceResult by remember(id) { mutableStateOf<Answer?>(null) }
     var showChoices by remember(id) { mutableStateOf(false) }
     var runningControlsOpen by remember(id) { mutableStateOf(false) }
@@ -2653,18 +2650,18 @@ private fun GamePage(
         } finally {
             refreshingControls = false
         }
-        if (showChoices) choices = connection.call { getLaunchChoices(id) }
+        if (showChoices) choices = connection.launchChoices(id)
     }
     fun refreshLaunchChoices() {
         choices = null
         scope.launch {
             reloadLock.withLock {
-                if (showChoices) choices = connection.call { getLaunchChoices(id) }
+                if (showChoices) choices = connection.launchChoices(id)
             }
         }
     }
     fun saveLaunchChoice(executable: String, method: String) {
-        if (busy || choices !is Answer.Ok) return
+        if (busy || choices !is TypedAnswer.Ok) return
         busy = true
         launchChoiceResult = null
         scope.launch {
