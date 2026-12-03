@@ -459,14 +459,18 @@ internal fun LibraryScreen(
             keyboardSmoke?.report(GamingSmokeStep.GAME_FOCUS)
         }
     }
-    fun openLibraryGame(id: String, origin: Rect?, playNow: Boolean, openOptions: Boolean = false) {
+    fun showGameDetail(id: String, origin: Rect?, playNow: Boolean, openOptions: Boolean) {
         pendingPlayId = id.takeIf { playNow }
         pendingOptionsId = id.takeIf { openOptions }
         detailTransition.reset(origin)
-        returnFocus = id
-        if (page != "Library" || !hasHomeGroup()) gamingNav.openSection(GamingSection.PC_GAMES)
         gamingNav.rememberFocus(id)
         gamingNav.openDetail(id)
+        auxiliaryPage = null
+    }
+    fun openLibraryGame(id: String, origin: Rect?, playNow: Boolean, openOptions: Boolean = false) {
+        returnFocus = id
+        if (page != "Library" || !hasHomeGroup()) gamingNav.openSection(GamingSection.PC_GAMES)
+        showGameDetail(id, origin, playNow, openOptions)
     }
     val browseCue = LocalPythiaThemeCue.current
     var favoriteBusy by remember(connection) { mutableStateOf(false) }
@@ -1217,14 +1221,14 @@ internal fun LibraryScreen(
                                             restoreShelfId = homeFocusShelfId,
                                             onFocusRestored = { gamingNav.rememberFocus(null) },
                                             onOpenGame = { gameId, shelfId, origin, action ->
-                                                pendingPlayId = gameId.takeIf { action == PythiaHomeGameAction.PLAY }
-                                                pendingOptionsId = gameId.takeIf { action == PythiaHomeGameAction.OPTIONS }
-                                                detailTransition.reset(origin)
                                                 homeFocusShelfId = shelfId
                                                 gamingNav.openSection(GamingSection.HOME)
-                                                gamingNav.rememberFocus(gameId)
-                                                gamingNav.openDetail(gameId)
-                                                auxiliaryPage = null
+                                                showGameDetail(
+                                                    gameId,
+                                                    origin,
+                                                    playNow = action == PythiaHomeGameAction.PLAY,
+                                                    openOptions = action == PythiaHomeGameAction.OPTIONS,
+                                                )
                                             },
                                             onSearch = ::openLibrarySearch,
                                             onOpenQuickMenu = ::openQuickMenu,
@@ -1809,7 +1813,6 @@ internal fun LibraryScreen(
         fun openRunningGameControls(game: Card) {
             gamingNav.openSection(GamingSection.PC_GAMES)
             openLibraryGame(game.id, null, playNow = false, openOptions = true)
-            auxiliaryPage = null
         }
         GamingShellMenuOverlays(
             menus = menus,
