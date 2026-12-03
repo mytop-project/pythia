@@ -21,7 +21,6 @@ import dev.droidtop.shell.gamepad.theme.handleEsDeGameListFaceAction
 import dev.droidtop.shell.gamepad.theme.gameSelectorSpecs
 import dev.droidtop.shell.gamepad.theme.EsDeGameSelections
 import dev.droidtop.shell.gamepad.theme.EsDeSystemContext
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import dev.droidtop.shell.gamepad.theme.GameSelector
@@ -2443,19 +2442,16 @@ private fun GamePage(
         refreshingControls = true
         choices = null
         try {
-            coroutineScope {
-                // Running state can confirm a launch even while the library record is being read.
-                launch { refreshRunningStatus() }
-                val loadedDetail = connection.gameDetail(id)
-                detail = loadedDetail
-                if (loadedDetail is TypedAnswer.Ok) {
-                    lastLoadedTitle = loadedDetail.value.fields.title
-                    play = connection.call { getPlayState(id) }
-                } else {
-                    play = null
-                }
+            // The backend handles requests in arrival order. Confirm a launch before asking for details.
+            refreshRunningStatus()
+            val loadedDetail = connection.gameDetail(id)
+            detail = loadedDetail
+            if (loadedDetail !is TypedAnswer.Ok) {
+                play = null
+                return@withLock
             }
-            if (detail !is TypedAnswer.Ok) return@withLock
+            lastLoadedTitle = loadedDetail.value.fields.title
+            play = connection.call { getPlayState(id) }
         } finally {
             refreshingControls = false
         }
