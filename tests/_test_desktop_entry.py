@@ -83,6 +83,20 @@ class EntryPointDispatchTest(TestCase):
 
 
 class NativeFrontendSelectionTest(TestCase):
+    def test_packaged_gaming_mode_action_asks_the_resident_native_window_to_show(self):
+        from pythia import instance
+        from pythia.ui import app
+
+        action = entry("net.pythia.Pythia.desktop", "Desktop Action GamingMode")
+        with (
+            mock.patch.object(sys, "frozen", True, create=True),
+            mock.patch.object(instance, "request", return_value=0) as request,
+            mock.patch.object(app, "report_startup_error") as error,
+        ):
+            self.assertEqual(app.run(shlex.split(action["Exec"])), 0)
+        request.assert_called_once_with("show_native", None, on_line=mock.ANY)
+        error.assert_not_called()
+
     def test_an_unavailable_native_frontend_reports_a_startup_error(self):
         from pythia.ui import app
 
