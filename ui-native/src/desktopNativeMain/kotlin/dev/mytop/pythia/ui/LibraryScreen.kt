@@ -1923,18 +1923,23 @@ internal fun LibraryScreen(
         )
         if (screensaverShowing && screensaverAllowed) {
             val content = screensaverLook.content
-            val slides by produceState<List<GamingScreensaverSlide>?>(null, connection, libraryCards, content) {
-                val cards = libraryCards.orEmpty()
-                value = when (content) {
-                    ScreensaverContent.COVERS -> cards.filter { "cover" in it.art }.map { GamingScreensaverSlide(it.title, it.id) }
-                    ScreensaverContent.SCREENSHOTS -> buildList {
-                        for (card in cards.filter { "steam" in it.stores }.shuffled()) {
-                            val art = connection.call { getGameArtList(card.id).asAnswer() }
-                            if (art.rows("screenshots").isNotEmpty()) add(GamingScreensaverSlide(card.title, card.id))
-                            if (size >= 200) break
-                        }
+            val candidates = remember(libraryCards, content) {
+                libraryCards.orEmpty().mapNotNull { card ->
+                    val hasArtwork = when (content) {
+                        ScreensaverContent.COVERS -> "cover" in card.art
+                        ScreensaverContent.SCREENSHOTS -> "steam" in card.stores
+                        else -> false
                     }
-                    else -> emptyList()
+                    if (hasArtwork) GamingScreensaverSlide(card.title, card.id) else null
+                }
+            }
+            val slides by produceState<List<GamingScreensaverSlide>?>(null, connection, candidates, content) {
+                value = if (content != ScreensaverContent.SCREENSHOTS) candidates else buildList {
+                    for (candidate in candidates.shuffled()) {
+                        val art = connection.call { getGameArtList(candidate.media).asAnswer() }
+                        if (art.rows("screenshots").isNotEmpty()) add(candidate)
+                        if (size >= 200) break
+                    }
                 }
             }
             GamingScreensaver(
