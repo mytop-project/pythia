@@ -1532,7 +1532,9 @@ internal fun LibraryScreen(
                                                         !filteringLibrary && !sortingLibrary && !screensaverShowing &&
                                                         launchPresentation == null,
                                                     actionEnabled = !startingStoreDiscovery,
-                                                    secondaryAction = { ShellChip("Add a folder", onClick = { auxiliaryPage = "Folders" }) },
+                                                    secondaryAction = { modifier ->
+                                                        ShellChip("Add a folder", modifier = modifier, onClick = { auxiliaryPage = "Folders" })
+                                                    },
                                                     feedback = { storeDiscoveryError?.let { AnswerMessage(it) } },
                                                 )
                                             } else if (libraryTheme != null) {
