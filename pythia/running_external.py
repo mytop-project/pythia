@@ -306,10 +306,11 @@ class Observer:
     def poll(self) -> None:
         try:
             found = detect(self._games(), self._uuid, self._steam(), self._processes(), skip=self._tracker.is_tracked)
-        except Exception as ex:  # noqa: BLE001 -- a reading that fails is no games running, not a dead thread
+        except Exception as ex:  # noqa: BLE001 -- keep the last snapshot when a read fails
             logger.warning("Could not read which games are running: %s", ex)
             return
-        self._tracker.set_external(found)
+        if not self._stop.is_set():
+            self._tracker.set_external(found)
 
     def start(self) -> None:
         if self._thread is not None and self._thread.is_alive():

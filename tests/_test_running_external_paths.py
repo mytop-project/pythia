@@ -37,3 +37,17 @@ class WinePathsTest(TestCase):
     def test_only_wine_reads_its_arguments(self):
         args = ["Z:\\home\\me\\Games\\Tiny Game\\tiny.exe"]
         self.assertFalse(external._is_game_process("/usr/bin/gedit", args, self.folders))
+
+
+class ObserverShutdownTest(TestCase):
+    def test_stopped_observer_discards_a_scan_that_finishes_after_shutdown(self):
+        tracker = mock.Mock()
+        observer = external.Observer(lambda: [], "this-system", tracker, steam=set, process_list=lambda: [])
+
+        def finish_scan(*args, **kwargs):
+            observer.stop()
+            return {"old-game": {"via": "steam"}}
+
+        with mock.patch.object(external, "detect", side_effect=finish_scan):
+            observer.poll()
+        tracker.set_external.assert_not_called()
