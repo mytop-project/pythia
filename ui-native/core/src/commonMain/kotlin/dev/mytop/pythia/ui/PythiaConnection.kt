@@ -3,6 +3,7 @@ package dev.mytop.pythia.ui
 import dev.droidtop.lib.ui.contract.Answer
 import dev.mytop.pythia.ui.backend.GetGamesResult
 import dev.mytop.pythia.ui.backend.PythiaBackend
+import dev.mytop.pythia.ui.backend.RunningGame
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -39,7 +40,12 @@ sealed interface PythiaState {
 }
 
 /** One line of the live event stream. */
-data class LoggedEvent(val number: Long, val name: String, val args: String)
+data class LoggedEvent(
+    val number: Long,
+    val name: String,
+    val args: String,
+    val startedGame: RunningGame? = null,
+)
 
 private fun eventPreview(value: JsonElement, depth: Int = 0): String = when (value) {
     is JsonPrimitive -> value.content.take(96).let { if (value.content.length > it.length) "$it…" else it }
@@ -78,6 +84,13 @@ class PythiaConnection(
 
     /** The newest events first, the last [MAX_EVENTS] of them. */
     val events: StateFlow<List<LoggedEvent>> get() = _events
+    fun sawGameStart(gameId: String, afterEvent: Long, requireSteam: Boolean): Boolean =
+        events.value.any { event ->
+            event.number > afterEvent && event.startedGame?.let { game ->
+                game.gameId == gameId && (!requireSteam || (game.via == "steam" && !game.quittable))
+            } == true
+        }
+
     private val _libraryRevision = MutableStateFlow(0L)
     val libraryRevision: StateFlow<Long> get() = _libraryRevision
     private val _viewRevisions = MutableStateFlow<Map<String, Long>>(emptyMap())
@@ -175,7 +188,8 @@ class PythiaConnection(
                     backend = current
                     val collecting = scope.launch(start = CoroutineStart.UNDISPATCHED) {
                         current.events.collect { e ->
-                            val event = LoggedEvent(++counter, e.name, eventPreview(e.args))
+                            val startedGame = if (e.name == "gameStarted") e.args.typedEvent(RunningGame.serializer()) else null
+                            val event = LoggedEvent(++counter, e.name, eventPreview(e.args), startedGame)
                             _events.update { listOf(event) + it.take(MAX_EVENTS - 1) }
                             when (e.name) {
                                 "collectionsChanged", "libraryFoldersChanged", "jobsChanged", "intakeChanged",

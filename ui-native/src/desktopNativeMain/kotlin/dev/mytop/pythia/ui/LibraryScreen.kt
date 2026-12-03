@@ -2338,7 +2338,7 @@ private data class ThemedGameListSnapshot(
     val focusRevision: Int,
 )
 
-private data class PendingGameLaunch(val answer: Answer.Ok, val feedbackAttempt: Int)
+private data class PendingGameLaunch(val answer: Answer.Ok, val feedbackAttempt: Int, val afterEvent: Long)
 
 private val wideGameArtworkRoles = listOf("background", "banner")
 
@@ -2453,20 +2453,23 @@ private fun GamePage(
         if (gameActionResult?.first === request.answer) gameActionResult = request.answer to message
     }
     suspend fun refreshRunningStatus() {
+        val launch = pendingLaunch
+        val expectedSteam = launch?.answer?.fields?.get("via")?.text() == "steam"
+        val sawStart = launch != null && connection.sawGameStart(id, launch.afterEvent, expectedSteam)
         when (val active = connection.runningGames()) {
             is TypedAnswer.Ok -> {
                 runningStatusError = null
                 val runningEntries = active.value.games.filter { it.gameId == id }
                 runningQuittable = runningEntries.takeIf { it.isNotEmpty() }?.any { it.quittable }
-                val launch = pendingLaunch
-                val expectedSteam = launch?.answer?.fields?.get("via")?.text() == "steam"
-                if (launch != null && active.value.confirmsLaunch(id, expectedSteam)) {
+                if (launch != null && pendingLaunch === launch && active.value.confirmsLaunch(id, expectedSteam)) {
                     finishLaunchCheck("Game is running.")
                     if (keyboardSmoke != null) {
                         uiLog("ui: backend reports running game id=$id")
                         uiLog("ui: launch feedback cleared id=$id")
                         keyboardSmoke.report(GamingSmokeStep.LAUNCH)
                     }
+                } else if (sawStart && pendingLaunch === launch) {
+                    finishLaunchCheck("Game started and is no longer running.")
                 }
                 if (runningEntries.isEmpty()) {
                     quitRequest?.let { answer ->
@@ -2720,6 +2723,7 @@ private fun GamePage(
         } else null
         scope.launch {
             try {
+                val afterEvent = connection.events.value.firstOrNull()?.number ?: 0L
                 val launched = gameLauncher.launch(id)
                 val launchFields = (launched as? Answer.Ok)?.fields
                 val installing = (launchFields?.get("install") as? JsonPrimitive)?.booleanOrNull == true
@@ -2734,7 +2738,7 @@ private fun GamePage(
                 }
                 if (feedbackAttempt != null) {
                     if (launched is Answer.Ok && !installing) {
-                        pendingLaunch = PendingGameLaunch(launched, feedbackAttempt)
+                        pendingLaunch = PendingGameLaunch(launched, feedbackAttempt, afterEvent)
                         // Steam may be starting its client or preparing the game before it reports an active app.
                         launchStatusChecks = if (launchFields?.get("via")?.text() == "steam") 30 else 5
                     } else {
