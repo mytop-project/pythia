@@ -127,6 +127,7 @@ import dev.droidtop.shell.gamepad.HelpRowClaim
 import dev.droidtop.shell.gamepad.HelpRowOwner
 import dev.droidtop.shell.gamepad.gamingLaunchInput
 import dev.droidtop.shell.gamepad.GamingLaunchPresentation
+import dev.droidtop.shell.gamepad.gamingLaunchArtwork
 import dev.droidtop.shell.gamepad.GamingLaunchFeedback
 import dev.droidtop.shell.gamepad.GamingLaunchFeedbackState
 import dev.droidtop.shell.gamepad.gamingThemeGround
@@ -1893,7 +1894,10 @@ internal fun LibraryScreen(
                 presentation = launch,
                 attempt = launchFeedback.attempt,
                 screenOrigin = { it.positionInRoot() },
-                artworkCandidates = (wideGameArtworkRoles + "cover").filter { it in artwork },
+                artworkCandidates = gamingLaunchArtwork(
+                    wide = wideGameArtworkRoles.filter { it in artwork },
+                    cover = "cover".takeIf { it in artwork },
+                ),
             ) { role, modifier, scale, onUnavailable ->
                 GameCover(
                     connection, gameId,
