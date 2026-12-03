@@ -100,6 +100,7 @@ import dev.droidtop.shell.gamepad.MenuTokens
 import dev.droidtop.shell.gamepad.input.onPad
 import dev.droidtop.shell.gamepad.input.ShellMenuState
 import dev.droidtop.shell.gamepad.input.ShellMenus
+import dev.droidtop.shell.gamepad.input.GamingQuickMenuOverlay
 import dev.droidtop.shell.gamepad.input.handleShellShortcut
 import dev.droidtop.shell.gamepad.GamingHintBar
 import dev.droidtop.shell.gamepad.GamingSearchPanel
@@ -1824,14 +1825,14 @@ internal fun LibraryScreen(
                 saveKeys = emptySet()
             }
         }
-        if (connected && menus.quickOpen) {
+        GamingQuickMenuOverlay(menus, available = connected) { startSection, requestId, dismiss ->
             val jobs = rememberPythiaJobs(connection)
             PythiaQuickMenu(
-                onDismiss = { menus.quickOpen = false },
+                onDismiss = dismiss,
                 openLeftMenu = ::openLeftMenu,
                 downloadsActive = jobs.pythiaActiveJobs().isNotEmpty(),
-                startSection = menus.quickStart,
-                startRequestId = menus.quickRequestId,
+                startSection = startSection,
+                startRequestId = requestId,
             ) { section, close ->
                 if (section == QuickSection.DOWNLOADS && keyboardSmoke != null) {
                     LaunchedEffect(Unit) {
