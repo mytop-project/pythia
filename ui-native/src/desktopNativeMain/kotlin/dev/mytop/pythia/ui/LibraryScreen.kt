@@ -193,6 +193,7 @@ import dev.droidtop.shell.gamepad.pc.gamingFocusedDetailFacts
 import dev.droidtop.shell.gamepad.pc.gamingExtraFact
 import dev.droidtop.shell.gamepad.pc.gamingActivityFact
 import dev.droidtop.shell.gamepad.pc.gamingPageActivity
+import dev.droidtop.shell.gamepad.pc.gamingPlayHistoryFacts
 import dev.droidtop.shell.gamepad.pc.gamingPlayTime
 import dev.droidtop.shell.gamepad.pc.gamingPageVersions
 import dev.droidtop.shell.gamepad.pc.gamingVersionUpdateFact
@@ -3109,11 +3110,11 @@ private fun GamePage(
                 }
             }
             PageTab.ACTIVITY -> {
-                val facts = listOfNotNull(
-                    gamingPlayTime(game.playtimeHours)?.let { gamingActivityFact("Play time", it) },
-                    game.playcount.toLong().takeIf { it > 0 }?.let {
-                        gamingActivityFact("Times played", ValueFormat.count(it))
-                    },
+                val facts = gamingPlayHistoryFacts(
+                    nowMillis = kotlin.time.Clock.System.now().toEpochMilliseconds(),
+                    lastPlayedMillis = game.lastPlayed?.toLong()?.times(1000L),
+                    playTime = gamingPlayTime(game.playtimeHours),
+                    playCount = game.playcount.toLong(),
                 )
                 val history = game.timelineEvents.orEmpty().map { event ->
                     gamingActivityFact(
