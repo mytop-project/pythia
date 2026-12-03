@@ -1943,6 +1943,7 @@ internal fun LibraryScreen(
                     when (press.action) {
                         GamepadAction.DOWN, GamepadAction.UP -> {
                             val next = gamingSearchMove(result, matches.size, press.action) ?: return@onPad false
+                            menuMoveSound(next != result, press.repeat)?.let(browseCue)
                             selectedResultId = matches.getOrNull(next)?.id
                         }
                         GamepadAction.A -> applySearch(matches.getOrNull(result))
@@ -1962,6 +1963,7 @@ internal fun LibraryScreen(
                     modifier = Modifier.padding(top = 12.dp).focusRequester(focus),
                     onSubmit = { applySearch(matches.getOrNull(result)) },
                     submitWithConfirm = false,
+                    cursorOnField = result < 0,
                 )
                 ShellChip("Search", onClick = { applySearch() })
                 if (draft.text.isNotBlank() && matches.isEmpty()) {
