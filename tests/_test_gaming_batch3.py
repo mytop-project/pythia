@@ -268,6 +268,22 @@ class TrackerExternalTest(TestCase):
         self.told: list = []
         self.tracker.subscribe(lambda kind, info: self.told.append((kind, info)))
 
+    def test_short_process_is_announced_before_a_listener_can_sweep_it(self):
+        def query_during_start(kind, _info):
+            if kind == "started":
+                self.tracker.games()
+
+        observed = []
+        self.tracker.subscribe(query_during_start)
+        self.tracker.subscribe(lambda kind, info: observed.append((kind, info)))
+        proc = mock.Mock(pid=5)
+        proc.poll.return_value = 0
+        with mock.patch.object(running.threading.Thread, "start"):
+            self.tracker.track("g1", proc, "folder")
+        self.assertEqual(self.tracker.games(), [])
+        self.assertEqual([kind for kind, _ in observed], ["started", "stopped"])
+        self.assertEqual(observed[1][1]["exit_code"], 0)
+
     def test_a_game_that_begins_and_ends_is_told_like_one_pythia_started(self):
         found = {"g1": {"via": "process", "pid": 5, "pids": [5], "quittable": True}}
         self.tracker.set_external(found)

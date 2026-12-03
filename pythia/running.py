@@ -38,6 +38,7 @@ class _Run:
         self.proc = proc
         self.via = via
         self.started_at = started_at
+        self.announced = False
 
     def alive(self) -> bool:
         return self.proc.poll() is None
@@ -158,13 +159,16 @@ class Tracker:
         run = _Run(proc, via, _now())
         with self._lock:
             first = game_id not in self._runs
+            run.announced = not first
             self._runs.setdefault(game_id, []).append(run)
             if self._thread is None or not self._thread.is_alive():
                 self._thread = threading.Thread(target=self._watch, name="pythia-running-games", daemon=True)
                 self._thread.start()
-        self._wake.set()
         if first:
             self._tell("started", self._info(game_id, run))
+            with self._lock:
+                run.announced = True
+        self._wake.set()
 
     def _sweep(self) -> None:
         """Forgets the processes that ended; a game is stopped when its last process has."""
@@ -173,7 +177,8 @@ class Tracker:
             for game_id in list(self._runs):
                 still = []
                 for run in self._runs[game_id]:
-                    if run.alive():
+                    # A listener can query running games during the start notification.
+                    if not run.announced or run.alive():
                         still.append(run)
                     else:
                         stopped.append((game_id, run))
