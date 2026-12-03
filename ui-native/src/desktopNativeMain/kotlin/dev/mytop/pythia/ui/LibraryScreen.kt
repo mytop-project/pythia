@@ -100,6 +100,7 @@ import dev.droidtop.shell.gamepad.MenuTokens
 import dev.droidtop.shell.gamepad.input.onPad
 import dev.droidtop.shell.gamepad.input.ShellMenuState
 import dev.droidtop.shell.gamepad.input.ShellMenus
+import dev.droidtop.shell.gamepad.input.GamingMainMenuOverlay
 import dev.droidtop.shell.gamepad.input.GamingQuickMenuOverlay
 import dev.droidtop.shell.gamepad.input.handleShellShortcut
 import dev.droidtop.shell.gamepad.GamingHintBar
@@ -1794,11 +1795,11 @@ internal fun LibraryScreen(
             openLibraryGame(game.id, null, playNow = false, openOptions = true)
             auxiliaryPage = null
         }
-        if (menus.leftOpen) {
+        GamingMainMenuOverlay(menus) { dismiss ->
             val runningCard = runningCards.firstOrNull()
             PythiaGamingNavigation(
                 page,
-                dismiss = { menus.leftOpen = false },
+                dismiss = dismiss,
                 openQuickMenu = if (connected) ::openQuickMenu else null,
                 runningTitle = runningCard?.title,
                 openRunningGame = { runningCard?.let(::openRunningGameControls) },
