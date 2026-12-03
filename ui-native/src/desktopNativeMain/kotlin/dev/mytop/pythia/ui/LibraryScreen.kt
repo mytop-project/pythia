@@ -83,6 +83,7 @@ import dev.droidtop.shell.gamepad.blockGamingPageInput
 import dev.droidtop.shell.gamepad.Corners
 import dev.droidtop.shell.gamepad.GamingLaunchFailure
 import dev.droidtop.shell.gamepad.ActionRow
+import dev.droidtop.shell.gamepad.GamingSheetActionRow
 import dev.droidtop.shell.gamepad.gamingFavouriteActionLabel
 import dev.droidtop.shell.gamepad.GamingActionSheet
 import dev.droidtop.shell.gamepad.AnchorRect
@@ -2090,7 +2091,6 @@ private fun PythiaListOptions(
             for (option in displayOptions) {
                 add(ActionRow(
                     title = option.label,
-                    detail = option.value,
                     switchOn = option.checked,
                     onSelect = option.onSelect.takeIf { displayOptionsEnabled },
                 ))
@@ -2103,6 +2103,10 @@ private fun PythiaListOptions(
             actions = actions,
             letters = jumpMenu.letterActions(firstByLetter, jump, onDismiss),
             onDismiss = onDismiss,
+            row = { action, selected, activate, select ->
+                val value = if (jumpMenu.pickingLetter) null else displayOptions.firstOrNull { it.label == action.title }?.value
+                GamingSheetActionRow(action, selected, activate, select, value = value)
+            },
             panel = { onPad, content ->
                 GamingMenuPanel(
                     modifier = Modifier.width(LocalShellWindow.current.panelWidth(520.dp)),
