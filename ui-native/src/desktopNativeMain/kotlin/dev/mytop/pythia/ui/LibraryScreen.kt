@@ -140,6 +140,7 @@ import dev.droidtop.shell.gamepad.input.GamepadAction
 import dev.droidtop.shell.gamepad.input.PadModality
 import dev.droidtop.shell.gamepad.requestFocusWhenAttached
 import dev.droidtop.shell.gamepad.pc.CardSize
+import dev.droidtop.shell.gamepad.pc.GamingEmptyLibrary
 import dev.droidtop.shell.gamepad.pc.GamingLibraryEmptyState
 import dev.droidtop.shell.gamepad.pc.GamingLibraryControls
 import dev.droidtop.shell.gamepad.pc.GamingLibraryGrid
@@ -1451,27 +1452,17 @@ internal fun LibraryScreen(
                                                 Text(if (games.size == 1) "$count game" else "$count games")
                                             }
                                             if (cards.isEmpty()) {
-                                                var initialFocusPlaced by remember { mutableStateOf(false) }
-                                                val canFocusDiscovery = windowFocused && !shellMenuOpen && !gameSearchOpen &&
-                                                    !filteringLibrary && !sortingLibrary && !screensaverShowing &&
-                                                    !startingStoreDiscovery && launchPresentation == null
-                                                LaunchedEffect(canFocusDiscovery) {
-                                                    if (canFocusDiscovery && !initialFocusPlaced) {
-                                                        initialFocusPlaced = requestFocusWhenAttached(
-                                                            emptyLibraryActionFocus, "Find installed store games",
-                                                        )
-                                                    }
-                                                }
-                                                GamingLibraryEmptyState(
+                                                GamingEmptyLibrary(
                                                     message = "Your library is empty.",
                                                     actionLabel = storeDiscoveryLabel,
-                                                    actionModifier = Modifier.focusRequester(emptyLibraryActionFocus),
-                                                    actionEnabled = !startingStoreDiscovery,
                                                     onAction = ::discoverStoreGames,
-                                                    extra = {
-                                                        ShellChip("Add a folder", onClick = { auxiliaryPage = "Folders" })
-                                                        storeDiscoveryError?.let { AnswerMessage(it) }
-                                                    },
+                                                    actionFocus = emptyLibraryActionFocus,
+                                                    canPlaceInitialFocus = windowFocused && !shellMenuOpen && !gameSearchOpen &&
+                                                        !filteringLibrary && !sortingLibrary && !screensaverShowing &&
+                                                        launchPresentation == null,
+                                                    actionEnabled = !startingStoreDiscovery,
+                                                    secondaryAction = { ShellChip("Add a folder", onClick = { auxiliaryPage = "Folders" }) },
+                                                    feedback = { storeDiscoveryError?.let { AnswerMessage(it) } },
                                                 )
                                             } else if (libraryTheme != null) {
                                                 val activeGroup = gamingNav.groupKey.orEmpty()
