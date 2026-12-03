@@ -2395,6 +2395,10 @@ private fun GamePage(
     var runningQuittable by remember(id) { mutableStateOf<Boolean?>(null) }
     var launchStatusChecks by remember(connection, id) { mutableIntStateOf(0) }
     var pendingLaunch by remember(connection, id) { mutableStateOf<PendingGameLaunch?>(null) }
+    var ownedFeedbackAttempt by remember(connection, id, launchFeedback) { mutableStateOf<Int?>(null) }
+    DisposableEffect(connection, id, launchFeedback) {
+        onDispose { ownedFeedbackAttempt?.let { launchFeedback.dismiss(it) } }
+    }
     var confirmQuit by remember(id) { mutableStateOf(false) }
     var returnToOptionsAfterQuit by remember(id) { mutableStateOf(false) }
     var quitRequest by remember(id) { mutableStateOf<Answer.Ok?>(null) }
@@ -2677,6 +2681,7 @@ private fun GamePage(
             val route = (play as? Answer.Ok)?.fields?.get("primary") as? JsonObject
             val launcherName = if (route?.get("via")?.text() == "steam") "Steam" else primary.runnerName
             launchFeedback.show(GamingLaunchPresentation(id, game.title, launcherName, origin))
+                .also { ownedFeedbackAttempt = it }
         } else null
         scope.launch {
             try {
