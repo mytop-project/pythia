@@ -264,6 +264,14 @@ if [ "$WINDOW" = "--window" ]; then
                     drive_keyboard Return
                     if wait_for_ui "^ui: launch feedback cleared id=launch-fixture$" &&
                       wait_for_ui "^ui: retained game detail Play focus while running id=launch-fixture$"; then
+                      drive_keyboard F5
+                      if wait_for_ui "^ui: focused running-game sheet id=launch-fixture$"; then
+                        drive_keyboard --keep-focus Down Return
+                        if wait_for_ui "^ui: game detail quit confirmation id=launch-fixture$"; then
+                          drive_keyboard --keep-focus Return
+                          wait_for_ui "^ui: cancelled game detail quit id=launch-fixture$"
+                        fi
+                      fi
                       drive_keyboard Escape
                       if wait_for_ui "^ui: restored game focus id=launch-fixture$"; then
                         drive_keyboard F2 Page_Up
@@ -318,6 +326,7 @@ if [ "$WINDOW" = "--window" ]; then
   grep -q '^ui: backend reports running game id=launch-fixture$' "$OUT/ui.log"
   grep -q '^ui: retained game detail Play focus while running id=launch-fixture$' "$OUT/ui.log"
   grep -q '^ui: launch feedback cleared id=launch-fixture$' "$OUT/ui.log"
+  grep -q '^ui: cancelled game detail quit id=launch-fixture$' "$OUT/ui.log"
   grep -q '^ui: restored game focus id=launch-fixture$' "$OUT/ui.log"
   grep -q '^ui: Quick Menu running game id=launch-fixture$' "$OUT/ui.log"
   grep -q '^ui: Quick Menu quit confirmation id=launch-fixture$' "$OUT/ui.log"

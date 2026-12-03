@@ -3080,6 +3080,14 @@ private fun GamePage(
             onDispose { modalCue(UiSound.MODAL_HIDE) }
         }
         Dialog(onDismissRequest = dismiss) {
+            if (keyboardSmoke != null) {
+                val dialogWindow = LocalWindowInfo.current
+                LaunchedEffect(dialogWindow) {
+                    snapshotFlow { dialogWindow.isWindowFocused }.first { it }
+                    withFrameNanos {}
+                    uiLog("ui: focused running-game sheet id=$id")
+                }
+            }
             GamingActionSheet(
                 title = title,
                 subtitle = "Running",
@@ -3151,7 +3159,16 @@ private fun GamePage(
     if (confirmQuit && runningQuittable == true && runningStatusError == null) {
         PythiaQuitGameDialog(
             title = lastLoadedTitle,
-            onCancel = ::dismissQuit,
+            onCancel = {
+                dismissQuit()
+                if (keyboardSmoke != null && observedRunning) {
+                    uiLog("ui: cancelled game detail quit id=$id")
+                    keyboardSmoke.report(GamingSmokeStep.RUNNING_QUIT_CANCELLED)
+                }
+            },
+            onReady = if (keyboardSmoke == null) null else ({
+                uiLog("ui: game detail quit confirmation id=$id")
+            }),
             onConfirm = {
                 dismissQuit()
                 requestGameQuit()
