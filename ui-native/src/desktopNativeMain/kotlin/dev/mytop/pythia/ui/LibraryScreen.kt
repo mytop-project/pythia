@@ -1812,20 +1812,14 @@ internal fun LibraryScreen(
                 if (hasHomeGroup()) systemFilter = emptySet()
                 pendingPlayId = null
                 pendingOptionsId = null
-                if (destination != "Library" || selected == null) returnFocus = null
-                when (destination) {
-                    "Home" -> {
-                        gamingNav.openSection(GamingSection.HOME)
-                        auxiliaryPage = null
-                    }
-                    "Library" -> {
-                        gamingNav.openSection(GamingSection.PC_GAMES)
-                        auxiliaryPage = null
-                    }
-                    else -> {
-                        gamingNav.back()
-                        auxiliaryPage = destination
-                    }
+                val section = destination.section
+                if (section != GamingSection.PC_GAMES || selected == null) returnFocus = null
+                if (section != null) {
+                    gamingNav.openSection(section)
+                    auxiliaryPage = null
+                } else {
+                    gamingNav.back()
+                    auxiliaryPage = destination.page
                 }
                 saveSearch = ""
                 saveKeys = emptySet()

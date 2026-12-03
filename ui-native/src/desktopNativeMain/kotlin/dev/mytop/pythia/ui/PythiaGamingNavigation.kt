@@ -11,6 +11,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import dev.droidtop.shell.gamepad.GamingHintBar
 import dev.droidtop.shell.gamepad.GamingMainMenu
+import dev.droidtop.shell.gamepad.GamingSection
+import dev.droidtop.shell.gamepad.ShellPlace
 import dev.droidtop.shell.gamepad.LocalShellWindow
 import dev.droidtop.shell.gamepad.MenuTokens
 import dev.droidtop.shell.gamepad.QuickGlyph
@@ -22,11 +24,17 @@ import dev.droidtop.shell.gamepad.input.PadModality
 import dev.droidtop.shell.gamepad.theme.UiSound
 import dev.droidtop.shell.gamepad.theme.menuMoveSound
 
-private data class PythiaDestination(val page: String, val glyph: QuickGlyph)
+internal data class PythiaDestination(
+    val page: String,
+    val glyph: QuickGlyph,
+    val section: GamingSection? = null,
+) {
+    val key: String get() = section?.let { ShellPlace.Section(it).key } ?: "desktop:$page"
+}
 
 private val destinations = listOf(
-    PythiaDestination("Home", QuickGlyph.HOME),
-    PythiaDestination("Library", QuickGlyph.GAMEPAD),
+    PythiaDestination("Home", QuickGlyph.HOME, GamingSection.HOME),
+    PythiaDestination("Library", QuickGlyph.GAMEPAD, GamingSection.PC_GAMES),
     PythiaDestination("Activity", QuickGlyph.TIMER),
     PythiaDestination("Devices", QuickGlyph.DISPLAY),
     PythiaDestination("Folders", QuickGlyph.APPS),
@@ -60,7 +68,7 @@ internal fun PythiaGamingNavigation(
     openQuickMenu: (() -> Unit)?,
     runningTitle: String?,
     openRunningGame: () -> Unit,
-    navigate: (String) -> Unit,
+    navigate: (PythiaDestination) -> Unit,
 ) {
     val cue = LocalPythiaThemeCue.current
     GamingMainMenu(
@@ -69,11 +77,11 @@ internal fun PythiaGamingNavigation(
         initialDestination = destinations.indexOfFirst { it.page == page }.coerceAtLeast(0),
         runningTitle = runningTitle,
         runningLabel = "Running",
-        destinationKey = PythiaDestination::page,
+        destinationKey = PythiaDestination::key,
         destinationLabel = PythiaDestination::page,
         isCurrent = { it.page == page },
         onRunningGame = openRunningGame,
-        onDestination = { navigate(it.page) },
+        onDestination = navigate,
         onOpenQuickMenu = openQuickMenu,
         onDismiss = dismiss,
         dialog = { _, panel -> panel() },
