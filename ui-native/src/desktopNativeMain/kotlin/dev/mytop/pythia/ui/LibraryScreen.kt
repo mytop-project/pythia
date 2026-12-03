@@ -2007,8 +2007,14 @@ internal fun LibraryScreen(
                     Text("No games match your search", color = MenuTokens.OnSurfaceMuted)
                 }
                 matches.forEach { game -> key(game.id) {
+                    val system = game.systems.firstOrNull(String::isNotBlank)?.let { systemNames.systemDisplayName(it) }
+                    val availability = if (game.installed) ValueFormat.State.INSTALLED else ValueFormat.State.NOT_INSTALLED
                     GamingSearchResultRow(
-                        action = ActionRow(game.title, onSelect = { applySearch(game) }),
+                        action = ActionRow(
+                            game.title,
+                            detail = listOfNotNull(system, availability.label).joinToString(" · "),
+                            onSelect = { applySearch(game) },
+                        ),
                         selected = game.id == selectedResultId,
                         cover = if ("cover" in game.art) {
                             { modifier ->
