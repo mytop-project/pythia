@@ -772,6 +772,7 @@ internal fun LibraryScreen(
         val filter = GamingSearch(search, normalize = ::normalizeSearchText)
         sortedLibraryCards.filter { filter.matches(it.title) }
     }
+    val focusedVisibleCard = visibleLibraryCards.firstOrNull { it.id == focusedLibraryGame }
     val systemAppearance by key(themeSource, themeGroup, themeSystemName) {
         produceState<PythiaGamelistAppearance?>(null) {
             if (themeGroup != null && themeSource != null) {
@@ -912,7 +913,7 @@ internal fun LibraryScreen(
                     openLibrarySearch()
                     return@onPad true
                 }
-                val game = visibleLibraryCards.firstOrNull { it.id == focusedLibraryGame } ?: return@onPad false
+                val game = focusedVisibleCard ?: return@onPad false
                 return@onPad themedGameAction(press.action, game)
             }
             GamepadAction.B, GamepadAction.BACK -> return@onPad goBackFromLibrary()
@@ -938,8 +939,10 @@ internal fun LibraryScreen(
             }
         } else null
         val themeGeometry = LocalShellWindow.current
-        val themeGameId = if (themeView == "gamelist") selected ?: focusedLibraryGame else null
-        val themeGame = libraryCards?.firstOrNull { it.id == themeGameId }
+        val themeGame = if (themeView != "gamelist") null else {
+            selected?.let { id -> libraryCards?.firstOrNull { it.id == id } } ?: focusedVisibleCard.takeIf { selected == null }
+        }
+        val themeGameId = themeGame?.id
         val detailedThemeFields = setOf("description", "developer", "publisher", "genre")
         val readsGameMetadata = remember(themeLayers) {
             themeLayers.any { layer ->
@@ -1031,9 +1034,7 @@ internal fun LibraryScreen(
                     page == "Home" -> HelpRowClaim.SCREEN
                     else -> HelpRowClaim.NONE
                 }
-                val focusedCard = focusedLibraryGame
-                    ?.takeIf { page == "Library" && selected == null }
-                    ?.let { id -> libraryCards?.firstOrNull { it.id == id } }
+                val focusedCard = focusedVisibleCard.takeIf { page == "Library" && selected == null }
                 fun openHomeSystem(system: String?) {
                     switchSystemView(EsDeViewTransition.SYSTEM_TO_GAMELIST) {
                         clearLibraryFilters()
