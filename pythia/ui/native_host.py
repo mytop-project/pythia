@@ -141,6 +141,12 @@ def run(
             return False
         return True
 
+    def after_startup(handler):
+        def handle(args, say):
+            return handler(args, say) if wait_for_backend(say) else 1
+
+        return handle
+
     def report_frontend_exit(status: int) -> None:
         reason = f"signal {-status}" if status < 0 and os.name == "posix" else f"status {status}"
         report_startup_error(
@@ -246,7 +252,7 @@ def run(
                 "show_native_preview": show_preview,
                 "check_native_frontend": check_frontend,
                 "quit": quit_app,
-                **commands.HANDLERS,
+                **{name: after_startup(handler) for name, handler in commands.HANDLERS.items()},
             }
         )
         listening = running.start()
