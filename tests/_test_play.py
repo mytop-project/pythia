@@ -152,9 +152,14 @@ class PlayTest(TestCase):
             self.assertEqual(result["status"], "error")
             self.assertIn("set to open its game links", result["message"])
 
-            run.return_value.returncode = 0
+            def handoff_then_fail(*_args, **_kwargs):
+                tracker.set_external(running_external.detect(library, "me", {"620"}, []))
+                return mock.Mock(returncode=3)
+
+            run.side_effect = handoff_then_fail
             retried = Backend.play_game(backend, "g1")
             self.assertEqual((retried["status"], retried["via"]), ("ok", "steam"))
+            self.assertEqual(backend._steam_launch_until, {})
 
     def test_runner_exit_refreshes_activity_after_delivering_stop(self):
         backend = Backend.__new__(Backend)

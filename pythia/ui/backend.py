@@ -2269,6 +2269,12 @@ class Backend:
                 if starts_steam and running.TRACKER.is_running(game_id):
                     return {"status": "error", "message": _GAME_ALREADY_RUNNING}
                 opened = desktop_open.open_store_uri(url)
+                if starts_steam and not opened:
+                    # A desktop opener can fail after handing off the URI. Trust a confirmed Steam start.
+                    opened = any(
+                        game["game_id"] == game_id and game["via"] == "steam"
+                        for game in running.TRACKER.games()
+                    )
             finally:
                 if starts_steam and not opened:
                     with self._lock:
