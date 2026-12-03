@@ -1759,9 +1759,9 @@ internal fun LibraryScreen(
                 runningIds.distinct().mapNotNull(byId::get)
             }
         }
-        fun openRunningGame(game: Card) {
+        fun openRunningGameControls(game: Card) {
             gamingNav.openSection(GamingSection.PC_GAMES)
-            openLibraryGame(game.id, null, playNow = false)
+            openLibraryGame(game.id, null, playNow = false, openOptions = true)
             auxiliaryPage = null
         }
         if (menus.leftOpen) {
@@ -1771,7 +1771,7 @@ internal fun LibraryScreen(
                 dismiss = { menus.leftOpen = false },
                 openQuickMenu = if (connected) ::openQuickMenu else null,
                 runningTitle = runningCard?.title,
-                openRunningGame = { runningCard?.let(::openRunningGame) },
+                openRunningGame = { runningCard?.let(::openRunningGameControls) },
             ) { destination ->
                 if (hasHomeGroup()) systemFilter = emptySet()
                 pendingPlayId = null
@@ -1826,7 +1826,7 @@ internal fun LibraryScreen(
                             onRetry = { runningRefresh++ },
                             onQuitAccepted = { if (keyboardSmoke != null) quickQuitAccepted = it },
                             onOpen = { game ->
-                                openRunningGame(game)
+                                openRunningGameControls(game)
                                 close()
                             },
                         )
