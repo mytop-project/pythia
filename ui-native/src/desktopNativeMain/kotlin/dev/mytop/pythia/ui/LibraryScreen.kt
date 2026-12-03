@@ -1862,6 +1862,7 @@ internal fun LibraryScreen(
             val artwork = libraryCards?.firstOrNull { it.id == gameId }?.art.orEmpty()
             GamingLaunchFeedback(
                 presentation = launch,
+                attempt = launchFeedback.attempt,
                 screenOrigin = { it.positionInRoot() },
                 artworkCandidates = (wideGameArtworkRoles + "cover").filter { it in artwork },
             ) { role, modifier, scale, onUnavailable ->
