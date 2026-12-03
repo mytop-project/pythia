@@ -14,9 +14,26 @@ from pathlib import Path
 
 def require_packaged_themes(executable: Path, environment: dict[str, str]) -> None:
     """Probe the packaged files directly so a checkout or user override cannot satisfy this check."""
-    for directory in ("decaffe-es-de", "slate-es-de"):
-        theme = executable.parent / "themes" / directory / "theme.xml"
+    png = b"\x89PNG\r\n\x1a\n"
+    assets = {
+        "decaffe-es-de": (
+            ("assets/images/background.png", png),
+            ("assets/fonts/bold.ttf", b"\x00\x01\x00\x00"),
+        ),
+        "slate-es-de": (
+            ("core/images/background.png", png),
+            ("core/fonts/Exo2-RegularCondensed.otf", b"OTTO"),
+        ),
+    }
+    for directory, resources in assets.items():
+        theme_dir = executable.parent / "themes" / directory
+        theme = theme_dir / "theme.xml"
         assert theme.is_file(), f"Missing packaged Gaming Mode theme: {theme}"
+        for name, signature in resources:
+            resource = theme_dir / name
+            assert resource.is_file(), f"Missing packaged Gaming Mode theme asset: {resource}"
+            with resource.open("rb") as data:
+                assert data.read(len(signature)) == signature, f"Invalid packaged Gaming Mode theme asset: {resource}"
         subprocess.run(
             [str(executable), "--probe-theme", str(theme)],
             cwd=executable.parent,
