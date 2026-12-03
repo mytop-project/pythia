@@ -2917,6 +2917,7 @@ private fun GamePage(
         }
     }
     val game = (detail as? TypedAnswer.Ok)?.value?.fields
+    val launchPending = !alreadyRunning && (primary.starting || launchStatusChecks > 0)
     GamingFocusedGamePage(
         pageState = detailPageState,
         pageTabs = detailTabs,
@@ -2927,11 +2928,12 @@ private fun GamePage(
                 refreshingControls -> "Checking game status…"
                 alreadyRunning -> "Running"
                 runningStatusError != null -> "Game status unavailable"
-                launchStatusChecks > 0 -> "Starting…"
+                launchPending -> "Starting…"
                 else -> primary.label
             },
             detailText = primary.reason.orEmpty(),
             pressable = playAvailable,
+            look = dev.droidtop.library.settings.JobLook.CHECKING.takeIf { launchPending },
         ),
         favourite = game?.favourite == true,
         hasRunWith = primary.canChooseLaunch,
