@@ -223,7 +223,7 @@ if [ "$WINDOW" = "--window" ]; then
       }
       wait_for_ui() {
         for _ in $(seq 1 80); do
-          grep -q "$1" "$OUT/ui.log" && return 0
+          sed -n "${2:-1},\$p" "$OUT/ui.log" | grep "$1" >/dev/null && return 0
           kill -0 "$app" 2>/dev/null || return 1
           sleep 0.1
         done
@@ -249,8 +249,12 @@ if [ "$WINDOW" = "--window" ]; then
           wait_for_ui "^ui: restored Home system focus=collection:all$"
         fi
       fi
-      drive_keyboard F1 Down Return
-      if wait_for_ui "^ui: rendered ungrouped library$"; then
+      drive_keyboard F4
+      if wait_for_ui "^ui: focused Home search again$"; then
+        drive_keyboard --keep-focus l a u Return
+      fi
+      if wait_for_ui "^ui: rendered ungrouped library$" &&
+        wait_for_ui "^ui: focused library search result id=launch-fixture$"; then
         drive_keyboard F2 Page_Down
         if wait_for_ui "^ui: reached Quick Menu Downloads$"; then
           drive_keyboard Escape F6
@@ -266,8 +270,9 @@ if [ "$WINDOW" = "--window" ]; then
           if wait_for_ui "^ui: reached Library filters$"; then
             drive_keyboard --keep-focus Escape
             if wait_for_ui "^ui: restored Library filter focus$"; then
+              next_focus_line=$(( $(wc -l <"$OUT/ui.log") + 1 ))
               drive_keyboard Up Return
-              if wait_for_ui "^ui: focused library game=launch-fixture$"; then
+              if wait_for_ui "^ui: focused library game=launch-fixture$" "$next_focus_line"; then
                 drive_keyboard Return
                 if wait_for_ui "^ui: rendered game detail id=launch-fixture tab=OVERVIEW$" &&
                   wait_for_ui "^ui: focused game detail Play id=launch-fixture$"; then
@@ -356,6 +361,7 @@ if [ "$WINDOW" = "--window" ]; then
   grep -q '^ui: loaded bundled Gaming Mode theme$' "$OUT/ui.log"
   grep -q '^ui: focused Home search$' "$OUT/ui.log"
   grep -q '^ui: Home search found game id=launch-fixture$' "$OUT/ui.log"
+  grep -q '^ui: focused library search result id=launch-fixture$' "$OUT/ui.log"
   grep -q '^ui: Home search returned cursor to field$' "$OUT/ui.log"
   grep -q '^ui: reached Quick Menu Downloads$' "$OUT/ui.log"
   grep -Eq '^ui: Quick Downloads focused (View activity|Manage downloads)$' "$OUT/ui.log"

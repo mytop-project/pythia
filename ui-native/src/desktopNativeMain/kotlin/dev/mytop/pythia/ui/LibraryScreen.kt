@@ -449,11 +449,17 @@ internal fun LibraryScreen(
     val storeDiscoveryLabel = if (startingStoreDiscovery) "Starting store scan…" else "Find installed store games"
 
     var returnFocus by remember { mutableStateOf<String?>(null) }
+    var keyboardSearchTarget by remember { mutableStateOf<String?>(null) }
     var focusedLibraryGame by remember { mutableStateOf<String?>(null) }
     var focusedLibraryCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     fun acknowledgeLibraryFocus(target: String?) {
         if (target == null || returnFocus != target) return
         returnFocus = null
+        if (keyboardSmoke != null && keyboardSearchTarget == target) {
+            keyboardSearchTarget = null
+            uiLog("ui: focused library search result id=$target")
+            keyboardSmoke.report(GamingSmokeStep.HOME_SEARCH_RESULT_FOCUS)
+        }
         if (keyboardReturnTarget == target && keyboardSmoke != null) {
             keyboardReturnTarget = null
             uiLog("ui: restored game focus id=$target")
@@ -805,6 +811,7 @@ internal fun LibraryScreen(
     val themedGroupList = connected && page == "Library" && selected == null &&
         hasHomeGroup() && libraryTheme != null && libraryCards != null
     var gameSearchOpen by remember(page, themedGroupList) { mutableStateOf(false) }
+    var homeSearchFocusLogged by remember { mutableStateOf(false) }
     var restoreGroupedFocus by remember(themedGroupList, gamingNav.groupKey) { mutableStateOf(false) }
     if (keyboardSmoke != null) {
         val group = gamingNav.groupKey?.takeIf { themedGroupList }
@@ -1485,6 +1492,9 @@ internal fun LibraryScreen(
                                                 val target = games.firstOrNull { it.id == rememberedGame } ?: games.firstOrNull()
                                                 if (target != null) {
                                                     returnFocus = target.id
+                                                    if (keyboardSmoke != null && searchSubmitted && !hasHomeGroup()) {
+                                                        keyboardSearchTarget = target.id
+                                                    }
                                                     searchFocusRevision++
                                                 } else {
                                                     returnFocus = null
@@ -2077,7 +2087,8 @@ internal fun LibraryScreen(
             LaunchedEffect(focus) {
                 if (requestFocusWhenAttached(focus, "Gaming Mode search") && searchingFromHome && keyboardSmoke != null) {
                     snapshotFlow { searchWindow.isWindowFocused }.first { it }
-                    uiLog("ui: focused Home search")
+                    uiLog(if (homeSearchFocusLogged) "ui: focused Home search again" else "ui: focused Home search")
+                    homeSearchFocusLogged = true
                 }
             }
             if (searchingFromHome && keyboardSmoke != null) {
