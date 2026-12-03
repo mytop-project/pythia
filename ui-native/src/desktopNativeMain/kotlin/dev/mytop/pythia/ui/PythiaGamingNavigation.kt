@@ -20,6 +20,7 @@ import dev.droidtop.shell.gamepad.Space
 import dev.droidtop.shell.gamepad.TypeRole
 import dev.droidtop.shell.gamepad.input.PadModality
 import dev.droidtop.shell.gamepad.theme.UiSound
+import dev.droidtop.shell.gamepad.theme.menuMoveSound
 
 private data class PythiaDestination(val page: String, val glyph: QuickGlyph)
 
@@ -82,7 +83,7 @@ internal fun PythiaGamingNavigation(
         closeOnActivation = true,
         onPanelOpened = { cue(UiSound.PANEL_OPEN) },
         onPanelClosed = { cue(UiSound.PANEL_CLOSE) },
-        moveCue = { changed, repeat -> if (changed && !repeat) cue(UiSound.MOVE) },
+        moveCue = { changed, repeat -> menuMoveSound(changed, repeat)?.let(cue) },
         onPadInput = { PadModality.padDriving() },
         icon = { destination, tint, modifier -> QuickGlyphIcon(destination.glyph, tint, modifier) },
     )

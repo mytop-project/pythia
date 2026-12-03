@@ -15,6 +15,7 @@ import dev.droidtop.shell.gamepad.theme.EsDeLayerMotion
 import dev.droidtop.shell.gamepad.theme.esDeStationaryLayer
 import dev.droidtop.shell.gamepad.theme.motionIn
 import dev.droidtop.shell.gamepad.theme.UiSound
+import dev.droidtop.shell.gamepad.theme.menuMoveSound
 import dev.droidtop.shell.gamepad.theme.helpRowSlot
 import dev.droidtop.shell.gamepad.theme.handleEsDeGameListFaceAction
 import dev.droidtop.shell.gamepad.theme.gameSelectorSpecs
@@ -3151,8 +3152,7 @@ private fun GamePage(
                 onDismiss = dismiss,
                 move = { index, count, press ->
                     val next = gamingMenuMove(index, count, press)
-                    if (index != next) cue(UiSound.MOVE)
-                    else if (!press.repeat) cue(UiSound.BUMP)
+                    menuMoveSound(index != next, press.repeat)?.let(cue)
                     next
                 },
                 panel = { canChoose, onPad, content ->
