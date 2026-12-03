@@ -465,6 +465,7 @@ internal fun LibraryScreen(
         handleEsDeGameListFaceAction(
             action,
             showInfo = { openLibraryGame(game.id, null, playNow = false) },
+            showOptions = { openLibraryGame(game.id, null, playNow = false, openOptions = true) },
             toggleFavorite = toggle@{
                 if (favoriteBusy) return@toggle
                 favoriteBusy = true
@@ -882,7 +883,7 @@ internal fun LibraryScreen(
                 if (page != "Library" || selected != null || libraryCards == null) return@onPad false
                 openLibraryOptions()
             }
-            GamepadAction.X, GamepadAction.Y -> {
+            GamepadAction.X, GamepadAction.Y, GamepadAction.L2 -> {
                 if (page == "Home" && press.action == GamepadAction.Y && connected && libraryCards != null) {
                     openLibrarySearch()
                     return@onPad true
