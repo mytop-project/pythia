@@ -1756,11 +1756,11 @@ internal fun LibraryScreen(
             }
         }
         if (connected && menus.quickOpen) {
-            val activeJobs = rememberPythiaActiveJobs(connection)
+            val jobs = rememberPythiaJobs(connection)
             PythiaQuickMenu(
                 onDismiss = { menus.quickOpen = false },
                 openLeftMenu = ::openLeftMenu,
-                downloadsActive = activeJobs.isNotEmpty(),
+                downloadsActive = jobs.pythiaActiveJobs().isNotEmpty(),
                 startSection = menus.quickStart,
                 startRequestId = menus.quickRequestId,
             ) { section, close ->
@@ -1795,12 +1795,15 @@ internal fun LibraryScreen(
                             },
                         )
                     }
-                    QuickSection.DOWNLOADS -> DownloadsPage(
-                        connection, folder = downloadFolder, onFolderChange = { downloadFolder = it },
+                    QuickSection.DOWNLOADS -> PythiaQuickDownloadsPane(
+                        jobs = jobs,
                         onActivity = openActivity,
-                        quickMenuJobs = activeJobs,
                         onViewUpdates = {
                             openGameUpdates()
+                            close()
+                        },
+                        onManage = {
+                            openDownloads()
                             close()
                         },
                     )

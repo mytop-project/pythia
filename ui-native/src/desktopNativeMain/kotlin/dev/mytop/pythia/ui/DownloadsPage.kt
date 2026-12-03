@@ -24,6 +24,7 @@ import dev.droidtop.lib.ui.contract.Answer
 import dev.droidtop.shell.gamepad.ActionRow
 import dev.droidtop.shell.gamepad.GamingSheetActionRow
 import dev.droidtop.shell.gamepad.MenuSectionLabel
+import dev.droidtop.shell.gamepad.ShellChip
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 
@@ -33,8 +34,6 @@ internal fun DownloadsPage(
     folder: String,
     onFolderChange: (String) -> Unit,
     onActivity: () -> Unit,
-    quickMenuJobs: List<JsonObject>? = null,
-    onViewUpdates: (() -> Unit)? = null,
 ) {
     var intake by remember(connection) { mutableStateOf<Answer?>(null) }
     var loadError by remember(connection) { mutableStateOf<Answer?>(null) }
@@ -98,22 +97,8 @@ internal fun DownloadsPage(
     val intakeCurrent = hasCurrentIntake()
 
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        onViewUpdates?.let { open ->
-            item { TextButton(onClick = open) { Text("View games with updates") } }
-        }
-        if (!quickMenuJobs.isNullOrEmpty()) {
-            item { MenuSectionLabel("Running jobs") }
-            items(quickMenuJobs) { job ->
-                GamingSheetActionRow(
-                    action = ActionRow(job.pythiaJobTitle(), progress = job.pythiaJobFraction(), onSelect = null),
-                    selected = false,
-                    activate = null,
-                )
-            }
-            item { TextButton(onClick = onActivity) { Text("View activity") } }
-        }
         item {
-            if (quickMenuJobs == null) Text("Downloads", style = MaterialTheme.typography.titleLarge)
+            Text("Downloads", style = MaterialTheme.typography.titleLarge)
             val snapshot = intake
             if (loadingIntake && !busy) {
                 LoadingStatus(if (snapshot == null) "Loading downloads…" else "Refreshing downloads…")
@@ -292,5 +277,34 @@ internal fun DownloadsPage(
     }
     selected?.let { path ->
         AddGameDialog(connection, onClose = { selected = null }, onActivity = onActivity, detectedPath = path)
+    }
+}
+
+/** Quick access to job status and download destinations; setup stays on the Downloads page. */
+@Composable
+internal fun PythiaQuickDownloadsPane(
+    jobs: Answer?,
+    onViewUpdates: () -> Unit,
+    onActivity: () -> Unit,
+    onManage: () -> Unit,
+) {
+    val running = jobs.rows("jobs").filter { it["state"]?.text() == "running" }
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { ShellChip("View games with updates", onClick = onViewUpdates) }
+        item { MenuSectionLabel("Running jobs") }
+        when {
+            jobs == null -> item { LoadingStatus("Loading running jobs…") }
+            jobs !is Answer.Ok -> item { AnswerMessage(jobs) }
+            running.isEmpty() -> item { Text("No jobs running.") }
+            else -> items(running) { job ->
+                GamingSheetActionRow(
+                    action = ActionRow(job.pythiaJobTitle(), progress = job.pythiaJobFraction(), onSelect = null),
+                    selected = false,
+                    activate = null,
+                )
+            }
+        }
+        item { ShellChip("View activity", onClick = onActivity) }
+        item { ShellChip("Manage downloads", onClick = onManage) }
     }
 }

@@ -82,14 +82,20 @@ private fun rememberPythiaClock(): String {
 }
 
 @Composable
-internal fun rememberPythiaActiveJobs(connection: PythiaConnection): List<JsonObject> {
+internal fun rememberPythiaJobs(connection: PythiaConnection): Answer? {
     val revisions by connection.viewRevisions.collectAsState()
-    val active by produceState(emptyList<JsonObject>(), connection, revisions["jobsChanged"]) {
-        val snapshot = connection.call { getJobs() }
-        if (snapshot is Answer.Ok) value = snapshot.rows("jobs").filter { it["state"]?.text() == "running" }
+    val jobs by produceState<Answer?>(null, connection, revisions["jobsChanged"]) {
+        value = connection.call { getJobs() }
     }
-    return active
+    return jobs
 }
+
+internal fun Answer?.pythiaActiveJobs(): List<JsonObject> =
+    rows("jobs").filter { it["state"]?.text() == "running" }
+
+@Composable
+internal fun rememberPythiaActiveJobs(connection: PythiaConnection): List<JsonObject> =
+    rememberPythiaJobs(connection).pythiaActiveJobs()
 
 internal fun JsonObject.pythiaJobTitle(): String =
     get("title")?.text()?.takeIf(String::isNotBlank)
