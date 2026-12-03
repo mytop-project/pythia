@@ -2263,13 +2263,14 @@ private fun GamePage(
     var returnExtrasFocus by remember(id) { mutableStateOf<FocusRequester?>(null) }
     var editingNotes by remember(id) { mutableStateOf(false) }
     var notesDraft by remember(id) { mutableStateOf<String?>(null) }
-    SideEffect { onEditingText(editingNotes) }
     DisposableEffect(id) { onDispose { onEditingText(false) } }
     var notesResult by remember(id) { mutableStateOf<Answer?>(null) }
     var savingNotes by remember(id) { mutableStateOf(false) }
     var renameDraft by remember(id) { mutableStateOf<String?>(null) }
     var renameResult by remember(id) { mutableStateOf<Answer?>(null) }
     var renaming by remember(id) { mutableStateOf(false) }
+    val editingText = editingNotes || renameDraft != null
+    SideEffect { onEditingText(editingText) }
     var removeTitle by remember(id) { mutableStateOf<String?>(null) }
     var removing by remember(id) { mutableStateOf(false) }
     var removeError by remember(id) { mutableStateOf<Answer?>(null) }
@@ -2654,6 +2655,23 @@ private fun GamePage(
             } finally { busy = false }
         }
     }
+    fun saveGameTitle(original: String, input: String) {
+        renameDraft = null
+        val title = input.trim()
+        if (renaming || title.isEmpty() || title == original.trim()) return
+        renaming = true
+        scope.launch {
+            try {
+                val renamed = connection.call { renameGame(id, title) }
+                if (renamed is Answer.Ok) {
+                    reload()
+                    connection.refreshGames()
+                } else renameResult = renamed
+            } finally {
+                renaming = false
+            }
+        }
+    }
     fun retryGameControls() {
         if (busy || refreshingControls) return
         refreshingControls = true
@@ -2732,7 +2750,7 @@ private fun GamePage(
         hasRunWith = primary.canChooseLaunch,
         strip = listOfNotNull(primary.runnerName?.let { StripFact("Runs with", it) }),
         actions = pageActions,
-        shortcutsEnabled = !menuOrDialogOpen && !editingNotes,
+        shortcutsEnabled = !menuOrDialogOpen && !editingText,
         backLabel = backLabel,
         onBack = onBack,
         onSelectTab = ::selectTab,
@@ -2937,6 +2955,8 @@ private fun GamePage(
                     genre = game.genre.catalogText(),
                     rating = game.rating.catalogText(),
                 ),
+                titleDraft = renameDraft,
+                savingTitle = renaming,
                 notes = notesDraft ?: game.notes,
                 editingNotes = editingNotes,
                 savingNotes = savingNotes,
@@ -2945,6 +2965,8 @@ private fun GamePage(
                     renameResult = null
                     renameDraft = game.title
                 },
+                onSaveTitle = { saveGameTitle(game.title, it) },
+                titleStatus = { renameResult?.let { AnswerMessage(it) } },
                 onEditNotes = {
                     notesResult = null
                     editingNotes = true
@@ -3335,38 +3357,6 @@ private fun GamePage(
             dismissButton = {
                 TextButton(enabled = !savingStore, onClick = { storeResult = null; storeDraft = null }) { Text("Cancel") }
             },
-        )
-    }
-    renameDraft?.let { draft ->
-        AlertDialog(
-            onDismissRequest = { if (!renaming) renameDraft = null },
-            title = { Text("Rename game") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Change the name this computer uses for the game.")
-                    OutlinedTextField(
-                        value = draft, onValueChange = { renameDraft = it }, enabled = !renaming,
-                        singleLine = true, label = { Text("Game name") },
-                    )
-                    renameResult?.let { AnswerMessage(it) }
-                }
-            },
-            confirmButton = {
-                TextButton(enabled = !renaming && draft.isNotBlank(), onClick = {
-                    renaming = true
-                    scope.launch {
-                        try {
-                            val renamed = connection.call { renameGame(id, draft.trim()) }
-                            if (renamed is Answer.Ok) {
-                                reload()
-                                connection.refreshGames()
-                                renameDraft = null
-                            } else renameResult = renamed
-                        } finally { renaming = false }
-                    }
-                }) { Text(if (renaming) "Saving…" else "Save name") }
-            },
-            dismissButton = { TextButton(enabled = !renaming, onClick = { renameDraft = null }) { Text("Cancel") } },
         )
     }
 }
