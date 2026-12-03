@@ -2567,27 +2567,12 @@ private fun GamePage(
         val launch = pendingLaunch
         val expectedVia = launch?.answer?.fields?.get("via")?.text()
         val sawStart = launch != null && connection.sawGameStart(id, launch.afterEvent, expectedVia)
-        when (val active = connection.runningGames()) {
+        val active = connection.runningGames()
+        when (active) {
             is TypedAnswer.Ok -> {
                 runningStatusError = null
                 val runningEntries = active.value.games.filter { it.gameId == id }
                 runningQuittable = runningEntries.takeIf { it.isNotEmpty() }?.any { it.quittable }
-                if (launch != null && pendingLaunch === launch && active.value.confirmsLaunch(id, expectedVia)) {
-                    finishLaunchCheck("Game is running.")
-                    if (keyboardSmoke != null) {
-                        uiLog("ui: backend reports running game id=$id")
-                        uiLog("ui: launch feedback cleared id=$id")
-                        keyboardSmoke.report(GamingSmokeStep.LAUNCH)
-                    }
-                } else if (launch != null && pendingLaunch === launch) {
-                    val stopped = connection.launchStop(id, launch.afterEvent, expectedVia)
-                    val code = stopped?.exitCode
-                    when {
-                        code != null && code != 0L -> finishLaunchCheck("Game exited during startup (code $code).", failed = true)
-                        stopped != null || (expectedVia == "steam" && sawStart) ->
-                            finishLaunchCheck("Game started and is no longer running.")
-                    }
-                }
                 if (runningEntries.isEmpty()) {
                     quitRequest?.let { answer ->
                         if (gameActionResult?.first === answer) gameActionResult = answer to "Game closed."
@@ -2599,6 +2584,25 @@ private fun GamePage(
                 runningQuittable = null
                 runningStatusError = active.answer
             }
+        }
+        if (launch == null || pendingLaunch !== launch) return
+        if (active is TypedAnswer.Ok && active.value.confirmsLaunch(id, expectedVia)) {
+            finishLaunchCheck("Game is running.")
+            if (keyboardSmoke != null) {
+                uiLog("ui: backend reports running game id=$id")
+                uiLog("ui: launch feedback cleared id=$id")
+                keyboardSmoke.report(GamingSmokeStep.LAUNCH)
+            }
+            return
+        }
+
+        // A matching stop event settles this attempt even if the running-list read failed.
+        val stopped = connection.launchStop(id, launch.afterEvent, expectedVia)
+        val code = stopped?.exitCode
+        when {
+            code != null && code != 0L -> finishLaunchCheck("Game exited during startup (code $code).", failed = true)
+            stopped != null || (active is TypedAnswer.Ok && expectedVia == "steam" && sawStart) ->
+                finishLaunchCheck("Game started and is no longer running.")
         }
     }
     // Game start and stop events refresh the details through libraryRevision.
