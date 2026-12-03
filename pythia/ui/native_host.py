@@ -19,9 +19,10 @@ from pythia.util.log import LOG_FILENAME, logger
 
 def _frontend_environment(executable: Path | None = None) -> dict[str, str]:
     environment = desktop_process_environment()
-    if sys.platform.startswith("linux"):
-        environment.setdefault("SDL_APP_ID", "net.pythia.Pythia")
     if executable is not None:
+        if sys.platform.startswith("linux"):
+            # Plasma matches the native window to the installed desktop entry.
+            environment["SDL_APP_ID"] = "net.pythia.Pythia"
         source_assets = (
             Path(__file__).resolve().parents[2]
             / "ui-native/vendor/mytop-ui/gaming-ui/src/main/assets"

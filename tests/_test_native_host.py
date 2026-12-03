@@ -1,5 +1,6 @@
 """Native host activation reuses the frontend belonging to the backend."""
 
+from configparser import ConfigParser
 from pathlib import Path
 from queue import Queue
 from tempfile import TemporaryDirectory
@@ -10,6 +11,25 @@ from pythia.ui import native_host
 
 
 class NativeHostTest(TestCase):
+    def test_linux_window_identity_matches_the_plasma_launcher(self):
+        desktop_file = (
+            Path(__file__).resolve().parents[1] / "share/applications/net.pythia.Pythia.desktop"
+        )
+        entry = ConfigParser(interpolation=None)
+        self.assertEqual(entry.read(desktop_file), [str(desktop_file)])
+        self.assertEqual(entry["Desktop Action GamingMode"]["Exec"], "pythia --ui native")
+        desktop_id = desktop_file.stem
+        self.assertEqual(entry["Desktop Entry"]["StartupWMClass"], desktop_id)
+
+        with (
+            mock.patch.object(native_host.sys, "platform", "linux"),
+            mock.patch.object(native_host, "desktop_process_environment", side_effect=lambda: {"SDL_APP_ID": "parent"}),
+        ):
+            frontend = native_host._frontend_environment(Path("/temporary/pythia-ui"))
+            picker = native_host._frontend_environment()
+        self.assertEqual(frontend["SDL_APP_ID"], desktop_id)
+        self.assertEqual(picker["SDL_APP_ID"], "parent")
+
     def test_packaged_gaming_assets_override_the_checkout(self):
         with TemporaryDirectory() as directory:
             executable = Path(directory) / "pythia-ui"
