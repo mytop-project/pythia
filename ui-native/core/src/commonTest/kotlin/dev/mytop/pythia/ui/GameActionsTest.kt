@@ -84,9 +84,10 @@ class GameActionsTest {
             LoggedEvent(12, "gameStarted", "", startedGame = started),
         )
 
-        assertEquals(7L, history.launchExitCode("game", afterEvent = 11, expectedVia = "folder"))
-        assertNull(history.launchExitCode("game", afterEvent = 12, expectedVia = "folder"))
-        assertNull(history.launchExitCode("game", afterEvent = 11, expectedVia = "runner"))
+        assertEquals(7L, history.launchStop("game", afterEvent = 11, expectedVia = "folder")?.exitCode)
+        assertNull(listOf(history.last()).launchStop("game", afterEvent = 11, expectedVia = "folder"))
+        assertNull(history.launchStop("game", afterEvent = 12, expectedVia = "folder"))
+        assertNull(history.launchStop("game", afterEvent = 11, expectedVia = "runner"))
     }
 
     @Test fun steamStopEvidenceMustBeFreshAndFromSteam() {

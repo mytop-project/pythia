@@ -2580,10 +2580,12 @@ private fun GamePage(
                         keyboardSmoke.report(GamingSmokeStep.LAUNCH)
                     }
                 } else if (launch != null && pendingLaunch === launch) {
-                    val code = connection.launchExitCode(id, launch.afterEvent, expectedVia)
+                    val stopped = connection.launchStop(id, launch.afterEvent, expectedVia)
+                    val code = stopped?.exitCode
                     when {
                         code != null && code != 0L -> finishLaunchCheck("Game exited during startup (code $code).", failed = true)
-                        code == 0L || sawStart -> finishLaunchCheck("Game started and is no longer running.")
+                        stopped != null || (expectedVia == "steam" && sawStart) ->
+                            finishLaunchCheck("Game started and is no longer running.")
                     }
                 }
                 if (runningEntries.isEmpty()) {
@@ -2612,9 +2614,12 @@ private fun GamePage(
                     if (launchStatusChecks == 1) {
                         // Read the current Play state before removing the local pending guard.
                         play = connection.call { getPlayState(id) }
-                        val via = pendingLaunch?.answer?.fields?.get("via")?.text()
+                        val launch = pendingLaunch
+                        val via = launch?.answer?.fields?.get("via")?.text()
                         val message = when {
                             runningStatusError != null -> "Launch requested. Pythia couldn’t verify whether the game started."
+                            launch != null && connection.sawGameStart(id, launch.afterEvent, via) ->
+                                "Game started. Pythia couldn’t confirm how it exited."
                             via == "steam" -> "Launch requested in Steam. The game hasn’t appeared yet."
                             else -> "Launch requested. The game hasn’t appeared yet."
                         }

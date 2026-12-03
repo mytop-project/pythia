@@ -89,8 +89,8 @@ class PythiaConnection(
     fun sawGameStart(gameId: String, afterEvent: Long, expectedVia: String?): Boolean =
         events.value.sawGameStart(gameId, afterEvent, expectedVia)
 
-    fun launchExitCode(gameId: String, afterEvent: Long, expectedVia: String?): Long? =
-        events.value.launchExitCode(gameId, afterEvent, expectedVia)
+    fun launchStop(gameId: String, afterEvent: Long, expectedVia: String?): GameStopped? =
+        events.value.launchStop(gameId, afterEvent, expectedVia)
 
     fun sawSteamStop(gameId: String, afterEvent: Long): Boolean =
         events.value.sawSteamStop(gameId, afterEvent)
