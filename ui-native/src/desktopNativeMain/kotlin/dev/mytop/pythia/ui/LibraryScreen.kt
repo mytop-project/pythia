@@ -800,6 +800,17 @@ internal fun LibraryScreen(
         sortedLibraryCards.filter { filter.matches(it.title) }
     }
     val focusedVisibleCard = visibleLibraryCards.firstOrNull { it.id == focusedLibraryGame }
+    fun activateLibraryCard(action: GamepadAction, card: Card): Boolean {
+        val origin = focusedLibraryCoordinates.visibleBoundsInRoot()
+        return handleGamingLibraryEntryAction(
+            action,
+            onOpen = { openLibraryGame(card.id, origin, playNow = false) },
+            onPlay = if (card.canPlayFromLibrary(confirmedRunningIds)) {
+                { openLibraryGame(card.id, origin, playNow = true) }
+            } else null,
+            onOptions = { openLibraryGame(card.id, origin, playNow = false, openOptions = true) },
+        )
+    }
     val systemAppearance by key(themeSource, themeGroup, themeSystemName) {
         produceState<PythiaGamelistAppearance?>(null) {
             if (themeGroup != null && themeSource != null) {
@@ -942,13 +953,16 @@ internal fun LibraryScreen(
                     return@onPad true
                 }
                 if (page != "Library" || selected != null) return@onPad false
-                if (libraryTheme == null) {
-                    if (press.action != GamepadAction.Y) return@onPad false
+                if (!themedGroupList && press.action == GamepadAction.Y) {
                     openLibrarySearch()
                     return@onPad true
                 }
                 val game = focusedVisibleCard ?: return@onPad false
-                return@onPad themedGameAction(press.action, game)
+                return@onPad when {
+                    themedGroupList -> themedGameAction(press.action, game)
+                    libraryTheme != null -> activateLibraryCard(press.action, game)
+                    else -> false // The shared grid dispatches its own card actions.
+                }
             }
             GamepadAction.B, GamepadAction.BACK -> return@onPad goBackFromLibrary()
             else -> return@onPad false
@@ -1081,7 +1095,7 @@ internal fun LibraryScreen(
                 val showingDetail = page == "Library" && selected != null
                 val hints = when {
                     themedHome -> activeHintPairs(SystemBrowserHints) + (GamepadAction.Y to "Search")
-                    page == "Library" && selected == null && libraryTheme != null ->
+                    themedGroupList ->
                         activeHintPairs(themedGameListHints(
                             gameUnderCursor = { focusedCard != null },
                             backAvailable = { hasHomeGroup() },
@@ -1101,34 +1115,24 @@ internal fun LibraryScreen(
                         if (selected != null || page != "Home") add(GamepadAction.B to "Back")
                     }
                 }
-                fun activateFocusedCard(action: GamepadAction) {
-                    val card = focusedCard ?: return
-                    val origin = focusedLibraryCoordinates.visibleBoundsInRoot()
-                    handleGamingLibraryEntryAction(
-                        action,
-                        onOpen = { openLibraryGame(card.id, origin, playNow = false) },
-                        onPlay = if (card.canPlayFromLibrary(confirmedRunningIds)) ({ openLibraryGame(card.id, origin, playNow = true) }) else null,
-                        onOptions = { openLibraryGame(card.id, origin, playNow = false, openOptions = true) },
-                    )
-                }
                 val pressHint: (GamepadAction) -> Unit = pressHint@{ action ->
                     if (detailTransition.leaving) return@pressHint
                     when (action) {
                         GamepadAction.A -> when {
                             selected != null -> pressDetailHint?.invoke(action)
                             themedHome -> openHomeSystem(focusedHomeSystem)
-                            else -> activateFocusedCard(action)
+                            else -> focusedCard?.let { activateLibraryCard(action, it) }
                         }
                         GamepadAction.X, GamepadAction.Y, GamepadAction.L2 -> if (action == GamepadAction.Y && themedHome) {
                             openLibrarySearch()
                         } else if (selected != null) {
                             pressDetailHint?.invoke(action)
-                        } else if (action == GamepadAction.Y && libraryTheme == null && page == "Library") {
+                        } else if (action == GamepadAction.Y && !themedGroupList && page == "Library") {
                             openLibrarySearch()
-                        } else if (focusedCard != null && libraryTheme != null) {
+                        } else if (focusedCard != null && themedGroupList) {
                             themedGameAction(action, focusedCard)
                         } else if (action == GamepadAction.X || action == GamepadAction.L2) {
-                            activateFocusedCard(action)
+                            focusedCard?.let { activateLibraryCard(action, it) }
                         }
                         GamepadAction.SELECT -> openLibraryOptions()
                         GamepadAction.START, GamepadAction.R2 -> shellMenus.handle(action, quickAvailable = connected)
