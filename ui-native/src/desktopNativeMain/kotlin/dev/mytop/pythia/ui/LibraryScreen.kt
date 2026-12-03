@@ -83,6 +83,10 @@ import dev.droidtop.shell.gamepad.blockGamingPageInput
 import dev.droidtop.shell.gamepad.Corners
 import dev.droidtop.shell.gamepad.GamingLaunchFailure
 import dev.droidtop.shell.gamepad.ActionRow
+import dev.droidtop.shell.gamepad.ActionTextRow
+import dev.droidtop.shell.gamepad.GamingActionSheetItems
+import dev.droidtop.shell.gamepad.GamingInPlaceTextField
+import dev.droidtop.shell.gamepad.GamingSheetActionRow
 import dev.droidtop.shell.gamepad.GamingSheetActionRow
 import dev.droidtop.shell.gamepad.gamingFavouriteActionLabel
 import dev.droidtop.shell.gamepad.GamingActionSheet
@@ -3412,64 +3416,95 @@ private fun GamePage(
         @Suppress("DEPRECATION")
         val clipboard = LocalClipboardManager.current
         var clipboardEmpty by remember { mutableStateOf(false) }
-        AlertDialog(
-            onDismissRequest = { if (!savingStore) { storeResult = null; storeDraft = null } },
-            title = { Text("Link a store page") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (storeFolder.isNotBlank()) Text("Folder: $storeFolder")
-                    OutlinedTextField(
-                        value = draft, onValueChange = {
-                            storeDraft = it
-                            storeResult = null
-                            clipboardEmpty = false
-                        }, enabled = !savingStore,
-                        singleLine = true, label = { Text("Store URL or DLsite work code") },
-                    )
-                    TextButton(enabled = !savingStore, onClick = {
-                        val pasted = clipboard.getText()?.text?.trim().orEmpty()
-                        clipboardEmpty = pasted.isBlank()
-                        if (!clipboardEmpty) {
-                            storeDraft = pasted
-                            storeResult = null
-                        }
-                    }) { Text("Paste link") }
-                    if (clipboardEmpty) {
-                        Text(
-                            "The clipboard has no text to paste.",
-                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                        )
-                    }
-                    if (savingStore) LoadingStatus("Saving the store link…")
-                    storeResult?.let { AnswerMessage(it) }
-                }
-            },
-            confirmButton = {
-                TextButton(enabled = !savingStore && draft.isNotBlank(), onClick = save@{
-                    if (savingStore || draft.isBlank()) return@save
-                    savingStore = true
+        val dismiss: () -> Unit = {
+            if (!savingStore) {
+                storeResult = null
+                storeDraft = null
+            }
+        }
+        val label = "Store URL or DLsite work code"
+        val actions = listOf(
+            if (savingStore) ActionRow(label, detail = draft, onSelect = null) else ActionTextRow(
+                title = label,
+                value = draft,
+                onDone = {
+                    storeDraft = it
                     storeResult = null
-                    scope.launch {
-                        try {
-                            val linked = connection.call { setStoreLink(id, storeFolder, draft.trim()) }
-                            storeResult = linked
-                            if (linked is Answer.Ok) {
-                                val details = linked.fields["link"] as? JsonObject
-                                val store = details?.get("store")?.text()?.takeIf(String::isNotBlank)
-                                val note = details?.get("note")?.text()?.takeIf(String::isNotBlank)
-                                val confirmation = if (store == null) "Store link saved." else "Linked to $store."
-                                storeSuccess = listOfNotNull(confirmation, note).joinToString(" ")
-                                reload()
-                                storeDraft = null
-                            }
-                        } finally { savingStore = false }
-                    }
-                }) { Text(if (savingStore) "Saving…" else "Link page") }
-            },
-            dismissButton = {
-                TextButton(enabled = !savingStore, onClick = { storeResult = null; storeDraft = null }) { Text("Cancel") }
-            },
+                    clipboardEmpty = false
+                },
+            ),
+            ActionRow("Paste link", onSelect = if (savingStore) null else ({
+                val pasted = clipboard.getText()?.text?.trim().orEmpty()
+                clipboardEmpty = pasted.isBlank()
+                if (!clipboardEmpty) {
+                    storeDraft = pasted
+                    storeResult = null
+                }
+            })),
+            ActionRow("Link page", onSelect = if (savingStore || draft.isBlank()) null else save@{
+                if (savingStore || draft.isBlank()) return@save
+                savingStore = true
+                storeResult = null
+                scope.launch {
+                    try {
+                        val linked = connection.call { setStoreLink(id, storeFolder, draft.trim()) }
+                        storeResult = linked
+                        if (linked is Answer.Ok) {
+                            val details = linked.fields["link"] as? JsonObject
+                            val store = details?.get("store")?.text()?.takeIf(String::isNotBlank)
+                            val note = details?.get("note")?.text()?.takeIf(String::isNotBlank)
+                            val confirmation = if (store == null) "Store link saved." else "Linked to $store."
+                            storeSuccess = listOfNotNull(confirmation, note).joinToString(" ")
+                            reload()
+                            storeDraft = null
+                        }
+                    } finally { savingStore = false }
+                }
+            }),
+            ActionRow("Cancel", onSelect = if (savingStore) null else dismiss),
         )
+        val window = LocalShellWindow.current
+        val focus = remember { mutableIntStateOf(0) }
+        Dialog(onDismissRequest = dismiss) {
+            GamingActionSheetItems(
+                items = actions,
+                focus = focus,
+                onBack = dismiss,
+                onDismiss = dismiss,
+                panel = { _, onPad, content ->
+                    GamingMenuPanel(
+                        modifier = Modifier.width(window.panelWidth(520.dp)),
+                        title = "Link a store page",
+                        onPad = onPad,
+                    ) {
+                        if (storeFolder.isNotBlank()) Text("Folder: $storeFolder")
+                        if (clipboardEmpty) {
+                            Text(
+                                "The clipboard has no text to paste.",
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            )
+                        }
+                        if (savingStore) LoadingStatus("Saving the store link…")
+                        storeResult?.let { AnswerMessage(it) }
+                        content()
+                    }
+                },
+                action = { row, selected, activate, select ->
+                    GamingSheetActionRow(row, selected, activate, select)
+                },
+                textRow = { row, selected, edit ->
+                    GamingSheetActionRow(
+                        ActionRow(row.title, onSelect = edit), selected, edit,
+                        value = row.value.takeIf(String::isNotBlank),
+                    )
+                },
+                editor = { row, done ->
+                    GamingInPlaceTextField(initial = row.value, hint = row.title, onDone = done)
+                },
+                heading = {},
+                note = {},
+            )
+        }
     }
 }
 
