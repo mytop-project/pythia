@@ -3,8 +3,22 @@ package dev.mytop.pythia.ui
 import dev.droidtop.lib.ui.contract.Answer
 import dev.droidtop.lib.ui.format.GameAction
 import dev.mytop.pythia.ui.backend.GetRunningGamesResult
+import dev.mytop.pythia.ui.backend.PlayGameResult
 import dev.mytop.pythia.ui.backend.RunningGame
 import kotlinx.serialization.json.*
+
+internal fun TypedAnswer<PlayGameResult>.validatedLaunch(): TypedAnswer<PlayGameResult> {
+    if (this !is TypedAnswer.Ok) return this
+    val valid = when (value.via) {
+        "steam" -> value.url?.startsWith(if (value.install == true) "steam://install/" else "steam://rungameid/") == true
+        "gog", "egs" -> value.install == true && !value.url.isNullOrBlank()
+        "folder", "runner" -> value.install != true && value.url == null
+        else -> false
+    }
+    return if (valid) this else TypedAnswer.Other(
+        Answer.Error("Pythia returned an inconsistent launch result.", code = "malformed", slot = answer.slot),
+    )
+}
 
 /** A successful read does not mean Play is enabled: the primary action carries its own availability. */
 data class PrimaryAction(

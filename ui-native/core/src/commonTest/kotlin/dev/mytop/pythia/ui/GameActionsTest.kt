@@ -116,6 +116,23 @@ class GameActionsTest {
         assertNull(result.install)
     }
 
+    @Test fun launchReceiptDistinguishesStoreInstallFromPlay() {
+        val receipts = listOf(
+            """{"via":"steam","url":"steam://rungameid/620"}""" to true,
+            """{"via":"steam","install":true,"url":"steam://install/620"}""" to true,
+            """{"via":"runner"}""" to true,
+            """{"via":"steam","url":"steam://install/620"}""" to false,
+            """{"via":"steam","install":true,"url":"steam://rungameid/620"}""" to false,
+            """{"via":"folder","install":true}""" to false,
+            """{"via":"unknown"}""" to false,
+        )
+        for ((json, valid) in receipts) {
+            val result = answer(json).typed(PlayGameResult.serializer()).validatedLaunch().asAnswer()
+            if (valid) assertIs<Answer.Ok>(result, json)
+            else assertEquals("malformed", assertIs<Answer.Error>(result, json).code, json)
+        }
+    }
+
     @Test fun installUsesTheBackendsActionAndUnknownActionsNeverRun() {
         assertEquals(PrimaryAction(GameAction.INSTALL, true, null), primaryAction(answer("""{"primary":{"action":"install","enabled":true}}""")))
         assertFalse(primaryAction(answer("""{"primary":{"action":"erase","enabled":true}}""")).enabled)
