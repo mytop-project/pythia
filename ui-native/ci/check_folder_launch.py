@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -74,6 +75,7 @@ def main() -> None:
             check_screensaver_preferences(client)
             check_collection_management(client, game_id)
             check_launch(client, game_id)
+            check_external_launch(client, game_id)
         if len(sys.argv) > 1:
             try:
                 subprocess.run([sys.argv[1], "--probe-launch", game_id], check=True, timeout=45)
@@ -81,7 +83,7 @@ def main() -> None:
                 backend.quit_game(game_id)
     finally:
         server.stop()
-    print("Pythia refreshed, renamed, launched, tracked and stopped the Linux folder fixture over its backend channel.")
+    print("Pythia verified library refresh, folder launch, and internal and external game lifecycle over IPC.")
 
 
 def check_rename(client: Client, game_id: str, previous_version: str) -> None:
@@ -182,6 +184,46 @@ def check_launch(client: Client, game_id: str) -> None:
             return
         sleep(0.1)
     raise AssertionError("The launched game did not clear from the running list and publish both lifecycle events.")
+
+
+def check_external_launch(client: Client, game_id: str) -> None:
+    sleep_binary = shutil.which("sleep")
+    assert sleep_binary is not None, "The Linux fixture needs sleep"
+    # Use a native executable in the installed folder so /proc reports its real location.
+    executable = Path(os.environ["PYTHIA_DATA_DIR"]) / game_id / "ExternalFixture"
+    shutil.copy2(sleep_binary, executable)
+    try:
+        first_event = len(client.events)
+        with subprocess.Popen([executable, "30"]) as game:
+            try:
+                await_external_state(client, game_id, game.pid, "gameStarted", first_event)
+                first_event = len(client.events)
+            finally:
+                game.terminate()
+                game.wait(timeout=5)
+            await_external_state(client, game_id, game.pid, "gameStopped", first_event)
+    finally:
+        executable.unlink()
+
+
+def await_external_state(client: Client, game_id: str, pid: int, event_name: str, first_event: int) -> None:
+    deadline = monotonic() + 12
+    while monotonic() < deadline:
+        answer = client.call("get_running_games")
+        assert answer["status"] == "ok", answer
+        game = next((item for item in answer["games"] if item["game_id"] == game_id), None)
+        observed = any(
+            event["event"] == event_name and event["args"][0]["game_id"] == game_id
+            for event in client.events[first_event:]
+        )
+        if observed:
+            if event_name == "gameStopped" and game is None:
+                return
+            if event_name == "gameStarted" and game is not None:
+                assert (game["via"], game["pid"], game["quittable"]) == ("process", pid, True), game
+                return
+        sleep(0.1)
+    raise AssertionError(f"Did not observe {event_name} and the matching process state for {game_id}.")
 
 
 def check_steam_fixture(native_ui: str | None = None) -> None:
