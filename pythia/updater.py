@@ -300,7 +300,7 @@ def apply(path: str) -> None:
 
 def _after_quit(script: str) -> None:
     """Runs [script] once this process has ended, detached from it."""
-    from pythia.ui.startup_error import desktop_process_environment
+    from pythia.util.desktop_open import desktop_process_environment
 
     wrapper = f"while kill -0 {os.getpid()} 2>/dev/null; do sleep 0.5; done\n{script}"
     with open(LOG_FILENAME, "ab") as log:

@@ -121,7 +121,7 @@ class PlayTest(TestCase):
             run.return_value.returncode = 0
             result = Backend.play_game(backend, "g1")
             self.assertEqual((result["status"], result["via"]), ("ok", "steam"))
-            run.assert_called_once_with(["xdg-open", "steam://rungameid/620"], check=False, timeout=15)
+            run.assert_called_once_with(["xdg-open", "steam://rungameid/620"], env=mock.ANY, check=False, timeout=15)
 
             self.assertEqual(tracker.games(), [], "A successful handoff is not evidence the game is running.")
             alias_state = Backend.get_play_state(backend, "steam-alias")["primary"]

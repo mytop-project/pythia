@@ -13,7 +13,8 @@ from pythia import instance
 from pythia.droidtop import commands
 from pythia.ipc import host
 from pythia.ui.backend import Backend
-from pythia.ui.startup_error import desktop_process_environment, report_startup_error, request_existing_window
+from pythia.ui.startup_error import report_startup_error, request_existing_window
+from pythia.util.desktop_open import desktop_process_environment
 from pythia.util.log import LOG_FILENAME, logger
 
 

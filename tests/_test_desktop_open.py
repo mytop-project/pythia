@@ -25,7 +25,7 @@ class OpenLauncherTest(TestCase):
             ):
                 run.return_value.returncode = 0
                 self.assertTrue(desktop_open.open_store_uri(link), link)
-            run.assert_called_once_with(["xdg-open", link], check=False, timeout=15)
+            run.assert_called_once_with(["xdg-open", link], env=mock.ANY, check=False, timeout=15)
 
     def test_macos_uses_open_and_windows_uses_the_shell(self):
         with (
@@ -34,13 +34,27 @@ class OpenLauncherTest(TestCase):
         ):
             run.return_value.returncode = 0
             self.assertTrue(desktop_open.open_store_uri("steam://rungameid/620"))
-        run.assert_called_once_with(["open", "steam://rungameid/620"], check=False, timeout=15)
+        run.assert_called_once_with(["open", "steam://rungameid/620"], env=mock.ANY, check=False, timeout=15)
         with (
             mock.patch.object(desktop_open.sys, "platform", "win32"),
             mock.patch.object(desktop_open.os, "startfile", create=True) as start,
         ):
             self.assertTrue(desktop_open.open_store_uri("steam://rungameid/620"))
         start.assert_called_once_with("steam://rungameid/620")
+
+    def test_frozen_linux_opener_uses_the_host_library_path(self):
+        with (
+            mock.patch.object(desktop_open.sys, "platform", "linux"),
+            mock.patch.object(desktop_open.sys, "frozen", True, create=True),
+            mock.patch.dict(desktop_open.os.environ, {
+                "LD_LIBRARY_PATH": "/bundle/lib",
+                "LD_LIBRARY_PATH_ORIG": "/host/lib",
+            }, clear=True),
+            mock.patch.object(desktop_open.subprocess, "run") as run,
+        ):
+            run.return_value.returncode = 0
+            self.assertTrue(desktop_open.open_store_uri("steam://rungameid/620"))
+        self.assertEqual(run.call_args.kwargs["env"], {"LD_LIBRARY_PATH": "/host/lib"})
 
     def test_no_handler_or_a_hung_opener_is_false_not_an_error(self):
         for failure in (OSError("no xdg-open"), subprocess.TimeoutExpired("xdg-open", 15)):

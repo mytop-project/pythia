@@ -6,6 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from pythia.util.desktop_open import desktop_process_environment
 from pythia.util.log import logger
 
 
@@ -22,18 +23,6 @@ def bundled_frontend() -> Path:
         if helper.exists() or helper.is_symlink():
             return helper / "Contents" / "MacOS" / name
     return flat
-
-
-def desktop_process_environment() -> dict[str, str]:
-    """Restore the system library search path for executables outside the bundle."""
-    environment = os.environ.copy()
-    if getattr(sys, "frozen", False) and sys.platform.startswith("linux"):
-        original = environment.pop("LD_LIBRARY_PATH_ORIG", None)
-        if original is None:
-            environment.pop("LD_LIBRARY_PATH", None)
-        else:
-            environment["LD_LIBRARY_PATH"] = original
-    return environment
 
 
 def request_existing_window(

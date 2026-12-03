@@ -11,6 +11,18 @@ from urllib.request import url2pathname
 from pythia.util.log import logger
 
 
+def desktop_process_environment() -> dict[str, str]:
+    """Restore the system library search path for executables outside the bundle."""
+    environment = os.environ.copy()
+    if getattr(sys, "frozen", False) and sys.platform.startswith("linux"):
+        original = environment.pop("LD_LIBRARY_PATH_ORIG", None)
+        if original is None:
+            environment.pop("LD_LIBRARY_PATH", None)
+        else:
+            environment["LD_LIBRARY_PATH"] = original
+    return environment
+
+
 def local_path(value: str) -> str:
     if not value.startswith("file:"):
         return os.path.expanduser(value)
@@ -26,7 +38,9 @@ def _open_desktop_target(target: str) -> bool:
             os.startfile(target)  # type: ignore[attr-defined]
             return True
         opener = "open" if sys.platform == "darwin" else "xdg-open"
-        return subprocess.run([opener, target], check=False, timeout=15).returncode == 0
+        return subprocess.run(
+            [opener, target], env=desktop_process_environment(), check=False, timeout=15
+        ).returncode == 0
     except (OSError, subprocess.TimeoutExpired):
         logger.warning("The desktop could not open the requested target")
         return False
