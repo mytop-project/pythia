@@ -55,6 +55,8 @@ import dev.droidtop.shell.gamepad.keepInView
 import dev.droidtop.shell.gamepad.pc.recentGamesShelf
 import dev.droidtop.shell.gamepad.pc.mostPlayedHomeShelf
 import dev.droidtop.shell.gamepad.pc.GamingShelves
+import dev.droidtop.shell.gamepad.pc.homeMovesToStrip
+import dev.droidtop.shell.gamepad.pc.homeShelfFromStrip
 import dev.droidtop.shell.gamepad.pc.rankMostPlayed
 import dev.droidtop.shell.gamepad.pc.rankRecentGames
 import dev.droidtop.shell.gamepad.pc.ShelfItemFocus
@@ -268,7 +270,8 @@ internal fun PythiaGamingHome(
                                             }
                                             GamepadAction.A -> openStripCard(stripIndex)
                                             GamepadAction.UP, GamepadAction.DOWN -> {
-                                                val shelf = shown.getOrNull(if (press.action == GamepadAction.UP) 0 else 1)
+                                                val next = homeShelfFromStrip(shown.size, down = press.action == GamepadAction.DOWN)
+                                                val shelf = next?.let(shown::get)
                                                 val card = shelf?.let { it.games.getOrNull(rememberedIndex(it) ?: 0) }
                                                 if (shelf != null && card != null) pendingMove = shelf.id to card.id
                                                 else return@onPad false
@@ -326,9 +329,7 @@ internal fun PythiaGamingHome(
                                         GamepadAction.LEFT -> shown[shelf].games.getOrNull(item - 1)?.let { shelfId to it.id }
                                         GamepadAction.RIGHT -> shown[shelf].games.getOrNull(item + 1)?.let { shelfId to it.id }
                                         GamepadAction.UP, GamepadAction.DOWN -> {
-                                            if ((shelf == 0 && press.action == GamepadAction.DOWN) ||
-                                                (shelf == 1 && press.action == GamepadAction.UP)
-                                            ) {
+                                            if (homeMovesToStrip(shelf, down = press.action == GamepadAction.DOWN)) {
                                                 stripPending = true
                                                 return@onPad true
                                             }
