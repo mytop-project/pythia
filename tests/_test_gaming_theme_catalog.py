@@ -132,3 +132,22 @@ class ThemeCatalogTest(TestCase):
             self.assertEqual(gaming_theme_catalog.install("example", target), installed)
             self.assertIn("first request", installed.read_text(encoding="utf-8"))
             self.assertEqual(list(target.iterdir()), [installed.parent])
+
+
+    def test_malformed_xml_is_not_published(self):
+        entry = {"id": "example", "url": "https://example.org/theme.git"}
+
+        def clone(command, **kwargs):
+            checkout = Path(command[-1])
+            checkout.mkdir()
+            (checkout / "theme.xml").write_text("<theme>", encoding="utf-8")
+
+        with (
+            TemporaryDirectory() as directory,
+            mock.patch.object(gaming_theme_catalog, "read", return_value=[entry]),
+            mock.patch.object(gaming_theme_catalog.subprocess, "run", side_effect=clone),
+        ):
+            target = Path(directory)
+            with self.assertRaisesRegex(ValueError, "not valid XML"):
+                gaming_theme_catalog.install("example", target)
+            self.assertEqual(list(target.iterdir()), [])
