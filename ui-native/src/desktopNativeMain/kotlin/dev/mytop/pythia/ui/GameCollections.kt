@@ -2,17 +2,24 @@ package dev.mytop.pythia.ui
 
 import dev.droidtop.shell.gamepad.GamingLoadingStatus as LoadingStatus
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import dev.droidtop.lib.ui.contract.Answer
+import dev.droidtop.shell.gamepad.ActionRow
+import dev.droidtop.shell.gamepad.GamingActionSheet
+import dev.droidtop.shell.gamepad.LocalShellWindow
 import dev.droidtop.shell.gamepad.GamingCollectionMembership
 import dev.droidtop.shell.gamepad.GamingCollectionMembershipEditor
 import dev.droidtop.shell.gamepad.ShellChip
+import dev.droidtop.shell.gamepad.requestFocusWhenAttached
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -29,12 +36,14 @@ internal fun ManageCollectionsDialog(
 ) {
     var selected by remember { mutableStateOf<Pair<String, String>?>(null) }
     var draft by remember { mutableStateOf<String?>(null) }
+    var deleting by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<Answer?>(null) }
     val scope = rememberCoroutineScope()
     fun returnToList() {
         selected = null
         draft = null
+        deleting = false
         result = null
     }
     fun save(action: suspend () -> Answer) {
@@ -56,7 +65,7 @@ internal fun ManageCollectionsDialog(
     }
     val target = selected
     val name = draft
-    if (target != null && name == null) {
+    if (target != null && deleting) {
         PythiaConfirmationDialog(
             question = "Delete “${target.second}”?",
             action = "Delete collection",
@@ -71,76 +80,88 @@ internal fun ManageCollectionsDialog(
         )
         return
     }
-    AlertDialog(
-        onDismissRequest = { if (!saving) onClose() },
-        title = {
-            Text(when {
-                name == null -> "Manage collections"
-                target == null -> "New collection"
-                else -> "Rename collection"
-            })
-        },
-        text = {
-            LazyColumn(Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                when {
-                    name != null -> item {
-                        OutlinedTextField(
-                            name, { draft = it; result = null }, enabled = !saving,
-                            label = { Text("Collection name") }, singleLine = true,
-                        )
-                    }
-                    else -> {
-                        item {
-                            if (loading) LoadingStatus("Loading collections…")
-                            else if (loadError != null) AnswerMessage(loadError)
-                            else if (collections.isEmpty()) Text("No collections yet.")
-                        }
-                        items(collections) { row ->
-                            val id = row["id"]?.text()?.takeIf(String::isNotBlank) ?: return@items
-                            val label = row["name"]?.text().orEmpty().ifBlank { id }
-                            Column {
-                                Text(label, style = MaterialTheme.typography.titleSmall)
-                                Row {
-                                    TextButton(enabled = !loading && loadError == null, onClick = {
-                                        selected = id to label
-                                        draft = label
-                                        result = null
-                                    }) { Text("Rename") }
-                                    TextButton(enabled = !loading && loadError == null, onClick = {
-                                        selected = id to label
-                                        result = null
-                                    }) { Text("Delete") }
-                                }
-                            }
-                        }
-                    }
+    if (name != null) {
+        val nameFocus = remember { FocusRequester() }
+        fun submitName() {
+            if (name.isBlank()) return
+            save {
+                connection.call {
+                    if (target == null) createCollection(name.trim()).asAnswer()
+                    else renameCollection(target.first, name.trim()).asAnswer()
                 }
-                item {
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { if (!saving) returnToList() },
+            title = { Text(if (target == null) "New collection" else "Rename collection") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LaunchedEffect(nameFocus) { requestFocusWhenAttached(nameFocus, "Collection name") }
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = {
+                            draft = it
+                            result = null
+                        },
+                        modifier = Modifier.focusRequester(nameFocus),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { submitName() }),
+                        enabled = !saving,
+                        label = { Text("Collection name") },
+                        singleLine = true,
+                    )
                     if (saving) LoadingStatus("Updating collection…")
-                    result?.let { AnswerMessage(it, "Collection updated.") }
+                    result?.let { AnswerMessage(it) }
                 }
+            },
+            confirmButton = {
+                ShellChip("Save", enabled = !saving && name.isNotBlank(), onClick = ::submitName)
+            },
+            dismissButton = {
+                ShellChip("Cancel", enabled = !saving, onClick = ::returnToList)
+            },
+        )
+        return
+    }
+
+    val dismiss = { if (target == null) onClose() else returnToList() }
+    val actions = if (target != null) listOf(
+        ActionRow("Rename") { draft = target.second },
+        ActionRow("Delete", danger = true) { deleting = true },
+        ActionRow("Back", onSelect = dismiss),
+    ) else buildList {
+        if (!loading && loadError == null) {
+            add(ActionRow("New collection") { draft = ""; result = null })
+            for (row in collections) {
+                val id = row["id"]?.text()?.takeIf(String::isNotBlank) ?: continue
+                val label = row["name"]?.text().orEmpty().ifBlank { id }
+                add(ActionRow(label) {
+                    selected = id to label
+                    result = null
+                })
             }
-        },
-        confirmButton = {
-            when {
-                name != null -> TextButton(enabled = !saving && name.isNotBlank(), onClick = {
-                    save {
-                        connection.call {
-                            if (target == null) createCollection(name.trim()).asAnswer()
-                            else renameCollection(target.first, name.trim()).asAnswer()
-                        }
-                    }
-                }) { Text("Save") }
-                loadError != null -> TextButton(enabled = !loading, onClick = onRefresh) { Text("Retry") }
-                else -> TextButton(enabled = !loading, onClick = { draft = ""; result = null }) { Text("New collection") }
+        }
+        if (!loading && loadError != null) add(ActionRow("Retry", onSelect = onRefresh))
+        add(ActionRow("Close", onSelect = dismiss))
+    }
+    val window = LocalShellWindow.current
+    Dialog(onDismissRequest = dismiss) {
+        GamingActionSheet(
+            title = target?.second ?: "Manage collections",
+            actions = actions,
+            onDismiss = dismiss,
+            modifier = Modifier.width(window.panelWidth(520.dp)),
+        ) {
+            if (target == null) {
+                when {
+                    loading -> LoadingStatus("Loading collections…")
+                    loadError != null -> AnswerMessage(loadError)
+                    collections.isEmpty() -> Text("No collections yet.")
+                }
+                result?.let { AnswerMessage(it, "Collection updated.") }
             }
-        },
-        dismissButton = {
-            TextButton(enabled = !saving, onClick = {
-                if (name != null) returnToList() else onClose()
-            }) { Text(if (name != null) "Cancel" else "Close") }
-        },
-    )
+        }
+    }
 }
 
 @Composable
