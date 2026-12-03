@@ -1448,7 +1448,12 @@ internal fun LibraryScreen(
                                                         GamingLibraryFacet(
                                                             "System", orderGamingSystems(systems) { systemNames.systemDisplayName(it) },
                                                             systemFilter, label = { systemNames.systemDisplayName(it) },
-                                                        ) { systemFilter = it },
+                                                        ) { selection ->
+                                                            systemFilter = selection
+                                                            if (keyboardSmoke != null) {
+                                                                uiLog("ui: changed System filter selected=${selection.isNotEmpty()}")
+                                                            }
+                                                        },
                                                         GamingLibraryFacet("Platform", platforms, platformFilter) { platformFilter = it },
                                                         GamingLibraryFacet("Store", stores, storeFilter) { storeFilter = it },
                                                         GamingLibraryFacet("Runner", runners, runnerFilter) { runnerFilter = it },

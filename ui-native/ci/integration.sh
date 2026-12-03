@@ -284,7 +284,14 @@ if [ "$WINDOW" = "--window" ]; then
           if wait_for_ui "^ui: reached Library filters$"; then
             # System is the first facet. The library card always has a system, including Unknown.
             next_filter_focus_line=$(( $(wc -l <"$OUT/ui.log") + 1 ))
-            drive_keyboard --keep-focus Return Escape
+            drive_keyboard --keep-focus Return Return
+            if ! wait_for_ui "^ui: changed System filter selected=true$" "$next_filter_focus_line"; then
+              kill "$app" 2>/dev/null || true
+              wait "$app" 2>/dev/null || true
+              echo "Keyboard did not activate a nested System filter" >"$OUT/ui.exit"
+              exit 0
+            fi
+            drive_keyboard --keep-focus Escape
             if sed -n "${next_filter_focus_line},\$p" "$OUT/ui.log" | grep -q "^ui: restored Library filter focus$"; then
               kill "$app" 2>/dev/null || true
               wait "$app" 2>/dev/null || true
