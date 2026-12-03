@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import dev.droidtop.lib.ui.contract.Answer
 import dev.droidtop.lib.ui.format.GameAction
 import dev.droidtop.lib.ui.format.GamingSearch
+import dev.droidtop.library.integrations.SearchRank
 import dev.droidtop.lib.ui.format.gamingLibrarySort
 import dev.droidtop.lib.ui.format.ValueFormat
 import dev.droidtop.shell.gamepad.esDeHelpRowOwner
@@ -1940,8 +1941,16 @@ internal fun LibraryScreen(
         val matches = remember(searchCards, draft.text) {
             if (draft.text.isBlank()) emptyList()
             else {
-                val filter = GamingSearch(draft.text.trim(), normalize = ::normalizeSearchText)
-                searchCards.asSequence().filter { filter.matches(it.title) }.take(12).toList()
+                val text = draft.text.trim()
+                val filter = GamingSearch(text, normalize = ::normalizeSearchText)
+                val normalizedQuery = normalizeSearchText(text)
+                searchCards.asSequence()
+                    .filter { filter.matches(it.title) }
+                    .map { it to SearchRank.score(normalizeSearchText(it.title), normalizedQuery) }
+                    .sortedBy { it.second }
+                    .take(12)
+                    .map { it.first }
+                    .toList()
             }
         }
         var selectedResultId by remember { mutableStateOf<String?>(null) }
