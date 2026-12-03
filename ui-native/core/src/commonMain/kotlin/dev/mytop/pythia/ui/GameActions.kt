@@ -95,7 +95,8 @@ internal fun List<LoggedEvent>.launchExitCode(gameId: String, afterEvent: Long, 
     val game = start.startedGame ?: return null
     val pid = game.pid ?: return null
     return asSequence().takeWhile { it.number > start.number }.mapNotNull { it.stoppedGame }
-        .firstOrNull { it.gameId == gameId && it.via == game.via && it.pid == pid }?.exitCode
+        .firstOrNull { it.gameId == gameId && it.via == game.via && it.pid == pid && it.startedAt == game.startedAt }
+        ?.exitCode
 }
 
 private fun RunningGame.confirmsLaunch(gameId: String, expectedVia: String?): Boolean =

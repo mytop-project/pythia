@@ -78,6 +78,7 @@ class GameActionsTest {
         val started = assertNotNull(args.typedEvent(RunningGame.serializer()))
         val stopped = assertNotNull(args.typedEvent(GameStopped.serializer()))
         val history = listOf(
+            LoggedEvent(15, "gameStopped", "", stoppedGame = stopped.copy(startedAt = 2, exitCode = 9)),
             LoggedEvent(14, "gameStopped", "", stoppedGame = stopped.copy(pid = 99, exitCode = 8)),
             LoggedEvent(13, "gameStopped", "", stoppedGame = stopped),
             LoggedEvent(12, "gameStarted", "", startedGame = started),

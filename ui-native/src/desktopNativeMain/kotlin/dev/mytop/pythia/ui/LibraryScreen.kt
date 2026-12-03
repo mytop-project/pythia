@@ -2529,12 +2529,15 @@ private fun GamePage(
     val scope = rememberCoroutineScope()
     val gameLauncher = remember(connection) { PythiaGameLauncher(connection) }
     val reloadLock = remember(connection, id) { Mutex() }
-    fun finishLaunchCheck(message: String) {
+    fun finishLaunchCheck(message: String, failed: Boolean = false) {
         val request = pendingLaunch ?: return
         pendingLaunch = null
         launchStatusChecks = 0
         launchFeedback.dismiss(request.feedbackAttempt)
-        if (gameActionResult?.first === request.answer) {
+        if (failed) {
+            launchFailure = Answer.Error(request.answer.withLaunchActivityWarning(message))
+            if (gameActionResult?.first === request.answer) gameActionResult = null
+        } else if (gameActionResult?.first === request.answer) {
             gameActionResult = request.answer to request.answer.withLaunchActivityWarning(message)
         }
     }
@@ -2554,12 +2557,12 @@ private fun GamePage(
                         uiLog("ui: launch feedback cleared id=$id")
                         keyboardSmoke.report(GamingSmokeStep.LAUNCH)
                     }
-                } else if (launch != null && sawStart && pendingLaunch === launch) {
+                } else if (launch != null && pendingLaunch === launch) {
                     val code = connection.launchExitCode(id, launch.afterEvent, expectedVia)
-                    finishLaunchCheck(
-                        if (code != null && code != 0) "Game exited during startup (code $code)."
-                        else "Game started and is no longer running.",
-                    )
+                    when {
+                        code != null && code != 0 -> finishLaunchCheck("Game exited during startup (code $code).", failed = true)
+                        code == 0 || sawStart -> finishLaunchCheck("Game started and is no longer running.")
+                    }
                 }
                 if (runningEntries.isEmpty()) {
                     quitRequest?.let { answer ->
