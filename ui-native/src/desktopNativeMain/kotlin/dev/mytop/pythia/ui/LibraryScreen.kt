@@ -3298,7 +3298,19 @@ private fun GamePage(
             message,
             actions = actions,
             onDismiss = dismiss,
-            dialog = { close, content -> PythiaGamingDialog(onDismissRequest = close) { content() } },
+            dialog = { close, content ->
+                PythiaGamingDialog(onDismissRequest = close) {
+                    if (keyboardSmoke != null) {
+                        val dialogWindow = LocalWindowInfo.current
+                        LaunchedEffect(failure, dialogWindow) {
+                            snapshotFlow { dialogWindow.isWindowFocused }.first { it }
+                            withFrameNanos {}
+                            uiLog("ui: launch failure ready id=$id message=$message")
+                        }
+                    }
+                    content()
+                }
+            },
         )
     }
     if (showChoices) {

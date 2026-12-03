@@ -195,9 +195,10 @@ if [ "$WINDOW" = "--window" ]; then
   export XDG_CACHE_HOME="$DATA/cache" XDG_STATE_HOME="$DATA/state"
   export PYTHIA_DATADIR_OVERRIDE="$DATA/datadir"
   PYTHIA_DATA_DIR="$DATA" python -I "$ROOT/ui-native/ci/check_folder_launch.py" --seed-only
-  PYTHIA_SERVE_EMIT=gamesChanged start_server "$DATA" "$OUT/server-window.log"
+  PYTHIA_SERVE_EMIT=gamesChanged PYTHIA_WINDOW_EXIT_FIXTURE=1 start_server "$DATA" "$OUT/server-window.log"
   export PYTHIA_DATA_DIR="$DATA" LIBGL_ALWAYS_SOFTWARE=1 SDL_VIDEODRIVER=x11
   export OUT window_bin ROOT
+  rm -f "$OUT/startup-failure-focus-ok"
   window_theme=${PYTHIA_WINDOW_SMOKE_THEME:-decaffe}
   unset PYTHIA_GAMING_THEME PYTHIA_BUNDLED_GAMING_THEME PYTHIA_BUNDLED_PORTRAIT_THEME PYTHIA_BUNDLED_UI_SOUNDS
   case "$window_theme" in
@@ -282,6 +283,20 @@ if [ "$WINDOW" = "--window" ]; then
                 drive_keyboard Return
                 if wait_for_ui "^ui: rendered game detail id=launch-fixture tab=OVERVIEW$" &&
                   wait_for_ui "^ui: focused game detail Play id=launch-fixture$"; then
+                  fixture="$PYTHIA_DATA_DIR/launch-fixture/Fixture.sh"
+                  cp "$fixture" "$PYTHIA_DATA_DIR/original-fixture"
+                  printf "#!/bin/sh\nexit 7\n" >"$fixture"
+                  touch "$PYTHIA_DATA_DIR/wait-for-fixture-exit"
+                  drive_keyboard F3
+                  if wait_for_ui "^ui: launch failure ready id=launch-fixture message=Game exited during startup (code 7).$"; then
+                    rm "$PYTHIA_DATA_DIR/wait-for-fixture-exit"
+                    cat "$PYTHIA_DATA_DIR/original-fixture" >"$fixture"
+                    next_play_line=$(( $(wc -l <"$OUT/ui.log") + 1 ))
+                    drive_keyboard --keep-focus Escape
+                    if wait_for_ui "^ui: focused game detail Play id=launch-fixture$" "$next_play_line"; then
+                      touch "$OUT/startup-failure-focus-ok"
+                    fi
+                  fi
                   drive_keyboard Page_Down
                   if wait_for_ui "^ui: rendered game detail id=launch-fixture tab=VERSIONS$"; then
                     drive_keyboard F2
@@ -387,6 +402,8 @@ if [ "$WINDOW" = "--window" ]; then
   grep -q '^ui: opened Quick Menu over game detail id=launch-fixture$' "$OUT/ui.log"
   grep -q '^ui: opened Main Menu over game detail id=launch-fixture$' "$OUT/ui.log"
   grep -q '^ui: activated game options primary action id=launch-fixture$' "$OUT/ui.log"
+  grep -q '^ui: launch failure ready id=launch-fixture message=Game exited during startup (code 7).$' "$OUT/ui.log"
+  test -f "$OUT/startup-failure-focus-ok"
   grep -q '^ui: backend reports running game id=launch-fixture$' "$OUT/ui.log"
   grep -q '^ui: retained game detail Play focus while running id=launch-fixture$' "$OUT/ui.log"
   grep -q '^ui: launch feedback cleared id=launch-fixture$' "$OUT/ui.log"
