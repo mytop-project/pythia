@@ -309,6 +309,7 @@ internal fun PythiaQuickDownloadsPane(
                     subtitle = if (id != null) "Open job log" else "Running",
                     supporting = { JobLook.of(progress)?.let { GamingJobProgress(progress, it) } },
                     onOpen = id?.let { { onOpenJob(it) } },
+                    openLabel = "Open job log",
                 )
             }
         }

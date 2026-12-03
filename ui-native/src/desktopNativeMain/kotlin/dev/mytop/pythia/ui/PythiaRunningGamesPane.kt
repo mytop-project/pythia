@@ -100,6 +100,7 @@ internal fun PythiaRunningGamesPane(
                     }
                 },
                 onOpen = if (game == null) null else ({ onOpen(game) }),
+                openLabel = "Open running-game controls",
                 closeLabel = if (actions.stopping == gameId) "Closing…" else "Quit",
                 closeEnabled = snapshot.current && actions.stopping == null,
                 onClose = if (quittable) ({ confirmQuitId = gameId }) else null,
