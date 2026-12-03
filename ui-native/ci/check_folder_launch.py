@@ -72,6 +72,7 @@ def main() -> None:
             assert refreshed["status"] == "ok" and [card["id"] for card in refreshed["games"]] == [game_id], refreshed
             check_rename(client, game_id, refreshed["version"])
             check_screensaver_preferences(client)
+            check_collection_management(client, game_id)
             check_launch(client, game_id)
         if len(sys.argv) > 1:
             try:
@@ -125,6 +126,32 @@ def check_screensaver_preferences(client: Client) -> None:
         disk = SettingsIO(path)
         assert disk.read_setting("gaming_screensaver") == "AFTER_5"
         assert json.loads(disk.read_setting("gaming_screensaver_look")) == expected
+
+
+def check_collection_management(client: Client, game_id: str) -> None:
+    empty = client.call("create_collection", ["Empty collection"])
+    assert empty["status"] == "ok" and empty["collection"]["game_ids"] == [], empty
+    created = client.call("create_collection_with_game", ["Launch collection", game_id])
+    assert created["status"] == "ok" and created["collection"]["game_ids"] == [game_id], created
+    collection_id = created["collection"]["id"]
+
+    refused = client.call("rename_collection", [collection_id, "empty collection"])
+    assert refused["status"] == "error" and refused["code"] == "name-taken", refused
+    renamed = client.call("rename_collection", [collection_id, "Renamed collection"])
+    assert renamed["status"] == "ok" and renamed["collection"]["name"] == "Renamed collection", renamed
+
+    listed = client.call("get_collections")
+    assert listed["status"] == "ok", listed
+    edited = next(collection for collection in listed["collections"] if collection["id"] == collection_id)
+    assert edited["name"] == "Renamed collection" and edited["game_ids"] == [game_id], edited
+    for identifier in (collection_id, empty["collection"]["id"]):
+        deleted = client.call("delete_collection", [identifier])
+        assert deleted["status"] == "ok" and deleted["deleted"], deleted
+
+    listed = client.call("get_collections")
+    assert listed["status"] == "ok" and listed["collections"] == [], listed
+    games = client.call("get_games")
+    assert games["status"] == "ok" and [card["id"] for card in games["games"]] == [game_id], games
 
 
 def check_launch(client: Client, game_id: str) -> None:
