@@ -1852,9 +1852,9 @@ internal fun LibraryScreen(
                 nowMillis = { kotlin.time.Clock.System.now().toEpochMilliseconds() },
                 formatClock = { formatPythiaEsDeDate(it / 1000L, "%H:%M") },
                 onDismiss = ::dismissScreensaver,
-            ) { gameId, modifier ->
+            ) { gameId, modifier, onUnavailable ->
                 val role = if (content == ScreensaverContent.SCREENSHOTS) "screenshot" else "cover"
-                GameCover(connection, gameId, role = role, imageModifier = modifier)
+                GameCover(connection, gameId, role = role, imageModifier = modifier, onImageUnavailable = onUnavailable)
             }
         }
         launchPresentation?.let { launch ->
