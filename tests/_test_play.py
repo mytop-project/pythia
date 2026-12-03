@@ -235,11 +235,28 @@ class PlayTest(TestCase):
             mock.patch.object(games_db, "save_entry_and_sync_cache", side_effect=OSError("read-only")),
             mock.patch.object(running, "TRACKER") as tracker,
         ):
-            result = play._play_folder("g1", "Tiny Game")
+            result = play._play_folder("g1", "Tiny Game", variant["path"], {"exe": "game.sh", "via": "native"})
 
         self.assertEqual((result["status"], result["via"]), ("ok", "folder"))
         self.assertIn("Activity", result["activity_warning"])
         tracker.track.assert_called_once_with("g1", proc, "folder")
+
+    def test_folder_launch_refuses_a_program_changed_since_readiness(self):
+        own = entry()
+        variant = own["versions"][0]["variants"][0]
+        state = {"status": "ok", "primary": {
+            "action": "play", "enabled": True, "via": "folder",
+            "folder": variant["path"], "launch": {"exe": "game.sh", "via": "native"},
+        }}
+        with (
+            mock.patch.object(play, "state", return_value=state),
+            mock.patch.object(play, "_own", return_value=own),
+            mock.patch.object(play, "launch_of", return_value=(variant, {"exe": "other.sh", "via": "native"})),
+            mock.patch.object(folder_launch, "start") as start,
+        ):
+            result = play.play("g1", [own])
+        self.assertEqual((result["status"], result["code"]), ("error", "game_launch_target_changed"))
+        start.assert_not_called()
 
     def test_store_launcher_rejects_other_schemes(self):
         with mock.patch.object(desktop_open, "_open_desktop_target") as launch:

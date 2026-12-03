@@ -229,6 +229,14 @@ def steam_launch_url(appid: str) -> str:
     return f"steam://rungameid/{appid}"
 
 
+def _launch_target_changed() -> dict:
+    return {
+        "status": "error",
+        "code": "game_launch_target_changed",
+        "message": "The launch target changed. Check the game page and try again.",
+    }
+
+
 def play(
     game_id: str,
     entries: list[dict] | None = None,
@@ -251,11 +259,7 @@ def play(
             "message": "The available game action changed. Check the game page and try again.",
         }
     if (expected_via and primary.get("via") != expected_via) or (expected_appid and primary.get("appid") != expected_appid):
-        return {
-            "status": "error",
-            "code": "game_launch_target_changed",
-            "message": "The launch target changed. Check the game page and try again.",
-        }
+        return _launch_target_changed()
     if primary["action"] == "install" and primary["enabled"]:
         logger.info("Installing %s through %s", entries[0].get("canonical_name") or game_id, primary["store"])
         return {"status": "ok", "via": primary["via"], "url": primary["url"], "install": True}
@@ -266,7 +270,7 @@ def play(
         logger.info("Starting %s through Steam", name)
         return {"status": "ok", "via": "steam", "url": steam_launch_url(primary["appid"])}
     if primary["via"] == "folder":
-        return _play_folder(game_id, name)
+        return _play_folder(game_id, name, primary["folder"], primary["launch"])
     from pythia.droidtop.launch import _run_in_pythia  # noqa: PLC0415
 
     result = _run_in_pythia(game_id, name)
@@ -280,7 +284,7 @@ def _own(game_id: str) -> dict | None:
     return next((e for e in _entries(game_id) if e.get("system_uuid") == uuid), None)
 
 
-def _play_folder(game_id: str, name: str) -> dict:
+def _play_folder(game_id: str, name: str, expected_folder: str, expected_program: dict) -> dict:
     """Starts a folder game's program and notes when it was played, which the
     library's Continue playing shelf reads."""
     from pythia import folder_launch  # noqa: PLC0415
@@ -292,6 +296,10 @@ def _play_folder(game_id: str, name: str) -> dict:
         return {"status": "error", "message": NO_AVAILABLE_FOLDER}
     if own is None or not launch:
         return {"status": "error", "message": NO_RUNNER}
+    if variant["path"] != expected_folder or any(
+        launch.get(field) != expected_program.get(field) for field in ("exe", "via")
+    ):
+        return _launch_target_changed()
     try:
         proc = folder_launch.start(variant["path"], launch, game_id)
     except (OSError, RuntimeError) as ex:
