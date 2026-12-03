@@ -5,6 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 from time import monotonic, sleep
+from types import SimpleNamespace
 from unittest.mock import patch
 
 # The backend caches its data paths when it is imported.
@@ -110,7 +111,7 @@ def check_launch(client: Client, game_id: str) -> None:
 
 def check_steam_fixture(native_ui: str | None = None) -> None:
     """Mock only the Steam environment and desktop handoff, keeping the observer and IPC live."""
-    from pythia import running_external
+    from pythia import droidtop, running_external, store_installs
     from pythia.util import desktop_open
     from pythia.util.steam import config
     from pythia.util.steam.vdfutils import to_vdf
@@ -123,9 +124,19 @@ def check_steam_fixture(native_ui: str | None = None) -> None:
     registry = steam / "registry.vdf"
     registry.write_text("", encoding="utf-8")
     running_state = to_vdf({"Registry": {"HKCU": {"Software": {"Valve": {"Steam": {"RunningAppID": "620"}}}}}})
+    scanner = SimpleNamespace(scan_with=lambda **_: {"games": [{
+        "base": str(apps),
+        "game": {
+            "key": "steam:000620",
+            "title": "Steam IPC fixture",
+            "install": {"installed": True, "launcher": "steam"},
+        },
+    }]})
     address = transport.address()
     with (
         patch.object(config, "STEAM_DATA_DIRS", (str(steam),)),
+        patch.object(droidtop, "available", return_value=True),
+        patch.object(store_installs, "submodule", return_value=scanner),
         patch.object(running_external, "_steam_registry_files", return_value=[registry]),
         patch.object(desktop_open, "open_store_uri", side_effect=[False, True]) as handoff,
     ):
@@ -137,11 +148,16 @@ def check_steam_fixture(native_ui: str | None = None) -> None:
                     "game_id": game_id,
                     "system_uuid": get_system_uuid(),
                     "canonical_name": "Steam IPC fixture",
-                    "platform_ids": [{"platform": "steam", "id": "000620"}],
                     "versions": [{"version": "1", "variants": [{"id": "steam-variant", "path": str(apps)}]}],
                 })
                 refreshed = client.call("reload_games")
                 assert [card["id"] for card in refreshed["games"]] == [game_id], refreshed
+                assert not refreshed["games"][0]["stores"], refreshed
+                scan = client.call("start_store_scan")
+                assert scan["status"] == "ok", scan
+                await_store_scan(client, scan["job"])
+                linked = client.call("get_games")["games"]
+                assert [(card["id"], card["stores"]) for card in linked] == [(game_id, ["steam"])], linked
                 ready = client.call("get_play_state", [game_id])
                 assert ready["primary"]["appid"] == "620" and ready["primary"]["enabled"], ready
                 refused = client.call("play_game", [game_id])
@@ -192,6 +208,19 @@ def check_steam_fixture(native_ui: str | None = None) -> None:
             running_external.stop()
             server.stop()
     print("Pythia verified the Steam handoff and observed start/stop over its backend channel.")
+
+
+def await_store_scan(client: Client, job_id: str) -> None:
+    deadline = monotonic() + 12
+    while monotonic() < deadline:
+        answer = client.call("get_jobs")
+        assert answer["status"] == "ok", answer
+        job = next((item for item in answer["jobs"] if item["id"] == job_id), None)
+        if job is not None and job["state"] != "running":
+            assert job["state"] == "done" and "1 existing store links updated" in job["summary"], job
+            return
+        sleep(0.1)
+    raise AssertionError(f"Store scan job {job_id} did not finish.")
 
 
 def await_steam_state(client: Client, game_id: str, *, running: bool, from_event: int = 0) -> None:
