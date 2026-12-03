@@ -3549,7 +3549,10 @@ private fun EngineCompatibilityDialog(
                 if (path.isNotBlank()) append('\n').append(path)
             },
             busy = starting,
-            onCancel = { target = null },
+            onCancel = {
+                target = null
+                failure = null
+            },
             feedback = {
                 if (starting) LoadingStatus("Starting preparation…")
                 failure?.let {
@@ -3579,75 +3582,77 @@ private fun EngineCompatibilityDialog(
         )
         return
     }
-    AlertDialog(
-        onDismissRequest = { if (!starting) onClose() },
-        title = { Text("Engine compatibility") },
-        text = {
-            LazyColumn(Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                when (val loaded = report) {
-                    null -> item { LoadingStatus("Checking engine compatibility…") }
-                    is Answer.Ok -> {
-                        val engine = loaded.fields["engine"]?.text()
-                        val platforms = loaded.fields["platforms"] as? JsonObject
-                        val path = loaded.fields["path"]?.text().orEmpty()
-                        item {
-                            Text(when {
-                                loaded.fields["installed"]?.text() == "false" -> "This game has no install on this computer."
-                                engine.isNullOrBlank() -> "No engine plugin matched this install."
-                                platforms.isNullOrEmpty() -> "$engine does not provide a platform report."
-                                else -> engine
-                            })
-                            if (engine.isNullOrBlank() && path.isNotBlank()) {
-                                TextButton(enabled = !starting, onClick = rescan@{
-                                    if (starting) return@rescan
-                                    starting = true
-                                    failure = null
-                                    scope.launch {
-                                        try {
-                                            val response = connection.call { startOnboard(path) }
-                                            if (response is Answer.Ok) {
-                                                onClose()
-                                                onActivity()
-                                            } else failure = response
-                                        } finally { starting = false }
-                                    }
-                                }) { Text("Rescan game folder") }
-                                if (starting) LoadingStatus("Starting rescan…")
-                                failure?.let { AnswerMessage(it) }
-                            }
-                        }
-                        items(platforms?.entries.orEmpty().toList(), key = { it.key }) { (platform, entry) ->
-                            val status = entry as? JsonObject ?: return@items
-                            val requirements = (status["requires"] as? JsonArray).orEmpty().map { it.text() }.filter { it.isNotBlank() }
-                            Column {
-                                Text(platform, style = MaterialTheme.typography.titleSmall)
-                                Text(when {
-                                    status["supported"]?.text() == "true" && status["native"]?.text() == "true" -> "Runs natively"
-                                    status["supported"]?.text() == "true" -> "Supported"
-                                    requirements.isNotEmpty() -> requirements.joinToString(", ")
-                                    else -> "Unavailable for this install"
-                                })
-                                if (
-                                    status["supported"]?.text() != "true" && status["fixable"]?.text() == "true" &&
-                                    path.isNotBlank()
-                                ) {
-                                    TextButton(onClick = {
-                                        failure = null
-                                        target = platform to path
-                                    }) { Text("Add $platform support…") }
-                                }
-                            }
-                        }
-                    }
-                    else -> item {
-                        AnswerMessage(loaded)
-                        TextButton(onClick = { report = null; retry++ }) { Text("Try again") }
-                    }
+    val loaded = report
+    val fields = (loaded as? Answer.Ok)?.fields
+    val engine = fields?.get("engine")?.text()
+    val platforms = fields?.get("platforms") as? JsonObject
+    val path = fields?.get("path")?.text().orEmpty()
+    val dismiss: () -> Unit = { if (!starting) onClose() }
+    val actions = buildList {
+        add(ActionRow("Close", onSelect = if (starting) null else dismiss))
+        if (loaded != null && loaded !is Answer.Ok) {
+            add(ActionRow("Try again", onSelect = { report = null; retry++ }))
+        }
+        if (engine.isNullOrBlank() && path.isNotBlank()) {
+            add(ActionRow("Rescan game folder", onSelect = if (starting) null else rescan@{
+                if (starting) return@rescan
+                starting = true
+                failure = null
+                scope.launch {
+                    try {
+                        val response = connection.call { startOnboard(path) }
+                        if (response is Answer.Ok) {
+                            onClose()
+                            onActivity()
+                        } else failure = response
+                    } finally { starting = false }
                 }
+            }))
+        }
+        platforms?.entries?.forEach { (platform, entry) ->
+            val status = entry as? JsonObject ?: return@forEach
+            val requirements = (status["requires"] as? JsonArray).orEmpty().map { it.text() }.filter { it.isNotBlank() }
+            val supported = status["supported"]?.text() == "true"
+            val detail = when {
+                supported && status["native"]?.text() == "true" -> "Runs natively"
+                supported -> "Supported"
+                requirements.isNotEmpty() -> requirements.joinToString(", ")
+                else -> "Unavailable for this install"
             }
-        },
-        confirmButton = { TextButton(enabled = !starting, onClick = onClose) { Text("Close") } },
-    )
+            val canPrepare = !supported && status["fixable"]?.text() == "true" && path.isNotBlank()
+            add(ActionRow(
+                title = if (canPrepare) "Add $platform support…" else platform,
+                detail = detail,
+                onSelect = if (canPrepare && !starting) ({
+                    failure = null
+                    target = platform to path
+                }) else null,
+            ))
+        }
+    }
+    val window = LocalShellWindow.current
+    Dialog(onDismissRequest = dismiss) {
+        GamingActionSheet(
+            title = "Engine compatibility",
+            actions = actions,
+            onDismiss = dismiss,
+            modifier = Modifier.width(window.panelWidth(460.dp)),
+            summary = {
+                when (loaded) {
+                    null -> LoadingStatus("Checking engine compatibility…")
+                    is Answer.Ok -> Text(when {
+                        loaded.fields["installed"]?.text() == "false" -> "This game has no install on this computer."
+                        engine.isNullOrBlank() -> "No engine plugin matched this install."
+                        platforms.isNullOrEmpty() -> "$engine does not provide a platform report."
+                        else -> engine
+                    })
+                    else -> AnswerMessage(loaded)
+                }
+                if (starting) LoadingStatus("Starting rescan…")
+                failure?.let { AnswerMessage(it) }
+            },
+        )
+    }
 }
 
 @Composable
