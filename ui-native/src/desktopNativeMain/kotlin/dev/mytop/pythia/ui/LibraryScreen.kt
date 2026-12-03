@@ -154,6 +154,7 @@ import dev.droidtop.shell.gamepad.input.PadModality
 import dev.droidtop.shell.gamepad.requestFocusWhenAttached
 import dev.droidtop.shell.gamepad.pc.CardSize
 import dev.droidtop.shell.gamepad.pc.GamingEmptyLibrary
+import dev.droidtop.shell.gamepad.pc.GamingEmptyLibraryFocus
 import dev.droidtop.shell.gamepad.pc.GamingLibraryLoading
 import dev.droidtop.shell.gamepad.pc.GamingLibraryEmptyState
 import dev.droidtop.shell.gamepad.pc.GamingLibraryControls
@@ -422,7 +423,7 @@ internal fun LibraryScreen(
     val searchFocus = remember { FocusRequester() }
     var searchSubmitted by remember(connection) { mutableStateOf(false) }
     var searchFocusRevision by remember(connection) { mutableIntStateOf(0) }
-    val emptyLibraryActionFocus = remember { FocusRequester() }
+    val emptyLibraryFocus = remember { GamingEmptyLibraryFocus() }
     var startingStoreDiscovery by remember(connection) { mutableStateOf(false) }
     var storeDiscoveryError by remember(connection) { mutableStateOf<Answer?>(null) }
     fun discoverStoreGames() {
@@ -1482,7 +1483,7 @@ internal fun LibraryScreen(
                                                     searchFocusRevision++
                                                 } else {
                                                     returnFocus = null
-                                                    requestFocusWhenAttached(emptyLibraryActionFocus, "Library search empty state")
+                                                    requestFocusWhenAttached(emptyLibraryFocus.target(cards.isNotEmpty() || !startingStoreDiscovery), "Library search empty state")
                                                 }
                                                 searchSubmitted = false
                                                 restoreGroupedFocus = false
@@ -1494,7 +1495,9 @@ internal fun LibraryScreen(
                                                 if (removedFocus != null && (focusedLibraryGame == null || focusedLibraryGame == removedFocus)) {
                                                     if (themedGroupList) searchSubmitted = true
                                                     else {
-                                                        val target = if (games.isEmpty()) emptyLibraryActionFocus else searchFocus
+                                                        val target = if (games.isEmpty()) {
+                                                            emptyLibraryFocus.target(cards.isNotEmpty() || !startingStoreDiscovery)
+                                                        } else searchFocus
                                                         requestFocusWhenAttached(target, "Library after game removal")
                                                     }
                                                     if (focusedLibraryGame == removedFocus) {
@@ -1511,7 +1514,9 @@ internal fun LibraryScreen(
                                                     returnFocus = null
                                                     if (themedGroupList) searchSubmitted = true
                                                     else {
-                                                        val fallback = if (games.isEmpty()) emptyLibraryActionFocus else searchFocus
+                                                        val fallback = if (games.isEmpty()) {
+                                                            emptyLibraryFocus.target(cards.isNotEmpty() || !startingStoreDiscovery)
+                                                        } else searchFocus
                                                         requestFocusWhenAttached(fallback, "Library after game removal")
                                                     }
                                                 } else if (libraryTheme == null && libraryScroll.layoutInfo.visibleItemsInfo.none { it.key == target }) {
@@ -1527,7 +1532,7 @@ internal fun LibraryScreen(
                                                     message = "Your library is empty.",
                                                     actionLabel = storeDiscoveryLabel,
                                                     onAction = ::discoverStoreGames,
-                                                    actionFocus = emptyLibraryActionFocus,
+                                                    focus = emptyLibraryFocus,
                                                     canPlaceInitialFocus = windowFocused && !shellMenuOpen && !gameSearchOpen &&
                                                         !filteringLibrary && !sortingLibrary && !screensaverShowing &&
                                                         launchPresentation == null,
@@ -1553,7 +1558,7 @@ internal fun LibraryScreen(
                                                         gamingNav.detailId == null && gamingNav.groupKey.orEmpty() == shownGroup
                                                     if (list.games.isEmpty()) {
                                                         val actionFocus = if (transition.outgoing) Modifier
-                                                            else Modifier.focusRequester(emptyLibraryActionFocus)
+                                                            else Modifier.focusRequester(emptyLibraryFocus.primary)
                                                         Box(Modifier.fillMaxSize().blockGamingPageInput(transition.outgoing)) {
                                                             GamingLibraryEmptyState(
                                                                 message = "No games match this view",
@@ -1607,7 +1612,7 @@ internal fun LibraryScreen(
                                                 GamingLibraryEmptyState(
                                                     message = "No games match this view",
                                                     actionLabel = "Clear search and filters",
-                                                    actionModifier = Modifier.focusRequester(emptyLibraryActionFocus),
+                                                    actionModifier = Modifier.focusRequester(emptyLibraryFocus.primary),
                                                     onAction = {
                                                         searchFocus.requestFocus()
                                                         clearLibraryFilters()
