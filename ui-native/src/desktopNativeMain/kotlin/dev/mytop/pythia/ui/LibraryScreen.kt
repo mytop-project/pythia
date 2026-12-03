@@ -93,6 +93,7 @@ import dev.droidtop.shell.gamepad.AnchorRect
 import dev.droidtop.shell.gamepad.GamingLibraryJumpMenu
 import dev.droidtop.shell.gamepad.GamingLibraryOptionsBody
 import dev.droidtop.shell.gamepad.gamingLibraryLetterTargets
+import dev.droidtop.shell.gamepad.gamingLibraryQueryActions
 import dev.droidtop.shell.gamepad.GamingGameActionMenu
 import dev.droidtop.shell.gamepad.GamingMenuPanel
 import dev.droidtop.shell.gamepad.gamingMenuMove
@@ -2151,9 +2152,7 @@ private fun PythiaListOptions(
             }
         }
         val actions = buildList {
-            add(ActionRow("Sort by", onSelect = { onDismiss(); onSort() }))
-            add(ActionRow("Filter", onSelect = { onDismiss(); onFilter() }))
-            add(ActionRow("Search", onSelect = { onDismiss(); onSearch() }))
+            addAll(gamingLibraryQueryActions(onDismiss, onSort, onFilter, onSearch))
             addAll(jumpMenu.gameActions(games.size, jump, onDismiss))
             for (option in displayOptions) {
                 add(ActionRow(
