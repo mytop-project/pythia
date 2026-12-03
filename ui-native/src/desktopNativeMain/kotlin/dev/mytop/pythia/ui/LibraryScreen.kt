@@ -2582,8 +2582,8 @@ private fun GamePage(
                 } else if (launch != null && pendingLaunch === launch) {
                     val code = connection.launchExitCode(id, launch.afterEvent, expectedVia)
                     when {
-                        code != null && code != 0 -> finishLaunchCheck("Game exited during startup (code $code).", failed = true)
-                        code == 0 || sawStart -> finishLaunchCheck("Game started and is no longer running.")
+                        code != null && code != 0L -> finishLaunchCheck("Game exited during startup (code $code).", failed = true)
+                        code == 0L || sawStart -> finishLaunchCheck("Game started and is no longer running.")
                     }
                 }
                 if (runningEntries.isEmpty()) {

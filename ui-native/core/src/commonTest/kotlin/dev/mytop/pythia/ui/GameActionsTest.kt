@@ -84,7 +84,7 @@ class GameActionsTest {
             LoggedEvent(12, "gameStarted", "", startedGame = started),
         )
 
-        assertEquals(7, history.launchExitCode("game", afterEvent = 11, expectedVia = "folder"))
+        assertEquals(7L, history.launchExitCode("game", afterEvent = 11, expectedVia = "folder"))
         assertNull(history.launchExitCode("game", afterEvent = 12, expectedVia = "folder"))
         assertNull(history.launchExitCode("game", afterEvent = 11, expectedVia = "runner"))
     }

@@ -93,7 +93,7 @@ internal fun List<LoggedEvent>.sawSteamStop(gameId: String, afterEvent: Long): B
         event.number > afterEvent && event.stoppedGame?.let { it.gameId == gameId && it.via == "steam" && !it.quittable } == true
     }
 
-internal fun List<LoggedEvent>.launchExitCode(gameId: String, afterEvent: Long, expectedVia: String?): Int? {
+internal fun List<LoggedEvent>.launchExitCode(gameId: String, afterEvent: Long, expectedVia: String?): Long? {
     val start = firstOrNull {
         it.number > afterEvent && it.startedGame?.confirmsLaunch(gameId, expectedVia) == true
     } ?: return null
