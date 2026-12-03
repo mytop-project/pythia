@@ -2439,8 +2439,7 @@ private fun GamePage(
     var quitRequest by remember(id) { mutableStateOf<Answer.Ok?>(null) }
     var runningStatusError by remember(id) { mutableStateOf<Answer?>(null) }
     var refreshingControls by remember(id) { mutableStateOf(true) }
-    var launchFailure by remember(id) { mutableStateOf<String?>(null) }
-    var storeHandoffFailed by remember(id) { mutableStateOf(false) }
+    var launchFailure by remember(connection, id) { mutableStateOf<Answer?>(null) }
     var gameActionResult by remember(id) { mutableStateOf<Pair<Answer, String>?>(null) }
     var busy by remember(id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -2730,11 +2729,7 @@ private fun GamePage(
                     else -> "Launch requested."
                 }
                 when (launched) {
-                    is Answer.Error -> {
-                        storeHandoffFailed = launched.code == "store_handoff_failed"
-                        launchFailure = launched.message
-                    }
-                    is Answer.Unavailable -> launchFailure = launched.message
+                    is Answer.Error, is Answer.Unavailable -> launchFailure = launched
                     else -> gameActionResult = launched to feedback
                 }
                 if (feedbackAttempt != null) {
@@ -2762,14 +2757,14 @@ private fun GamePage(
         if (primary.action == GameAction.PLAY && canLaunch()) {
             launchGame(game, shortcutOrigin = playOnOpenOrigin)
         } else {
-            launchFailure = when {
+            launchFailure = Answer.Error(when {
                 runningStatusError != null -> "Could not check whether the game is running."
                 alreadyRunning -> "This game is already running."
                 !primary.reason.isNullOrBlank() -> primary.reason
                 primary.action == GameAction.INSTALL -> "Install this game before playing."
                 primary.action == GameAction.UPDATE -> "Update this game before playing."
                 else -> "This game is not ready to play."
-            }
+            })
         }
     }
     fun toggleFavourite(game: GameFields) {
@@ -3175,15 +3170,19 @@ private fun GamePage(
             }
         }
     }
-    launchFailure?.let { message ->
+    launchFailure?.let { failure ->
+        val message = when (failure) {
+            is Answer.Error -> failure.message
+            is Answer.Unavailable -> failure.message
+            else -> return@let
+        }
         val dismiss = {
             launchFailure = null
-            storeHandoffFailed = false
             pageFocus.restoreTo(PageButton.PRIMARY)
         }
         val actions = buildList {
             val game = (detail as? TypedAnswer.Ok)?.value?.fields
-            if (storeHandoffFailed && game != null && canLaunch()) {
+            if ((failure as? Answer.Error)?.code == "store_handoff_failed" && game != null && canLaunch()) {
                 add("Retry" to {
                     dismiss()
                     launchGame(game)
