@@ -199,6 +199,27 @@ class MoreGamingSlotsTest(TestCase):
         self.assertEqual(next(s for s in settled if s["request"] == pending["request"])["code"], "no-such-game")
 
     # ---- the play count ---------------------------------------------------------------------------------------------
+    def test_an_older_refresh_cannot_replace_newer_activity(self):
+        self.put("g9", "Played Twice", [{"id": "runner", "playcount": 1}])
+        old_records = self.datadir_module.list_known_games()
+        self.put("g9", "Played Twice", [{"id": "runner", "playcount": 2}])
+        new_records = self.datadir_module.list_known_games()
+        published = []
+        self.backend.gamesVersionChanged.connect(published.append)
+
+        def finish_older_read():
+            with mock.patch.object(self.datadir_module, "list_known_games", return_value=new_records):
+                self.backend.refresh_games()
+            return old_records
+
+        with mock.patch.object(self.datadir_module, "list_known_games", side_effect=finish_older_read):
+            self.backend.refresh_games()
+
+        library = self.backend.get_games()
+        card = next(c for c in library["games"] if c["id"] == "g9")
+        self.assertEqual(card["playcount"], 2)
+        self.assertEqual(published, [library["version"]])
+
     def test_runner_exit_publishes_activity_from_the_variant_it_used(self):
         from pythia.database import games as games_db
         from pythia.database import schema

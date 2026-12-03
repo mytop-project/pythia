@@ -224,6 +224,8 @@ class Backend:
         self._games_by_id: dict[str, dict] = {}
         self._cards: list[dict] = []
         self._games_version = ""
+        self._games_refresh_sequence = 0
+        self._games_published_sequence = 0
         self._collections_version = ""
         self._lock = threading.Lock()
         self._preparing_games: set[str] = set()
@@ -511,6 +513,9 @@ class Backend:
 
     # ---- games list -----------------------------------------------------------
     def refresh_games(self):
+        with self._lock:
+            self._games_refresh_sequence += 1
+            sequence = self._games_refresh_sequence
         games = datadir.list_known_games()
         from pythia import favourites
         from pythia.covers import cover_url
@@ -525,12 +530,15 @@ class Backend:
             for gid, entries in sorted(games.items())
         ]
         with self._lock:
+            if sequence < self._games_published_sequence:
+                return
             cards = gaming_api.cards(records, get_system_uuid())
             version = gaming_api.version(cards)
             self._games = records
             self._games_by_id = {record["game_id"]: record for record in records}
             self._cards = cards
             self._games_version = version
+            self._games_published_sequence = sequence
         self.gamesChanged.emit()
         self.gamesVersionChanged.emit(version)
         # A collection another computer changed arrives with the library folder, as its games do.
