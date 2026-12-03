@@ -2174,10 +2174,8 @@ private fun PythiaListOptions(
             actions = actions,
             letters = jumpMenu.letterActions(firstByLetter, jump, onDismiss),
             onDismiss = onDismiss,
-            row = { action, selected, activate, select ->
-                val value = if (jumpMenu.pickingLetter) null else displayOptions.firstOrNull { it.label == action.title }?.value
-                GamingSheetActionRow(action, selected, activate, select, value = value)
-            },
+            displayOptions = displayOptions,
+            selectOnHover = true,
             panel = { onPad, content ->
                 GamingMenuPanel(
                     modifier = Modifier.width(LocalShellWindow.current.panelWidth(520.dp)),
