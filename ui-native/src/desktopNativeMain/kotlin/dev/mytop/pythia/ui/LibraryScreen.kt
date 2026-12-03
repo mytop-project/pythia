@@ -104,6 +104,7 @@ import dev.droidtop.shell.gamepad.GamingSearchField
 import dev.droidtop.shell.gamepad.QuickSection
 import dev.droidtop.shell.gamepad.GamingMediaViewer
 import dev.droidtop.shell.gamepad.gamingMetadataFacts
+import dev.droidtop.library.settings.GamingQuitPrompt
 import dev.droidtop.library.settings.ScreensaverContent
 import dev.droidtop.library.settings.ScreensaverLook
 import dev.droidtop.library.settings.ScreensaverMode
@@ -3126,10 +3127,10 @@ private fun GamePage(
                 gameOptionsOpen = true
             })
             if (runningQuittable == true && runningStatusError == null) {
-                val canQuit = !busy && !refreshingControls && runningGameActions.stopping == null && quitRequest == null
+                val canQuit = !busy && !refreshingControls && runningGameActions.stopping == null
                 add(ActionRow(
-                    "Quit",
-                    if (quitRequest == null) "Ends the game the way it ends itself" else "Quit requested.",
+                    if (quitRequest == null) GamingQuitPrompt.ACTION else GamingQuitPrompt.ACTION_AGAIN,
+                    if (quitRequest == null) GamingQuitPrompt.DESCRIPTION else "Quit requested.",
                     danger = true,
                     onSelect = if (canQuit) ({
                         runningControlsOpen = false
@@ -3137,6 +3138,8 @@ private fun GamePage(
                         confirmQuit = true
                     }) else null,
                 ))
+            } else if (runningStatusError == null && runningQuittable == false) {
+                add(ActionRow("Running", GamingQuitPrompt.EXTERNAL, onSelect = null))
             }
         }
         val title = lastLoadedTitle ?: "Running game"
