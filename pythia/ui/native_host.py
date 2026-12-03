@@ -222,6 +222,7 @@ def run(
 
     def quit_app(_args, _say):
         stop.set()
+        startup_finished.set()
         return 0
 
     def check_frontend(args, say):
