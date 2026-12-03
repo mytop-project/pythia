@@ -1,4 +1,4 @@
-"""Exercise Linux folder launch or --steam-fixture over an isolated Pythia backend channel."""
+"""Exercise library refresh and launch over an isolated Pythia backend channel."""
 
 import io
 import json
@@ -54,6 +54,7 @@ def main() -> None:
             sys.exit("Usage: check_folder_launch.py --steam-fixture [native-ui]")
         check_steam_fixture(sys.argv[2] if len(sys.argv) == 3 else None)
         return
+    library_only = sys.argv[1:] == ["--library-only"]
     record = folder_fixture()
     if sys.argv[1:] == ["--seed-only"]:
         save_entry_and_sync_cache(record)
@@ -73,7 +74,14 @@ def main() -> None:
             assert cached["status"] == "ok" and cached["games"] == [], cached
             refreshed = client.call("reload_games")
             assert refreshed["status"] == "ok" and [card["id"] for card in refreshed["games"]] == [game_id], refreshed
+            assert refreshed["version"] != initial["version"], refreshed
+            stale = client.call("get_games", [initial["version"]])
+            assert stale["status"] == "ok" and stale["unchanged"] is False, stale
+            assert stale["version"] == refreshed["version"] and stale["games"] == refreshed["games"], stale
             check_rename(client, game_id, refreshed["version"])
+            if library_only:
+                print("Pythia verified offline library refresh and versioned reads over IPC.")
+                return
             check_screensaver_preferences(client)
             check_theme_catalog(client)
             check_collection_management(client, game_id)
@@ -98,7 +106,11 @@ def check_rename(client: Client, game_id: str, previous_version: str) -> None:
 
     library = client.call("get_games", [previous_version])
     assert library["status"] == "ok" and library["version"] != previous_version, library
+    assert library["unchanged"] is False, library
     assert [(card["id"], card["title"]) for card in library["games"]] == [(game_id, title)], library
+    current = client.call("get_games", [library["version"]])
+    assert current["status"] == "ok" and current["unchanged"] is True and current["games"] == [], current
+    assert current["version"] == library["version"], current
 
     detail = client.call("get_game_detail", [game_id])
     assert detail["status"] == "ok" and detail["fields"]["title"] == title, detail
