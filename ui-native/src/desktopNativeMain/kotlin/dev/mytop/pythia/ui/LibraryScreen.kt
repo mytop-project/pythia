@@ -2440,6 +2440,7 @@ private fun GamePage(
     var runningStatusError by remember(id) { mutableStateOf<Answer?>(null) }
     var refreshingControls by remember(id) { mutableStateOf(true) }
     var launchFailure by remember(id) { mutableStateOf<String?>(null) }
+    var storeHandoffFailed by remember(id) { mutableStateOf(false) }
     var gameActionResult by remember(id) { mutableStateOf<Pair<Answer, String>?>(null) }
     var busy by remember(id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -2729,7 +2730,10 @@ private fun GamePage(
                     else -> "Launch requested."
                 }
                 when (launched) {
-                    is Answer.Error -> launchFailure = launched.message
+                    is Answer.Error -> {
+                        storeHandoffFailed = launched.code == "store_handoff_failed"
+                        launchFailure = launched.message
+                    }
                     is Answer.Unavailable -> launchFailure = launched.message
                     else -> gameActionResult = launched to feedback
                 }
@@ -3174,9 +3178,17 @@ private fun GamePage(
     launchFailure?.let { message ->
         val dismiss = {
             launchFailure = null
+            storeHandoffFailed = false
             pageFocus.restoreTo(PageButton.PRIMARY)
         }
         val actions = buildList {
+            val game = (detail as? TypedAnswer.Ok)?.value?.fields
+            if (storeHandoffFailed && game != null && canLaunch()) {
+                add("Retry" to {
+                    dismiss()
+                    launchGame(game)
+                })
+            }
             if (!busy && !refreshingControls && (primary.retryable || runningStatusError != null)) {
                 add("Retry game controls" to {
                     dismiss()

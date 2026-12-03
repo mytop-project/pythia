@@ -360,6 +360,7 @@ def check_steam_fixture(native_ui: str | None = None) -> None:
                 assert ready["primary"]["appid"] == "620" and ready["primary"]["enabled"], ready
                 refused = client.call("play_game", [game_id])
                 assert refused["status"] == "error" and "Steam did not open" in refused["message"], refused
+                assert refused["code"] == "store_handoff_failed", refused
                 assert client.call("get_running_games")["games"] == []
 
                 # A failed desktop handoff must release the per-game request guard.

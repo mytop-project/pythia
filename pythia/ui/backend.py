@@ -2265,6 +2265,7 @@ class Backend:
                 )
                 return {
                     "status": "error",
+                    "code": "store_handoff_failed",
                     "message": f"{store} did not open. Check that it is installed and set to open its game links.",
                 }
         if result.get("status") == "ok":
