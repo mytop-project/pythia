@@ -240,6 +240,10 @@ class GetGamingThemeCatalogResult(TypedDict):
     themes: list[GamingThemeCatalogEntry]
 
 
+class InstallGamingThemeResult(TypedDict):
+    path: str
+
+
 class GetGameSystemsResult(TypedDict):
     version: str
     systems: list[SystemRow]

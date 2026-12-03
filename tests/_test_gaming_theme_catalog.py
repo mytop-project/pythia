@@ -1,5 +1,7 @@
 import io
 import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest import TestCase, mock
 
 from pythia import gaming_theme_catalog
@@ -38,3 +40,35 @@ class ThemeCatalogTest(TestCase):
             answer = self.backend.get_gaming_theme_catalog()
         self.assertEqual(answer["status"], "error")
         self.assertIn("try again", answer["message"])
+
+
+    def test_install_publishes_a_complete_theme_and_reuses_its_path(self):
+        entry = {"id": "example", "url": "https://example.org/theme.git"}
+
+        def clone(command, **kwargs):
+            directory = Path(command[-1])
+            directory.mkdir()
+            (directory / "theme.xml").write_text("<theme/>", encoding="utf-8")
+
+        with (
+            TemporaryDirectory() as directory,
+            mock.patch.object(gaming_theme_catalog, "read", return_value=[entry]),
+            mock.patch.object(gaming_theme_catalog.subprocess, "run", side_effect=clone) as run,
+        ):
+            target = Path(directory)
+            theme = gaming_theme_catalog.install("example", target)
+            self.assertEqual(theme.read_text(encoding="utf-8"), "<theme/>")
+            self.assertEqual(gaming_theme_catalog.install("example", target), theme)
+            self.assertEqual(list(target.iterdir()), [theme.parent])
+            run.assert_called_once()
+
+    def test_invalid_download_leaves_no_installed_theme(self):
+        entry = {"id": "example", "url": "https://example.org/theme.git"}
+        with (
+            TemporaryDirectory() as directory,
+            mock.patch.object(gaming_theme_catalog, "read", return_value=[entry]),
+            mock.patch.object(gaming_theme_catalog.subprocess, "run"),
+        ):
+            with self.assertRaisesRegex(ValueError, "does not contain"):
+                gaming_theme_catalog.install("example", Path(directory))
+            self.assertEqual(list(Path(directory).iterdir()), [])

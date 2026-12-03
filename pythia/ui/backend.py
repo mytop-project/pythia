@@ -2621,6 +2621,25 @@ class Backend:
 
     @method("string", returns="answer")
     @_guarded
+    @_off_the_main_thread
+    @ipc_results.returns(ipc_results.InstallGamingThemeResult)
+    def install_gaming_theme(self, theme_id: str):
+        """Install a community theme by catalog ID and return its local theme.xml."""
+        import subprocess
+
+        from pythia import gaming_theme_catalog, settings
+
+        try:
+            theme = gaming_theme_catalog.install(theme_id, Path(settings.DATA_DIR) / "gaming-themes")
+        except ValueError as ex:
+            return {"status": "error", "message": str(ex)}
+        except (OSError, subprocess.SubprocessError) as ex:
+            logger.warning("Could not install the community theme: %s", ex)
+            return {"status": "error", "message": "Could not download the theme. Check your connection and try again."}
+        return {"status": "ok", "path": str(theme)}
+
+    @method("string", returns="answer")
+    @_guarded
     def set_gaming_theme_file(self, path: str):
         from pythia import settings
 

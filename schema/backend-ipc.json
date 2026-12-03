@@ -670,6 +670,13 @@
         }
       }
     },
+    "InstallGamingThemeResult": {
+      "fields": {
+        "path": {
+          "type": "string"
+        }
+      }
+    },
     "LocalGameFolder": {
       "fields": {
         "base_version": {
@@ -1596,6 +1603,18 @@
       ],
       "returns": "answer",
       "async": true
+    },
+    {
+      "name": "install_gaming_theme",
+      "params": [
+        {
+          "name": "theme_id",
+          "type": "string"
+        }
+      ],
+      "returns": "answer",
+      "async": true,
+      "result": "InstallGamingThemeResult"
     },
     {
       "name": "link_variant_to_version",

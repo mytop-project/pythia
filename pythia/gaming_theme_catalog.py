@@ -1,6 +1,11 @@
 """Read the desktop entries from ES-DE's community theme index."""
 
+import hashlib
 import json
+import os
+import subprocess
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from urllib.parse import quote, urlsplit
 from urllib.request import urlopen
 
@@ -60,3 +65,34 @@ def read() -> list[GamingThemeCatalogEntry]:
             "preview_url": _preview_url(item.get("screenshots")),
         })
     return list(entries.values())
+
+
+def install(theme_id: str, destination: Path) -> Path:
+    """Install a catalog entry in a private directory, publishing it only when complete."""
+    entry = next((entry for entry in read() if entry["id"] == theme_id), None)
+    if entry is None:
+        raise ValueError("This theme is no longer in the catalog.")
+    name = hashlib.sha256(theme_id.encode()).hexdigest()
+    target = destination / name
+    if target.exists() or target.is_symlink():
+        theme = target / "theme.xml"
+        if not target.is_symlink() and theme.is_file() and not theme.is_symlink():
+            return theme
+        raise ValueError("The theme destination already exists.")
+    destination.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix=".install-", dir=destination) as staging:
+        checkout = Path(staging) / "theme"
+        environment = dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+        try:
+            subprocess.run(
+                ["git", "-c", "protocol.allow=never", "-c", "protocol.https.allow=always",
+                 "-c", f"core.hooksPath={os.devnull}", "clone", "--depth=1", "--", entry["url"], str(checkout)],
+                env=environment, check=True, timeout=120, stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+        except FileNotFoundError as ex:
+            raise ValueError("Git is required to download community themes.") from ex
+        if not (checkout / "theme.xml").is_file() or any(path.is_symlink() for path in checkout.rglob("*")):
+            raise ValueError("The download does not contain a supported ES-DE theme.")
+        checkout.rename(target)
+    return target / "theme.xml"
