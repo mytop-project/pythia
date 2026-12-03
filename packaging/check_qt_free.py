@@ -14,10 +14,7 @@ from pathlib import Path
 
 def require_packaged_themes(executable: Path, environment: dict[str, str]) -> None:
     """Probe the packaged files directly so a checkout or user override cannot satisfy this check."""
-    for variable, directory in (
-        ("PYTHIA_BUNDLED_GAMING_THEME", "decaffe-es-de"),
-        ("PYTHIA_BUNDLED_PORTRAIT_THEME", "slate-es-de"),
-    ):
+    for directory in ("decaffe-es-de", "slate-es-de"):
         theme = executable.parent / "themes" / directory / "theme.xml"
         assert theme.is_file(), f"Missing packaged Gaming Mode theme: {theme}"
         subprocess.run(
@@ -27,11 +24,9 @@ def require_packaged_themes(executable: Path, environment: dict[str, str]) -> No
             check=True,
             timeout=30,
         )
-        environment[variable] = str(theme)
-    environment.pop("PYTHIA_GAMING_THEME", None)
 
 
-def require_packaged_ui_sounds(executable: Path, environment: dict[str, str]) -> None:
+def require_packaged_ui_sounds(executable: Path) -> None:
     """Validate the installed cues without letting a source checkout supply them."""
     directory = executable.parent / "ui-sounds"
     roles = (
@@ -44,7 +39,6 @@ def require_packaged_ui_sounds(executable: Path, environment: dict[str, str]) ->
         assert cue.is_file(), f"Missing packaged Gaming Mode sound: {cue}"
         with wave.open(str(cue), "rb") as recording:
             assert recording.getsampwidth() == 2 and recording.getnframes() > 0, f"Invalid PCM cue: {cue}"
-    environment["PYTHIA_BUNDLED_UI_SOUNDS"] = str(directory.resolve())
 
 
 def check_window(executable: Path) -> None:
@@ -55,8 +49,16 @@ def check_window(executable: Path) -> None:
     environment = _frontend_environment(executable)
     check_themes = os.environ.get("PYTHIA_REQUIRE_PACKAGED_THEMES") == "1"
     if check_themes:
+        # Exercise the native executable's own lookup in the installed layout.
+        for override in (
+            "PYTHIA_GAMING_THEME",
+            "PYTHIA_BUNDLED_GAMING_THEME",
+            "PYTHIA_BUNDLED_PORTRAIT_THEME",
+            "PYTHIA_BUNDLED_UI_SOUNDS",
+        ):
+            environment.pop(override, None)
         require_packaged_themes(executable, environment)
-        require_packaged_ui_sounds(executable, environment)
+        require_packaged_ui_sounds(executable)
 
     backend = Backend()
     server = host.start(backend)
