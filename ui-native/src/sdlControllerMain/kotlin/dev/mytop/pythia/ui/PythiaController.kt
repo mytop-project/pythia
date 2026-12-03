@@ -168,10 +168,14 @@ private class OpenPad(val handle: CPointer<SDL_Gamepad>) {
     val held = mutableSetOf<Int>()
     val triggers = mutableSetOf<Int>()
     val directions = mutableMapOf<Int, UInt>()
-    val triggerless = triggerBindings.keys.none { SDL_GamepadHasAxis(handle, it) }
-    val menuHolds = if (triggerless) {
-        mapOf(SDL_GAMEPAD_BUTTON_START to MenuButtonHold(), SDL_GAMEPAD_BUTTON_BACK to MenuButtonHold())
-    } else emptyMap()
+    val menuHolds = buildMap {
+        if (!SDL_GamepadHasAxis(handle, SDL_GAMEPAD_AXIS_LEFT_TRIGGER)) {
+            put(SDL_GAMEPAD_BUTTON_START, MenuButtonHold())
+        }
+        if (!SDL_GamepadHasAxis(handle, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER)) {
+            put(SDL_GAMEPAD_BUTTON_BACK, MenuButtonHold())
+        }
+    }
 }
 
 @OptIn(ExperimentalForeignApi::class)
@@ -193,9 +197,9 @@ private fun OpenPad.faceLabels(): Map<GamepadAction, String> {
         GamepadAction.X to label(SDL_GAMEPAD_BUTTON_WEST, "X"),
         GamepadAction.Y to label(SDL_GAMEPAD_BUTTON_NORTH, "Y"),
         GamepadAction.SELECT to "Select",
-    ) + if (triggerless) {
-        mapOf(GamepadAction.L2 to "Hold Start", GamepadAction.R2 to "Hold Select")
-    } else emptyMap()
+        GamepadAction.L2 to if (SDL_GAMEPAD_BUTTON_START in menuHolds) "Hold Start" else "L2",
+        GamepadAction.R2 to if (SDL_GAMEPAD_BUTTON_BACK in menuHolds) "Hold Select" else "R2",
+    )
 }
 
 private data class DirectionBinding(val button: Int, val scancode: UInt, val axis: Int, val sign: Int)
