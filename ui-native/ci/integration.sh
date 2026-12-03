@@ -233,7 +233,13 @@ if [ "$WINDOW" = "--window" ]; then
         drive_keyboard F4
         if wait_for_ui "^ui: focused Home search$"; then
           drive_keyboard --keep-focus l a u
-          wait_for_ui "^ui: Home search found game id=launch-fixture$"
+          if wait_for_ui "^ui: Home search found game id=launch-fixture$"; then
+            drive_keyboard --keep-focus Down
+            if wait_for_ui "^ui: Home search selected game id=launch-fixture$"; then
+              drive_keyboard --keep-focus Up
+              wait_for_ui "^ui: Home search returned cursor to field$"
+            fi
+          fi
           drive_keyboard --keep-focus Escape
         fi
         drive_keyboard Return
@@ -321,6 +327,7 @@ if [ "$WINDOW" = "--window" ]; then
   grep -q '^ui: loaded bundled Gaming Mode theme$' "$OUT/ui.log"
   grep -q '^ui: focused Home search$' "$OUT/ui.log"
   grep -q '^ui: Home search found game id=launch-fixture$' "$OUT/ui.log"
+  grep -q '^ui: Home search returned cursor to field$' "$OUT/ui.log"
   grep -q '^ui: reached Quick Menu Downloads$' "$OUT/ui.log"
   grep -q '^ui: reached Library list options$' "$OUT/ui.log"
   grep -q '^ui: reached Library filters$' "$OUT/ui.log"

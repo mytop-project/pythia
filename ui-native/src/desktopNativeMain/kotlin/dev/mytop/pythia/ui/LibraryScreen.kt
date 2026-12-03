@@ -1994,6 +1994,19 @@ internal fun LibraryScreen(
                 }
             }
             if (searchingFromHome && keyboardSmoke != null) {
+                var selectedFixture by remember { mutableStateOf(false) }
+                LaunchedEffect(selectedResultId) {
+                    when {
+                        selectedResultId == "launch-fixture" -> {
+                            selectedFixture = true
+                            uiLog("ui: Home search selected game id=launch-fixture")
+                        }
+                        selectedFixture && selectedResultId == null -> {
+                            uiLog("ui: Home search returned cursor to field")
+                            keyboardSmoke.report(GamingSmokeStep.HOME_SEARCH_CURSOR_RETURN)
+                        }
+                    }
+                }
                 LaunchedEffect(matches) {
                     if (matches.any { it.id == "launch-fixture" }) {
                         uiLog("ui: Home search found game id=launch-fixture")
