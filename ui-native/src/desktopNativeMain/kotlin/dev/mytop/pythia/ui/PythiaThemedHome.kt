@@ -35,6 +35,7 @@ internal fun PythiaThemedHome(
     rootLayers: List<ThemeBackdropLayer>,
     rootSelectors: Map<String, EsDeGameSelectorSpec>,
     menuOpen: Boolean,
+    canPlaceInitialFocus: Boolean,
     systems: List<String>,
     systemNames: Map<String, String>,
     themeSource: PythiaThemeSource?,
@@ -143,6 +144,7 @@ internal fun PythiaThemedHome(
             )
         },
         drawWindow = drawWindow,
+        canPlaceInitialFocus = canPlaceInitialFocus,
         onInitialFocus = { onInitialSystemFocus(systemsWithAllGames[it]) },
     )
 }

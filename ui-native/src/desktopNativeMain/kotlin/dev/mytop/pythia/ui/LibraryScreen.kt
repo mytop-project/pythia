@@ -1125,6 +1125,8 @@ internal fun LibraryScreen(
                                                 rootLayers = themeLayers,
                                                 rootSelectors = themeViews["system"]?.gameSelectorSpecs().orEmpty(),
                                                 menuOpen = shellMenuOpen,
+                                                canPlaceInitialFocus = windowFocused && !shellMenuOpen && !gameSearchOpen &&
+                                                    !screensaverShowing && menuReturn == null && screensaverReturn == null,
                                                 systems = homeSystems,
                                                 systemNames = systemNames,
                                                 themeSource = themeSource,
