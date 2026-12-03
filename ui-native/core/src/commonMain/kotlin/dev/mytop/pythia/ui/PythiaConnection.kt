@@ -111,6 +111,12 @@ class PythiaConnection(
 
     suspend fun runningGames() = read { getRunningGames() }
 
+    suspend fun gamingThemeCatalog() = read { getGamingThemeCatalog() }
+
+    suspend fun gamingThemePreview(id: String) = read { getGamingThemePreview(id) }
+
+    suspend fun installCatalogTheme(id: String) = read { installGamingTheme(id, timeoutMs = 150_000) }
+
     private suspend fun <T> read(action: suspend PythiaBackend.() -> TypedAnswer<T>): TypedAnswer<T> {
         val current = backend ?: return TypedAnswer.Other(Answer.Unavailable("Pythia is not connected."))
         val answer = current.action()

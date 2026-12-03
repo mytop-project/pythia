@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import dev.droidtop.lib.ui.contract.Answer
+import dev.droidtop.shell.gamepad.ShellChip
 import dev.droidtop.shell.gamepad.theme.GamingThemeSelection
 import dev.droidtop.shell.gamepad.theme.GamingThemeOperations
 import kotlinx.coroutines.launch
@@ -21,6 +22,7 @@ internal fun PythiaThemeChooser(
     selectTheme: suspend (String?) -> Answer,
 ) {
     val scope = rememberCoroutineScope()
+    var browsing by remember { mutableStateOf(false) }
     val selection = remember { GamingThemeOperations<Unit>() }
     val busy = selection.isRunning(Unit)
     var error by remember { mutableStateOf<Answer?>(null) }
@@ -49,7 +51,11 @@ internal fun PythiaThemeChooser(
         },
         onUseDefault = { changeTheme { selectTheme(null) } },
     ) {
+        ShellChip("Browse themes…", enabled = !busy, onClick = { browsing = true })
         if (busy) LoadingStatus("Choosing a theme…")
         error?.let { AnswerMessage(it) }
+    }
+    if (browsing) {
+        PythiaThemeBrowser(connection, selectTheme, onClose = { browsing = false })
     }
 }
