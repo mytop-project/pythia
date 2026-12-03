@@ -42,18 +42,18 @@ import dev.droidtop.shell.gamepad.pc.GamingHomeStripCursor
 import dev.droidtop.shell.gamepad.pc.GamingHomeStripCard
 import dev.droidtop.shell.gamepad.pc.GamingHomeStripTab
 import dev.droidtop.shell.gamepad.pc.HomeTabKind
-import dev.droidtop.shell.gamepad.pc.HOME_NEWS_MORE_ID
 import dev.droidtop.shell.gamepad.pc.HOME_NEWS_CAP
 import dev.droidtop.shell.gamepad.pc.capHomeNews
 import dev.droidtop.shell.gamepad.pc.orderHomeNews
 import dev.droidtop.shell.gamepad.pc.recentHomeAdditions
-import dev.droidtop.lib.ui.format.ValueFormat
 import dev.droidtop.shell.gamepad.pc.homeActivityTabs
 import dev.droidtop.shell.gamepad.keepInView
 import dev.droidtop.shell.gamepad.pc.recentGamesShelf
 import dev.droidtop.shell.gamepad.pc.mostPlayedHomeShelf
 import dev.droidtop.shell.gamepad.ShellChip
 import dev.droidtop.shell.gamepad.pc.GamingShelves
+import dev.droidtop.shell.gamepad.pc.gamingHomeAdditionCard
+import dev.droidtop.shell.gamepad.pc.gamingHomeMoreCard
 import dev.droidtop.shell.gamepad.pc.homeMovesToStrip
 import dev.droidtop.shell.gamepad.pc.homeShelfFromStrip
 import dev.droidtop.shell.gamepad.pc.rankMostPlayed
@@ -463,9 +463,8 @@ private fun homeFeed(cards: List<Card>, systemNames: Map<String, String>): Pythi
     ).map { group ->
         val single = group.entries.singleOrNull()
         val place = group.place?.let { systemNames.systemDisplayName(it) } ?: "PC Games"
-        val title = single?.title ?: "${group.entries.size} games added to $place"
-        val card = GamingHomeStripCard(
-            "added:${group.place.orEmpty()}:${group.day}", title, "Added ${ValueFormat.daysAgo(now, group.newestAt)}",
+        val card = gamingHomeAdditionCard(
+            group.place.orEmpty(), place, group.entries.size, group.newestAt, now, single?.title,
         )
         group.newestAt to PythiaHomeNews(card, gameId = single?.id, systemId = group.place)
     }
@@ -473,7 +472,7 @@ private fun homeFeed(cards: List<Card>, systemNames: Map<String, String>): Pythi
     val news = capHomeNews(ordered) { hidden ->
         val onlyUpdates = ordered.drop(HOME_NEWS_CAP - 1).all { it.card.id.startsWith("update:") }
         PythiaHomeNews(
-            GamingHomeStripCard(HOME_NEWS_MORE_ID, "+$hidden more", "What's new"),
+            gamingHomeMoreCard(hidden),
             showUpdates = onlyUpdates,
         )
     }
