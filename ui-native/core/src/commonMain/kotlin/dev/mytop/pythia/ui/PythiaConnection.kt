@@ -92,6 +92,9 @@ class PythiaConnection(
     fun launchExitCode(gameId: String, afterEvent: Long, expectedVia: String?): Int? =
         events.value.launchExitCode(gameId, afterEvent, expectedVia)
 
+    fun sawSteamStop(gameId: String, afterEvent: Long): Boolean =
+        events.value.sawSteamStop(gameId, afterEvent)
+
     private val _libraryRevision = MutableStateFlow(0L)
     val libraryRevision: StateFlow<Long> get() = _libraryRevision
     private val _viewRevisions = MutableStateFlow<Map<String, Long>>(emptyMap())

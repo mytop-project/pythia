@@ -61,6 +61,7 @@ internal fun probeLaunch(gameId: String, steam: Boolean, waitForSteamExit: Boole
                     ?: error("Pythia did not report a usable Steam app ID for $gameId.")
             } else null
             check(!gameRunning()) { "Game $gameId was already running before the probe." }
+            val afterEvent = connection.events.value.firstOrNull()?.number ?: 0L
             val answer = PythiaGameLauncher(connection).launch(gameId)
             check(answer is Answer.Ok) { "Pythia refused the launch: $answer" }
             check((answer.fields["install"] as? JsonPrimitive)?.booleanOrNull != true) {
@@ -70,11 +71,19 @@ internal fun probeLaunch(gameId: String, steam: Boolean, waitForSteamExit: Boole
                 check(answer.fields["via"]?.text() == "steam" &&
                     answer.fields["url"]?.text() == "steam://rungameid/$appId"
                 ) { "The launch did not report a Steam play handoff for app $appId." }
-                withTimeout(60_000) { while (!gameRunning(expectedLauncher)) delay(500) }
+                withTimeout(60_000) {
+                    while (!connection.sawGameStart(gameId, afterEvent, expectedLauncher) || !gameRunning(expectedLauncher)) {
+                        delay(500)
+                    }
+                }
                 verifyPlayState(expectedRunning = true)
                 if (waitForSteamExit) {
                     println("probe-launch: Steam app $appId for game $gameId is running. Exit the game to finish the check.")
-                    withTimeout(300_000) { while (gameRunning()) delay(500) }
+                    withTimeout(300_000) {
+                        while (!connection.sawSteamStop(gameId, afterEvent) || gameRunning()) {
+                            delay(500)
+                        }
+                    }
                     verifyPlayState(expectedRunning = false)
                 }
                 return@withTimeout appId

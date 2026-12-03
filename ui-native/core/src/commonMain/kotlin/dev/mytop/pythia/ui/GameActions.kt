@@ -88,6 +88,11 @@ fun GetRunningGamesResult.confirmsLaunch(gameId: String, expectedVia: String?): 
 internal fun List<LoggedEvent>.sawGameStart(gameId: String, afterEvent: Long, expectedVia: String?): Boolean =
     any { it.number > afterEvent && it.startedGame?.confirmsLaunch(gameId, expectedVia) == true }
 
+internal fun List<LoggedEvent>.sawSteamStop(gameId: String, afterEvent: Long): Boolean =
+    any { event ->
+        event.number > afterEvent && event.stoppedGame?.let { it.gameId == gameId && it.via == "steam" && !it.quittable } == true
+    }
+
 internal fun List<LoggedEvent>.launchExitCode(gameId: String, afterEvent: Long, expectedVia: String?): Int? {
     val start = firstOrNull {
         it.number > afterEvent && it.startedGame?.confirmsLaunch(gameId, expectedVia) == true

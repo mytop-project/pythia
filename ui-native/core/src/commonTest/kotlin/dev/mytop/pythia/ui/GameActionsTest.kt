@@ -89,6 +89,19 @@ class GameActionsTest {
         assertNull(history.launchExitCode("game", afterEvent = 11, expectedVia = "runner"))
     }
 
+    @Test fun steamStopEvidenceMustBeFreshAndFromSteam() {
+        val args = BackendJson.parseToJsonElement(
+            """[{"game_id":"game","via":"steam","started_at":null,"pid":null,"quittable":false,"exit_code":null}]""",
+        ).jsonArray
+        val stopped = assertNotNull(args.typedEvent(GameStopped.serializer()))
+        val history = listOf(LoggedEvent(12, "gameStopped", "", stoppedGame = stopped))
+
+        assertTrue(history.sawSteamStop("game", afterEvent = 11))
+        assertFalse(history.sawSteamStop("game", afterEvent = 12))
+        assertFalse(history.sawSteamStop("other", afterEvent = 11))
+        assertFalse(listOf(history.single().copy(stoppedGame = stopped.copy(via = "process"))).sawSteamStop("game", 11))
+    }
+
     @Test fun installUsesTheBackendsActionAndUnknownActionsNeverRun() {
         assertEquals(PrimaryAction(GameAction.INSTALL, true, null), primaryAction(answer("""{"primary":{"action":"install","enabled":true}}""")))
         assertFalse(primaryAction(answer("""{"primary":{"action":"erase","enabled":true}}""")).enabled)
