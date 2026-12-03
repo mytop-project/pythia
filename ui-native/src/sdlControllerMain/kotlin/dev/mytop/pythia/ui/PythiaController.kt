@@ -90,7 +90,20 @@ internal actual fun PythiaController(onLabelsChanged: (Map<GamepadAction, String
                     val acceptsInput = sameWindow && pad.sampled
                     if (sampleDirections(pad, window, acceptsInput)) activePad = pad
                     for ((button, scancode) in bindings) {
-                        if (SDL_GetGamepadButton(pad.handle, button)) {
+                        val down = SDL_GetGamepadButton(pad.handle, button)
+                        val hold = pad.menuHolds[button]
+                        if (hold != null) {
+                            val edge = hold.sample(down, acceptsInput, now)
+                            if (edge != null) {
+                                activePad = pad
+                                val key = if (edge == MenuButtonHold.Edge.HOLD) {
+                                    if (button == SDL_GAMEPAD_BUTTON_START) SDL_SCANCODE_F5 else SDL_SCANCODE_F2
+                                } else scancode
+                                pushControllerKey(window, key)
+                            }
+                            continue
+                        }
+                        if (down) {
                             if (pad.held.add(button) && acceptsInput) {
                                 activePad = pad
                                 pushControllerKey(window, scancode)
@@ -155,6 +168,10 @@ private class OpenPad(val handle: CPointer<SDL_Gamepad>) {
     val held = mutableSetOf<Int>()
     val triggers = mutableSetOf<Int>()
     val directions = mutableMapOf<Int, UInt>()
+    val triggerless = triggerBindings.keys.none { SDL_GamepadHasAxis(handle, it) }
+    val menuHolds = if (triggerless) {
+        mapOf(SDL_GAMEPAD_BUTTON_START to MenuButtonHold(), SDL_GAMEPAD_BUTTON_BACK to MenuButtonHold())
+    } else emptyMap()
 }
 
 @OptIn(ExperimentalForeignApi::class)
@@ -176,7 +193,9 @@ private fun OpenPad.faceLabels(): Map<GamepadAction, String> {
         GamepadAction.X to label(SDL_GAMEPAD_BUTTON_WEST, "X"),
         GamepadAction.Y to label(SDL_GAMEPAD_BUTTON_NORTH, "Y"),
         GamepadAction.SELECT to "Select",
-    )
+    ) + if (triggerless) {
+        mapOf(GamepadAction.L2 to "Hold Start", GamepadAction.R2 to "Hold Select")
+    } else emptyMap()
 }
 
 private data class DirectionBinding(val button: Int, val scancode: UInt, val axis: Int, val sign: Int)
