@@ -294,12 +294,15 @@ if [ "$WINDOW" = "--window" ]; then
                             if wait_for_ui "^ui: Quick Menu stopped game id=launch-fixture$"; then
                               drive_keyboard Page_Down Page_Down
                               if wait_for_ui "^ui: Quick Menu returned to Downloads after stopping id=launch-fixture$"; then
-                                drive_keyboard Page_Up Down
-                                if wait_for_ui "^ui: Quick Menu focused System tile=Settings$"; then
-                                  drive_keyboard Right
-                                  if wait_for_ui "^ui: Quick Menu focused System tile=Activity$"; then
-                                    drive_keyboard Return
-                                    wait_for_ui "^ui: rendered Activity$"
+                                drive_keyboard Down Down
+                                if wait_for_ui "^ui: Quick Downloads focused \(View activity\|Manage downloads\)$"; then
+                                  drive_keyboard Page_Up Down
+                                  if wait_for_ui "^ui: Quick Menu focused System tile=Settings$"; then
+                                    drive_keyboard Right
+                                    if wait_for_ui "^ui: Quick Menu focused System tile=Activity$"; then
+                                      drive_keyboard Return
+                                      wait_for_ui "^ui: rendered Activity$"
+                                    fi
                                   fi
                                 fi
                               fi
@@ -329,6 +332,7 @@ if [ "$WINDOW" = "--window" ]; then
   grep -q '^ui: Home search found game id=launch-fixture$' "$OUT/ui.log"
   grep -q '^ui: Home search returned cursor to field$' "$OUT/ui.log"
   grep -q '^ui: reached Quick Menu Downloads$' "$OUT/ui.log"
+  grep -Eq '^ui: Quick Downloads focused (View activity|Manage downloads)$' "$OUT/ui.log"
   grep -q '^ui: reached Library list options$' "$OUT/ui.log"
   grep -q '^ui: reached Library filters$' "$OUT/ui.log"
   grep -q '^ui: restored Library filter focus$' "$OUT/ui.log"

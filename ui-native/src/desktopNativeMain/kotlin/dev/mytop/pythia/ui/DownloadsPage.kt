@@ -293,6 +293,7 @@ internal fun PythiaQuickDownloadsPane(
     onOpenJob: (String) -> Unit,
     onManage: () -> Unit,
     onDismiss: () -> Unit,
+    keyboardSmoke: GamingSmoke? = null,
 ) {
     val running = jobs.pythiaActiveJobs()
     val actions = buildList {
@@ -326,6 +327,12 @@ internal fun PythiaQuickDownloadsPane(
             }
         },
         action = { row, selected, activate, select ->
+            if (keyboardSmoke != null && selected && (row.title == "View activity" || row.title == "Manage downloads")) {
+                LaunchedEffect(row.title) {
+                    uiLog("ui: Quick Downloads focused ${row.title}")
+                    keyboardSmoke.report(GamingSmokeStep.QUICK_DOWNLOADS_FOCUS)
+                }
+            }
             val progress = row.progress?.takeIf { it >= 0f }
             GamingSheetActionRow(
                 row, selected, activate, select,

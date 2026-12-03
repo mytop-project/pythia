@@ -1846,6 +1846,7 @@ internal fun LibraryScreen(
                     QuickSection.DOWNLOADS -> PythiaQuickDownloadsPane(
                         jobs = jobs,
                         onDismiss = close,
+                        keyboardSmoke = keyboardSmoke,
                         onActivity = { openActivity(); close() },
                         onOpenJob = { job -> openActivity(job); close() },
                         onViewUpdates = {
