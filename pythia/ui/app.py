@@ -116,12 +116,20 @@ def run(argv: list[str] | None = None) -> int:
     if saved_level is not None:
         logger.setLevel(saved_level)
 
-    logger.info("Starting Pythia %s", settings.VERSION)
+    if executable is not None:
+        from pythia.ui import native_host
+
+        return native_host.run(
+            executable,
+            prepare=_prepare_backend,
+            error_console=error_console,
+            background=background,
+            native_only=native_only,
+            preview_path=preview_path,
+        )
+
     try:
-        init_pythia()
-        migrate()
-        rebuild_cache()
-        run_all_checks(async_ops=True)
+        _prepare_backend()
     except Exception:
         logger.exception("Could not initialize Pythia")
         report_startup_error(
@@ -129,6 +137,18 @@ def run(argv: list[str] | None = None) -> int:
             background=background,
         )
         return 1
+
+    from pythia.ui import mode
+
+    return mode.launch(error_console=error_console, tray_only=background, web_only=ui_hint == "web")
+
+
+def _prepare_backend() -> None:
+    logger.info("Starting Pythia %s", settings.VERSION)
+    init_pythia()
+    migrate()
+    rebuild_cache()
+    run_all_checks(async_ops=True)
     # While Pythia runs it is this computer's droidtop agent (pythia.droidtop):
     # it serves paired handhelds unless droidtop-agent already does.
     from pythia.droidtop import service
@@ -138,22 +158,6 @@ def run(argv: list[str] | None = None) -> int:
     from pythia.droidtop import kdeconnect  # noqa: PLC0415
 
     kdeconnect.start_in_background()
-
-    if executable is not None:
-        from pythia.ui import native_host
-
-        return native_host.run(
-            executable,
-            error_console=error_console,
-            background=background,
-            native_only=native_only,
-            preview_path=preview_path,
-        )
-
-    from pythia.ui import mode
-
-    return mode.launch(error_console=error_console, tray_only=background, web_only=ui_hint == "web")
-
 
 def main() -> None:
     sys.exit(run())

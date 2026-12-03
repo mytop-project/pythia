@@ -6,6 +6,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Callable
 from contextlib import suppress
 from pathlib import Path
 
@@ -119,6 +120,7 @@ def _run_picker(commands: list[list[str]], environment: dict[str, str]) -> str:
 def run(
     executable: Path,
     *,
+    prepare: Callable[[], None],
     error_console: bool = False,
     background: bool = False,
     native_only: bool = False,
@@ -275,6 +277,9 @@ def run(
         if stop.is_set():
             return 0
         try:
+            prepare()
+            if stop.is_set():
+                return 0
             backend = Backend(error_console=error_console, on_quit=stop.set, choose_path=_choose_path)
             server = host.start(backend)
         except Exception:
