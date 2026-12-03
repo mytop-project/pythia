@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from threading import Event
 from time import monotonic, sleep
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -171,14 +172,20 @@ def check_steam_fixture(native_ui: str | None = None) -> None:
     registry = steam / "registry.vdf"
     registry.write_text("", encoding="utf-8")
     running_state = to_vdf({"Registry": {"HKCU": {"Software": {"Valve": {"Steam": {"RunningAppID": "620"}}}}}})
-    scanner = SimpleNamespace(scan_with=lambda **_: {"games": [{
-        "base": str(apps),
-        "game": {
-            "key": "steam:000620",
-            "title": "Steam IPC fixture",
-            "install": {"installed": True, "launcher": "steam"},
-        },
-    }]})
+    scanner_release = Event()
+
+    def scan_installs(**_):
+        assert scanner_release.wait(10), "The fixture did not release the store scan."
+        return {"games": [{
+            "base": str(apps),
+            "game": {
+                "key": "steam:000620",
+                "title": "Steam IPC fixture",
+                "install": {"installed": True, "launcher": "steam"},
+            },
+        }]}
+
+    scanner = SimpleNamespace(scan_with=scan_installs)
     address = transport.address()
     with (
         patch.object(config, "STEAM_DATA_DIRS", (str(steam),)),
@@ -202,7 +209,16 @@ def check_steam_fixture(native_ui: str | None = None) -> None:
                 assert not refreshed["games"][0]["stores"], refreshed
                 scan = client.call("start_store_scan")
                 assert scan["status"] == "ok", scan
-                await_store_scan(client, scan["job"])
+                job_id = scan["job"]
+                try:
+                    jobs = client.call("get_jobs")
+                    assert jobs["status"] == "ok", jobs
+                    running_job = next((job for job in jobs["jobs"] if job["id"] == job_id), None)
+                    assert running_job is not None and running_job["state"] == "running", jobs
+                    assert isinstance(running_job["log"], list), running_job
+                finally:
+                    scanner_release.set()
+                await_store_scan(client, job_id)
                 linked = client.call("get_games")["games"]
                 assert [(card["id"], card["stores"]) for card in linked] == [(game_id, ["steam"])], linked
                 ready = client.call("get_play_state", [game_id])
@@ -293,6 +309,7 @@ def await_store_scan(client: Client, job_id: str) -> None:
         job = next((item for item in answer["jobs"] if item["id"] == job_id), None)
         if job is not None and job["state"] != "running":
             assert job["state"] == "done" and "1 existing store links updated" in job["summary"], job
+            assert isinstance(job["log"], list), job
             return
         sleep(0.1)
     raise AssertionError(f"Store scan job {job_id} did not finish.")
