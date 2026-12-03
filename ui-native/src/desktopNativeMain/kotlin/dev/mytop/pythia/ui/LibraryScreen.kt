@@ -116,7 +116,6 @@ import dev.droidtop.library.settings.ScreensaverLook
 import dev.droidtop.library.settings.ScreensaverMode
 import dev.droidtop.shell.gamepad.GamingIdleScreensaver
 import dev.droidtop.shell.gamepad.GamingIdleTimer
-import dev.droidtop.shell.gamepad.gamingScreensaverInput
 import dev.droidtop.shell.gamepad.observeGamingIdlePointer
 import dev.droidtop.shell.gamepad.GamingScreensaver
 import dev.droidtop.shell.gamepad.GamingScreensaverSettings
@@ -131,7 +130,7 @@ import dev.droidtop.shell.gamepad.GamingSortChoice
 import dev.droidtop.shell.gamepad.ShellProgressBar
 import dev.droidtop.shell.gamepad.HelpRowClaim
 import dev.droidtop.shell.gamepad.HelpRowOwner
-import dev.droidtop.shell.gamepad.gamingLaunchInput
+import dev.droidtop.shell.gamepad.gamingShellOverlayInput
 import dev.droidtop.shell.gamepad.GamingLaunchPresentation
 import dev.droidtop.shell.gamepad.gamingLaunchArtwork
 import dev.droidtop.shell.gamepad.GamingLaunchFeedback
@@ -901,9 +900,11 @@ internal fun LibraryScreen(
             event.changes.forEach { it.consume() }
             dismissScreensaver()
         }
-    }.gamingScreensaverInput(screensaverShowing, ::dismissScreensaver).gamingLaunchInput(
-        showing = launchPresentation != null,
-        dismiss = { launchFeedback.dismiss() },
+    }.gamingShellOverlayInput(
+        screensaverShowing = screensaverShowing,
+        dismissScreensaver = ::dismissScreensaver,
+        launchShowing = launchPresentation != null,
+        dismissLaunch = { launchFeedback.dismiss() },
     ).gamingShellShortcuts(
         shellMenus,
         shoulderStrips,
