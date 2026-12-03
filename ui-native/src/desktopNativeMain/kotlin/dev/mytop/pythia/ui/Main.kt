@@ -199,7 +199,7 @@ fun main(args: Array<String>) {
                                 themeFile = when {
                                     saved == null -> null
                                     saved.startsWith(BUNDLED_THEME_PREFIX) ->
-                                        bundledThemePaths[saved.removePrefix(BUNDLED_THEME_PREFIX)]
+                                        bundledThemePaths[saved.removePrefix(BUNDLED_THEME_PREFIX)] ?: saved
                                     else -> saved
                                 }
                             }
@@ -208,8 +208,10 @@ fun main(args: Array<String>) {
                     val bundledCandidates = GamingBundledThemes.ordered(portrait = maxHeight > maxWidth)
                         .mapNotNull { bundledThemePaths[it] }
                     val bundledDefault = bundledCandidates.firstOrNull()
-                    val themeCandidates = (listOfNotNull(themeFile) + bundledCandidates).distinct()
                     val selectedFile = themeFile
+                    // Keep an unavailable saved bundle selectable for reset, but never treat its ID as a file path.
+                    val selectedPath = selectedFile?.takeUnless { it.startsWith(BUNDLED_THEME_PREFIX) }
+                    val themeCandidates = (listOfNotNull(selectedPath) + bundledCandidates).distinct()
                     LaunchedEffect(themeCandidates, ratio, selectedFile) {
                         loadedTheme = themeCandidates.firstNotNullOfOrNull { path ->
                             loadedTheme?.takeIf { it.path == path && it.ratio == ratio }
