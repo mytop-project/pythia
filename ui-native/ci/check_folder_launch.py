@@ -1,5 +1,6 @@
 """Exercise Linux folder launch or --steam-fixture over an isolated Pythia backend channel."""
 
+import json
 import os
 import subprocess
 import sys
@@ -69,6 +70,7 @@ def main() -> None:
             refreshed = client.call("reload_games")
             assert refreshed["status"] == "ok" and [card["id"] for card in refreshed["games"]] == [game_id], refreshed
             check_rename(client, game_id, refreshed["version"])
+            check_screensaver_preferences(client)
             check_launch(client, game_id)
         if len(sys.argv) > 1:
             try:
@@ -94,6 +96,34 @@ def check_rename(client: Client, game_id: str, previous_version: str) -> None:
     detail = client.call("get_game_detail", [game_id])
     assert detail["status"] == "ok" and detail["fields"]["title"] == title, detail
     assert any(event["type"] == "renamed" for event in detail["fields"]["timeline_events"]), detail
+
+
+def check_screensaver_preferences(client: Client) -> None:
+    from pythia import settings
+    from pythia.util.settings import SettingsIO
+
+    path = str(Path(os.environ["PYTHIA_DATA_DIR"]) / "screensaver-test.conf")
+    config = SettingsIO(path)
+    expected = {"content": "SCREENSHOTS", "dim": True, "show_name": False}
+    with patch.multiple(settings, sio=config, read_setting=config.read_setting, write_setting=config.write_setting):
+        defaults = client.call("get_ui_config")
+        assert defaults["status"] == "ok" and defaults["gaming_screensaver"] == "OFF", defaults
+        delay = client.call("set_gaming_screensaver", ["AFTER_5"])
+        assert delay["status"] == "ok", delay
+        appearance = client.call("set_gaming_screensaver_look", ["SCREENSHOTS", True, False])
+        assert appearance["status"] == "ok", appearance
+
+        invalid_delay = client.call("set_gaming_screensaver", ["AFTER_99"])
+        invalid_appearance = client.call("set_gaming_screensaver_look", ["UNKNOWN", False, True])
+        assert invalid_delay["status"] == "error", invalid_delay
+        assert invalid_appearance["status"] == "error", invalid_appearance
+
+        loaded = client.call("get_ui_config")
+        assert loaded["status"] == "ok" and loaded["gaming_screensaver"] == "AFTER_5", loaded
+        assert json.loads(loaded["gaming_screensaver_look"]) == expected, loaded
+        disk = SettingsIO(path)
+        assert disk.read_setting("gaming_screensaver") == "AFTER_5"
+        assert json.loads(disk.read_setting("gaming_screensaver_look")) == expected
 
 
 def check_launch(client: Client, game_id: str) -> None:
