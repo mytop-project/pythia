@@ -2152,7 +2152,13 @@ private fun PythiaListOptions(
             }
         }
         val actions = buildList {
-            addAll(gamingLibraryQueryActions(onDismiss, onSort, onFilter, onSearch))
+            addAll(gamingLibraryQueryActions(
+                onDismiss, onSort, onFilter,
+                search = ActionRow("Search", onSelect = {
+                    onDismiss()
+                    onSearch()
+                }),
+            ))
             addAll(jumpMenu.gameActions(games.size, jump, onDismiss))
             for (option in displayOptions) {
                 add(ActionRow(
