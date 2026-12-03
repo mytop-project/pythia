@@ -65,6 +65,10 @@ internal fun probeLaunch(gameId: String, steam: Boolean, waitForSteamExit: Boole
                 if (waitForSteamExit) {
                     println("probe-launch: Steam app $appId for game $gameId is running. Exit the game to finish the check.")
                     withTimeout(300_000) { while (gameRunning()) delay(500) }
+                    val nextPlay = primaryAction(connection.call { getPlayState(gameId) })
+                    check(nextPlay.enabled && nextPlay.action == GameAction.PLAY && !nextPlay.starting) {
+                        "Play did not become available after Steam app $appId exited: ${nextPlay.reason}"
+                    }
                 }
                 return@withTimeout appId
             }
@@ -94,7 +98,7 @@ internal fun probeLaunch(gameId: String, steam: Boolean, waitForSteamExit: Boole
             null
         }
         when {
-            waitForSteamExit -> println("probe-launch: Steam app $launchedAppId for game $gameId exited")
+            waitForSteamExit -> println("probe-launch: Steam app $launchedAppId for game $gameId exited and Play is available")
             launchedAppId != null -> println("probe-launch: Steam app $launchedAppId for game $gameId is running")
             else -> println("probe-launch: the desktop launch adapter started the fixture and read its running state")
         }

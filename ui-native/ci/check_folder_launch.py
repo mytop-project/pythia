@@ -407,7 +407,7 @@ def check_steam_fixture(native_ui: str | None = None) -> None:
                                 wait_for_probe_start(probe, output)
                                 registry.write_text("", encoding="utf-8")
                                 assert probe.wait(timeout=15) == 0, output.read_text(encoding="utf-8")
-                                assert f"Steam app 620 for game {game_id} exited" in output.read_text(encoding="utf-8")
+                                assert f"Steam app 620 for game {game_id} exited and Play is available" in output.read_text(encoding="utf-8")
                             finally:
                                 registry.write_text("", encoding="utf-8")
                                 if probe.poll() is None:
