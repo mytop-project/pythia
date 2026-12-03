@@ -1,5 +1,6 @@
 """Exercise Linux folder launch or --steam-fixture over an isolated Pythia backend channel."""
 
+import io
 import json
 import os
 import shutil
@@ -74,6 +75,7 @@ def main() -> None:
             assert refreshed["status"] == "ok" and [card["id"] for card in refreshed["games"]] == [game_id], refreshed
             check_rename(client, game_id, refreshed["version"])
             check_screensaver_preferences(client)
+            check_theme_catalog(client)
             check_collection_management(client, game_id)
             check_launch(client, game_id)
             check_external_launch(client, game_id)
@@ -129,6 +131,35 @@ def check_screensaver_preferences(client: Client) -> None:
         disk = SettingsIO(path)
         assert disk.read_setting("gaming_screensaver") == "AFTER_5"
         assert json.loads(disk.read_setting("gaming_screensaver_look")) == expected
+
+
+def check_theme_catalog(client: Client) -> None:
+    from pythia import gaming_theme_catalog
+
+    catalog = {"themes": [{"name": "Catalog fixture", "reponame": "fixture", "url": "https://example.org/theme.git"}]}
+    payload = json.dumps(catalog).encode("utf-8")
+
+    def clone_theme(command, **_kwargs):
+        checkout = Path(command[-1])
+        checkout.mkdir()
+        (checkout / "theme.xml").write_text("<theme/>", encoding="utf-8")
+
+    with (
+        patch.object(gaming_theme_catalog, "urlopen", side_effect=lambda *_args, **_kwargs: io.BytesIO(payload)),
+        patch.object(gaming_theme_catalog.subprocess, "run", side_effect=clone_theme),
+    ):
+        listed = client.call("get_gaming_theme_catalog")
+        assert listed["status"] == "ok" and listed["themes"][0]["installed_path"] is None, listed
+        installed = client.call("install_gaming_theme", ["fixture"])
+        assert installed["status"] == "ok" and Path(installed["path"]).is_file(), installed
+        listed_again = client.call("get_gaming_theme_catalog")
+        assert listed_again["themes"][0]["installed_path"] == installed["path"], listed_again
+
+    saved = client.call("set_gaming_theme_file", [installed["path"]])
+    assert saved["status"] == "ok", saved
+    assert client.call("get_ui_config")["gaming_theme_file"] == installed["path"]
+    cleared = client.call("set_gaming_theme_file", [""])
+    assert cleared["status"] == "ok" and client.call("get_ui_config")["gaming_theme_file"] == "", cleared
 
 
 def check_collection_management(client: Client, game_id: str) -> None:
