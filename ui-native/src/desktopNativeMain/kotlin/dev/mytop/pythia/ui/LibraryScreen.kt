@@ -626,9 +626,6 @@ internal fun LibraryScreen(
         gamingNav.back()
         auxiliaryPage = "Activity"
     }
-    fun goBackFromDetail() {
-        if (page == "Save backups") auxiliaryPage = null else requestDetailBack()
-    }
     val systemViewTransition = remember { EsDeSingleViewTransition() }
     val systemViewFade = systemViewTransition.fade
     val systemViewSlide = systemViewTransition.slide
@@ -655,8 +652,10 @@ internal fun LibraryScreen(
         }
     }
     fun goBackFromLibrary(): Boolean {
-        if (gamingNav.detailId != null) {
-            goBackFromDetail()
+        if (auxiliaryPage != null) {
+            auxiliaryPage = null
+        } else if (gamingNav.detailId != null) {
+            requestDetailBack()
         } else if (page == "Library" && hasHomeGroup()) {
             switchSystemView(EsDeViewTransition.GAMELIST_TO_SYSTEM) {
                 if (keyboardSmoke != null) keyboardSystemReturnTarget = gamingNav.groupKey
@@ -665,6 +664,9 @@ internal fun LibraryScreen(
                 returnFocus = null
                 auxiliaryPage = null
             }
+        } else if (gamingNav.section != GamingSection.HOME) {
+            gamingNav.openSection(GamingSection.HOME)
+            returnFocus = null
         } else {
             return false
         }
