@@ -221,10 +221,38 @@ def check_steam_fixture(native_ui: str | None = None) -> None:
                         registry.write_text("", encoding="utf-8")
                     assert handoff.call_count == 3
                     await_steam_state(client, game_id, running=False, from_event=first_new_event)
+
+                handoff.reset_mock(side_effect=True)
+                handoff.return_value = True
+                check_steam_install(client)
+                assert [call.args for call in handoff.call_args_list] == [("steam://install/440",)] * 2
         finally:
             running_external.stop()
             server.stop()
-    print("Pythia verified the Steam handoff and observed start/stop over its backend channel.")
+    print("Pythia verified Steam play, start/stop and separate installation handoffs over its backend channel.")
+
+
+def check_steam_install(client: Client) -> None:
+    game_id = "steam-install-fixture"
+    save_entry_and_sync_cache({
+        "game_id": game_id,
+        "system_uuid": get_system_uuid(),
+        "canonical_name": "Uninstalled Steam IPC fixture",
+        "platform_ids": [{"platform": "steam", "id": "440"}],
+        "ownership": [{"platform": "steam"}],
+        "versions": [],
+    })
+    assert client.call("reload_games")["status"] == "ok"
+    # Installation neither enters the start guard nor creates a running record.
+    for _ in range(2):
+        state = client.call("get_play_state", [game_id])
+        assert state["status"] == "ok", state
+        primary = state["primary"]
+        assert primary["action"] == "install" and primary["enabled"] and not primary.get("starting"), primary
+        install = client.call("play_game", [game_id])
+        assert install["status"] == "ok" and install["install"] is True and install["via"] == "steam", install
+        running = client.call("get_running_games")
+        assert running["status"] == "ok" and not running["games"], running
 
 
 def await_store_scan(client: Client, job_id: str) -> None:
