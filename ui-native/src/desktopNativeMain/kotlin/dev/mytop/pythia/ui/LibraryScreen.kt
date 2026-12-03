@@ -667,6 +667,10 @@ internal fun LibraryScreen(
         } else if (gamingNav.section != GamingSection.HOME) {
             gamingNav.openSection(GamingSection.HOME)
             returnFocus = null
+            if (keyboardSmoke != null && gamingNav.place == homePlace) {
+                uiLog("ui: returned from Library to Home")
+                keyboardSmoke.report(GamingSmokeStep.LIBRARY_BACK_HOME)
+            }
         } else {
             return false
         }

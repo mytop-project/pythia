@@ -307,7 +307,11 @@ if [ "$WINDOW" = "--window" ]; then
                                     drive_keyboard Right
                                     if wait_for_ui "^ui: Quick Menu focused System tile=Activity$"; then
                                       drive_keyboard Return
-                                      wait_for_ui "^ui: rendered Activity$"
+                                      if wait_for_ui "^ui: rendered Activity$"; then
+                                        drive_keyboard Escape
+                                        drive_keyboard Escape
+                                        wait_for_ui "^ui: returned from Library to Home$"
+                                      fi
                                     fi
                                   fi
                                 fi
@@ -357,6 +361,7 @@ if [ "$WINDOW" = "--window" ]; then
   grep -q '^ui: Quick Menu focused System tile=Settings$' "$OUT/ui.log"
   grep -q '^ui: Quick Menu focused System tile=Activity$' "$OUT/ui.log"
   grep -q '^ui: rendered Activity$' "$OUT/ui.log"
+  grep -q '^ui: returned from Library to Home$' "$OUT/ui.log"
   grep -q '^ui: restored Home system focus=collection:all$' "$OUT/ui.log"
   if [ "$window_theme" = slate ]; then
     grep -qx 'ui: completed themed slide=systemToGamelist' "$OUT/ui.log"
