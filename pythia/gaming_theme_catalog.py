@@ -9,6 +9,7 @@ from tempfile import NamedTemporaryFile, TemporaryDirectory
 from time import time
 from urllib.parse import quote, urlsplit
 from urllib.request import urlopen
+from xml.etree import ElementTree
 
 from pythia.ipc.results import GamingThemeCatalogEntry
 from pythia.util.desktop_open import desktop_process_environment
@@ -16,6 +17,7 @@ from pythia.util.desktop_open import desktop_process_environment
 _INDEX_ROOT = "https://gitlab.com/es-de/themes/themes-list/-/raw/master/"
 _MAX_INDEX_BYTES = 4 * 1024 * 1024
 _MAX_PREVIEW_BYTES = 4 * 1024 * 1024
+_MAX_THEME_XML_BYTES = 4 * 1024 * 1024
 _INDEX_MAX_AGE = 7 * 24 * 60 * 60
 
 
@@ -150,6 +152,27 @@ def preview(theme_id: str, cache: Path) -> Path | None:
     return path
 
 
+class _ThemeXml(ElementTree.TreeBuilder):
+    def doctype(self, name: str, pubid: str | None, system: str | None) -> None:
+        raise ValueError("ES-DE theme files must not declare a document type.")
+
+
+def _validate_theme(checkout: Path) -> None:
+    theme = checkout / "theme.xml"
+    if not theme.is_file() or any(path.is_symlink() for path in checkout.rglob("*")):
+        raise ValueError("The download does not contain a supported ES-DE theme.")
+    with theme.open("rb") as handle:
+        data = handle.read(_MAX_THEME_XML_BYTES + 1)
+    if len(data) > _MAX_THEME_XML_BYTES:
+        raise ValueError("The downloaded theme file is too large.")
+    try:
+        root = ElementTree.fromstring(data, parser=ElementTree.XMLParser(target=_ThemeXml()))
+    except ElementTree.ParseError as ex:
+        raise ValueError("The downloaded theme file is not valid XML.") from ex
+    if root.tag != "theme":
+        raise ValueError("The download does not contain a supported ES-DE theme.")
+
+
 def install(theme_id: str, destination: Path, cache: Path | None = None) -> Path:
     """Install a catalog entry in a private directory, publishing it only when complete."""
     theme = _theme_file(destination, theme_id)
@@ -177,8 +200,7 @@ def install(theme_id: str, destination: Path, cache: Path | None = None) -> Path
             )
         except FileNotFoundError as ex:
             raise ValueError("Git is required to download community themes.") from ex
-        if not (checkout / "theme.xml").is_file() or any(path.is_symlink() for path in checkout.rglob("*")):
-            raise ValueError("The download does not contain a supported ES-DE theme.")
+        _validate_theme(checkout)
         try:
             checkout.rename(target)
         except OSError:
