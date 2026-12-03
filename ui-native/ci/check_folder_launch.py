@@ -217,6 +217,8 @@ def check_collection_management(client: Client, game_id: str) -> None:
 def check_launch(client: Client, game_id: str) -> None:
     games = client.call("get_games")
     assert [card["id"] for card in games["games"]] == [game_id], games
+    detail_before = client.call("get_game_detail", [game_id])
+    assert detail_before["status"] == "ok", detail_before
     ready = client.call("get_play_state", [game_id])
     assert ready["status"] == "ok" and ready["primary"]["enabled"], ready
 
@@ -246,6 +248,14 @@ def check_launch(client: Client, game_id: str) -> None:
         if not running["games"] and events == {"gameStarted", "gameStopped"}:
             ready_again = client.call("get_play_state", [game_id])
             assert ready_again["status"] == "ok" and ready_again["primary"]["enabled"], ready_again
+            detail_after = client.call("get_game_detail", [game_id])
+            assert detail_after["status"] == "ok", detail_after
+            activity = detail_after["fields"]
+            assert activity["playcount"] == detail_before["fields"]["playcount"] + 1, activity
+            assert activity["last_played"] and activity["last_played"] >= (detail_before["fields"]["last_played"] or 0), activity
+            refreshed = client.call("get_games", [games["version"]])
+            assert refreshed["status"] == "ok" and refreshed["unchanged"] is False, refreshed
+            assert refreshed["games"][0]["last_played"] == activity["last_played"], refreshed
             return
         sleep(0.1)
     raise AssertionError("The launched game did not clear from the running list and publish both lifecycle events.")
