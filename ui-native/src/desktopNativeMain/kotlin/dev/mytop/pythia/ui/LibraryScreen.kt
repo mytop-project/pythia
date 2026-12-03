@@ -769,6 +769,10 @@ internal fun LibraryScreen(
             else -> byTitle
         })
     }
+    val visibleLibraryCards = remember(sortedLibraryCards, search) {
+        val filter = GamingSearch(search, normalize = ::normalizeSearchText)
+        sortedLibraryCards.filter { filter.matches(it.title) }
+    }
     val systemAppearance by key(themeSource, themeGroup, themeSystemName) {
         produceState<PythiaGamelistAppearance?>(null) {
             if (themeGroup != null && themeSource != null) {
@@ -909,7 +913,7 @@ internal fun LibraryScreen(
                     openLibrarySearch()
                     return@onPad true
                 }
-                val game = libraryCards?.firstOrNull { it.id == focusedLibraryGame } ?: return@onPad false
+                val game = visibleLibraryCards.firstOrNull { it.id == focusedLibraryGame } ?: return@onPad false
                 return@onPad themedGameAction(press.action, game)
             }
             GamepadAction.B, GamepadAction.BACK -> return@onPad goBackFromLibrary()
@@ -1413,10 +1417,7 @@ internal fun LibraryScreen(
                                                 AnswerMessage(it)
                                                 TextButton(onClick = refreshCollections) { Text("Retry loading collections") }
                                             }
-                                            val games = remember(sortedLibraryCards, search) {
-                                                val filter = GamingSearch(search, normalize = ::normalizeSearchText)
-                                                sortedLibraryCards.filter { filter.matches(it.title) }
-                                            }
+                                            val games = visibleLibraryCards
                                             if (libraryOptionsOpen) {
                                                 PythiaListOptions(
                                                     games = games,
@@ -1483,7 +1484,10 @@ internal fun LibraryScreen(
                                                 if (index < 0) {
                                                     returnFocus = null
                                                     if (themedGroupList) searchSubmitted = true
-                                                    else requestFocusWhenAttached(searchFocus, "Library search")
+                                                    else {
+                                                        val fallback = if (games.isEmpty()) emptyLibraryActionFocus else searchFocus
+                                                        requestFocusWhenAttached(fallback, "Library after game removal")
+                                                    }
                                                 } else if (libraryTheme == null && libraryScroll.layoutInfo.visibleItemsInfo.none { it.key == target }) {
                                                     libraryScroll.scrollToItem(index)
                                                 }
