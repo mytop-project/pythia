@@ -223,24 +223,27 @@ private fun OpenPad.faceLabels(): Map<GamepadAction, String> {
     )
 }
 
-private data class DirectionBinding(val button: Int, val scancode: UInt, val axis: Int, val sign: Int)
+private data class DirectionBinding(val button: Int, val scancode: UInt, val opposite: Int, val axis: Int, val sign: Int)
 
 @OptIn(ExperimentalForeignApi::class)
 private val directionBindings = listOf(
-    DirectionBinding(SDL_GAMEPAD_BUTTON_DPAD_UP, SDL_SCANCODE_UP, SDL_GAMEPAD_AXIS_LEFTY, -1),
-    DirectionBinding(SDL_GAMEPAD_BUTTON_DPAD_DOWN, SDL_SCANCODE_DOWN, SDL_GAMEPAD_AXIS_LEFTY, 1),
-    DirectionBinding(SDL_GAMEPAD_BUTTON_DPAD_LEFT, SDL_SCANCODE_LEFT, SDL_GAMEPAD_AXIS_LEFTX, -1),
-    DirectionBinding(SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_SCANCODE_RIGHT, SDL_GAMEPAD_AXIS_LEFTX, 1),
+    DirectionBinding(SDL_GAMEPAD_BUTTON_DPAD_UP, SDL_SCANCODE_UP, SDL_GAMEPAD_BUTTON_DPAD_DOWN, SDL_GAMEPAD_AXIS_LEFTY, -1),
+    DirectionBinding(SDL_GAMEPAD_BUTTON_DPAD_DOWN, SDL_SCANCODE_DOWN, SDL_GAMEPAD_BUTTON_DPAD_UP, SDL_GAMEPAD_AXIS_LEFTY, 1),
+    DirectionBinding(SDL_GAMEPAD_BUTTON_DPAD_LEFT, SDL_SCANCODE_LEFT, SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_GAMEPAD_AXIS_LEFTX, -1),
+    DirectionBinding(SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_SCANCODE_RIGHT, SDL_GAMEPAD_BUTTON_DPAD_LEFT, SDL_GAMEPAD_AXIS_LEFTX, 1),
 )
 
 @OptIn(ExperimentalForeignApi::class)
 private fun sampleDirections(pad: OpenPad, window: UInt, acceptsInput: Boolean): Boolean {
     var beganDirection = false
-    for ((button, _, axis, sign) in directionBindings) {
+    for ((button, _, opposite, axis, sign) in directionBindings) {
         val owner = pad.directions[button]
-        val threshold = if (owner == null) 18_000 else 12_000
-        val down = SDL_GetGamepadButton(pad.handle, button) ||
-            sign * SDL_GetGamepadAxis(pad.handle, axis).toInt() >= threshold
+        val down = controllerDirectionDown(
+            dpad = SDL_GetGamepadButton(pad.handle, button),
+            oppositeDpad = SDL_GetGamepadButton(pad.handle, opposite),
+            signedStick = sign * SDL_GetGamepadAxis(pad.handle, axis).toInt(),
+            held = owner != null,
+        )
         when {
             !down -> pad.directions.remove(button)
             owner == null -> {
