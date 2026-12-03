@@ -298,6 +298,7 @@ internal fun LibraryScreen(
     }
     val connected = state is PythiaState.Ready
     var auxiliaryPage by remember { mutableStateOf("Diagnostics".takeIf { startInDiagnostics }) }
+    var requestedActivityJob by remember(connection) { mutableStateOf<String?>(null) }
     var codePairingRequest by remember(connection, connected) { mutableStateOf<Answer?>(null) }
     var submittingPairingCode by remember(connection, connected) { mutableStateOf(false) }
     val pairingScope = key(connection, connected) { rememberCoroutineScope() }
@@ -1615,7 +1616,12 @@ internal fun LibraryScreen(
                                         uiLog("ui: rendered Activity")
                                         keyboardSmoke.report(GamingSmokeStep.QUICK_SYSTEM_ACTIVITY)
                                     }
-                                    ActivityPage(connection, onViewUpdates = ::openGameUpdates)
+                                    ActivityPage(
+                                        connection,
+                                        onViewUpdates = ::openGameUpdates,
+                                        requestedJob = requestedActivityJob,
+                                        onJobOpened = { requestedActivityJob = null },
+                                    )
                                 }
                                 "Accounts" -> AccountsPage(connection)
                                 "Plugins" -> PluginsPage(connection)
@@ -1805,7 +1811,8 @@ internal fun LibraryScreen(
                         }
                     }
                 }
-                val openActivity = {
+                val openActivity: (String?) -> Unit = { job ->
+                    requestedActivityJob = job
                     auxiliaryPage = "Activity"
                     gamingNav.back()
                     close()
@@ -1825,7 +1832,8 @@ internal fun LibraryScreen(
                     }
                     QuickSection.DOWNLOADS -> PythiaQuickDownloadsPane(
                         jobs = jobs,
-                        onActivity = openActivity,
+                        onActivity = { openActivity(null) },
+                        onOpenJob = openActivity,
                         onViewUpdates = {
                             openGameUpdates()
                             close()
@@ -1842,7 +1850,7 @@ internal fun LibraryScreen(
                             auxiliaryPage = "Settings"
                             close()
                         },
-                        onActivity = openActivity,
+                        onActivity = { openActivity(null) },
                         keyboardSmoke = keyboardSmoke != null,
                     )
                     else -> Unit
@@ -3950,11 +3958,22 @@ internal fun AddGameDialog(
 }
 
 @Composable
-private fun ActivityPage(connection: PythiaConnection, onViewUpdates: () -> Unit) {
+private fun ActivityPage(
+    connection: PythiaConnection,
+    onViewUpdates: () -> Unit,
+    requestedJob: String?,
+    onJobOpened: () -> Unit,
+) {
     var intake by remember(connection) { mutableStateOf<Answer?>(null) }
     var review by remember(connection) { mutableStateOf<JsonObject?>(null) }
     var submittedReview by remember(connection) { mutableStateOf<String?>(null) }
     var inspectedJob by remember(connection) { mutableStateOf<String?>(null) }
+    LaunchedEffect(requestedJob) {
+        if (requestedJob != null) {
+            inspectedJob = requestedJob
+            onJobOpened()
+        }
+    }
     var copiedFolderToImport by remember(connection) { mutableStateOf<String?>(null) }
     var pendingClearJobs by remember(connection) { mutableStateOf<List<String>?>(null) }
     var jobQuery by remember(connection) { mutableStateOf("") }

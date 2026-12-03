@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -21,8 +22,9 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.droidtop.lib.ui.contract.Answer
-import dev.droidtop.shell.gamepad.ActionRow
-import dev.droidtop.shell.gamepad.GamingSheetActionRow
+import dev.droidtop.library.settings.JobLook
+import dev.droidtop.shell.gamepad.GamingJobProgress
+import dev.droidtop.shell.gamepad.GamingRunningAppRow
 import dev.droidtop.shell.gamepad.MenuSectionLabel
 import dev.droidtop.shell.gamepad.ShellChip
 import kotlinx.coroutines.launch
@@ -286,9 +288,10 @@ internal fun PythiaQuickDownloadsPane(
     jobs: Answer?,
     onViewUpdates: () -> Unit,
     onActivity: () -> Unit,
+    onOpenJob: (String) -> Unit,
     onManage: () -> Unit,
 ) {
-    val running = jobs.rows("jobs").filter { it["state"]?.text() == "running" }
+    val running = jobs.pythiaActiveJobs()
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { ShellChip("View games with updates", onClick = onViewUpdates) }
         item { MenuSectionLabel("Running jobs") }
@@ -296,11 +299,16 @@ internal fun PythiaQuickDownloadsPane(
             jobs == null -> item { LoadingStatus("Loading running jobs…") }
             jobs !is Answer.Ok -> item { AnswerMessage(jobs) }
             running.isEmpty() -> item { Text("No jobs running.") }
-            else -> items(running) { job ->
-                GamingSheetActionRow(
-                    action = ActionRow(job.pythiaJobTitle(), progress = job.pythiaJobFraction(), onSelect = null),
-                    selected = false,
-                    activate = null,
+            else -> itemsIndexed(running, key = { index, job ->
+                job["id"]?.text()?.takeIf(String::isNotBlank) ?: "unknown-job:$index"
+            }) { _, job ->
+                val id = job["id"]?.text()?.takeIf(String::isNotBlank)
+                val progress = job.pythiaJobFraction()
+                GamingRunningAppRow(
+                    title = job.pythiaJobTitle(),
+                    subtitle = if (id != null) "Open job log" else "Running",
+                    supporting = { JobLook.of(progress)?.let { GamingJobProgress(progress, it) } },
+                    onOpen = id?.let { { onOpenJob(it) } },
                 )
             }
         }
