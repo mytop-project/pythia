@@ -2,6 +2,8 @@ pythia (0.5.23) noble; urgency=medium
 
   * Pythia: Lutris 0.5.23 as a multi-system game library manager with a Qt
     UI, and this computer's droidtop agent while it runs.
+  * Skip empty local cover files so the game library can use alternate
+    artwork or draw its default cover.
 
   * Report one-sided files when checking WebDAV save manifests.
 
