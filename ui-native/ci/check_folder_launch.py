@@ -444,7 +444,14 @@ def check_steam_fixture(native_ui: str | None = None) -> None:
                     "game_id": game_id,
                     "system_uuid": get_system_uuid(),
                     "canonical_name": "Steam IPC fixture",
-                    "versions": [{"version": "1", "variants": [{"id": "steam-variant", "path": str(apps)}]}],
+                    "ownership": [{"platform": "steam"}],
+                    "versions": [{"version": "1", "variants": [{
+                        "id": "steam-variant",
+                        "path": str(apps),
+                        # Simulate a provider total of 150 minutes without local play history.
+                        "playtime": 2.5,
+                        "detected_at": "2026-12-01T00:00:00Z",
+                    }]}],
                 })
                 refreshed = client.call("reload_games")
                 assert [card["id"] for card in refreshed["games"]] == [game_id], refreshed
@@ -466,6 +473,11 @@ def check_steam_fixture(native_ui: str | None = None) -> None:
                 assert linked["status"] == "ok" and linked["unchanged"] is False, linked
                 assert linked["version"] != refreshed["version"], linked
                 assert [(card["id"], card["stores"]) for card in linked["games"]] == [(game_id, ["steam"])], linked
+                linked_card = linked["games"][0]
+                assert linked_card["playtime_hours"] == 2.5 and linked_card["added"], linked_card
+                assert linked_card["last_played"] is None and linked_card["playcount"] == 0, linked_card
+                detail = client.call("get_game_detail", {"game_id": game_id})
+                assert detail["status"] == "ok" and detail["fields"]["ownership"] == ["steam"], detail
                 cached = client.call("get_games", {"since_version": linked["version"]})
                 assert cached["status"] == "ok" and cached["unchanged"] is True, cached
                 assert cached["version"] == linked["version"] and cached["games"] == [], cached
@@ -500,7 +512,8 @@ def check_steam_fixture(native_ui: str | None = None) -> None:
                 assert duplicate["status"] == "error" and "Steam is still starting" in duplicate["message"], duplicate
                 assert [call.args for call in handoff.call_args_list] == [("steam://rungameid/620",)] * 2
                 assert client.call("get_running_games")["games"] == []
-                assert client.call("get_games")["games"][0]["playcount"] == 0
+                starting_card = client.call("get_games")["games"][0]
+                assert starting_card["last_played"] is None and starting_card["playcount"] == 0, starting_card
 
                 registry.write_text(running_state, encoding="utf-8")
                 await_steam_state(client, game_id, running=True)
@@ -528,6 +541,9 @@ def check_steam_fixture(native_ui: str | None = None) -> None:
                 await_steam_state(client, game_id, running=False)
                 ready_again = client.call("get_play_state", [game_id])["primary"]
                 assert ready_again["enabled"] and not ready_again.get("starting"), ready_again
+                returned = client.call("get_games")["games"][0]
+                assert returned["id"] == game_id and returned["playcount"] == 1, returned
+                assert returned["last_played"] > 0 and returned["playtime_hours"] == 2.5, returned
 
                 if native_ui is not None:
                     def start_from_native(uri: str) -> bool:
