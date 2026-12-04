@@ -1563,10 +1563,11 @@ internal fun LibraryScreen(
                                                     }
                                                 }
                                             }
-                                            LaunchedEffect(games, returnFocus, searchSubmitted, restoreGroupedFocus) {
+                                            LaunchedEffect(games, returnFocus, s.refreshingGames, searchSubmitted, restoreGroupedFocus) {
                                                 if (searchSubmitted || restoreGroupedFocus) return@LaunchedEffect
                                                 val target = returnFocus ?: return@LaunchedEffect
-                                                val index = gameIndices[target] ?: -1
+                                                val index = libraryReturnFocusIndex(gameIndices[target], s.refreshingGames)
+                                                    ?: return@LaunchedEffect
                                                 if (index < 0) {
                                                     returnFocus = null
                                                     if (themedGroupList) searchSubmitted = true
