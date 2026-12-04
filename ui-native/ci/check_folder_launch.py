@@ -461,8 +461,14 @@ def check_steam_fixture(native_ui: str | None = None) -> None:
                 finally:
                     scanner_release.set()
                 await_store_scan(client, job_id)
-                linked = client.call("get_games")["games"]
-                assert [(card["id"], card["stores"]) for card in linked] == [(game_id, ["steam"])], linked
+                # The native library refreshes using the version of its currently displayed cards.
+                linked = client.call("get_games", {"since_version": refreshed["version"]})
+                assert linked["status"] == "ok" and linked["unchanged"] is False, linked
+                assert linked["version"] != refreshed["version"], linked
+                assert [(card["id"], card["stores"]) for card in linked["games"]] == [(game_id, ["steam"])], linked
+                cached = client.call("get_games", {"since_version": linked["version"]})
+                assert cached["status"] == "ok" and cached["unchanged"] is True, cached
+                assert cached["version"] == linked["version"] and cached["games"] == [], cached
                 ready = client.call("get_play_state", [game_id])
                 assert ready["primary"]["appid"] == "620" and ready["primary"]["enabled"], ready
                 play_request = {
