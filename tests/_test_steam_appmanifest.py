@@ -37,6 +37,17 @@ class SteamSupportAppTest(TestCase):
 
         self.assertEqual(game_ids, set(games))
 
+    def test_unrecognized_state_bit_does_not_hide_a_known_install_state(self):
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "appmanifest_9000001.acf"
+            for installed_flag in (0, 4):
+                with self.subTest(installed_flag=installed_flag):
+                    state = {"StateFlags": str((1 << 25) | installed_flag)}
+                    path.write_text(to_vdf({"AppState": state}), encoding="utf-8")
+
+                    manifest = AppManifest(str(path))
+                    self.assertEqual(manifest.is_installed(), bool(installed_flag))
+
     def test_account_appid_can_be_numeric(self):
         self.assertTrue(is_steam_support_app(228980, "Common files"))
         self.assertFalse(is_steam_support_app(9000001, "Orbit Courier"))

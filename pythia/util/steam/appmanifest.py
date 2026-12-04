@@ -103,13 +103,9 @@ class AppManifest:
     @property
     def states(self) -> list[str]:
         """Return the states of a Steam game."""
-        states = []
-        state_flags = self.app_state.get("StateFlags", 0)
-        state_flags = bin(int(state_flags))[:1:-1]
-        for index, flag in enumerate(state_flags):
-            if flag == "1":
-                states.append(APP_STATE_FLAGS[index + 1])
-        return states
+        state_flags = bin(int(self.app_state.get("StateFlags", 0)))[:1:-1]
+        # Steam can add flags beyond the states this version knows about.
+        return [state for state, flag in zip(APP_STATE_FLAGS[1:], state_flags) if flag == "1"]
 
     def is_installed(self) -> bool:
         """True if the game is fully installed"""
