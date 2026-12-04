@@ -247,6 +247,28 @@ def parse_save_info(save_info_path: str):
     return {"hostname": hostname, "datetime": datetime.fromtimestamp(int(ts))}
 
 
+def compare_save_files(local_save_info, remote_save_info):
+    """Compare manifest filenames and timestamps within each locally configured section."""
+    differences = {}
+    for section in (*SAVE_TYPES, "configs"):
+        if section not in local_save_info:
+            continue
+        local_files = {entry["file"]: entry["modified"] for entry in local_save_info[section].get("files", [])}
+        remote_entries = remote_save_info.get(section, {}).get("files", [])
+        remote_files = {entry["file"]: entry["modified"] for entry in remote_entries}
+        section_diff = {"unsynced": [], "newer": [], "older": [], "missing": []}
+        for filename, modified in local_files.items():
+            if filename not in remote_files:
+                section_diff["unsynced"].append(filename)
+            elif modified > remote_files[filename]:
+                section_diff["newer"].append(filename)
+            elif modified < remote_files[filename]:
+                section_diff["older"].append(filename)
+        section_diff["missing"] = [filename for filename in remote_files if filename not in local_files]
+        differences[section] = section_diff
+    return differences
+
+
 def save_check(game):
     try:
         save_info = SaveInfo(game)
@@ -271,37 +293,13 @@ def save_check(game):
         host = save_info_meta["hostname"]
         print("Host: %s (%s)" % (host, save_info_meta["datetime"].strftime("%c")))
         remote_save_info = load_save_info(save_path)
-        unsynced = {}
-        for section in SAVE_TYPES:
-            if section not in current_save_files:
-                continue
-            files = {file_info["file"]: file_info for file_info in remote_save_info[section].get("files", [])}
-            local_files = {file_info["file"]: file_info for file_info in current_save_files[section].get("files", [])}
-            unsynced[section] = {"unsynced": [], "newer": [], "older": [], "missing": []}
-
-            for filename, file_info in local_files.items():
-                remote_file = files.get(filename)
-                if not remote_file:
-                    unsynced[section]["unsynced"].append(filename)
-                files[filename]["seen"] = True
-                if file_info["modified"] > files[filename]["modified"]:
-                    print("Local file %s is newer" % filename)
-                    unsynced[section]["newer"].append(filename)
-                if file_info["modified"] < files[filename]["modified"]:
-                    print("Local file %s is older" % filename)
-                    unsynced[section]["older"].append(filename)
-            for filename, file_info in files.items():
-                if file_info.get("seen"):
-                    continue
-                unsynced[section]["missing"].append(filename)
-
-        out_of_sync = False
-        for section in SAVE_TYPES:
-            if section not in unsynced:
-                continue
-            for _key, value in unsynced[section].items():
-                if value:
-                    out_of_sync = True
+        unsynced = compare_save_files(current_save_files, remote_save_info)
+        for differences in unsynced.values():
+            for filename in differences["newer"]:
+                print("Local file %s is newer" % filename)
+            for filename in differences["older"]:
+                print("Local file %s is older" % filename)
+        out_of_sync = any(files for differences in unsynced.values() for files in differences.values())
         if not out_of_sync:
             print("🟢 Save %s synced with local game" % os.path.basename(save_path))
         else:
