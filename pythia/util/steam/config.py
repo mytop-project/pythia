@@ -5,31 +5,13 @@ import sys
 from collections import OrderedDict
 from typing import Any, Iterable
 
-import requests
-
 from pythia import settings
 from pythia.util import system
 from pythia.util.log import logger
+from pythia.util.steam.locations import unix_steam_data_dirs
 from pythia.util.steam.steamid import SteamID
 from pythia.util.steam.vdfutils import vdf_parse
 
-_LINUX_STEAM_DATA_DIRS = (
-    "~/.steam/debian-installation",
-    "~/.steam",
-    "~/.local/share/steam",
-    "~/.local/share/Steam",
-    "~/snap/steam/common/.local/share/Steam",
-    "~/.steam/steam",
-    # Flatpak Steam (com.valvesoftware.Steam). Current builds keep everything
-    # under the app's sandboxed HOME at .local/share/Steam; older builds used
-    # data/steam. Both are listed so either layout is detected.
-    "~/.var/app/com.valvesoftware.Steam/.local/share/Steam",
-    "~/.var/app/com.valvesoftware.Steam/.local/share/steam",
-    "~/.var/app/com.valvesoftware.Steam/data/steam",
-    "~/.var/app/com.valvesoftware.Steam/data/Steam",
-    "/usr/share/steam",
-    "/usr/local/share/steam",
-)
 
 
 def _windows_steam_dirs() -> tuple[str, ...]:
@@ -61,10 +43,8 @@ def _windows_steam_dirs() -> tuple[str, ...]:
 # Every folder Steam keeps its data in on this system, most likely first.
 if sys.platform == "win32":
     STEAM_DATA_DIRS: tuple[str, ...] = _windows_steam_dirs()
-elif sys.platform == "darwin":
-    STEAM_DATA_DIRS = ("~/Library/Application Support/Steam",)
 else:
-    STEAM_DATA_DIRS = _LINUX_STEAM_DATA_DIRS
+    STEAM_DATA_DIRS = unix_steam_data_dirs()
 STEAM_ACCOUNT_SETTING = "active_steam_account"
 
 
@@ -182,6 +162,8 @@ def get_steam_library(steamid: str) -> list[dict[str, Any]]:
         "?key={}&steamid={}&format=json&include_appinfo=1"
         "&include_played_free_games=1".format(settings.STEAM_API_KEY, steamid)
     )
+    import requests  # noqa: PLC0415
+
     response = requests.get(steam_games_url, timeout=30)
     if response.status_code > 400:
         logger.error("Invalid response from steam: %s", response)

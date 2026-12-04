@@ -49,9 +49,12 @@ fun <T> Answer.typed(serializer: KSerializer<T>): TypedAnswer<T> {
 }
 
 /** The payload of each event of a flow of an event's arguments, read as [serializer]'s type; one that does not read is skipped. */
-fun <T> Flow<JsonArray>.typedEvents(serializer: KSerializer<T>): Flow<T> = mapNotNull { args ->
-    val first = args.firstOrNull() ?: return@mapNotNull null
-    try {
+fun <T> Flow<JsonArray>.typedEvents(serializer: KSerializer<T>): Flow<T> =
+    mapNotNull { it.typedEvent(serializer) }
+
+internal fun <T> JsonArray.typedEvent(serializer: KSerializer<T>): T? {
+    val first = firstOrNull() ?: return null
+    return try {
         BackendJson.decodeFromJsonElement(serializer, first)
     } catch (e: IllegalArgumentException) {
         null

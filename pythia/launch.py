@@ -2,9 +2,9 @@
 what bin/pythia runs once it has set up the search path (source tree, or the
 meson and Debian layouts).
 
-A bare `pythia`, `--ui <desktop|bigpicture|web>` picking a front end (see
-pythia.ui.mode), or `--tray` (start in the tray, as at sign-in) starts the Qt UI
-when PySide6 is installed, or shows the one already running (pythia.instance).
+A bare `pythia` opens the desktop UI or shows the one already running
+(pythia.instance). `--ui` selects a frontend and `--tray` starts in the
+background, as at sign-in. `--quit` stops the running instance.
 The droidtop commands are requests to that running Pythia, which they start when
 none runs; the other flags (list, install, export, exec...) are the command line.
 """
@@ -55,26 +55,35 @@ def main() -> None:
 
     if selfcmd.run_requested(sys.argv):
         return
+    if sys.argv[1:] == ["--quit"]:
+        from pythia import instance  # noqa: PLC0415
+
+        result = instance.request("quit", on_line=lambda line: print(line, file=sys.stderr))
+        if result is None:
+            sys.stderr.write("Pythia is not running.\n")
+            return
+        sys.exit(result)
     # Python 3.14 makes 'forkserver' the default; Pythia's subprocess handling
     # expects fork. Windows has no fork at all.
     if hasattr(os, "fork"):
         multiprocessing.set_start_method("fork", force=True)
     _set_up_locale()
 
-    if len(sys.argv) == 1 or "--ui" in sys.argv or "--tray" in sys.argv:
-        # One Pythia per person (pythia.instance): when one runs, it shows its window and this copy ends.
-        from pythia import instance  # noqa: PLC0415
-
-        if instance.request("ping") is not None:
-            if "--tray" not in sys.argv:
-                instance.request("show")
-            return
+    if len(sys.argv) == 1 or any(
+        arg in ("--ui", "--tray", "--error-console") or arg.startswith("--ui=") for arg in sys.argv[1:]
+    ):
         try:
-            from pythia.ui.app import main as qt_main  # noqa: PLC0415
+            from pythia.ui.app import main as ui_main  # noqa: PLC0415
         except ImportError as ex:
-            sys.stderr.write(f"Qt UI unavailable ({ex}), falling back to the headless CLI.\n")
+            from pythia.ui.startup_error import report_startup_error  # noqa: PLC0415
+
+            report_startup_error(
+                f"Pythia could not load the desktop launcher ({ex}).",
+                background="--tray" in sys.argv[1:],
+            )
+            sys.exit(1)
         else:
-            qt_main()
+            ui_main()
             return
 
     from pythia.app import main as cli_main  # noqa: PLC0415

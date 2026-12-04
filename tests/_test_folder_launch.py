@@ -138,3 +138,16 @@ class PlayFolderTest(TestCase):
             self.assertEqual(play.set_launch("g1", "Tiny.exe", "magic")["status"], "error")
             self.assertEqual(play.set_launch("g1", "", "")["status"], "ok")
         self.assertEqual(play.state("g1")["primary"]["launch"]["exe"], "Tiny.exe")
+
+    def test_a_missing_saved_program_disables_play_until_the_choice_is_reset(self):
+        make(self.root, {"Replacement.exe": b"MZ"})
+        with mock.patch("pythia.database.games.save_entry_and_sync_cache"):
+            self.assertEqual(play.set_launch("g1", "Tiny.exe", "native")["status"], "ok")
+            (self.root / "Tiny.exe").unlink()
+            primary = play.state("g1")["primary"]
+            self.assertFalse(primary["enabled"])
+            self.assertTrue(primary["choose"])
+            self.assertIn("Tiny.exe", primary["reason"])
+            self.assertEqual(play.play("g1"), {"status": "error", "message": primary["reason"]})
+            self.assertEqual(play.set_launch("g1", "", "")["status"], "ok")
+        self.assertEqual(play.state("g1")["primary"]["launch"]["exe"], "Replacement.exe")

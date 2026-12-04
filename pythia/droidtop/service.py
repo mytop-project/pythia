@@ -7,6 +7,7 @@ from pythia.droidtop.native import AgentError, available, submodule, why_unavail
 from pythia.util.log import logger
 
 _serving_lock = threading.Lock()
+_startup_error: str | None = None
 
 
 def serve() -> dict:
@@ -14,29 +15,39 @@ def serve() -> dict:
     discovery, WireGuard, the rendezvous, the cloud share). Raises AgentError
     when another agent (droidtop-agent, or another Pythia) already serves
     this computer: that one keeps serving, over the same files."""
+    global _startup_error
     from pythia.droidtop import library  # noqa: PLC0415 (library imports the agent modules)
 
     with _serving_lock:
         library.export()
-        return submodule("service").serve()
+        status = submodule("service").serve()
+        _startup_error = None
+        return status
 
 
 def serving() -> dict:
     """``state``: ``off``, ``serving``, or ``stopped`` with the ``reason``."""
-    return submodule("service").serving()
+    status = submodule("service").serving()
+    startup_error = _startup_error
+    if status.get("state") == "off" and startup_error:
+        return {**status, "state": "stopped", "reason": startup_error}
+    return status
 
 
 def start_in_background() -> None:
     """Serves in the background if Pythia's droidtop module is built: what a
     front end calls once at start. Never raises; logs why it does not serve."""
+    global _startup_error
+    _startup_error = None
     if not available():
         logger.info("Not serving droidtop handhelds: %s", why_unavailable())
         return
 
     def run():
-        from pythia.droidtop import takeover  # noqa: PLC0415
-
+        global _startup_error
         try:
+            from pythia.droidtop import takeover  # noqa: PLC0415
+
             if serving().get("state") == "serving":
                 return
             if not takeover.serves():
@@ -58,11 +69,17 @@ def start_in_background() -> None:
 
             logger.info("Serving droidtop handhelds as %s", store.identity().get("name"))
         except AgentError as ex:
+            _startup_error = str(ex) or "Handheld sync could not start."
             logger.warning("Not serving droidtop handhelds: %s", ex)
         except Exception as ex:  # keep a front end alive whatever the agent does
+            _startup_error = "Handheld sync could not start. See Diagnostics for details."
             logger.exception("The droidtop agent failed to start: %s", ex)
 
-    threading.Thread(target=run, name="droidtop-agent", daemon=True).start()
+    try:
+        threading.Thread(target=run, name="droidtop-agent", daemon=True).start()
+    except RuntimeError:
+        _startup_error = "The handheld sync worker could not start. See Diagnostics for details."
+        logger.exception("Could not start the droidtop agent worker")
 
 
 def events(since: int = 0, wait: float = 0.0) -> list[dict]:

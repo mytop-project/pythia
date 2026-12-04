@@ -181,13 +181,20 @@ def command(folder: str, launch: dict, game_id: str) -> tuple[list[str], dict]:
     return [str(exe)], env
 
 
+def missing_program(folder: str, launch: dict) -> str | None:
+    exe = launch["exe"]
+    if (Path(folder) / exe).is_file():
+        return None
+    return f"{exe} is not in the game's folder any more. Choose how it runs."
+
+
 def start(folder: str, launch: dict, game_id: str) -> "subprocess.Popen":
     """Starts the game in its own folder, in a process of its own that outlives
     Pythia, and returns the process (pythia.running follows it). Raises OSError or
     RuntimeError with the reason when it cannot."""
+    if reason := missing_program(folder, launch):
+        raise RuntimeError(reason)
     exe = Path(folder) / launch["exe"]
-    if not exe.is_file():
-        raise RuntimeError(f"{launch['exe']} is not in the game's folder any more. Choose how it runs.")
     args, env = command(folder, launch, game_id)
     if launch.get("via") == "native" and not on_windows() and not os.access(exe, os.X_OK):
         exe.chmod(exe.stat().st_mode | 0o111)

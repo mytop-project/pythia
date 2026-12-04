@@ -38,6 +38,9 @@ expect fun environmentVariable(name: String): String?
 /** A whole small file as text, or null when it cannot be read. */
 expect fun readTextFile(path: String): String?
 
+/** Reads a small binary asset, returning null if missing or larger than the supplied budget. */
+expect fun readFileBytes(path: String, maxBytes: Int): ByteArray?
+
 /** Opens the channel at [address]: a Unix socket path, or a named pipe on Windows. Throws [StreamException]. */
 expect fun openStream(address: String): Stream
 

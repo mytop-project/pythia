@@ -199,9 +199,9 @@ abstract class GenerateBackendClient : DefaultTask() {
             out.appendLine()
             out.appendLine("    suspend fun ${camel(name)}($signature): $returns =")
             if (params.isEmpty()) {
-                out.appendLine("        channel.call(\"$name\", buildJsonObject { }, timeoutMs = timeoutMs)$finish")
+                out.appendLine("        this.channel.call(\"$name\", buildJsonObject { }, timeoutMs = timeoutMs)$finish")
             } else {
-                out.appendLine("        channel.call(")
+                out.appendLine("        this.channel.call(")
                 out.appendLine("            \"$name\",")
                 out.appendLine("            buildJsonObject {")
                 for (p in params) {
@@ -310,12 +310,14 @@ kotlin {
                 api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
                 api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
                 api("dev.droidtop.lib.ui:contract:$uiLibVersion")
+                api("dev.droidtop.lib.ui:format:$uiLibVersion")
             }
         }
         commonTest {
             kotlin.srcDir(generateBackendClient.flatMap { it.testOutputDir })
             dependencies {
                 implementation(kotlin("test"))
+                implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
             }
         }
     }

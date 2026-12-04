@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The native front end against Pythia's real Backend, served headless by serve_backend.py (the Python environment with
-# pythia and PySide6 is active). Usage: integration.sh BINARY [--window]
+# The native front end against Pythia's real Backend, served headless by serve_backend.py.
+# Activate the Python environment with Pythia installed, then run integration.sh BINARY [--window].
 #   1. no Pythia ever ran here: --probe says why and exits 2
 #   2. the real Backend: --probe gets hello and get_system_info ok, and the typed get_games and get_running_games read as the
 #      schema's types; with the Backend gone it says so and exits 2
@@ -15,12 +15,12 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 TMP=${RUNNER_TEMP:-/tmp}
 OUT=${OUT:-$PWD/integration-out}
 mkdir -p "$OUT"
-export PYTHONPATH="$ROOT"
 server_pid=""
 
 start_server() { # DATA_DIR LOG
   mkdir -p "$1"
-  PYTHIA_DATA_DIR="$1" python "$ROOT/ui-native/ci/serve_backend.py" >"$2" 2>&1 &
+  # Use the installed package, which contains the compiled agent.
+  PYTHIA_DATA_DIR="$1" python -I "$ROOT/ui-native/ci/serve_backend.py" >"$2" 2>&1 &
   server_pid=$!
   for _ in $(seq 1 120); do
     grep -q '^ready' "$2" && return 0
@@ -47,6 +47,85 @@ stop_server() {
   wait "$server_pid" 2>/dev/null || true
 }
 trap stop_server EXIT
+
+if [ "$(uname -s)" = Linux ]; then
+  echo "== Shared ES-DE theme reader"
+  theme="$ROOT/ui-native/vendor/mytop-ui/gaming-ui/src/main/assets/themes/decaffe-es-de/theme.xml"
+  # The integration runner checks out Pythia separately from the native build.
+  # Fetch the exact shared UI revision if its theme fixtures are missing.
+  if [ ! -s "$theme" ]; then
+    git -C "$ROOT" submodule update --init -- ui-native/vendor/mytop-ui
+  fi
+  test -s "$theme"
+  "$BIN" --probe-theme "$theme" | tee "$OUT/theme-probe.txt"
+  grep -qx 'probe-theme: systemToSystem=instant' "$OUT/theme-probe.txt"
+  grep -qx 'probe-theme: systemToGamelist=fade' "$OUT/theme-probe.txt"
+  grep -qx 'probe-theme: gamelistToSystem=fade' "$OUT/theme-probe.txt"
+  slate="${theme%/decaffe-es-de/theme.xml}/slate-es-de/theme.xml"
+  "$BIN" --probe-theme "$slate" | tee "$OUT/theme-probe-slate.txt"
+  grep -qx 'probe-theme: systemToSystem=slide' "$OUT/theme-probe-slate.txt"
+  grep -qx 'probe-theme: systemToGamelist=slide' "$OUT/theme-probe-slate.txt"
+  grep -qx 'probe-theme: gamelistToSystem=slide' "$OUT/theme-probe-slate.txt"
+  (
+    theme_data=$(mktemp -d "$TMP/pythia-theme.XXXXXX")
+    trap 'rm -rf -- "$theme_data"' EXIT
+    cp "$(dirname "$theme")/assets/images/background.png" "$theme_data/pattern.png"
+    cp "$theme_data/pattern.png" "$theme_data/fixture.png"
+    cp "$(dirname "$theme")/assets/fonts/bold.ttf" "$theme_data/theme-font.ttf"
+    cp "$ROOT/ui-native/vendor/mytop-ui/gaming-ui/src/main/assets/ui-sounds/move.wav" "$theme_data/cue.wav"
+    cat > "$theme_data/fixture.svg" <<'SVG'
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 40">
+  <rect x="10" y="5" width="60" height="30" fill="red"/>
+</svg>
+SVG
+    cat > "$theme_data/theme.xml" <<'XML'
+<theme>
+  <view name="system">
+    <sound name="select"><path>./cue.wav</path></sound>
+    <carousel name="systems"><staticImage>./${system.theme}.svg</staticImage><fontPath>theme-font.ttf</fontPath></carousel>
+    <image name="background">
+      <pos>0 0</pos><size>1 1</size><color>202830</color><tile>true</tile><path>pattern.png</path>
+    </image>
+    <image name="panel">
+      <pos>0 0</pos><size>0.3 0.3</size><path>pattern.png</path>
+    </image>
+    <text name="label"><zIndex>60</zIndex><text>${system.fullName}</text><fontPath>theme-font.ttf</fontPath></text>
+    <clock name="time"><format>%H:%M</format><fontPath>theme-font.ttf</fontPath></clock>
+    <systemstatus name="battery"><entries>battery</entries><fontPath>theme-font.ttf</fontPath></systemstatus>
+  </view>
+  <view name="gamelist">
+    <textlist name="games"><fontPath>theme-font.ttf</fontPath></textlist>
+    <gamelistinfo name="count"><fontPath>theme-font.ttf</fontPath></gamelistinfo>
+    <datetime name="played"><metadata>lastplayed</metadata><fontPath>theme-font.ttf</fontPath></datetime>
+    <badges name="flags"><slots>favorite</slots><customBadgeIcon badge="favorite">fixture.png</customBadgeIcon></badges>
+    <rating name="stars"><filledPath>fixture.png</filledPath><unfilledPath>pattern.png</unfilledPath></rating>
+    <text name="system_name"><text>${system.fullName}</text></text>
+    <image name="system_art"><path>./${system.theme}.png</path></image>
+  </view>
+</theme>
+XML
+    "$BIN" --probe-theme "$theme_data/theme.xml" --expect-assets | tee "$OUT/theme-assets.txt"
+    grep -qx "probe-theme: navigation cues=select" "$OUT/theme-assets.txt"
+  )
+  echo "== Backend launch and running-state check"
+  (
+    launch_data=$(mktemp -d "$TMP/pythia-launch.XXXXXX")
+    trap 'rm -rf -- "$launch_data"' EXIT
+    export PYTHIA_DATA_DIR="$launch_data" PYTHIA_DATADIR_OVERRIDE="$launch_data/datadir"
+    export XDG_CONFIG_HOME="$launch_data/config" XDG_DATA_HOME="$launch_data/data"
+    export XDG_CACHE_HOME="$launch_data/cache" XDG_STATE_HOME="$launch_data/state"
+    python -I "$ROOT/ui-native/ci/check_folder_launch.py" "$BIN" | tee "$OUT/folder-launch.txt"
+  )
+  echo "== Steam handoff through the native launch adapter"
+  (
+    steam_data=$(mktemp -d "$TMP/pythia-steam.XXXXXX")
+    trap 'rm -rf -- "$steam_data"' EXIT
+    export PYTHIA_DATA_DIR="$steam_data" PYTHIA_DATADIR_OVERRIDE="$steam_data/datadir"
+    export XDG_CONFIG_HOME="$steam_data/config" XDG_DATA_HOME="$steam_data/data"
+    export XDG_CACHE_HOME="$steam_data/cache" XDG_STATE_HOME="$steam_data/state"
+    python -I "$ROOT/ui-native/ci/check_folder_launch.py" --steam-fixture "$BIN" | tee "$OUT/steam-launch.txt"
+  )
+fi
 
 echo "== 1. no Pythia has run here"
 set +e
@@ -104,18 +183,223 @@ stop_server
 
 if [ "$WINDOW" = "--window" ]; then
   echo "== 4. the window, under Xvfb, against the live Backend"
-  DATA="$TMP/pythia-window"
-  PYTHIA_SERVE_EMIT=gamesChanged start_server "$DATA" "$OUT/server-window.log"
+  DATA=$(mktemp -d "$TMP/pythia-window.XXXXXX")
+  staged_frontend="$DATA/native-ui"
+  python -I "$ROOT/packaging/stage_gaming_themes.py" "$staged_frontend"
+  window_bin="$staged_frontend/pythia-ui"
+  cp "$BIN" "$window_bin"
+  if [ -d "$(dirname "$BIN")/lib" ]; then
+    cp -a "$(dirname "$BIN")/lib" "$staged_frontend/"
+  fi
+  export XDG_CONFIG_HOME="$DATA/config" XDG_DATA_HOME="$DATA/data"
+  export XDG_CACHE_HOME="$DATA/cache" XDG_STATE_HOME="$DATA/state"
+  export PYTHIA_DATADIR_OVERRIDE="$DATA/datadir"
+  PYTHIA_DATA_DIR="$DATA" python -I "$ROOT/ui-native/ci/check_folder_launch.py" --seed-only
+  PYTHIA_SERVE_EMIT=gamesChanged PYTHIA_WINDOW_EXIT_FIXTURE=1 start_server "$DATA" "$OUT/server-window.log"
   export PYTHIA_DATA_DIR="$DATA" LIBGL_ALWAYS_SOFTWARE=1 SDL_VIDEODRIVER=x11
-  export OUT BIN
+  export OUT window_bin ROOT
+  rm -f "$OUT/startup-failure-focus-ok"
+  window_theme=${PYTHIA_WINDOW_SMOKE_THEME:-decaffe}
+  unset PYTHIA_GAMING_THEME PYTHIA_BUNDLED_GAMING_THEME PYTHIA_BUNDLED_PORTRAIT_THEME PYTHIA_BUNDLED_UI_SOUNDS
+  case "$window_theme" in
+    decaffe) ;;
+    slate) export PYTHIA_BUNDLED_GAMING_THEME="$staged_frontend/themes/slate-es-de/theme.xml" ;;
+    *) echo "Unknown window smoke theme: $window_theme" >&2; exit 2 ;;
+  esac
   xvfb-run -a -s "-screen 0 1280x800x24" bash -c '
-    "$BIN" --smoke >"$OUT/ui.log" 2>&1 &
+    "$window_bin" --smoke-keyboard >"$OUT/ui.log" 2>&1 &
     app=$!
     for _ in $(seq 1 150); do
       grep -q "^smoke: " "$OUT/ui.log" && break
       kill -0 "$app" 2>/dev/null || break
       sleep 1
     done
+    if grep -q "^smoke: ready" "$OUT/ui.log"; then
+      drive_keyboard() {
+        if python -I "$ROOT/ui-native/ci/select_library.py" "$@"; then return; fi
+        kill "$app" 2>/dev/null || true
+        wait "$app" 2>/dev/null || true
+        echo "Keyboard driver failed" >"$OUT/ui.exit"
+        exit 0
+      }
+      wait_for_ui() {
+        for _ in $(seq 1 80); do
+          sed -n "${2:-1},\$p" "$OUT/ui.log" | grep "$1" >/dev/null && return 0
+          kill -0 "$app" 2>/dev/null || return 1
+          sleep 0.1
+        done
+        return 1
+      }
+      if wait_for_ui "^ui: focused Home system=collection:all$"; then
+        drive_keyboard F4
+        if wait_for_ui "^ui: focused Home search$"; then
+          drive_keyboard --keep-focus l a u
+          if wait_for_ui "^ui: Home search found game id=launch-fixture$"; then
+            drive_keyboard --keep-focus Down
+            if wait_for_ui "^ui: Home search selected game id=launch-fixture$"; then
+              drive_keyboard --keep-focus Up
+              wait_for_ui "^ui: Home search returned cursor to field$"
+            fi
+          fi
+          drive_keyboard --keep-focus Escape
+        fi
+        drive_keyboard Return
+        if wait_for_ui "^ui: opened Home system list=collection:all$" &&
+          wait_for_ui "^ui: focused themed library game=launch-fixture group=collection:all$"; then
+          drive_keyboard F6
+          if wait_for_ui "^ui: reached Library list options$"; then
+            drive_keyboard --keep-focus Down Down Down Down Down Return
+            if wait_for_ui "^ui: refreshed themed library group=collection:all$"; then
+              drive_keyboard Escape
+              wait_for_ui "^ui: restored Home system focus=collection:all$"
+            fi
+          fi
+        fi
+      fi
+      drive_keyboard F4
+      if wait_for_ui "^ui: focused Home search again$"; then
+        drive_keyboard --keep-focus l a u Return
+      fi
+      if wait_for_ui "^ui: rendered ungrouped library$" &&
+        wait_for_ui "^ui: focused library search result id=launch-fixture$" &&
+        drive_keyboard F4 &&
+        wait_for_ui "^ui: focused ungrouped library search$"; then
+        next_result_line=$(( $(wc -l <"$OUT/ui.log") + 1 ))
+        drive_keyboard --keep-focus Return
+        if wait_for_ui "^ui: focused library search result id=launch-fixture$" "$next_result_line"; then
+          drive_keyboard F2 Page_Down
+        fi
+        if wait_for_ui "^ui: reached Quick Menu Downloads$"; then
+          next_list_options_line=$(( $(wc -l <"$OUT/ui.log") + 1 ))
+          drive_keyboard Escape F6
+          if wait_for_ui "^ui: reached Library list options$" "$next_list_options_line"; then
+            drive_keyboard --keep-focus Down Down Down Return
+            if wait_for_ui "^ui: reached Library letter picker$"; then
+              drive_keyboard --keep-focus Escape
+              if wait_for_ui "^ui: restored Library letter action focus$"; then
+                drive_keyboard --keep-focus Up Up Return
+              fi
+            fi
+          fi
+          if wait_for_ui "^ui: reached Library filters$"; then
+            # System is the first facet. The library card always has a system, including Unknown.
+            next_filter_focus_line=$(( $(wc -l <"$OUT/ui.log") + 1 ))
+            drive_keyboard --keep-focus Return Return
+            if ! wait_for_ui "^ui: changed System filter selected=true$" "$next_filter_focus_line"; then
+              kill "$app" 2>/dev/null || true
+              wait "$app" 2>/dev/null || true
+              echo "Keyboard did not activate a nested System filter" >"$OUT/ui.exit"
+              exit 0
+            fi
+            drive_keyboard --keep-focus Escape
+            if sed -n "${next_filter_focus_line},\$p" "$OUT/ui.log" | grep -q "^ui: restored Library filter focus$"; then
+              kill "$app" 2>/dev/null || true
+              wait "$app" 2>/dev/null || true
+              echo "Back from a nested filter closed the filter sheet" >"$OUT/ui.exit"
+              exit 0
+            fi
+            drive_keyboard --keep-focus Escape
+            if wait_for_ui "^ui: restored Library filter focus$" "$next_filter_focus_line"; then
+              next_focus_line=$(( $(wc -l <"$OUT/ui.log") + 1 ))
+              drive_keyboard Up Return
+              if wait_for_ui "^ui: focused library game=launch-fixture$" "$next_focus_line"; then
+                drive_keyboard Return
+                if wait_for_ui "^ui: rendered game detail id=launch-fixture tab=OVERVIEW$" &&
+                  wait_for_ui "^ui: focused game detail Play id=launch-fixture$"; then
+                  fixture="$PYTHIA_DATA_DIR/launch-fixture/Fixture.sh"
+                  cp "$fixture" "$PYTHIA_DATA_DIR/original-fixture"
+                  printf "#!/bin/sh\nexit 7\n" >"$fixture"
+                  touch "$PYTHIA_DATA_DIR/wait-for-fixture-exit"
+                  drive_keyboard F3
+                  if wait_for_ui "^ui: launch failure ready id=launch-fixture message=Game exited during startup (code 7).$"; then
+                    rm "$PYTHIA_DATA_DIR/wait-for-fixture-exit"
+                    cat "$PYTHIA_DATA_DIR/original-fixture" >"$fixture"
+                    next_play_line=$(( $(wc -l <"$OUT/ui.log") + 1 ))
+                    drive_keyboard --keep-focus Escape
+                    if wait_for_ui "^ui: focused game detail Play id=launch-fixture$" "$next_play_line"; then
+                      touch "$OUT/startup-failure-focus-ok"
+                    fi
+                  fi
+                  drive_keyboard Page_Down
+                  if wait_for_ui "^ui: rendered game detail id=launch-fixture tab=VERSIONS$"; then
+                    drive_keyboard F2
+                    if wait_for_ui "^ui: opened Quick Menu over game detail id=launch-fixture$"; then
+                      drive_keyboard F1
+                      if wait_for_ui "^ui: opened Main Menu over game detail id=launch-fixture$"; then
+                        drive_keyboard Escape
+                      fi
+                    fi
+                    drive_keyboard F5
+                    if wait_for_ui "^ui: game options ready id=launch-fixture$"; then
+                      next_options_line=$(( $(wc -l <"$OUT/ui.log") + 1 ))
+                      drive_keyboard --keep-focus hold:Escape
+                      if wait_for_ui "^ui: overlay blocked repeat action=B$" "$next_options_line"; then
+                        drive_keyboard F5
+                        if wait_for_ui "^ui: game options ready id=launch-fixture$" "$next_options_line"; then
+                          drive_keyboard --keep-focus Return
+                        fi
+                      fi
+                    fi
+                    if wait_for_ui "^ui: launch feedback cleared id=launch-fixture$" &&
+                      wait_for_ui "^ui: retained game detail Play focus while running id=launch-fixture$"; then
+                      drive_keyboard F5
+                      if wait_for_ui "^ui: focused running-game sheet id=launch-fixture$"; then
+                        drive_keyboard --keep-focus Down Return
+                        if wait_for_ui "^ui: game detail quit confirmation id=launch-fixture$"; then
+                          drive_keyboard --keep-focus hold:Escape
+                          wait_for_ui "^ui: cancelled game detail quit id=launch-fixture$"
+                          if grep -q "^ui: restored game focus id=launch-fixture$" "$OUT/ui.log"; then
+                            kill "$app" 2>/dev/null || true
+                            wait "$app" 2>/dev/null || true
+                            echo "Held Cancel leaked through the quit confirmation" >"$OUT/ui.exit"
+                            exit 0
+                          fi
+                        fi
+                      fi
+                      drive_keyboard Escape
+                      if wait_for_ui "^ui: restored game focus id=launch-fixture$"; then
+                        drive_keyboard F2 Page_Up
+                        if wait_for_ui "^ui: Quick Menu running game id=launch-fixture$"; then
+                          drive_keyboard Down
+                          if wait_for_ui "^ui: Quick Menu focused running game id=launch-fixture$"; then
+                            drive_keyboard F3
+                            if wait_for_ui "^ui: Quick Menu quit confirmation id=launch-fixture$"; then
+                              drive_keyboard --keep-focus Down Return
+                            fi
+                            if wait_for_ui "^ui: Quick Menu stopped game id=launch-fixture$"; then
+                              drive_keyboard Page_Down Page_Down
+                              if wait_for_ui "^ui: Quick Menu returned to Downloads after stopping id=launch-fixture$"; then
+                                drive_keyboard Down Down
+                                if wait_for_ui "^ui: Quick Downloads focused \(View activity\|Manage downloads\)$"; then
+                                  drive_keyboard Page_Up Down
+                                  if wait_for_ui "^ui: Quick Menu focused System tile=Settings$"; then
+                                    drive_keyboard Right
+                                    if wait_for_ui "^ui: Quick Menu focused System tile=Activity$"; then
+                                      drive_keyboard Return
+                                      if wait_for_ui "^ui: rendered Activity$"; then
+                                        drive_keyboard Escape
+                                        if wait_for_ui "^ui: returned from Activity to Library$"; then
+                                          drive_keyboard Escape
+                                          wait_for_ui "^ui: returned from Library to Home$"
+                                        fi
+                                      fi
+                                    fi
+                                  fi
+                                fi
+                              fi
+                            fi
+                          fi
+                        fi
+                      fi
+                    fi
+                  fi
+                fi
+              fi
+            fi
+          fi
+        fi
+      fi
+    fi
     import -window root "$OUT/screen.png" || true
     set +e
     wait "$app"
@@ -123,7 +407,48 @@ if [ "$WINDOW" = "--window" ]; then
   '
   cat "$OUT/ui.log"
   cat "$OUT/ui.exit"
-  grep -q '^ui: rendered library games=[0-9]' "$OUT/ui.log"
+  grep -q '^ui: overlay blocked repeat action=B$' "$OUT/ui.log"
+  grep -q '^ui: rendered library games=1$' "$OUT/ui.log"
+  grep -q '^ui: loaded bundled Gaming Mode theme$' "$OUT/ui.log"
+  grep -q '^ui: focused Home search$' "$OUT/ui.log"
+  grep -q '^ui: Home search found game id=launch-fixture$' "$OUT/ui.log"
+  grep -q '^ui: focused library search result id=launch-fixture$' "$OUT/ui.log"
+  grep -q '^ui: focused ungrouped library search$' "$OUT/ui.log"
+  grep -q '^ui: Home search returned cursor to field$' "$OUT/ui.log"
+  grep -q '^ui: reached Quick Menu Downloads$' "$OUT/ui.log"
+  grep -Eq '^ui: Quick Downloads focused (View activity|Manage downloads)$' "$OUT/ui.log"
+  grep -q '^ui: reached Library list options$' "$OUT/ui.log"
+  grep -q '^ui: refreshed themed library group=collection:all$' "$OUT/ui.log"
+  grep -q '^ui: restored Library letter action focus$' "$OUT/ui.log"
+  grep -q '^ui: reached Library filters$' "$OUT/ui.log"
+  grep -q '^ui: restored Library filter focus$' "$OUT/ui.log"
+  grep -q '^ui: rendered game detail id=launch-fixture tab=VERSIONS$' "$OUT/ui.log"
+  grep -q '^ui: opened Quick Menu over game detail id=launch-fixture$' "$OUT/ui.log"
+  grep -q '^ui: opened Main Menu over game detail id=launch-fixture$' "$OUT/ui.log"
+  grep -q '^ui: activated game options primary action id=launch-fixture$' "$OUT/ui.log"
+  grep -q '^ui: launch failure ready id=launch-fixture message=Game exited during startup (code 7).$' "$OUT/ui.log"
+  test -f "$OUT/startup-failure-focus-ok"
+  grep -q '^ui: backend reports running game id=launch-fixture$' "$OUT/ui.log"
+  grep -q '^ui: retained game detail Play focus while running id=launch-fixture$' "$OUT/ui.log"
+  grep -q '^ui: launch feedback cleared id=launch-fixture$' "$OUT/ui.log"
+  grep -q '^ui: cancelled game detail quit id=launch-fixture$' "$OUT/ui.log"
+  grep -q '^ui: restored game focus id=launch-fixture$' "$OUT/ui.log"
+  grep -q '^ui: Quick Menu running game id=launch-fixture$' "$OUT/ui.log"
+  grep -q '^ui: Quick Menu quit confirmation id=launch-fixture$' "$OUT/ui.log"
+  grep -q '^ui: Quick Menu stopped game id=launch-fixture$' "$OUT/ui.log"
+  grep -q '^ui: Quick Menu returned to Downloads after stopping id=launch-fixture$' "$OUT/ui.log"
+  grep -q '^ui: Quick Menu focused System tile=Settings$' "$OUT/ui.log"
+  grep -q '^ui: Quick Menu focused System tile=Activity$' "$OUT/ui.log"
+  grep -q '^ui: rendered Activity$' "$OUT/ui.log"
+  grep -q '^ui: returned from Library to Home$' "$OUT/ui.log"
+  grep -q '^ui: restored Home system focus=collection:all$' "$OUT/ui.log"
+  if [ "$window_theme" = slate ]; then
+    grep -qx 'ui: completed themed slide=systemToGamelist' "$OUT/ui.log"
+    grep -qx 'ui: completed themed slide=gamelistToSystem' "$OUT/ui.log"
+  else
+    grep -qx 'ui: swapped themed view at full fade=systemToGamelist' "$OUT/ui.log"
+    grep -qx 'ui: swapped themed view at full fade=gamelistToSystem' "$OUT/ui.log"
+  fi
   grep -q '^smoke: ok' "$OUT/ui.log"
   # The patched compose-native ends the window cleanly (the stock one raised BadWindow on teardown, exit 1).
   grep -q '^exit=0' "$OUT/ui.exit"

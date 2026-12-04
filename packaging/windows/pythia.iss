@@ -58,6 +58,8 @@ Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs 
 [InstallDelete]
 ; The previous version's bundle, so no module from it outlives the update.
 Type: filesandordirs; Name: "{app}\_internal"
+; The shared UI and its runtime are an installer-owned bundle as well.
+Type: filesandordirs; Name: "{app}\native-ui"
 
 [Icons]
 Name: "{autoprograms}\Pythia"; Filename: "{app}\Pythia.exe"; Comment: "Game library manager for your computers and handhelds"

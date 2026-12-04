@@ -8,6 +8,7 @@ to evaluate on the building system.
 Usage: python packaging/freeze_requirements.py > requirements.txt
 """
 
+import os
 import sys
 from pathlib import Path
 
@@ -17,8 +18,13 @@ LEFT_OUT = {"pygobject", "dbus-python"}
 
 
 def main() -> int:
-    project = tomllib.loads((Path(__file__).resolve().parent.parent / "pyproject.toml").read_text("utf-8"))
-    for requirement in project["project"]["dependencies"]:
+    data = tomllib.loads((Path(__file__).resolve().parent.parent / "pyproject.toml").read_text("utf-8"))
+    project = data["project"]
+    requirements = list(project["dependencies"])
+    qt_free = "--qt-free" in sys.argv[1:] or os.environ.get("PYTHIA_QT_FREE", "0" if sys.platform == "darwin" else "1") == "1"
+    if not qt_free:
+        requirements.extend(project["optional-dependencies"]["legacy-qt"])
+    for requirement in requirements:
         name = requirement.split(";")[0].strip().split("[")[0]
         for sep in "<>=!~ ":
             name = name.split(sep)[0]

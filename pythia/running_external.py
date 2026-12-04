@@ -27,6 +27,8 @@ from pathlib import Path
 from typing import Any
 
 from pythia.util.log import logger
+from pythia.util.steam.appid import normalize_appid, steam_appid
+from pythia.util.steam.locations import unix_steam_data_dirs
 
 POLL_SECONDS = 4.0
 # A folder shorter than this is not one game's (a drive, /usr, a home folder): nothing inside it is claimed.
@@ -39,13 +41,7 @@ Process = tuple[int, str, list[str]]  # pid, executable path, command-line argum
 
 
 def _steam_registry_files() -> list[Path]:
-    home = Path.home()
-    return [
-        home / ".steam" / "registry.vdf",
-        home / ".local" / "share" / "Steam" / "registry.vdf",
-        home / ".var" / "app" / "com.valvesoftware.Steam" / ".steam" / "registry.vdf",
-        home / "Library" / "Application Support" / "Steam" / "registry.vdf",
-    ]
+    return [Path(directory).expanduser() / "registry.vdf" for directory in unix_steam_data_dirs()]
 
 
 def _walk(tree: Any, *names: str) -> dict:
@@ -64,12 +60,14 @@ def running_apps_from_registry(registry: dict) -> set[str]:
     steam = _walk(registry, "Registry", "HKCU", "Software", "Valve", "Steam")
     found: set[str] = set()
     running = next((v for k, v in steam.items() if k.lower() == "runningappid"), "0")
-    if str(running).isdigit() and int(running) > 0:
-        found.add(str(int(running)))
+    running_id = normalize_appid(running)
+    if running_id is not None:
+        found.add(running_id)
     for appid, state in _walk(steam, "Apps").items():
         flag = next((v for k, v in state.items() if k.lower() == "running"), "0") if isinstance(state, dict) else "0"
-        if str(appid).isdigit() and str(flag) == "1":
-            found.add(str(appid))
+        running_id = normalize_appid(appid)
+        if running_id is not None and str(flag) == "1":
+            found.add(running_id)
     return found
 
 
@@ -83,8 +81,9 @@ def _windows_running_apps() -> set[str]:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as steam:
             try:
                 value, _ = winreg.QueryValueEx(steam, "RunningAppID")
-                if int(value) > 0:
-                    found.add(str(int(value)))
+                running_id = normalize_appid(value)
+                if running_id is not None:
+                    found.add(running_id)
             except OSError:
                 pass
             try:
@@ -226,20 +225,22 @@ def _folders(entry: dict) -> list[str]:
     return found
 
 
-def _steam_ids(entries: list[dict]) -> list[str]:
-    return [
-        str(p["id"])
-        for e in entries
-        for p in e.get("platform_ids") or []
-        if p.get("platform") == "steam" and p.get("id")
-    ]
-
-
 def _inside(text: str, folder: str) -> bool:
-    folder = folder.rstrip("/\\")
     if os.name == "nt":
-        text, folder = text.lower(), folder.lower()
+        # Windows keeps one path with either slash and any case: the process list says C:\Games\Tiny\tiny.exe,
+        # the library may say C:/Games/Tiny.
+        text, folder = text.lower().replace("/", "\\"), folder.lower().replace("/", "\\")
+        return text.startswith(folder.rstrip("\\") + "\\")
+    folder = folder.rstrip("/\\")
     return text.startswith((folder + os.sep, folder + "/"))
+
+
+def _wine_unix_path(argument: str) -> str:
+    """The unix path of a Windows path Wine made: it maps drive Z: to the root, so ``Z:\\home\\me\\g.exe`` is
+    ``/home/me/g.exe``. Anything else is returned as it came."""
+    if len(argument) > 2 and argument[0] in "zZ" and argument[1] == ":" and argument[2] in "\\/":
+        return argument[2:].replace("\\", "/")
+    return argument
 
 
 def _is_game_process(exe: str, args: list[str], folders: list[str]) -> bool:
@@ -248,7 +249,7 @@ def _is_game_process(exe: str, args: list[str], folders: list[str]) -> bool:
     if any(_inside(exe, f) for f in folders):
         return True
     if Path(exe).name.lower().startswith("wine"):
-        return any(_inside(a, f) for a in args for f in folders)
+        return any(_inside(_wine_unix_path(a), f) for a in args for f in folders)
     return False
 
 
@@ -268,13 +269,14 @@ def detect(
         if skip(game_id):
             continue
         entries = game.get("entries") or []
-        steam_ids = _steam_ids(entries)
-        if steam_ids:
-            # A Steam game is reported by Steam's state, and ended by Steam: never by what is in its folder.
-            if any(i in steam_apps for i in steam_ids):
+        local_entries = [entry for entry in entries if entry.get("system_uuid") == system_uuid]
+        appid = steam_appid(entries, next(iter(local_entries), None))
+        if appid:
+            # A Steam game is reported by Steam's state, and ended by Steam.
+            if appid in steam_apps:
                 found[game_id] = {"via": "steam", "pid": None, "pids": [], "quittable": False}
             continue
-        folders = [f for e in entries if e.get("system_uuid") == system_uuid for f in _folders(e)]
+        folders = [folder for entry in local_entries for folder in _folders(entry)]
         if not folders:
             continue
         pids = [pid for pid, exe, args in process_list if _is_game_process(exe, args, folders)]
@@ -298,16 +300,22 @@ class Observer:
     ) -> None:
         self._games, self._uuid, self._tracker = games, system_uuid, tracker
         self._steam, self._processes, self._interval = steam, process_list, interval
+        self._last_steam_sample: set[str] = set()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 
     def poll(self) -> None:
         try:
-            found = detect(self._games(), self._uuid, self._steam(), self._processes(), skip=self._tracker.is_tracked)
-        except Exception as ex:  # noqa: BLE001 -- a reading that fails is no games running, not a dead thread
+            steam_sample = self._steam()
+            # A registry rewrite can briefly look empty. Require a second absent sample before publishing a stop.
+            steam_apps = steam_sample | self._last_steam_sample
+            found = detect(self._games(), self._uuid, steam_apps, self._processes(), skip=self._tracker.is_tracked)
+        except Exception as ex:  # noqa: BLE001 -- keep the last snapshot when a read fails
             logger.warning("Could not read which games are running: %s", ex)
             return
-        self._tracker.set_external(found)
+        if not self._stop.is_set():
+            self._last_steam_sample = steam_sample
+            self._tracker.set_external(found)
 
     def start(self) -> None:
         if self._thread is not None and self._thread.is_alive():

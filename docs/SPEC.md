@@ -200,7 +200,12 @@ the droidtop coordinator for this lane. Later sections follow them.
       is build 0. The deb and rpm carry `<version>~dev.<build>`, so a newer
       build installs over an older one.
     - **The updater** (`pythia.updater`; owner: "Does pythia have an
-      auto-updater?"). A release build checks its lane two minutes after it
+      auto-updater?"). Shared Settings offers the update channel, **Check for
+      updates**, and version and channel confirmation before installation.
+      The download runs as an Activity job and can be cancelled before
+      installer handoff. The shared window checks its lane two minutes after
+      connecting and every six hours while open. It offers to review a newer
+      version in Settings. The legacy tray checks its lane two minutes after it
       starts and every six hours, and says so in a tray message when a newer
       build is out; the tray has Check for updates (Update to <version> once
       one is found) and Update lane. It downloads this system's installer,
@@ -212,10 +217,11 @@ the droidtop coordinator for this lane. Later sections follow them.
       default to whatever stream is installed"). An installer cannot carry
       its lane, since promotion does not rebuild, so the first check asks
       which lane has this very build (Stable, then Testing, else Unstable)
-      and keeps it; the person changes it from the tray.
+      and keeps it. If a channel cannot be queried, detection stays undecided
+      until a later check or an explicit channel selection.
     - Only a release build updates itself. A copy run from the repository,
       or Pythia from a distribution or the Launchpad PPA, is updated the way
-      it was installed, and the tray says so.
+      it was installed, and the update controls explain that.
 13. **The shared UI and a Rust core (mytop-project/tracker#958).** Owner,
     2026-11-20: "let's migrate pythia to the shared UI", "Can we also move
     away from python for our core?", and, after weighing C, "I guess we'll
@@ -357,6 +363,16 @@ the droidtop coordinator for this lane. Later sections follow them.
       Library, Activity and Devices are primary navigation tabs; setup and
       diagnostics destinations are collected in More, with the active secondary
       destination named below the tabs. Navigation is not a row of filter chips.
+      Settings reads manager/service modes and log detail from the backend.
+      Manager mode retains its backend lock reason; writes refresh actual state
+      instead of flipping switches optimistically. Service mode shows the existing
+      backend consent before enable and confirms disable/removal; Cancel makes
+      no mutation. Missing consent or incomplete state prevents the action.
+      Controls disable during writes and retain rejected/unavailable answers.
+      The game page edits notes through `save_notes` for this computer's record;
+      failed saves preserve the draft, and Cancel makes no backend call.
+      Returning from a game page retains the library scroll position and requests
+      focus on that game's row while it remains in the filtered results.
       Library changes and game start/stop signals refresh the snapshot;
       reconnecting replaces the channel without retaining a dead client.
       CI's window smoke check exercises the library, not the diagnostics.
@@ -373,7 +389,30 @@ the droidtop coordinator for this lane. Later sections follow them.
       the strict contract-status validation.
       Devices uses the existing code and same-code pairing protocols, with an
       explicit human answer to a comparison; leaving the page withdraws the
-      correct offer. The invitation code stays visible while status is polled.
+      correct offer. The backend additionally owns IPC pairing leases: disconnect
+      withdraws only that connection's current offer, including a late startup.
+      Starts from Qt and other clients replace ownership under the same lock, so
+      stale cleanup cannot stop their newer offers. Native cleanup never redirects
+      Stop onto a replacement connection. Listener mutations run off Qt's thread.
+      Listener generations are reserved before worker scheduling; Stop cancels
+      pending startup and cannot withdraw a newer generation on the same channel.
+      Comparison picks and confirmations also belong to that connection and
+      generation. The backend freezes a cancellable native operation while
+      holding its ownership lock, then releases the lock before remote I/O.
+      Confirmation checks the exact comparison code that the owner observed.
+      Stop or disconnect can cancel an operation awaiting the other device;
+      a local trust commit which wins that race still reports success.
+      Abandoned queued replacements release their reservations without poisoning
+      an active owner; accepted replacements permanently retire older starts.
+      The invitation code stays visible while status is polled.
+      Offer startup, polling and withdrawal are serialized across mode/page changes.
+      Cleanup is bound to the connection which started the offer, so reconnecting
+      cannot direct an old Stop at a new backend. Leaving during asynchronous
+      startup waits for that start to settle before withdrawing it. Transport
+      cancellation propagates to the screen; only the channel's own deadline
+      becomes a timeout answer. Pending calls are removed on every exit.
+      Core tests cover rapid replacement, reconnect during cleanup, leaving
+      during startup, cancelled queued owners and caller versus channel timeouts.
       Generated calls accept an optional transport timeout (60 seconds by
       default); confirmation allows 150 seconds because the backend waits up
       to two minutes for the other device. Sharing and launch switches read
@@ -386,7 +425,21 @@ the droidtop coordinator for this lane. Later sections follow them.
       polite live regions; loading exposes indeterminate progress. These are
       source-level accessibility contracts, not a claim that the native
       Compose fork's accessibility bridge has passed device validation.
-    - **Not yet:** a macOS window, the remaining screens, packaging and
+    - **Qt-free packaging candidate (owner, 2026-11-27: remove all Qt;
+      coordinator: "explicit CI smoke first, no claims production parity").**
+      Build's manual `qt_free` input composes the frozen Python backend with
+      the same commit's complete Windows native distribution or Linux
+      executable and SDL3. Linux links on Ubuntu 22.04 to retain the glibc
+      2.35 floor; SDL3 loads from a relative bundle path. The frozen candidate
+      excludes PySide/Qt and retired Qt UI modules/assets. Its CI checks the
+      standalone and installed bundle's real native window, authenticated IPC
+      and explicit `--ui native` entry/quit path, without importing Qt. Existing
+      installer names, CLI/self-command handling and update assets are kept.
+      A frozen installation that includes the native window opens it directly
+      when launched without a UI override. This candidate does not supply tray
+      or clipboard parity, or claim a macOS native window. Qt-free macOS
+      packaging waits for a real renderer for both supported architectures.
+    - **Not yet:** a macOS window, the remaining screens, default packaging and
       making this window the packaged default. The existing front ends
       stay available until their tasks have working native replacements.
 
@@ -699,6 +752,12 @@ the handheld over the home network and that the system may ask whether to
 allow it, and to allow it on private networks. The system's prompt is
 expected on Windows; this is inferred from how Windows treats a new
 listening program and has not been verified on a test machine.
+
+The native Devices page uses the same first-use explanation and copy as the
+desktop flow before network pairing, showing a code or pairing with a typed
+code. It reads `pairing_network_explained`; an unknown/failed read blocks
+startup. Continue records `mark_pairing_network_explained` successfully before
+starting the requested action. Cancel neither records consent nor starts it.
 
 ### 7.6 No camera
 

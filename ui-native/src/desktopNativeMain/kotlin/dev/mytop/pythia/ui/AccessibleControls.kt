@@ -4,18 +4,20 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.progressBarRangeInfo
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
-import dev.droidtop.shell.gamepad.ShellLoading
+import dev.droidtop.library.settings.GamingQuitPrompt
+import dev.droidtop.shell.gamepad.GamingConfirmation
+import dev.droidtop.shell.gamepad.GamingMenuPanel
+import dev.droidtop.shell.gamepad.LocalShellWindow
 import dev.droidtop.shell.gamepad.ShellSwitch
+import kotlinx.coroutines.flow.first
 
 /** ShellSwitch draws the shared visual; the interactive parent owns its role, state and single press action. */
 @Composable
@@ -30,12 +32,72 @@ internal fun ToggleRow(label: String, on: Boolean, enabled: Boolean = true, chan
 }
 
 @Composable
-internal fun LoadingStatus(label: String = "Working…") {
-    Row(Modifier.semantics {
-        progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
-        stateDescription = label
-    }, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        ShellLoading()
-        Text(label, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+internal fun WineSetupDialog(onDismiss: () -> Unit, enabled: Boolean, onConfirm: () -> Unit) {
+    PythiaConfirmationDialog(
+        question = "Set up Windows games?",
+        action = "Set up Wine",
+        detail = "Pythia checks Kron4ek’s Wine-Builds for the latest Wine Staging and installs it in its own runners folder. Each Windows game runs in its own Wine prefix.",
+        busy = !enabled,
+        onCancel = onDismiss,
+        onConfirm = onConfirm,
+    )
+}
+
+/** Native window adapter for the same Gaming Mode confirmation used on Android. */
+@Composable
+internal fun PythiaConfirmationDialog(
+    question: String,
+    action: String,
+    detail: String,
+    busy: Boolean,
+    onCancel: () -> Unit,
+    feedback: @Composable () -> Unit = {},
+    onConfirm: () -> Unit,
+) {
+    val window = LocalShellWindow.current
+    val cancel: () -> Unit = { if (!busy) onCancel() }
+    GamingConfirmation(
+        question = question,
+        action = action,
+        detail = detail,
+        busy = busy,
+        onCancel = cancel,
+        onConfirm = onConfirm,
+        feedback = feedback,
+    ) { onPad, content ->
+        PythiaGamingDialog(onDismissRequest = cancel) {
+            GamingMenuPanel(
+                modifier = Modifier.width(window.panelWidth(400.dp)),
+                focusLabel = "Confirm",
+                onPad = onPad,
+            ) { content() }
+        }
     }
+}
+
+@Composable
+internal fun PythiaQuitGameDialog(
+    title: String?,
+    onCancel: () -> Unit,
+    onConfirm: () -> Unit,
+    onReady: (() -> Unit)? = null,
+) {
+    PythiaConfirmationDialog(
+        question = GamingQuitPrompt.question(title),
+        action = GamingQuitPrompt.ACTION,
+        detail = GamingQuitPrompt.WARNING,
+        busy = false,
+        onCancel = onCancel,
+        onConfirm = onConfirm,
+        feedback = {
+            if (onReady != null) {
+                val window = LocalWindowInfo.current
+                LaunchedEffect(window) {
+                    snapshotFlow { window.isWindowFocused }.first { it }
+                    withFrameNanos {}
+                    onReady()
+                }
+            }
+        },
+    )
 }

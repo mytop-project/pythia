@@ -59,10 +59,10 @@ def find() -> list[dict]:
     return found
 
 
-def _tracked_folders() -> set[str]:
+def _tracked_folders() -> dict[str, dict]:
     uuid = get_system_uuid()
     return {
-        str(Path(v["path"]).resolve())
+        str(Path(v["path"]).resolve()): e
         for e in datadir.list_all_entries()
         if e.get("system_uuid") == uuid
         for g in e.get("versions") or []
@@ -71,16 +71,15 @@ def _tracked_folders() -> set[str]:
     }
 
 
-def _keep_store_id(entry_file: str, key: str) -> None:
+def _keep_store_id(entry: dict, key: str) -> bool:
     """Adds the store's id (``platform_ids``) and the claim to it there
-    (``ownership``) to the entry onboarding just wrote, when it lacks them."""
+    (``ownership``) to a library entry when it lacks them."""
     from pythia.database import games as games_db  # noqa: PLC0415
 
     store, _, store_id = key.partition(":")
     platform = _PLATFORMS.get(store)
     if not platform or not store_id:
-        return
-    entry = datadir.load_entry(Path(entry_file))
+        return False
     changed = False
     if not any(p.get("platform") == platform for p in entry.setdefault("platform_ids", [])):
         entry["platform_ids"].append({"platform": platform, "id": store_id})
@@ -90,11 +89,12 @@ def _keep_store_id(entry_file: str, key: str) -> None:
         changed = True
     if changed:
         games_db.save_entry_and_sync_cache(entry)
+    return changed
 
 
-def record_new(should_cancel=None) -> dict:
-    """Records every store game whose folder is not tracked yet. Returns the
-    counts (``found``, ``recorded``, ``already``, ``failed``) and each
+def record_new(should_cancel=None, on_progress=None) -> dict:
+    """Records new store games and fills in missing store links on tracked folders. Returns the
+    counts (``found``, ``recorded``, ``already``, ``linked``, ``failed``) and each
     ``failure``'s folder and message. ``should_cancel``, when it answers True between two games, ends it there
     (``cancelled`` is then true)."""
     found = find()
@@ -103,15 +103,21 @@ def record_new(should_cancel=None) -> dict:
         "found": len(found),
         "recorded": 0,
         "already": 0,
+        "linked": 0,
         "failed": 0,
         "failures": [],
         "cancelled": False,
     }
-    for game in found:
+    for index, game in enumerate(found):
         if should_cancel is not None and should_cancel():
             counts["cancelled"] = True
             break
-        if str(Path(game["folder"]).resolve()) in tracked:
+        if on_progress is not None:
+            on_progress(index, len(found))
+        folder = str(Path(game["folder"]).resolve())
+        if folder in tracked:
+            if _keep_store_id(tracked[folder], game["key"]):
+                counts["linked"] += 1
             counts["already"] += 1
             continue
         result = onboarding.onboard(game["folder"])
@@ -120,7 +126,9 @@ def record_new(should_cancel=None) -> dict:
             counts["failures"].append({"folder": game["folder"], "message": result.get("message", "")})
             logger.warning("Could not record %s (%s): %s", game["title"], game["folder"], result.get("message"))
             continue
-        _keep_store_id(result["path"], game["key"])
+        entry = datadir.load_entry(Path(result["path"]))
+        _keep_store_id(entry, game["key"])
+        tracked[folder] = entry
         counts["recorded"] += 1
     return counts
 
@@ -171,7 +179,13 @@ def entries() -> list[dict]:
 def record(folder: str, key: str) -> dict:
     """Records one launcher entry's folder (onboarding.onboard), keeping the
     store's id on the entry."""
+    if not folder.strip() or not key.strip():
+        return {"status": "error", "message": "Choose an installed store game first."}
+    existing = _tracked_folders().get(str(Path(folder).resolve()))
+    if existing is not None:
+        _keep_store_id(existing, key)
+        return {"status": "ok", "already_recorded": True}
     result = onboarding.onboard(folder)
     if result.get("status") == "ok":
-        _keep_store_id(result["path"], key)
+        _keep_store_id(datadir.load_entry(Path(result["path"])), key)
     return result

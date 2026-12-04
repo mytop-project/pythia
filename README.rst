@@ -28,8 +28,7 @@ What Pythia changes or adds on top of Lutris:
   Pythia started as, and detection for Unity, KiriKiri, RPG Maker, Godot and
   others);
 - F95zone watchlist import, export and update checking;
-- its own user interfaces in place of Lutris's GTK one (Qt desktop and
-  big-picture modes, and a browser-based UI), and a Windows build.
+- a shared native Compose UI on Windows and Linux, plus an HTML test frontend.
 
 **Pythia is not Lutris**, is not affiliated with or endorsed by the Lutris
 project, and does not connect to lutris.net as an account/sync service the
@@ -45,21 +44,18 @@ exist. If you find Pythia useful, consider supporting Lutris
 Status
 ======
 
-This is an active rework in progress, not a finished product. The ``main``
-branch is Lutris's real source with its GTK UI (``lutris/gui/``,
-now ``pythia/gui/``) being decoupled from the rest of the codebase and
-replaced with a new UI. Large parts of the original GTK interface still exist
-in the tree but are being phased out; some Linux-desktop-specific
-functionality (X11/Wayland display management, D-Bus screensaver inhibition,
-XDG portals) is real and works on Linux, but isn't yet reimplemented for
-Windows.
+Pythia is under active development. The repository uses ``develop``,
+``unstable``, ``testing``, and ``stable`` branches. Release packages build
+from the three release branches.
 
 Running Pythia
 ==============
 
-Pythia targets both Windows and Linux. On Linux, once dependencies are
-installed you can run it from the source directory with ``./bin/pythia``.
-Windows support is in progress alongside the UI rework.
+Windows and Linux release packages open the shared native UI. macOS disk
+images use the shared native UI when its bundles are available for both
+architectures. Otherwise, they open the HTML frontend through Qt WebEngine. See
+`INSTALL.rst <INSTALL.rst>`_ for release packages, source installs, and
+frontend selection.
 
 Handhelds running droidtop
 ==========================

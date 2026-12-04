@@ -8,6 +8,14 @@ include(":core")
 pluginManagement {
     val patchedRepo: String? = System.getenv("CN_REPO")
     val patchedVersion: String? = System.getenv("CN_VERSION")
+    require((patchedRepo == null) == (patchedVersion == null)) {
+        "Set CN_REPO and CN_VERSION together to use the patched Compose Native repository."
+    }
+    if (patchedRepo != null) {
+        require(patchedRepo.isNotBlank() && java.io.File(patchedRepo).isDirectory && !patchedVersion.isNullOrBlank()) {
+            "CN_REPO must name the unpacked Compose Native repository, and CN_VERSION must name its published version."
+        }
+    }
     repositories {
         if (patchedRepo != null) {
             maven {
@@ -47,7 +55,9 @@ dependencyResolutionManagement {
 
 // The shared UI library (tokens, format, the backend contract) is consumed from source, at the tag the submodule is
 // pinned to, so nothing of it is copied here (mytop-project/tracker#958).
-includeBuild("vendor/mytop-ui") {
+val gamingUi = file(providers.gradleProperty("gamingUiDir").orElse("vendor/mytop-ui/gaming-ui").get()).canonicalFile
+val mytopUi = gamingUi.parentFile
+includeBuild(mytopUi) {
     dependencySubstitution {
         for (name in listOf("contract", "tokens", "format", "notices")) {
             substitute(module("dev.droidtop.lib.ui:$name")).using(project(":$name"))
@@ -55,7 +65,7 @@ includeBuild("vendor/mytop-ui") {
     }
 }
 
-includeBuild("vendor/mytop-ui/components") {
+includeBuild(mytopUi.resolve("components")) {
     dependencySubstitution {
         substitute(module("dev.droidtop.lib.ui:components")).using(project(":"))
     }

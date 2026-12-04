@@ -49,6 +49,24 @@ class CollectionsTest(CollectionsCase):
         self.assertTrue(path.is_file())
         self.assertEqual(json.loads(path.read_text())["system_uuid"], self.me)
 
+    def test_backend_creates_a_collection_with_its_game_in_one_write(self):
+        from pythia.ui.backend import Backend
+
+        backend = Backend.__new__(Backend)
+        backend._known_games = mock.Mock(side_effect=lambda ids: (ids, []) if ids == ["g1"] else ([], ids))
+        backend._collections_changed = mock.Mock()
+        with mock.patch.object(collections_module, "_write_own", wraps=collections_module._write_own) as write:
+            refused = backend.create_collection_with_game("Co-op", "missing")
+            self.assertEqual((refused["status"], refused["code"]), ("error", "no-such-game"))
+            write.assert_not_called()
+            created = backend.create_collection_with_game("Co-op", "g1")
+            write.assert_called_once()
+
+        self.assertEqual(created["status"], "ok")
+        self.assertEqual(created["collection"]["game_ids"], ["g1"])
+        self.assertEqual(collections_module.merged(), [created["collection"]])
+        backend._collections_changed.assert_called_once_with("created", created["collection"]["id"])
+
     def test_the_games_readers_never_see_the_collection_files(self):
         from pythia import datadir
 

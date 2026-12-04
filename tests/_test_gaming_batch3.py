@@ -151,8 +151,9 @@ class CancelLoopsTest(TestCase):
 
         with (
             mock.patch.object(store_installs, "find", return_value=found),
-            mock.patch.object(store_installs, "_tracked_folders", return_value=set()),
+            mock.patch.object(store_installs, "_tracked_folders", return_value={}),
             mock.patch.object(store_installs, "_keep_store_id"),
+            mock.patch.object(store_installs.datadir, "load_entry", return_value={}),
             mock.patch.object(store_installs.onboarding, "onboard", side_effect=onboard),
         ):
             counts = store_installs.record_new(should_cancel=lambda: len(done) >= 1)
@@ -267,6 +268,22 @@ class TrackerExternalTest(TestCase):
         self.told: list = []
         self.tracker.subscribe(lambda kind, info: self.told.append((kind, info)))
 
+    def test_short_process_is_announced_before_a_listener_can_sweep_it(self):
+        def query_during_start(kind, _info):
+            if kind == "started":
+                self.tracker.games()
+
+        observed = []
+        self.tracker.subscribe(query_during_start)
+        self.tracker.subscribe(lambda kind, info: observed.append((kind, info)))
+        proc = mock.Mock(pid=5)
+        proc.poll.return_value = 0
+        with mock.patch.object(running.threading.Thread, "start"):
+            self.tracker.track("g1", proc, "folder")
+        self.assertEqual(self.tracker.games(), [])
+        self.assertEqual([kind for kind, _ in observed], ["started", "stopped"])
+        self.assertEqual(observed[1][1]["exit_code"], 0)
+
     def test_a_game_that_begins_and_ends_is_told_like_one_pythia_started(self):
         found = {"g1": {"via": "process", "pid": 5, "pids": [5], "quittable": True}}
         self.tracker.set_external(found)
@@ -280,6 +297,20 @@ class TrackerExternalTest(TestCase):
         self.assertEqual([k for k, _ in self.told], ["started", "stopped"])
         self.assertEqual(self.told[1][1]["exit_code"], None)
         self.assertEqual(self.tracker.games(), [])
+
+    def test_changing_an_external_route_announces_both_sides_of_the_transition(self):
+        process = {"via": "process", "pid": 5, "pids": [5], "quittable": True}
+        steam = {"via": "steam", "pid": None, "pids": [], "quittable": False}
+        self.tracker.set_external({"g1": process})
+        self.tracker.set_external({"g1": {**process, "pid": 6, "pids": [6]}})
+        self.tracker.set_external({"g1": steam})
+        self.tracker.set_external({"g1": process})
+        self.assertEqual(
+            [(kind, item["via"]) for kind, item in self.told],
+            [("started", "process"), ("stopped", "process"), ("started", "steam"),
+             ("stopped", "steam"), ("started", "process")],
+        )
+        self.assertEqual(self.tracker.games()[0]["via"], "process")
 
     def test_a_game_found_by_its_folder_is_ended_through_the_system_and_steams_is_not(self):
         self.tracker.set_external(
@@ -502,8 +533,9 @@ class BatchThreeSlotsTest(TestCase):
             mock.patch.object(scanning.library, "enabled_plugins", return_value=[]),
             mock.patch.object(scanning.engine, "enabled_plugins", return_value=[]),
         ):
-            backend.start_scan("/g/games")
-            job = backend._jobs[0]["id"]
+            started = backend.start_scan(self.data.name)
+            self.assertEqual(started["status"], "ok", started)
+            job = started["job"]
             self.assertTrue(self.finished(job))
         self.assertEqual(len(done), 2)
         self.assertTrue(self.job(job)["cancelled"])
@@ -525,7 +557,10 @@ class BatchThreeSlotsTest(TestCase):
             self.assertTrue(self.finished(job))
         self.assertEqual(calls, ["a"])
         self.assertTrue(self.job(job)["cancelled"])
-        self.assertEqual(self.job(job)["summary"], "Stopped: Combined 2 records into one")
+        self.assertEqual(
+            self.job(job)["summary"],
+            "Combined 1 of 3 selected records into the record you kept. 2 were skipped when the merge stopped.",
+        )
 
     # ---- running ----
     def observer(self, steam, processes):

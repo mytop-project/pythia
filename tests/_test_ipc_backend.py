@@ -1,4 +1,4 @@
-"""The channel over the real Backend: starts the server as the running Pythia does and calls read-only slots.
+"""The channel over the real Backend: starts the server as the running Pythia does and calls its slots.
 
 Needs PySide6 with its offscreen platform. The test thread runs Qt's event loop (calls are made on the Qt thread,
 as the HTML UI's are) while a worker thread plays the second front end.
@@ -89,6 +89,23 @@ class RealBackendTest(TestCase):
         self.assertEqual(self.over_the_channel(lambda c: c.call("get_ui_mode"))["status"], "ok")
         log = self.over_the_channel(lambda c: c.call("get_ui_log"))
         self.assertIn(log["status"], ("ok", "unavailable"))
+
+    def test_gaming_theme_preference_survives_reconnection_and_can_be_reset(self):
+        from pythia import settings
+        from pythia.util.settings import SettingsIO
+
+        path = os.path.join(self.data.name, "gaming-theme-test.conf")
+        config = SettingsIO(path)
+        theme_file = os.path.join(self.data.name, "An ES-DE theme", "theme.xml")
+        with mock.patch.multiple(
+            settings, sio=config, read_setting=config.read_setting, write_setting=config.write_setting
+        ):
+            self.assertEqual(self.over_the_channel(lambda c: c.call("get_ui_config"))["gaming_theme_file"], "")
+            self.assertEqual(self.over_the_channel(lambda c: c.call("set_gaming_theme_file", [theme_file]))["status"], "ok")
+            self.assertEqual(self.over_the_channel(lambda c: c.call("get_ui_config"))["gaming_theme_file"], theme_file)
+            self.assertEqual(SettingsIO(path).read_setting("gaming_theme_file"), theme_file)
+            self.assertEqual(self.over_the_channel(lambda c: c.call("set_gaming_theme_file", [""]))["status"], "ok")
+            self.assertEqual(self.over_the_channel(lambda c: c.call("get_ui_config"))["gaming_theme_file"], "")
 
     def test_the_schema_the_server_runs_from_is_the_checked_in_one(self):
         from pythia.ipc import schema

@@ -34,9 +34,18 @@ def load() -> list[dict]:
     decisions = data.get("decisions") if isinstance(data, dict) else None
     if not isinstance(decisions, list):
         return []
-    kept = [d for d in decisions if isinstance(d, dict) and d.get("path") and Path(d["path"]).exists()]
+    kept = []
+    for decision in decisions:
+        path = decision.get("path") if isinstance(decision, dict) else None
+        if not isinstance(path, str) or not path.strip():
+            continue
+        try:
+            if Path(path).exists():
+                kept.append(decision)
+        except (OSError, ValueError):
+            continue
     if len(kept) != len(decisions):
-        logger.info("Dropped %d waiting scan decision(s) whose folder is gone", len(decisions) - len(kept))
+        logger.info("Dropped %d waiting scan decision(s) with invalid or unavailable folders", len(decisions) - len(kept))
     return kept
 
 

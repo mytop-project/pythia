@@ -184,7 +184,11 @@ def answer_problems(answer: dict, tp: type) -> list[str]:
 # ---- the fields of each answer -------------------------------------------------------------------------------------
 
 
-class Card(TypedDict):
+class OptionalCardFields(TypedDict, total=False):
+    unidentified: bool
+
+
+class Card(OptionalCardFields):
     id: str
     title: str
     sort_name: str
@@ -221,6 +225,28 @@ class SystemRow(TypedDict):
     installed: int
     favourites: int
     last_played: int | None
+
+
+class GamingThemeCatalogEntry(TypedDict):
+    id: str
+    name: str
+    url: str
+    author: str
+    deprecated: bool
+    preview_url: str
+    installed_path: str | None
+
+
+class GetGamingThemeCatalogResult(TypedDict):
+    themes: list[GamingThemeCatalogEntry]
+
+
+class GetGamingThemePreviewResult(TypedDict):
+    path: str
+
+
+class InstallGamingThemeResult(TypedDict):
+    path: str
 
 
 class GetGameSystemsResult(TypedDict):
@@ -265,7 +291,20 @@ class _GameFields(TypedDict):
     added: str | None
 
 
+class LocalGameFolder(TypedDict):
+    path: str
+    kind: str
+    language: str | None
+    version: str | None
+    base_version: str | None
+
+
 class GameFields(_GameFields, total=False):
+    local_folders: list[LocalGameFolder]
+    save_keys: list[str]
+    local_store_links: list[StoreId]
+    local_store_folders: dict[str, list[StoreId]]
+    timeline_events: list[dict[str, str]]
     # What Pythia records of these, when it has them (the others are under ``missing``).
     genre: Any
     developer: Any
@@ -287,7 +326,7 @@ class GetGameArtResult(TypedDict):
     size: int
 
 
-class GetGameArtDataResult(TypedDict):
+class _GetGameArtDataResult(TypedDict):
     role: str
     mime: str
     size: int
@@ -295,6 +334,11 @@ class GetGameArtDataResult(TypedDict):
     length: int
     eof: bool
     data: str
+
+
+class GetGameArtDataResult(_GetGameArtDataResult, total=False):
+    revision: str
+    uri: str
 
 
 class ArtFile(TypedDict):
@@ -333,6 +377,72 @@ class GetRunningGamesResult(TypedDict):
 
 class GameStopped(RunningGame):
     exit_code: int | None
+
+
+class LaunchProgram(TypedDict, total=False):
+    exe: str
+    via: str
+
+
+class _LaunchCandidate(TypedDict):
+    exe: str
+    kind: Literal["linux", "windows"]
+
+
+class LaunchCandidate(_LaunchCandidate, total=False):
+    size: int
+
+
+class _GetLaunchChoicesResult(TypedDict):
+    folder: str
+    candidates: list[LaunchCandidate]
+    vias: list[str]
+    windows: bool
+
+
+class GetLaunchChoicesResult(_GetLaunchChoicesResult, total=False):
+    current: LaunchProgram | None
+    chose: bool
+    wine: str | None
+
+
+class _PlayPrimary(TypedDict):
+    action: Literal["play", "install", "update"]
+    enabled: bool
+
+
+class PlayPrimary(_PlayPrimary, total=False):
+    via: str | None
+    reason: str | None
+    appid: str
+    store: str
+    url: str
+    launch: LaunchProgram
+    fix: str
+    choose: bool
+    folder: str
+    fallback_from_version: str
+    running: bool
+    starting: bool
+
+
+class _GetPlayStateResult(TypedDict):
+    primary: PlayPrimary
+
+
+class GetPlayStateResult(_GetPlayStateResult, total=False):
+    update: dict[str, Any]
+    store_url: str | None
+
+
+class _PlayGameResult(TypedDict):
+    via: Literal["steam", "folder", "runner", "gog", "egs"]
+
+
+class PlayGameResult(_PlayGameResult, total=False):
+    url: str
+    install: bool
+    activity_warning: str
 
 
 class QuitGameResult(TypedDict):

@@ -11,10 +11,13 @@ import datetime
 import hashlib
 import json
 import os
+from functools import lru_cache
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 
 from pythia import platform_systems
+from pythia.droidtop.library import keys_of
 from pythia.util.strings import slugify
 
 # What a game page reads that Pythia's records do not carry (docs: the entry shape in pythia.datadir has the name,
@@ -27,6 +30,10 @@ NOT_KEPT = {
     "rating": "Pythia does not record a game's rating.",
 }
 NO_PLATFORM = "Unknown platform"
+_KNOWN_ENGINES = frozenset({
+    "renpy", "kirikiri", "unity", "unreal", "godot", "rpgmaker", "rpgmaker_mv", "rpgmaker_vx", "twine",
+    "august", "buriko", "catsystem2", "cmvs", "flash_air",
+})
 
 ART_ROLES = ("cover", "banner", "logo", "background", "icon", "screenshot")
 # A screenshot is asked for as "screenshot" (the newest) or "screenshot:<n>" (n from 0, newest first; art_list says
@@ -113,6 +120,22 @@ def _title(entries: list[dict], system_uuid: str) -> str:
     return ""
 
 
+def _unidentified_here(entries: list[dict], system_uuid: str) -> bool:
+    # Match the legacy review classification against this computer's record.
+    own = next((entry for entry in entries if entry.get("system_uuid") == system_uuid), {})
+    variants = list(_variants(own))
+    kinds = {
+        str(source["kind"])
+        for variant in variants
+        if isinstance(source := variant.get("source"), dict) and source.get("kind")
+    }
+    return (
+        any(variant.get("path") for variant in variants)
+        and (not kinds or "unknown" in kinds)
+        and not kinds.intersection(_KNOWN_ENGINES)
+    )
+
+
 def card(game: dict, system_uuid: str) -> dict:
     """One game's card, from one record of Backend._games (``game_id``, ``entries``, ``cover``, ``favourite``)."""
     entries = game.get("entries") or []
@@ -155,6 +178,7 @@ def card(game: dict, system_uuid: str) -> dict:
         "stores": stores,
         "sources": sources,
         "has_update": any(e.get("available_updates") for e in entries),
+        "unidentified": _unidentified_here(entries, system_uuid),
     }
 
 
@@ -222,17 +246,57 @@ def detail(game: dict, system_uuid: str) -> dict:
         if p.get("platform")
     ]
     updates = [u for e in entries for u in e.get("available_updates") or []]
+    local_store_links = [
+        {"platform": str(link["platform"]), "id": str(link.get("id") or "")}
+        for entry in entries if entry.get("system_uuid") == system_uuid
+        for link in entry.get("platform_ids") or []
+        if link.get("platform")
+    ]
+    local_store_folders = {
+        str(variant["path"]): [
+            {"platform": str(link["platform"]), "id": str(link.get("id") or "")}
+            for link in variant.get("platform_ids") or []
+            if link.get("platform")
+        ]
+        for entry in entries if entry.get("system_uuid") == system_uuid
+        for variant in _variants(entry)
+        if variant.get("path")
+    }
     notes = next((str(e["notes"]) for e in entries if e.get("notes")), "")
-    current = next((e["current_version"] for e in entries if e.get("current_version")), None)
+    current = next((e.get("current_version") for e in entries if e.get("system_uuid") == system_uuid), None)
+    history = [
+        {key: str(event.get(key) or "") for key in ("timestamp", "type", "detail")}
+        for entry in entries
+        for event in entry.get("timeline_events") or []
+        if isinstance(event, dict) and event.get("type")
+    ]
+    history.sort(key=lambda event: (_epoch(event["timestamp"]) or 0, event["timestamp"]), reverse=True)
     fields: dict[str, Any] = {
         "id": summary["id"],
         "title": summary["title"],
         "sort_name": summary["sort_name"],
         "year": summary["year"],
         "notes": notes,
+        "timeline_events": history[:50],
+        "save_keys": sorted({key for entry in entries for key in keys_of(entry) if key not in {"title:", "title2:"}}),
         "platforms": summary["platforms"],
         "runners": summary["runners"],
         "stores": store_ids,
+        "local_store_links": local_store_links,
+        "local_store_folders": local_store_folders,
+        "local_folders": [
+            {
+                "path": str(variant["path"]),
+                "kind": str(variant.get("kind") or "game"),
+                "language": variant.get("language"),
+                "version": group.get("version"),
+                "base_version": variant.get("base_version"),
+            }
+            for entry in entries if entry.get("system_uuid") == system_uuid
+            for group in entry.get("versions") or []
+            for variant in group.get("variants") or []
+            if variant.get("path")
+        ],
         "ownership": ownership,
         "versions": versions,
         "current_version": current,
@@ -318,6 +382,20 @@ def _screenshot_index(role: str) -> int | None:
         return 0
     head, _, tail = role.partition(":")
     return int(tail) if head == "screenshot" and tail.isdigit() else None
+
+
+@lru_cache(maxsize=256)
+def cover_thumbnail(path: Path, _version: tuple[int, int, int]) -> bytes | None:
+    """Resize a local cover. The file's timestamps and size invalidate the cached pixels."""
+    from PIL import Image
+
+    with Image.open(path) as image:
+        if image.width * image.height > 16_000_000:
+            return None
+        image.thumbnail((96, 128))
+        with image.convert("RGB") as rgb, BytesIO() as buffer:
+            rgb.save(buffer, format="JPEG", quality=80)
+            return buffer.getvalue()
 
 
 def art_path(entries: list[dict], role: str) -> tuple[Path | None, str | None]:
@@ -418,6 +496,8 @@ def art_bytes(entries: list[dict], role: str, offset: int = 0, length: int = DEF
 
     path, reason = art_path(entries, role)
     if path is None:
+        if _screenshot_index(role) is not None:
+            return ui_contract.error(reason or "Screenshot not found.", slot="get_game_art_data", code="screenshot-missing")
         return ui_contract.unavailable(reason or "No art.", slot="get_game_art_data")
     if offset < 0 or length < 1:
         return ui_contract.error(
@@ -427,12 +507,20 @@ def art_bytes(entries: list[dict], role: str, offset: int = 0, length: int = DEF
         )
     length = min(length, MAX_CHUNK)
     try:
-        size = os.path.getsize(path)
         with open(path, "rb") as handle:
+            before = os.fstat(handle.fileno())
+            size = before.st_size
             handle.seek(offset)
             chunk = handle.read(length)
+            after = os.fstat(handle.fileno())
+    except FileNotFoundError:
+        if _screenshot_index(role) is not None:
+            return ui_contract.error("Screenshot not found.", slot="get_game_art_data", code="screenshot-missing")
+        return ui_contract.unavailable("The art file is no longer available.", slot="get_game_art_data")
     except OSError as ex:
         return ui_contract.error(f"The art file could not be read: {ex}", slot="get_game_art_data", code="unreadable")
+    if (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (after.st_size, after.st_mtime_ns, after.st_ctime_ns):
+        return ui_contract.error("The art file changed while reading it.", slot="get_game_art_data", code="art-changed")
     if offset > size:
         return ui_contract.error(
             f"The offset {offset} is past the end of the {size} byte file.", slot="get_game_art_data", code="bad-range"
@@ -440,8 +528,10 @@ def art_bytes(entries: list[dict], role: str, offset: int = 0, length: int = DEF
     return ui_contract.ok(
         slot="get_game_art_data",
         role=role,
+        uri=path.as_uri(),
         mime=_MIME.get(path.suffix.lower(), "application/octet-stream"),
         size=size,
+        revision=f"{before.st_dev}:{before.st_ino}:{before.st_mtime_ns}:{before.st_ctime_ns}",
         offset=offset,
         length=len(chunk),
         eof=offset + len(chunk) >= size,

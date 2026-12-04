@@ -23,8 +23,7 @@ def _user_cache_dir() -> str:
 
 
 CACHE_DIR = os.path.realpath(os.path.join(_user_cache_dir(), "pythia"))
-if not os.path.isdir(CACHE_DIR):
-    os.makedirs(CACHE_DIR)
+os.makedirs(CACHE_DIR, exist_ok=True)
 
 # Formatters
 FILE_FORMATTER = logging.Formatter("[%(levelname)s:%(asctime)s:%(module)s]: %(message)s")

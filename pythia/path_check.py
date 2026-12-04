@@ -27,7 +27,8 @@ def _readable_folder(path: Path) -> str:
     if not os.access(path, os.R_OK | os.X_OK):
         return f"Pythia cannot read {path}."
     try:
-        next(os.scandir(path), None)
+        with os.scandir(path) as entries:
+            next(entries, None)
     except OSError as ex:
         return f"Pythia cannot read {path}: {ex.strerror or ex}."
     return ""

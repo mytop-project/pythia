@@ -1,18 +1,6 @@
-"""
-"UI-next" -- the real mockup HTML/CSS/JS (pythia/ui/desktop/web/index.html, the
-signed-off Pass-5 mockup) rendered directly via QtWebEngine, bridged to the same
-real `Backend` QObject (pythia/ui/backend.py) both other front ends already use.
-Explicitly not a throwaway prototype (2026-08-03, user direction): this is the
-fast-iteration testing path for UI changes going forward -- land something here
-first, and once it's approved, port the confirmed piece into the QtWidgets
-desktop UI (pythia/ui/desktop/app.py), which stays the stable/shipped target.
+"""Host the HTML test UI in QtWebEngine.
 
-Same "Steam's client is basically a webpage" shape: a native window hosting a
-Chromium-based view, with a thin JS<->Python bridge (QWebChannel) standing in
-for what would otherwise be a REST/IPC layer. `Backend` needed zero changes to
-work here -- it was already a plain QObject with @Property/@Slot members for
-the QML big-picture front end, and QWebChannel exposes exactly that same
-surface to JavaScript automatically.
+QWebChannel connects the JavaScript in pythia/ui/desktop/web to the Python backend.
 
 Since 2026-10-14 every page of the mockup reads the backend through that bridge
 (see pythia/ui/desktop/web/README.md for the page-to-slot table): a page with

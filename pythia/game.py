@@ -545,11 +545,10 @@ class Game:
         GAME_UPDATED.fire(self)
 
     def save_lastplayed(self) -> None:
-        """Save only the lastplayed field- do not restore any other values the user may have changed
-        in another window."""
-        games_db.update_existing(
-            id=self.id,
-            slug=self.slug,
+        """Save Activity to the variant this runner started."""
+        games_db.update_runner_activity(
+            self.id,
+            self.game_config_id,
             lastplayed=self.lastplayed,
             playtime=self.playtime,
             playcount=self.playcount,

@@ -1,5 +1,7 @@
 package dev.mytop.pythia.ui
 
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,18 +14,20 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
@@ -32,14 +36,43 @@ import androidx.compose.ui.window.rememberWindowState
 import dev.droidtop.lib.ui.contract.Answer
 import dev.droidtop.lib.ui.format.ValueFormat
 import dev.droidtop.lib.ui.tokens.ThemePalette
+import dev.droidtop.lib.ui.tokens.defaultGamingPalette
+import dev.droidtop.shell.gamepad.DroidtopTypography
+import dev.droidtop.shell.gamepad.GamingModeTheme
+import dev.droidtop.shell.gamepad.GamingMode
+import dev.droidtop.library.theme.GamingBundledThemes
+import dev.droidtop.library.theme.gamingThemeDisplayName
+import dev.droidtop.shell.gamepad.GamingModeWindow
+import dev.droidtop.shell.gamepad.ShellWindow
+import dev.droidtop.shell.gamepad.input.GamepadAction
 import dev.mytop.pythia.ui.backend.GetGamesResult
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.system.exitProcess
+
+internal enum class GamingSmokeStep {
+    LIBRARY, HOME_SEARCH_RESULT, HOME_SEARCH_CURSOR_RETURN, HOME_SEARCH_RESULT_FOCUS, SYSTEM_FOCUS, THEMED_GAME_FOCUS, QUICK_DOWNLOADS, FILTERS, FILTER_FOCUS, VERSIONS,
+    QUICK_DOWNLOADS_FOCUS, OPTIONS_PRIMARY, LAUNCH, LAUNCH_FOCUS, RUNNING_QUIT_CANCELLED, GAME_FOCUS, RUNNING_GAME, AFTER_QUIT, QUICK_SYSTEM_ACTIVITY, ACTIVITY_BACK_LIBRARY, LIBRARY_BACK_HOME, DETAIL_QUICK_MENU, DETAIL_MAIN_MENU,
+}
+
+internal class GamingSmoke(val keyboard: Boolean) {
+    private val expected = if (keyboard) GamingSmokeStep.entries.toSet() else setOf(GamingSmokeStep.LIBRARY)
+    private var reached by mutableStateOf(emptySet<GamingSmokeStep>())
+    val pending: Set<GamingSmokeStep> get() = expected - reached
+
+    fun report(step: GamingSmokeStep) {
+        reached = reached + step
+    }
+}
+
+private const val BUNDLED_THEME_PREFIX = "bundled:"
+
+private data class LoadedGamingTheme(val path: String, val ratio: Float?, val appearance: PythiaThemeAppearance)
 
 /**
  * Pythia's native front end, a skeleton that proves the path: the window connects to the running Pythia's backend
@@ -47,11 +80,53 @@ import kotlin.system.exitProcess
  * window, prints the answers and exits (0 when both are ok); the integration job runs it against the real Backend.
  */
 fun main(args: Array<String>) {
+    if (args.firstOrNull() == "--probe-theme") {
+        exitProcess(args.getOrNull(1)?.let { probeGamingTheme(it, expectAssets = "--expect-assets" in args) } ?: 2)
+    }
+    if (args.firstOrNull() == "--probe-launch") {
+        val gameId = args.getOrNull(1)?.takeIf { it.isNotBlank() && !it.startsWith("-") }
+        val option = args.getOrNull(2)
+        if (gameId == null || args.size > 3 || option !in setOf(null, "--steam", "--steam-until-exit")) {
+            println("Usage: pythia-ui --probe-launch <game-id> [--steam | --steam-until-exit]")
+            exitProcess(2)
+        }
+        exitProcess(probeLaunch(gameId, steam = option != null, waitForSteamExit = option == "--steam-until-exit"))
+    }
     if ("--probe" in args) exitProcess(probe())
     if ("--watch" in args) exitProcess(watch())
-    val smoke = "--smoke" in args
+    val themeOption = args.indexOf("--theme-file")
+    val initialThemeFile = if (themeOption >= 0) {
+        args.getOrNull(themeOption + 1)
+    } else {
+        environmentVariable("PYTHIA_GAMING_THEME")?.takeIf(String::isNotBlank)
+    }
+    val appDirectory = pythiaApplicationDirectory()
+    fun bundledAsset(overrideName: String, relativePath: String, maxBytes: Int): String? =
+        environmentVariable(overrideName)?.takeIf(String::isNotBlank)
+            ?: appDirectory?.let { "$it/$relativePath" }?.takeIf { path ->
+                readFileBytes(path, maxBytes)?.isNotEmpty() == true
+            }
+    val bundledSoundDirectory = environmentVariable("PYTHIA_BUNDLED_UI_SOUNDS")?.takeIf(String::isNotBlank)
+        ?: appDirectory?.let { "$it/ui-sounds" }?.takeIf {
+            readFileBytes("$it/move.wav", 1024 * 1024)?.isNotEmpty() == true
+        }
+    val bundledThemeFile = bundledAsset(
+        "PYTHIA_BUNDLED_GAMING_THEME", "themes/${GamingBundledThemes.LANDSCAPE}/theme.xml", 4 * 1024 * 1024,
+    )
+    val portraitThemeFile = bundledAsset(
+        "PYTHIA_BUNDLED_PORTRAIT_THEME", "themes/${GamingBundledThemes.PORTRAIT}/theme.xml", 4 * 1024 * 1024,
+    )
+    val bundledThemePaths = mapOf(
+        GamingBundledThemes.LANDSCAPE to bundledThemeFile,
+        GamingBundledThemes.PORTRAIT to portraitThemeFile,
+    )
+    val keyboardSmoke = "--smoke-keyboard" in args
+    val smoke = "--smoke" in args || keyboardSmoke
+    var smokePassed = false
     application {
         val scope = rememberCoroutineScope()
+        val gamingSmoke = remember { if (smoke) GamingSmoke(keyboardSmoke) else null }
+        var smokeThemeReady by remember { mutableStateOf(bundledThemeFile == null && portraitThemeFile == null) }
         val connection = remember { PythiaConnection(scope) }
         LaunchedEffect(connection) { connection.start() }
         if (smoke) {
@@ -59,61 +134,183 @@ fun main(args: Array<String>) {
             // a few seconds for the screenshot, and leave.
             LaunchedEffect(connection) {
                 val seen = withTimeoutOrNull(120_000) {
-                    combine(connection.state, connection.events) { state, events ->
-                        state is PythiaState.Ready && state.games is TypedAnswer.Ok && events.isNotEmpty()
+                    combine(connection.state, connection.events, snapshotFlow { smokeThemeReady }) { state, events, themeReady ->
+                        state is PythiaState.Ready && state.games is TypedAnswer.Ok && events.isNotEmpty() && themeReady
                     }.first { it }
                 }
                 if (seen == null) {
                     uiLog("smoke: timed out")
                 } else {
                     uiLog("smoke: ready")
-                    delay(5_000)
-                    uiLog("smoke: ok")
+                    val navigationReached = withTimeoutOrNull(if (keyboardSmoke) 60_000 else 30_000) {
+                        snapshotFlow { gamingSmoke?.pending?.isEmpty() == true }.first { it }
+                    } == true
+                    if (navigationReached) {
+                        delay(3_000)
+                        uiLog("smoke: ok")
+                        smokePassed = true
+                    } else {
+                        uiLog("smoke: timed out waiting for ${gamingSmoke?.pending?.joinToString()}")
+                    }
                 }
                 exitApplication()
             }
         }
+        val windowTitle = "Pythia"
+        val revisions by connection.viewRevisions.collectAsState()
         Window(
             onCloseRequest = ::exitApplication,
-            title = "Pythia",
-            state = rememberWindowState(size = DpSize(760.dp, 820.dp)),
+            title = windowTitle,
+            state = rememberWindowState(size = DpSize(760.dp, 640.dp)),
         ) {
-            PythiaTheme(ThemePalette.DEFAULT) {
-                if ("--diagnostics" in args) PythiaScreen(connection) else LibraryScreen(connection)
+            val activation = revisions["frontendActivationRequested"]
+            LaunchedEffect(activation) {
+                if (activation != null) raisePythiaWindow(windowTitle)
+            }
+            val diagnostics = "--diagnostics" in args
+            val lightAppearance = !diagnostics && !isSystemInDarkTheme()
+            if (diagnostics) {
+                GamingModeTheme(defaultGamingPalette(lightAppearance)) { PythiaScreen(connection) }
+            } else {
+                var controllerLabels by remember { mutableStateOf<Map<GamepadAction, String>?>(null) }
+                PythiaController { controllerLabels = it }
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val ratio = (maxWidth.value / maxHeight.value).takeIf { it.isFinite() && it > 0f }
+                    var themeFile by remember { mutableStateOf(initialThemeFile) }
+                    var loadedTheme by remember { mutableStateOf<LoadedGamingTheme?>(null) }
+                    var unavailableThemeFile by remember { mutableStateOf<String?>(null) }
+                    suspend fun readTheme(path: String): PythiaThemeAppearance? = withContext(blockingDispatcher) {
+                        try {
+                            loadPythiaThemeAppearance(path, ratio).takeIf { it.views.isNotEmpty() }
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            uiLog("theme: ${error.message}")
+                            null
+                        }
+                    }
+                    var themeChanged by remember { mutableStateOf(false) }
+                    LaunchedEffect(connection) {
+                        if (initialThemeFile == null) {
+                            connection.state.first { it is PythiaState.Ready }
+                            val config = connection.call { getUiConfig() } as? Answer.Ok
+                            if (!themeChanged) {
+                                val saved = config?.fields?.get("gaming_theme_file")?.text()?.takeIf(String::isNotBlank)
+                                themeFile = when {
+                                    saved == null -> null
+                                    saved.startsWith(BUNDLED_THEME_PREFIX) ->
+                                        bundledThemePaths[saved.removePrefix(BUNDLED_THEME_PREFIX)] ?: saved
+                                    else -> saved
+                                }
+                            }
+                        }
+                    }
+                    val bundledCandidates = GamingBundledThemes.ordered(portrait = maxHeight > maxWidth)
+                        .mapNotNull { bundledThemePaths[it] }
+                    val bundledDefault = bundledCandidates.firstOrNull()
+                    val selectedFile = themeFile
+                    // Keep an unavailable saved bundle selectable for reset, but never treat its ID as a file path.
+                    val selectedPath = selectedFile?.takeUnless { it.startsWith(BUNDLED_THEME_PREFIX) }
+                    val themeCandidates = (listOfNotNull(selectedPath) + bundledCandidates).distinct()
+                    LaunchedEffect(themeCandidates, ratio, selectedFile) {
+                        loadedTheme = themeCandidates.firstNotNullOfOrNull { path ->
+                            loadedTheme?.takeIf { it.path == path && it.ratio == ratio }
+                                ?: readTheme(path)?.let { LoadedGamingTheme(path, ratio, it) }
+                        }
+                        unavailableThemeFile = selectedFile?.takeUnless { it == loadedTheme?.path }
+                    }
+                    val activeTheme = loadedTheme?.takeIf { it.path in themeCandidates }
+                    val theme = activeTheme?.appearance
+                    if (smoke && bundledDefault != null) {
+                        LaunchedEffect(activeTheme, bundledDefault) {
+                            if (activeTheme?.path == bundledDefault &&
+                                theme?.views?.keys?.containsAll(listOf("system", "gamelist")) == true
+                            ) {
+                                uiLog("ui: loaded bundled Gaming Mode theme")
+                                smokeThemeReady = true
+                            }
+                        }
+                    }
+                    val palette = remember(theme, lightAppearance) {
+                        theme?.palette?.takeIf { it.declared } ?: defaultGamingPalette(lightAppearance)
+                    }
+                    val geometry = ShellWindow(maxWidth.value.toInt(), maxHeight.value.toInt(), padPresent = controllerLabels != null)
+                    val bundledCues = activeTheme?.takeIf { it.path in bundledCandidates }?.appearance?.navigationCues.orEmpty()
+                    val playThemeCue = rememberPythiaThemeCue(bundledCues, bundledSoundDirectory)
+                    CompositionLocalProvider(
+                        LocalPythiaControllerLabels provides controllerLabels,
+                        LocalPythiaThemeCue provides playThemeCue,
+                    ) {
+                        PythiaOverlayInputHost(logBlockedRepeats = keyboardSmoke) { modalOpen ->
+                            GamingMode(
+                                theme = { body ->
+                                    GamingModeTheme(
+                                        palette,
+                                        texture = theme?.texture,
+                                        typography = theme?.typography ?: DroidtopTypography,
+                                        content = body,
+                                    )
+                                },
+                                window = {
+                                    GamingModeWindow(
+                                        geometry = geometry,
+                                        recoveryEnabled = !modalOpen && LocalWindowInfo.current.isWindowFocused,
+                                        hintLabels = pythiaHintLabels(),
+                                        keyAction = { event -> event.gamingAction() },
+                                    )
+                                },
+                            ) {
+                                LibraryScreen(
+                                    connection,
+                                    startInDiagnostics = "--error-console" in args,
+                                    startInLibrary = smoke && !keyboardSmoke,
+                                    gamingSmoke = gamingSmoke,
+                                    themeBackdrops = theme?.backdrops.orEmpty(),
+                                    themeViews = theme?.views.orEmpty(),
+                                    themeTransitions = theme?.transitions.orEmpty(),
+                                    themeSource = activeTheme?.let {
+                                        PythiaThemeSource(it.path, it.ratio)
+                                    },
+                                    selectedThemeFile = themeFile,
+                                    selectedThemeLabel = if (selectedFile != null && selectedFile == unavailableThemeFile) {
+                                        "Couldn’t load the selected theme. Using the default appearance."
+                                    } else {
+                                        activeTheme?.takeIf { it.path == selectedFile }?.appearance?.displayName
+                                    },
+                                    bundledThemes = buildMap {
+                                        bundledThemePaths.forEach { (id, path) ->
+                                            if (path != null) put(path, gamingThemeDisplayName(id))
+                                        }
+                                    },
+                                    selectThemeFile = { path ->
+                                        val appearance = path?.let { readTheme(it) }
+                                        if (path != null && appearance == null) {
+                                            Answer.Error("Couldn't read an ES-DE theme from that file.")
+                                        } else {
+                                            val bundledId = path?.let { selected ->
+                                                bundledThemePaths.entries.firstOrNull { it.value == selected }?.key
+                                            }
+                                            val setting = bundledId?.let { "$BUNDLED_THEME_PREFIX$it" } ?: path.orEmpty()
+                                            val result = connection.call { setGamingThemeFile(setting) }
+                                            if (result is Answer.Ok) {
+                                                themeChanged = true
+                                                if (path != null && appearance != null) {
+                                                    loadedTheme = LoadedGamingTheme(path, ratio, appearance)
+                                                }
+                                                themeFile = path
+                                            }
+                                            result
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
-}
-
-/** The Material scheme is the palette from mytop-ui's tokens and nothing else. */
-@Composable
-private fun PythiaTheme(palette: ThemePalette, content: @Composable () -> Unit) {
-    val scheme = if (palette.isLight) {
-        lightColorScheme(
-            primary = Color(palette.accent),
-            onPrimary = Color(palette.onAccent),
-            background = Color(palette.ground),
-            onBackground = Color(palette.onSurface),
-            surface = Color(palette.card),
-            onSurface = Color(palette.onSurface),
-            onSurfaceVariant = Color(palette.onSurfaceMuted),
-            error = Color(palette.danger),
-        )
-    } else {
-        darkColorScheme(
-            primary = Color(palette.accent),
-            onPrimary = Color(palette.onAccent),
-            background = Color(palette.ground),
-            onBackground = Color(palette.onSurface),
-            surface = Color(palette.card),
-            onSurface = Color(palette.onSurface),
-            onSurfaceVariant = Color(palette.onSurfaceMuted),
-            error = Color(palette.danger),
-        )
-    }
-    MaterialTheme(colorScheme = scheme) {
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { content() }
-    }
+    if (smoke && !smokePassed) exitProcess(1)
 }
 
 @Composable

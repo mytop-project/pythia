@@ -4,9 +4,14 @@ StartupWMClass=net.pythia.Pythia
 Comment=Game library manager for your computers and handhelds
 Categories=Game;PackageManager;
 Keywords=gaming;library;handheld;droidtop;wine;emulator;
-Exec=pythia %U
+Exec=pythia %u
 Icon=net.pythia.Pythia
 Terminal=false
 Type=Application
 StartupNotify=true
 MimeType=x-scheme-handler/pythia;
+Actions=GamingMode;
+
+[Desktop Action GamingMode]
+Name=Open Gaming Mode
+Exec=pythia --ui native

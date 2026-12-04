@@ -291,6 +291,7 @@ class EnginePlugin(PluginMeta):
         raise NotImplementedError
 
     def enable(self, game_root: Path, target_platforms: list, ctx) -> dict:
+        """Return status "ok" when setup is ready or "error" with a user-facing message."""
         raise NotImplementedError
 
     def capabilities(self, ctx) -> dict:
