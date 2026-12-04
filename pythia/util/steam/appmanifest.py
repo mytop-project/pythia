@@ -9,6 +9,25 @@ from pythia.util.steam.vdfutils import vdf_parse
 from pythia.util.strings import slugify
 from pythia.util.system import fix_path_case, path_exists
 
+# Keep the Steam service aligned with the support-app filter in games-scan.
+_SUPPORT_APP_IDS = frozenset(
+    {
+        "221410",  # Steam for Linux
+        "228980",  # Steamworks Common Redistributables
+        "1070560",  # Steam Linux Runtime
+        "1391110",  # Steam Linux Runtime - Soldier
+        "1628350",  # Steam Linux Runtime - Sniper
+        "1493710",  # Proton Experimental
+    }
+)
+_SUPPORT_APP_PREFIXES = ("Proton ", "Steam Linux Runtime", "Steamworks Common Redistributables")
+
+
+def is_steam_support_app(appid: str | int, name: str) -> bool:
+    """Identify Steam client, runtime, and compatibility packages."""
+    return str(appid) in _SUPPORT_APP_IDS or name.startswith(_SUPPORT_APP_PREFIXES)
+
+
 APP_STATE_FLAGS = [
     "Invalid",
     "Uninstalled",

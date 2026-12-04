@@ -17,7 +17,7 @@ from pythia.services.lutris import sync_media
 from pythia.services.service_game import ServiceGame
 from pythia.services.service_media import ServiceMedia
 from pythia.util.log import logger
-from pythia.util.steam.appmanifest import AppManifest, get_appmanifests
+from pythia.util.steam.appmanifest import AppManifest, get_appmanifests, is_steam_support_app
 from pythia.util.steam.config import get_active_steamid64, get_steam_library, get_steamapps_dirs
 from pythia.util.strings import slugify
 
@@ -80,11 +80,6 @@ class SteamService(BaseService):
     }
     default_format = "banner"
     runner = "steam"
-    excluded_appids = [
-        "221410",  # Steam for Linux
-        "228980",  # Steamworks Common Redistributables
-        "1070560",  # Steam Linux Runtime
-    ]
     game_class = SteamGame
 
     def load(self):
@@ -97,7 +92,7 @@ class SteamService(BaseService):
         if not steam_games:
             raise RuntimeError(_("Failed to load games. Check that your profile is set to public during the sync."))
         for steam_game in steam_games:
-            if steam_game["appid"] in self.excluded_appids:
+            if is_steam_support_app(steam_game["appid"], steam_game["name"]):
                 continue
             game = self.game_class.new_from_steam_game(steam_game)
             game.save()
@@ -125,7 +120,7 @@ class SteamService(BaseService):
         if not manifest.is_installed():
             return
         appid = manifest.steamid
-        if appid in self.excluded_appids:
+        if is_steam_support_app(appid, manifest.name):
             return
         try:
             service_game = ServiceGameCollection.get_game(self.id, appid)
