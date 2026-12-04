@@ -426,6 +426,16 @@ internal fun LibraryScreen(
     var searchSubmitted by remember(connection) { mutableStateOf(false) }
     var searchFocusRevision by remember(connection) { mutableIntStateOf(0) }
     val emptyLibraryFocus = remember { GamingEmptyLibraryFocus() }
+    var importFromEmptyLibrary by remember(connection) { mutableStateOf(false) }
+    var emptyImportReturned by remember(connection) { mutableStateOf(false) }
+    fun openEmptyLibraryImport() {
+        importFromEmptyLibrary = true
+        auxiliaryPage = "Folders"
+        if (gamingSmoke?.emptyImport == true) {
+            uiLog("ui: opened Import from empty library")
+            if (emptyImportReturned) gamingSmoke.report(GamingSmokeStep.EMPTY_IMPORT_RETURN)
+        }
+    }
     var startingStoreDiscovery by remember(connection) { mutableStateOf(false) }
     var storeDiscoveryError by remember(connection) { mutableStateOf<Answer?>(null) }
     fun discoverStoreGames() {
@@ -668,7 +678,13 @@ internal fun LibraryScreen(
     fun goBackFromLibrary(): Boolean {
         if (auxiliaryPage != null) {
             val closingActivity = auxiliaryPage == "Activity"
+            val closingEmptyImport = auxiliaryPage == "Folders" && importFromEmptyLibrary
+            importFromEmptyLibrary = false
             auxiliaryPage = null
+            if (gamingSmoke?.emptyImport == true && closingEmptyImport) {
+                emptyImportReturned = true
+                uiLog("ui: returned from Import to empty library")
+            }
             if (keyboardSmoke != null && closingActivity && page == "Library") {
                 uiLog("ui: returned from Activity to Library")
                 keyboardSmoke.report(GamingSmokeStep.ACTIVITY_BACK_LIBRARY)
@@ -1540,7 +1556,7 @@ internal fun LibraryScreen(
                                                     searchFocusRevision++
                                                 } else {
                                                     returnFocus = null
-                                                    requestFocusWhenAttached(emptyLibraryFocus.target(cards.isNotEmpty() || !startingStoreDiscovery), "Library search empty state")
+                                                    requestFocusWhenAttached(emptyLibraryFocus.primary, "Library search empty state")
                                                 }
                                                 searchSubmitted = false
                                                 restoreGroupedFocus = false
@@ -1553,7 +1569,7 @@ internal fun LibraryScreen(
                                                     if (themedGroupList) searchSubmitted = true
                                                     else {
                                                         val target = if (games.isEmpty()) {
-                                                            emptyLibraryFocus.target(cards.isNotEmpty() || !startingStoreDiscovery)
+                                                            emptyLibraryFocus.primary
                                                         } else searchFocus
                                                         requestFocusWhenAttached(target, "Library after game removal")
                                                     }
@@ -1573,7 +1589,7 @@ internal fun LibraryScreen(
                                                     if (themedGroupList) searchSubmitted = true
                                                     else {
                                                         val fallback = if (games.isEmpty()) {
-                                                            emptyLibraryFocus.target(cards.isNotEmpty() || !startingStoreDiscovery)
+                                                            emptyLibraryFocus.primary
                                                         } else searchFocus
                                                         requestFocusWhenAttached(fallback, "Library after game removal")
                                                     }
@@ -1588,15 +1604,19 @@ internal fun LibraryScreen(
                                             if (cards.isEmpty()) {
                                                 GamingEmptyLibrary(
                                                     message = "Your library is empty.",
-                                                    actionLabel = storeDiscoveryLabel,
-                                                    onAction = ::discoverStoreGames,
+                                                    actionLabel = "Import games",
+                                                    onAction = ::openEmptyLibraryImport,
                                                     focus = emptyLibraryFocus,
                                                     canPlaceInitialFocus = windowFocused && !shellMenuOpen && !gameSearchOpen &&
                                                         !filteringLibrary && !sortingLibrary && !screensaverShowing &&
                                                         launchPresentation == null,
-                                                    actionEnabled = !startingStoreDiscovery,
                                                     secondaryAction = { modifier ->
-                                                        ShellChip("Add a folder", modifier = modifier, onClick = { auxiliaryPage = "Folders" })
+                                                        ShellChip(
+                                                            storeDiscoveryLabel,
+                                                            modifier = modifier,
+                                                            enabled = !startingStoreDiscovery,
+                                                            onClick = ::discoverStoreGames,
+                                                        )
                                                     },
                                                     feedback = { storeDiscoveryError?.let { AnswerMessage(it) } },
                                                 )
@@ -1719,7 +1739,14 @@ internal fun LibraryScreen(
                                         }
                                     }
                                 }
-                                "Folders" -> FoldersPage(connection, onActivity = { auxiliaryPage = "Activity" })
+                                "Folders" -> FoldersPage(
+                                    connection,
+                                    focusImportOnEntry = importFromEmptyLibrary,
+                                    onActivity = {
+                                        importFromEmptyLibrary = false
+                                        auxiliaryPage = "Activity"
+                                    },
+                                )
                                 "Downloads" -> DownloadsPage(
                                     connection, folder = downloadFolder, onFolderChange = { downloadFolder = it },
                                     onActivity = { auxiliaryPage = "Activity" },
@@ -3973,7 +4000,7 @@ private fun GameManagerDialog(connection: PythiaConnection, gameId: String, onCl
 }
 
 @Composable
-private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
+private fun FoldersPage(connection: PythiaConnection, focusImportOnEntry: Boolean, onActivity: () -> Unit) {
     var answer by remember(connection) { mutableStateOf<Answer?>(null) }
     var lastFolders by remember(connection) { mutableStateOf<Answer.Ok?>(null) }
     var result by remember { mutableStateOf<Answer?>(null) }
@@ -4004,7 +4031,19 @@ private fun FoldersPage(connection: PythiaConnection, onActivity: () -> Unit) {
     LazyColumn(state = folderList, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Text("Library folders", style = MaterialTheme.typography.titleLarge)
-            TextButton(onClick = { importing = true }) { Text("Add a single game…") }
+            if (focusImportOnEntry) {
+                val importFocus = remember { FocusRequester() }
+                val focusedWindow = LocalWindowInfo.current.isWindowFocused
+                var initialFocusPlaced by remember { mutableStateOf(false) }
+                LaunchedEffect(importFocus, focusedWindow) {
+                    if (focusedWindow && !initialFocusPlaced) {
+                        initialFocusPlaced = requestFocusWhenAttached(importFocus, "Add a single game")
+                    }
+                }
+                ShellChip("Add a single game…", modifier = Modifier.focusRequester(importFocus), onClick = { importing = true })
+            } else {
+                TextButton(onClick = { importing = true }) { Text("Add a single game…") }
+            }
             TextButton(onClick = onActivity) { Text("Review game matches in Activity") }
             TextButton(onClick = { reviewingDuplicates = true }) { Text("Find possible duplicates…") }
             TextButton(onClick = { exportingLibrary = true }) { Text("Export library report…") }

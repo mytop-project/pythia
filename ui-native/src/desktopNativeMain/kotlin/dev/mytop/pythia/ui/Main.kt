@@ -58,10 +58,15 @@ import kotlin.system.exitProcess
 internal enum class GamingSmokeStep {
     LIBRARY, HOME_SEARCH_RESULT, HOME_SEARCH_CURSOR_RETURN, HOME_SEARCH_RESULT_FOCUS, SYSTEM_FOCUS, THEMED_GAME_FOCUS, QUICK_DOWNLOADS, FILTERS, FILTER_FOCUS, VERSIONS,
     QUICK_DOWNLOADS_FOCUS, OPTIONS_PRIMARY, LAUNCH, LAUNCH_FOCUS, RUNNING_QUIT_CANCELLED, GAME_FOCUS, RUNNING_GAME, AFTER_QUIT, QUICK_SYSTEM_ACTIVITY, ACTIVITY_BACK_LIBRARY, LIBRARY_BACK_HOME, DETAIL_QUICK_MENU, DETAIL_MAIN_MENU,
+    EMPTY_IMPORT_RETURN,
 }
 
-internal class GamingSmoke(val keyboard: Boolean) {
-    private val expected = if (keyboard) GamingSmokeStep.entries.toSet() else setOf(GamingSmokeStep.LIBRARY)
+internal class GamingSmoke(val keyboard: Boolean, val emptyImport: Boolean = false) {
+    private val expected = when {
+        emptyImport -> setOf(GamingSmokeStep.EMPTY_IMPORT_RETURN)
+        keyboard -> GamingSmokeStep.entries.toSet() - GamingSmokeStep.EMPTY_IMPORT_RETURN
+        else -> setOf(GamingSmokeStep.LIBRARY)
+    }
     private var reached by mutableStateOf(emptySet<GamingSmokeStep>())
     val pending: Set<GamingSmokeStep> get() = expected - reached
 
@@ -121,11 +126,12 @@ fun main(args: Array<String>) {
         GamingBundledThemes.PORTRAIT to portraitThemeFile,
     )
     val keyboardSmoke = "--smoke-keyboard" in args
-    val smoke = "--smoke" in args || keyboardSmoke
+    val emptyImportSmoke = "--smoke-empty-import" in args
+    val smoke = "--smoke" in args || keyboardSmoke || emptyImportSmoke
     var smokePassed = false
     application {
         val scope = rememberCoroutineScope()
-        val gamingSmoke = remember { if (smoke) GamingSmoke(keyboardSmoke) else null }
+        val gamingSmoke = remember { if (smoke) GamingSmoke(keyboardSmoke, emptyImportSmoke) else null }
         var smokeThemeReady by remember { mutableStateOf(bundledThemeFile == null && portraitThemeFile == null) }
         val connection = remember { PythiaConnection(scope) }
         LaunchedEffect(connection) { connection.start() }

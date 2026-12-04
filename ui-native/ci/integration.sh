@@ -194,8 +194,6 @@ if [ "$WINDOW" = "--window" ]; then
   export XDG_CONFIG_HOME="$DATA/config" XDG_DATA_HOME="$DATA/data"
   export XDG_CACHE_HOME="$DATA/cache" XDG_STATE_HOME="$DATA/state"
   export PYTHIA_DATADIR_OVERRIDE="$DATA/datadir"
-  PYTHIA_DATA_DIR="$DATA" python -I "$ROOT/ui-native/ci/check_folder_launch.py" --seed-only
-  PYTHIA_SERVE_EMIT=gamesChanged PYTHIA_WINDOW_EXIT_FIXTURE=1 start_server "$DATA" "$OUT/server-window.log"
   export PYTHIA_DATA_DIR="$DATA" LIBGL_ALWAYS_SOFTWARE=1 SDL_VIDEODRIVER=x11
   export OUT window_bin ROOT
   rm -f "$OUT/startup-failure-focus-ok"
@@ -206,6 +204,33 @@ if [ "$WINDOW" = "--window" ]; then
     slate) export PYTHIA_BUNDLED_GAMING_THEME="$staged_frontend/themes/slate-es-de/theme.xml" ;;
     *) echo "Unknown window smoke theme: $window_theme" >&2; exit 2 ;;
   esac
+  (
+    empty_data=$(mktemp -d "$TMP/pythia-empty-import.XXXXXX")
+    trap 'stop_server; rm -rf -- "$empty_data"' EXIT
+    export PYTHIA_DATA_DIR="$empty_data" PYTHIA_DATADIR_OVERRIDE="$empty_data/datadir"
+    export XDG_CONFIG_HOME="$empty_data/config" XDG_DATA_HOME="$empty_data/data"
+    export XDG_CACHE_HOME="$empty_data/cache" XDG_STATE_HOME="$empty_data/state"
+    PYTHIA_SERVE_EMIT=gamesChanged start_server "$empty_data" "$OUT/server-empty-import.log"
+    export -f wait_for
+    xvfb-run -a -s "-screen 0 1280x800x24" bash -ec '
+      log="$OUT/empty-import.log"
+      "$window_bin" --smoke-empty-import >"$log" 2>&1 &
+      app=$!
+      trap "kill $app 2>/dev/null || true" EXIT
+      wait_for "$log" "^smoke: ready$" 125
+      python -I "$ROOT/ui-native/ci/select_library.py" Return
+      wait_for "$log" "^ui: opened Import from empty library$" 10
+      python -I "$ROOT/ui-native/ci/select_library.py" --keep-focus Escape
+      wait_for "$log" "^ui: returned from Import to empty library$" 10
+      python -I "$ROOT/ui-native/ci/select_library.py" --keep-focus Return
+      wait "$app"
+      trap - EXIT
+      test "$(grep -c "^ui: opened Import from empty library$" "$log")" = 2
+      grep -q "^smoke: ok$" "$log"
+    '
+  )
+  PYTHIA_DATA_DIR="$DATA" python -I "$ROOT/ui-native/ci/check_folder_launch.py" --seed-only
+  PYTHIA_SERVE_EMIT=gamesChanged PYTHIA_WINDOW_EXIT_FIXTURE=1 start_server "$DATA" "$OUT/server-window.log"
   xvfb-run -a -s "-screen 0 1280x800x24" bash -c '
     "$window_bin" --smoke-keyboard >"$OUT/ui.log" 2>&1 &
     app=$!
