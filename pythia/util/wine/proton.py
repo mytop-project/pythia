@@ -132,16 +132,13 @@ def get_umu_path() -> str:
 
 
 def get_proton_wine_path(version: str) -> str:
-    """Get the wine path for the specified proton version"""
-    wine_path = get_proton_versions().get(version)
-    if wine_path:
-        wine_path_dist = os.path.join(wine_path, "dist/bin/wine")
-        if os.path.exists(wine_path_dist):
-            return wine_path_dist
-
-        wine_path_files = os.path.join(wine_path, "files/bin/wine")
-        if os.path.exists(wine_path_files):
-            return wine_path_files
+    """Get the path to a usable Wine executable for the specified Proton version."""
+    proton_path = get_proton_versions().get(version)
+    if proton_path:
+        for layout in ("dist", "files"):
+            wine_path = os.path.join(proton_path, layout, "bin", "wine")
+            if os.path.isfile(wine_path) and system.is_executable(wine_path):
+                return wine_path
 
     raise MissingExecutableError(_("Proton version '%s' is missing its wine executable and can't be used.") % version)
 
