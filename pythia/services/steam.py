@@ -92,7 +92,12 @@ class SteamService(BaseService):
         if not steam_games:
             raise RuntimeError(_("Failed to load games. Check that your profile is set to public during the sync."))
         for steam_game in steam_games:
-            if is_steam_support_app(steam_game["appid"], steam_game["name"]):
+            appid = steam_game.get("appid")
+            name = steam_game.get("name")
+            if not appid or not isinstance(name, str) or not name.strip():
+                logger.warning("Skipping Steam owned-library entry with missing game metadata")
+                continue
+            if is_steam_support_app(appid, name):
                 continue
             game = self.game_class.new_from_steam_game(steam_game)
             game.save()
