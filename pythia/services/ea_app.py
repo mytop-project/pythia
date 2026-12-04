@@ -44,15 +44,23 @@ class EAAppGames:
         installed_game_ids = []
         for game_folder in self.iter_installed_games():
             installer_data_path = os.path.join(self.ea_games_path, game_folder, "__Installer/installerdata.xml")
-            if not os.path.exists(installer_data_path):
+            try:
+                tree = ElementTree.parse(installer_data_path)
+            except FileNotFoundError:
                 logger.warning("No installerdata.xml for %s", game_folder)
                 continue
-            tree = ElementTree.parse(installer_data_path)
-            nodes = tree.find("contentIDs").findall("contentID")
-            if not nodes:
+            except (OSError, ElementTree.ParseError, LookupError, ValueError) as error:
+                logger.warning("Cannot read EA installerdata.xml for %s: %s", game_folder, error)
+                continue
+            content_ids = [
+                node.text.strip()
+                for node in tree.findall("contentIDs/contentID")
+                if node.text and node.text.strip()
+            ]
+            if not content_ids:
                 logger.warning("Content ID not found for %s", game_folder)
                 continue
-            installed_game_ids.append([node.text for node in nodes])
+            installed_game_ids.append(content_ids)
         return installed_game_ids
 
 
