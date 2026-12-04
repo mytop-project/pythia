@@ -32,7 +32,7 @@ contents:
   - src: /opt/pythia/pythia
     dst: /usr/bin/pythia
     type: symlink
-  - src: share/applications/net.pythia.Pythia.desktop
+  - src: packaging/linux/net.pythia.Pythia.desktop
     dst: /usr/share/applications/net.pythia.Pythia.desktop
   - src: share/metainfo/net.pythia.Pythia.metainfo.xml
     dst: /usr/share/metainfo/net.pythia.Pythia.metainfo.xml
