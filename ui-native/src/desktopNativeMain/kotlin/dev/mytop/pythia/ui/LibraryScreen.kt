@@ -2548,6 +2548,7 @@ private fun GamePage(
     var confirmQuit by remember(id) { mutableStateOf(false) }
     var returnToOptionsAfterQuit by remember(id) { mutableStateOf(false) }
     var quitRequest by remember(id) { mutableStateOf<Answer.Ok?>(null) }
+    var confirmedLaunch by remember(connection, id) { mutableStateOf<Answer.Ok?>(null) }
     var runningStatusError by remember(id) { mutableStateOf<Answer?>(null) }
     var refreshingControls by remember(id) { mutableStateOf(true) }
     var launchFailure by remember(connection, id) { mutableStateOf<Answer?>(null) }
@@ -2578,10 +2579,12 @@ private fun GamePage(
                 val runningEntries = active.value.games.filter { it.gameId == id }
                 runningQuittable = runningEntries.takeIf { it.isNotEmpty() }?.any { it.quittable }
                 if (runningEntries.isEmpty()) {
-                    quitRequest?.let { answer ->
-                        if (gameActionResult?.first === answer) gameActionResult = answer to "Game closed."
-                        quitRequest = null
+                    val ended = quitRequest ?: confirmedLaunch
+                    if (ended != null && gameActionResult?.first === ended) {
+                        gameActionResult = ended to ended.withLaunchActivityWarning("Game closed.")
                     }
+                    quitRequest = null
+                    confirmedLaunch = null
                 }
             }
             is TypedAnswer.Other -> {
@@ -2591,6 +2594,7 @@ private fun GamePage(
         }
         if (launch == null || pendingLaunch !== launch) return
         if (active is TypedAnswer.Ok && active.value.confirmsLaunch(id, expectedVia)) {
+            confirmedLaunch = launch.answer
             finishLaunchCheck("Game is running.")
             if (keyboardSmoke != null) {
                 uiLog("ui: backend reports running game id=$id")
