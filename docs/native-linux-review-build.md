@@ -54,9 +54,13 @@ the native job's submodule checkout still cannot resolve its Mytop UI pin.
 
 Require a completed, successful run at the exact Pythia SHA. Collect
 `pythia-linux-packages` with the x86-64 `pythia_*.deb` and `pythia-*.rpm`,
-plus `integration-linuxX64`. The packaging job installs the DEB and RPM
-in CI. The integration job uploads diagnostic files even on failure, so
-check the job result as well as artifact existence. Keep arm64 cross-link and
+plus `integration-linuxX64`. The packaging job installs both formats.
+For the DEB, it exercises the installed native launcher, authenticated IPC,
+and clean quit. For the RPM, it checks installation, library listing, and
+native shared-library resolution in Fedora. Use the attended environment
+to verify the installed RPM window and desktop entry if the RPM is selected
+for acceptance. The integration job uploads diagnostic files even on failure,
+so check the job result as well as artifact existence. Keep arm64 cross-link and
 runner smoke separate from x64 package evidence. Record the package hash
 before attended testing.
 
