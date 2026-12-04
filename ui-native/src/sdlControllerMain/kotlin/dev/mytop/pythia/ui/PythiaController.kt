@@ -68,7 +68,9 @@ internal actual fun PythiaController(onLabelsChanged: (Map<GamepadAction, String
         val settle = KeySettle<ControllerKeyEdge>(
             deliver = deliver@{ edge ->
                 val focused = SDL_GetKeyboardFocus()?.let { SDL_GetWindowID(it) }
-                if (focused != edge.window) return@deliver false
+                if (focused != edge.window || (edge.down && edge.sources.none { it.canDeliver() })) {
+                    return@deliver false
+                }
                 val sent = pushControllerKeyEdge(edge.window, edge.scancode, edge.down, edge.repeat)
                 if (sent && edge.tap) pushControllerKeyEdge(edge.window, edge.scancode, down = false)
                 sent
@@ -77,8 +79,8 @@ internal actual fun PythiaController(onLabelsChanged: (Map<GamepadAction, String
             opens = { it.down && !it.repeat && it.scancode in layerShortcuts },
             nextFrame = { resume -> launch { withFrameNanos {}; resume() } },
         )
-        fun tap(window: UInt, scancode: UInt) {
-            settle.dispatch(ControllerKeyEdge(window, scancode, down = true, tap = true))
+        fun tap(window: UInt, scancode: UInt, pad: OpenPad) {
+            settle.dispatch(ControllerKeyEdge(window, scancode, down = true, tap = true, sources = listOf(pad.input)))
         }
         var discoveryTick = 0
         var previousWindow = 0u
@@ -107,7 +109,8 @@ internal actual fun PythiaController(onLabelsChanged: (Map<GamepadAction, String
                 }
                 val now = SDL_GetTicks().toLong()
                 for (pad in pads.values) {
-                    val acceptsInput = sameWindow && pad.sampled
+                    if (!pad.input.canDeliver()) continue
+                    val acceptsInput = pad.input.acceptsInput(sameWindow)
                     if (sampleDirections(pad, window, acceptsInput)) activePad = pad
                     for ((button, scancode) in bindings) {
                         val down = SDL_GetGamepadButton(pad.handle, button)
@@ -119,14 +122,14 @@ internal actual fun PythiaController(onLabelsChanged: (Map<GamepadAction, String
                                 val key = if (edge == MenuButtonHold.Edge.HOLD) {
                                     if (button == SDL_GAMEPAD_BUTTON_START) SDL_SCANCODE_F5 else SDL_SCANCODE_F2
                                 } else scancode
-                                tap(window, key)
+                                tap(window, key, pad)
                             }
                             continue
                         }
                         if (down) {
                             if (pad.held.add(button) && acceptsInput) {
                                 activePad = pad
-                                tap(window, scancode)
+                                tap(window, scancode, pad)
                             }
                         } else {
                             pad.held.remove(button)
@@ -137,19 +140,21 @@ internal actual fun PythiaController(onLabelsChanged: (Map<GamepadAction, String
                         if (SDL_GetGamepadAxis(pad.handle, axis).toInt() >= threshold) {
                             if (pad.triggers.add(axis) && acceptsInput) {
                                 activePad = pad
-                                tap(window, scancode)
+                                tap(window, scancode, pad)
                             }
                         } else {
                             pad.triggers.remove(axis)
                         }
                     }
-                    pad.sampled = true
+                    pad.input.finishSample()
                 }
                 if (window != 0u) {
-                    val held = directionBindings.mapNotNullTo(mutableSetOf()) { (button, scancode) ->
-                        scancode.takeIf { pads.values.any { pad -> pad.directions[button] == window } }
-                    }
-                    routeDirections(window, held, directionKeys, now, settle::dispatch)
+                    val sources = directionBindings.associate { (button, scancode) ->
+                        scancode to pads.values.mapNotNull { pad ->
+                            pad.input.takeIf { pad.directions[button] == window && it.canDeliver() }
+                        }
+                    }.filterValues { it.isNotEmpty() }
+                    routeDirections(window, sources, directionKeys, now, settle::dispatch)
                 }
                 if (discover || activePad !== labelPad) {
                     labelPad = activePad
@@ -177,7 +182,7 @@ internal actual fun PythiaController(onLabelsChanged: (Map<GamepadAction, String
             if (previousWindow != 0u) {
                 directionKeys.keys.forEach { pushControllerKeyEdge(previousWindow, it, down = false) }
             }
-            pads.values.forEach { SDL_CloseGamepad(it.handle) }
+            pads.values.forEach { it.close() }
             SDL_QuitSubSystem(SDL_INIT_GAMEPAD)
         }
     }
@@ -185,7 +190,7 @@ internal actual fun PythiaController(onLabelsChanged: (Map<GamepadAction, String
 
 @OptIn(ExperimentalForeignApi::class)
 private class OpenPad(val handle: CPointer<SDL_Gamepad>) {
-    var sampled = false
+    val input = ControllerInputSession { SDL_GamepadConnected(handle) }
     val held = mutableSetOf<Int>()
     val triggers = mutableSetOf<Int>()
     val directions = mutableMapOf<Int, UInt>()
@@ -196,6 +201,11 @@ private class OpenPad(val handle: CPointer<SDL_Gamepad>) {
         if (!SDL_GamepadHasAxis(handle, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER)) {
             put(SDL_GAMEPAD_BUTTON_BACK, MenuButtonHold())
         }
+    }
+
+    fun close() {
+        input.detach()
+        SDL_CloseGamepad(handle)
     }
 }
 
@@ -259,7 +269,7 @@ private fun sampleDirections(pad: OpenPad, window: UInt, acceptsInput: Boolean):
 @OptIn(ExperimentalForeignApi::class)
 private fun routeDirections(
     window: UInt,
-    held: Set<UInt>,
+    held: Map<UInt, List<ControllerInputSession>>,
     keys: MutableMap<UInt, Long>,
     now: Long,
     dispatch: (ControllerKeyEdge) -> Boolean,
@@ -267,16 +277,19 @@ private fun routeDirections(
     val iterator = keys.iterator()
     while (iterator.hasNext()) {
         val (key, started) = iterator.next()
-        if (key !in held) {
+        val sources = held[key]
+        if (sources == null) {
             dispatch(ControllerKeyEdge(window, key, down = false))
             iterator.remove()
         } else if (now - started >= 500) {
             // The shared focused control chooses its own cadence from real repeated down edges.
-            dispatch(ControllerKeyEdge(window, key, down = true, repeat = true))
+            dispatch(ControllerKeyEdge(window, key, down = true, repeat = true, sources = sources))
         }
     }
-    for (key in held) {
-        if (key !in keys && dispatch(ControllerKeyEdge(window, key, down = true))) keys[key] = now
+    for ((key, sources) in held) {
+        if (key !in keys && dispatch(ControllerKeyEdge(window, key, down = true, sources = sources))) {
+            keys[key] = now
+        }
     }
 }
 
@@ -292,7 +305,7 @@ private fun updatePads(pads: MutableMap<UInt, OpenPad>) = memScoped {
     while (iterator.hasNext()) {
         val (_, pad) = iterator.next()
         if (!SDL_GamepadConnected(pad.handle)) {
-            SDL_CloseGamepad(pad.handle)
+            pad.close()
             iterator.remove()
         }
     }
@@ -314,6 +327,7 @@ private data class ControllerKeyEdge(
     val down: Boolean,
     val repeat: Boolean = false,
     val tap: Boolean = false,
+    val sources: List<ControllerInputSession> = emptyList(),
 )
 
 @OptIn(ExperimentalForeignApi::class)
