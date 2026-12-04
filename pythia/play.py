@@ -285,6 +285,26 @@ def _own(game_id: str) -> dict | None:
     return next((e for e in _entries(game_id) if e.get("system_uuid") == uuid), None)
 
 
+def record_steam_activity(game_id: str, expected_uri: str) -> bool:
+    """Record an observed start against the local install used for the handoff."""
+    from pythia import folder_launch  # noqa: PLC0415
+    from pythia.database import games as games_db  # noqa: PLC0415
+
+    entries = _entries(game_id)
+    uuid = get_system_uuid()
+    own = next((entry for entry in entries if entry.get("system_uuid") == uuid), None)
+    appid = steam_appid(entries, own)
+    if own is None or appid is None or steam_launch_url(appid) != expected_uri:
+        return False
+    variant = folder_variant(own)
+    if variant is None:
+        return False
+    variant["lastplayed"] = folder_launch.now()
+    variant["playcount"] = int(variant.get("playcount") or 0) + 1
+    games_db.save_entry_and_sync_cache(own)
+    return True
+
+
 def _play_folder(game_id: str, name: str, expected_folder: str, expected_program: dict) -> dict:
     """Starts a folder game's program and notes when it was played, which the
     library's Continue playing shelf reads."""

@@ -500,9 +500,11 @@ def check_steam_fixture(native_ui: str | None = None) -> None:
                 assert duplicate["status"] == "error" and "Steam is still starting" in duplicate["message"], duplicate
                 assert [call.args for call in handoff.call_args_list] == [("steam://rungameid/620",)] * 2
                 assert client.call("get_running_games")["games"] == []
+                assert client.call("get_games")["games"][0]["playcount"] == 0
 
                 registry.write_text(running_state, encoding="utf-8")
                 await_steam_state(client, game_id, running=True)
+                await_steam_activity(client, game_id, linked["version"])
                 active = client.call("get_play_state", [game_id])["primary"]
                 assert active["enabled"] is False and not active.get("starting"), active
                 refused = client.call("play_game", [game_id])
@@ -621,6 +623,19 @@ def await_store_scan(client: Client, job_id: str) -> None:
             return
         sleep(0.1)
     raise AssertionError(f"Store scan job {job_id} did not finish.")
+
+
+def await_steam_activity(client: Client, game_id: str, before_version: str) -> None:
+    deadline = monotonic() + 12
+    while monotonic() < deadline:
+        answer = client.call("get_games", {"since_version": before_version})
+        assert answer["status"] == "ok", answer
+        if not answer["unchanged"]:
+            card = next(card for card in answer["games"] if card["id"] == game_id)
+            assert card["playcount"] == 1 and card["last_played"] > 0, card
+            return
+        sleep(0.1)
+    raise AssertionError(f"Steam start did not update the displayed Activity for {game_id}.")
 
 
 def await_steam_state(client: Client, game_id: str, *, running: bool, from_event: int = 0) -> None:

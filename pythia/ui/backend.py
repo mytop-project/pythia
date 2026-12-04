@@ -4276,10 +4276,19 @@ class Backend:
 
     # ---- running games ----------------------------------------------------------------------------------------------
     def _on_running_game(self, kind: str, info: dict):
+        steam_request = None
         if kind == "started" and info.get("via") == "steam":
             with self._lock:
-                self._steam_launch_until.pop(info["game_id"], None)
+                steam_request = self._steam_launch_until.pop(info["game_id"], None)
         (self.gameStarted if kind == "started" else self.gameStopped).emit(_jsonable(info))
+        if steam_request is not None and steam_request[1] > monotonic():
+            from pythia import play
+
+            try:
+                if play.record_steam_activity(info["game_id"], steam_request[0]):
+                    self.refresh_games()
+            except Exception:  # noqa: BLE001 -- Activity persistence must not interrupt running-state updates
+                logger.exception("Could not record Activity for Steam game %s", info["game_id"])
         if kind == "stopped" and info.get("via") == "runner":
             # The separate runner process saved Activity before it exited.
             try:

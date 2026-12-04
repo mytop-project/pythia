@@ -116,6 +116,7 @@ class PlayTest(TestCase):
             mock.patch.object(running, "TRACKER", tracker),
             mock.patch.object(play, "get_system_uuid", return_value="me"),
             mock.patch.object(play, "_steam_here", return_value=True),
+            mock.patch.object(play, "record_steam_activity", return_value=False) as record_activity,
             mock.patch.object(desktop_open.sys, "platform", "linux"),
             mock.patch.object(desktop_open.subprocess, "run") as run,
         ):
@@ -125,6 +126,7 @@ class PlayTest(TestCase):
             run.assert_called_once_with(["xdg-open", "steam://rungameid/620"], env=mock.ANY, check=False, timeout=15)
 
             self.assertEqual(tracker.games(), [], "A successful handoff is not evidence the game is running.")
+            record_activity.assert_not_called()
             alias_state = Backend.get_play_state(backend, "steam-alias")["primary"]
             self.assertTrue(alias_state["starting"])
             self.assertFalse(alias_state["enabled"])
@@ -136,6 +138,7 @@ class PlayTest(TestCase):
             library = [{"game_id": "g1", "entries": backend._entries_of.return_value}]
             tracker.subscribe(backend._on_running_game)
             tracker.set_external(running_external.detect(library, "me", {"620"}, []))
+            record_activity.assert_called_once_with("g1", "steam://rungameid/620")
             self.assertEqual(
                 [(game["game_id"], game["via"], game["quittable"]) for game in tracker.games()],
                 [("g1", "steam", False)],
