@@ -12,13 +12,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
-internal data class PythiaLaunchRequest(
-    val gameId: String,
-    val action: GameAction,
-    val via: String?,
-    val appId: String?,
-)
-
 internal class PythiaGameLauncher(private val connection: PythiaConnection) :
     GameLauncher<PythiaLaunchRequest, TypedAnswer<PlayGameResult>> {
     override suspend fun launch(game: PythiaLaunchRequest): TypedAnswer<PlayGameResult> =

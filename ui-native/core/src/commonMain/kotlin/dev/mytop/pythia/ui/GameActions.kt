@@ -8,6 +8,16 @@ import dev.mytop.pythia.ui.backend.GetRunningGamesResult
 import dev.mytop.pythia.ui.backend.PlayGameResult
 import dev.mytop.pythia.ui.backend.RunningGame
 
+data class PythiaLaunchRequest(
+    val gameId: String,
+    val action: GameAction,
+    val via: String?,
+    val appId: String?,
+)
+
+/** A store retry must replay the same displayed action and target. */
+fun PythiaLaunchRequest.canRetryWith(current: PythiaLaunchRequest?): Boolean = this == current
+
 internal fun TypedAnswer<PlayGameResult>.validatedLaunch(): TypedAnswer<PlayGameResult> {
     if (this !is TypedAnswer.Ok) return this
     val valid = when (value.via) {

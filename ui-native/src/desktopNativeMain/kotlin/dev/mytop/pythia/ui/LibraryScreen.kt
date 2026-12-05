@@ -2580,6 +2580,7 @@ private fun GamePage(
     var runningStatusError by remember(id) { mutableStateOf<Answer?>(null) }
     var refreshingControls by remember(id) { mutableStateOf(true) }
     var launchFailure by remember(connection, id) { mutableStateOf<Answer?>(null) }
+    var failedStoreRequest by remember(connection, id) { mutableStateOf<PythiaLaunchRequest?>(null) }
     var gameActionResult by remember(id) { mutableStateOf<Pair<Answer, String>?>(null) }
     var busy by remember(id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -2871,10 +2872,15 @@ private fun GamePage(
         }
     }
     val cue = LocalPythiaThemeCue.current
-    fun launchGame(game: GameFields, shortcutOrigin: Rect? = null) {
+    fun currentLaunchRequest(): PythiaLaunchRequest? {
+        val target = (detailPlayState as? TypedAnswer.Ok)?.value?.primary ?: return null
+        return PythiaLaunchRequest(id, primary.action, target.via, target.appid)
+    }
+    fun launchGame(game: GameFields, shortcutOrigin: Rect? = null, retry: PythiaLaunchRequest? = null) {
         if (!canLaunch()) return
-        val target = (detailPlayState as? TypedAnswer.Ok)?.value?.primary ?: return
-        val request = PythiaLaunchRequest(id, primary.action, target.via, target.appid)
+        val request = currentLaunchRequest() ?: return
+        if (retry != null && !retry.canRetryWith(request)) return
+        failedStoreRequest = null
         busy = true
         gameActionResult = null
         val feedbackAttempt = if (primary.action == GameAction.PLAY) {
@@ -2896,7 +2902,10 @@ private fun GamePage(
                     else -> "Launch requested."
                 }
                 when (launched) {
-                    is Answer.Error, is Answer.Unavailable -> launchFailure = launched
+                    is Answer.Error, is Answer.Unavailable -> {
+                        failedStoreRequest = request.takeIf { (launched as? Answer.Error)?.code == "store_handoff_failed" }
+                        launchFailure = launched
+                    }
                     else -> gameActionResult = launched to launched.withLaunchActivityWarning(feedback)
                 }
                 if (feedbackAttempt != null) {
@@ -3347,14 +3356,18 @@ private fun GamePage(
         }
         val dismiss = {
             launchFailure = null
+            failedStoreRequest = null
             pageFocus.restoreTo(PageButton.PRIMARY)
         }
         val actions = buildList {
             val game = (detail as? TypedAnswer.Ok)?.value?.fields
-            if ((failure as? Answer.Error)?.code == "store_handoff_failed" && game != null && canLaunch()) {
+            val retry = failedStoreRequest
+            if ((failure as? Answer.Error)?.code == "store_handoff_failed" && game != null &&
+                canLaunch() && retry?.canRetryWith(currentLaunchRequest()) == true
+            ) {
                 add("Retry" to {
                     dismiss()
-                    launchGame(game)
+                    launchGame(game, retry = retry)
                 })
             }
             if (!busy && !refreshingControls && (primary.retryable || runningStatusError != null)) {

@@ -17,6 +17,16 @@ class GameActionsTest {
 
     private fun playState(json: String) = answer(json).typed(GetPlayStateResult.serializer())
 
+    @Test fun storeRetryCannotTurnFailedPlayIntoInstallOrSwitchTargets() {
+        val failed = PythiaLaunchRequest("game", GameAction.PLAY, "steam", "620")
+        assertTrue(failed.canRetryWith(failed.copy()))
+        assertFalse(failed.canRetryWith(failed.copy(action = GameAction.INSTALL)))
+        assertFalse(failed.canRetryWith(failed.copy(via = "folder", appId = null)))
+        assertFalse(failed.canRetryWith(failed.copy(appId = "440")))
+        assertFalse(failed.canRetryWith(failed.copy(gameId = "other")))
+        assertFalse(failed.canRetryWith(null))
+    }
+
     @Test fun anOkStateCanStillRefusePlay() {
         val state = primaryAction(playState("""{"primary":{"action":"play","enabled":false,"reason":"Choose how it runs."}}"""))
         assertFalse(state.enabled)
