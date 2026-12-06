@@ -263,7 +263,11 @@ if [ "$WINDOW" = "--window" ]; then
         return 1
       }
       if wait_for_ui "^ui: focused Home system=collection:all$"; then
-        drive_keyboard F4
+        # The first key can arrive before Compose routes keys to the Home focus; press F4 until search opens.
+        for _ in $(seq 1 8); do
+          drive_keyboard F4
+          wait_for_ui "^ui: focused Home search$" && break
+        done
         if wait_for_ui "^ui: focused Home search$"; then
           drive_keyboard --keep-focus l a u
           if wait_for_ui "^ui: Home search found game id=launch-fixture$"; then
