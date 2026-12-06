@@ -14,6 +14,10 @@ on:
       require_macos_window:
         type: boolean
         default: false
+    outputs:
+      keyboard-smoke:
+        description: Outcome of the keyboard window smoke on linuxX64 (success, failure or skipped)
+        value: ${{ jobs.integration.outputs.keyboard-smoke }}
 
 permissions:
   contents: read
@@ -132,6 +136,8 @@ jobs:
     name: Integration (linuxX64 against the real Backend)
     needs: linux-x64
     runs-on: ubuntu-24.04
+    outputs:
+      keyboard-smoke: ${{ steps.keyboard.outcome }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -172,7 +178,22 @@ jobs:
         run: |
           . .venv/bin/activate
           chmod +x bin/pythia-ui
-          ui-native/ci/integration.sh bin/pythia-ui --window
+          PYTHIA_KEYBOARD_SMOKE=skip ui-native/ci/integration.sh bin/pythia-ui --window
+      # The keyboard window smoke is its own required check. On review branches only it may fail without stopping
+      # the packages; the outcome is passed on and the packages are labelled when it is not green.
+      - name: Keyboard window smoke
+        id: keyboard
+        continue-on-error: ${{ startsWith(github.ref_name, 'review/') }}
+        env:
+          OUT: ${{ github.workspace }}/integration-out
+        run: |
+          . .venv/bin/activate
+          PYTHIA_KEYBOARD_SMOKE=only ui-native/ci/integration.sh bin/pythia-ui --window
+      - name: Say that the keyboard smoke is not green
+        if: always() && steps.keyboard.outcome != 'success'
+        run: |
+          echo "review, keyboard smoke not green (${{ steps.keyboard.outcome }})" | tee integration-out/KEYBOARD-SMOKE-NOT-GREEN.txt
+          echo "::warning title=Keyboard window smoke::review, keyboard smoke not green (${{ steps.keyboard.outcome }})"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

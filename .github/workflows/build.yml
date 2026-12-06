@@ -238,6 +238,10 @@ jobs:
               fi
             fi
           '
+      - name: Label a review build whose keyboard smoke is not green
+        if: needs.native-preview.outputs.keyboard-smoke != 'success' && needs.native-preview.outputs.keyboard-smoke != ''
+        run: |
+          echo "review, keyboard smoke not green (${{ needs.native-preview.outputs.keyboard-smoke }}): bug test only, not for release" | tee dist/REVIEW-KEYBOARD-SMOKE-NOT-GREEN.txt
       - uses: actions/upload-artifact@v4
         with:
           name: pythia-linux-packages
@@ -245,6 +249,7 @@ jobs:
           path: |
             dist/pythia_*.deb
             dist/pythia-*.rpm
+            dist/REVIEW-KEYBOARD-SMOKE-NOT-GREEN.txt
 
   macos:
     name: macOS disk image (${{ matrix.arch }})

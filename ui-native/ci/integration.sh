@@ -10,6 +10,8 @@ set -euo pipefail
 
 BIN=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 WINDOW=${2:-}
+# PYTHIA_KEYBOARD_SMOKE: all (default), skip (stop after the empty-library import), only (the keyboard window smoke).
+KEYBOARD_SMOKE=${PYTHIA_KEYBOARD_SMOKE:-all}
 chmod +x "$BIN"
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 TMP=${RUNNER_TEMP:-/tmp}
@@ -205,6 +207,7 @@ if [ "$WINDOW" = "--window" ]; then
     slate) export PYTHIA_BUNDLED_GAMING_THEME="$staged_frontend/themes/slate-es-de/theme.xml" ;;
     *) echo "Unknown window smoke theme: $window_theme" >&2; exit 2 ;;
   esac
+  if [ "$KEYBOARD_SMOKE" != only ]; then
   (
     empty_data=$(mktemp -d "$TMP/pythia-empty-import.XXXXXX")
     trap 'stop_server; rm -rf -- "$empty_data"' EXIT
@@ -236,6 +239,11 @@ if [ "$WINDOW" = "--window" ]; then
       grep -q "^smoke: ok$" "$log"
     '
   )
+  fi
+  if [ "$KEYBOARD_SMOKE" = skip ]; then
+    echo "integration: ok (the keyboard window smoke runs as its own step)"
+    exit 0
+  fi
   PYTHIA_DATA_DIR="$DATA" python -I "$ROOT/ui-native/ci/check_folder_launch.py" --seed-only
   PYTHIA_SERVE_EMIT=gamesChanged PYTHIA_WINDOW_EXIT_FIXTURE=1 start_server "$DATA" "$OUT/server-window.log"
   xvfb-run -a -s "-screen 0 1280x800x24" bash -c '
