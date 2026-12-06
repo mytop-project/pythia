@@ -219,8 +219,14 @@ if [ "$WINDOW" = "--window" ]; then
       app=$!
       trap "kill $app 2>/dev/null || true" EXIT
       wait_for "$log" "^smoke: ready$" 125
-      python -I "$ROOT/ui-native/ci/select_library.py" Return
-      wait_for "$log" "^ui: opened Import from empty library$" 10
+      # The window takes focus and places the empty library focus a few frames after the first key could arrive, so
+      # press Return until Import opens; one second apart, so a press can never land twice.
+      opened=0
+      for _ in $(seq 1 12); do
+        python -I "$ROOT/ui-native/ci/select_library.py" Return
+        if wait_for "$log" "^ui: opened Import from empty library$" 1 >/dev/null; then opened=1; break; fi
+      done
+      test "$opened" = 1 || wait_for "$log" "^ui: opened Import from empty library$" 1
       python -I "$ROOT/ui-native/ci/select_library.py" --keep-focus Escape
       wait_for "$log" "^ui: returned from Import to empty library$" 10
       python -I "$ROOT/ui-native/ci/select_library.py" --keep-focus Return

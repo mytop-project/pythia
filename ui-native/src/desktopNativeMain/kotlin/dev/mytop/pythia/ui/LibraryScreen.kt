@@ -879,6 +879,7 @@ internal fun LibraryScreen(
     val themedHome = page == "Home" && homePrimary != null && libraryCards != null &&
         readyGames !is TypedAnswer.Other && connected
     val windowFocused = LocalWindowInfo.current.isWindowFocused
+    if (gamingSmoke != null) LaunchedEffect(windowFocused) { uiLog("ui: window focused=$windowFocused") }
     val fallbackFocus = if (themedHome || themedGroupList) shellFocusAnchor else menuButtonFocus
     if (filteringLibrary || sortingLibrary) {
         SideEffect { menuReturn = null }
