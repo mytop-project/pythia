@@ -212,8 +212,8 @@ if [ "$WINDOW" = "--window" ]; then
     export XDG_CONFIG_HOME="$empty_data/config" XDG_DATA_HOME="$empty_data/data"
     export XDG_CACHE_HOME="$empty_data/cache" XDG_STATE_HOME="$empty_data/state"
     PYTHIA_SERVE_EMIT=gamesChanged start_server "$empty_data" "$OUT/server-empty-import.log"
-    export -f wait_for
-    xvfb-run -a -s "-screen 0 1280x800x24" bash -ec '
+    # xvfb-run's intermediate shell may strip exported Bash functions.
+    xvfb-run -a -s "-screen 0 1280x800x24" bash -ec "$(declare -f wait_for)"$'\n''
       log="$OUT/empty-import.log"
       "$window_bin" --smoke-empty-import >"$log" 2>&1 &
       app=$!
