@@ -2,6 +2,7 @@ package dev.mytop.pythia.ui
 
 import dev.droidtop.lib.ui.contract.Answer
 import dev.droidtop.lib.ui.format.GameAction
+import dev.mytop.pythia.ui.backend.GameStopped
 import dev.mytop.pythia.ui.backend.GetLaunchChoicesResult
 import dev.mytop.pythia.ui.backend.GetPlayStateResult
 import dev.mytop.pythia.ui.backend.GetRunningGamesResult
