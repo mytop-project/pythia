@@ -160,6 +160,7 @@ jobs:
           python -m venv .venv
           . .venv/bin/activate
           make req-python
+          python -m pip install --no-deps .
           make dev
       - uses: actions/download-artifact@v4
         with:
