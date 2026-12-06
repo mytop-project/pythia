@@ -13,7 +13,6 @@ from pythia.util.steam.steamid import SteamID
 from pythia.util.steam.vdfutils import vdf_parse
 
 
-
 def _windows_steam_dirs() -> tuple[str, ...]:
     """Where Steam is on Windows: what Steam itself records in the registry
     (the user's SteamPath, then the machine-wide InstallPath), then its default

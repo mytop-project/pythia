@@ -81,11 +81,13 @@ def set_enabled(on: bool) -> None:
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     if sys.platform == "darwin":
-        content = plistlib.dumps({
-            "Label": "net.pythia.Pythia",
-            "ProgramArguments": _command(),
-            "RunAtLoad": True,
-        })
+        content = plistlib.dumps(
+            {
+                "Label": "net.pythia.Pythia",
+                "ProgramArguments": _command(),
+                "RunAtLoad": True,
+            }
+        )
     else:
         command = " ".join(_desktop_exec_argument(arg) for arg in _command())
         content = (

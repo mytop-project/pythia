@@ -45,7 +45,9 @@ def load() -> list[dict]:
         except (OSError, ValueError):
             continue
     if len(kept) != len(decisions):
-        logger.info("Dropped %d waiting scan decision(s) with invalid or unavailable folders", len(decisions) - len(kept))
+        logger.info(
+            "Dropped %d waiting scan decision(s) with invalid or unavailable folders", len(decisions) - len(kept)
+        )
     return kept
 
 

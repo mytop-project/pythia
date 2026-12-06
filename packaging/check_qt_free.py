@@ -47,9 +47,24 @@ def require_packaged_ui_sounds(executable: Path) -> None:
     """Validate the installed cues without letting a source checkout supply them."""
     directory = executable.parent / "ui-sounds"
     roles = (
-        "back", "bump", "confirm", "favorite", "launch", "modal_hide", "modal_show",
-        "move", "page_in", "page_out", "panel_close", "panel_open", "slider", "system",
-        "tab", "toast", "toggle_off", "toggle_on",
+        "back",
+        "bump",
+        "confirm",
+        "favorite",
+        "launch",
+        "modal_hide",
+        "modal_show",
+        "move",
+        "page_in",
+        "page_out",
+        "panel_close",
+        "panel_open",
+        "slider",
+        "system",
+        "tab",
+        "toast",
+        "toggle_off",
+        "toggle_on",
     )
     for role in roles:
         cue = directory / f"{role}.wav"
@@ -144,8 +159,8 @@ def main() -> None:
         path
         for path in package.rglob("*")
         if (
-            path.is_file() and ("pyside" in path.name.lower() or path.name.lower().startswith(("qt6", "libqt6")))
-            or path.is_dir() and path.name.lower().startswith("qt") and path.suffix.lower() == ".framework"
+            (path.is_file() and ("pyside" in path.name.lower() or path.name.lower().startswith(("qt6", "libqt6"))))
+            or (path.is_dir() and path.name.lower().startswith("qt") and path.suffix.lower() == ".framework")
         )
     ]
     assert not forbidden, forbidden

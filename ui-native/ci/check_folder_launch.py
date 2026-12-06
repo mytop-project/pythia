@@ -23,13 +23,12 @@ if __name__ == "__main__":
     os.environ.setdefault("PYTHIA_DATADIR_OVERRIDE", str(fixture_path / "datadir"))
 
 from pythia import instance  # noqa: E402
-from pythia.ipc import host, transport  # noqa: E402
-from pythia.ipc.client import Client  # noqa: E402
-from pythia.ipc.results import GetLaunchChoicesResult, GetPlayStateResult, PlayGameResult, answer_problems  # noqa: E402
-
 from pythia.database.games import save_entry_and_sync_cache  # noqa: E402
 from pythia.database.schema import syncdb  # noqa: E402
 from pythia.identity import get_system_uuid  # noqa: E402
+from pythia.ipc import host, transport  # noqa: E402
+from pythia.ipc.client import Client  # noqa: E402
+from pythia.ipc.results import GetLaunchChoicesResult, GetPlayStateResult, PlayGameResult, answer_problems  # noqa: E402
 from pythia.ui.backend import Backend  # noqa: E402
 
 
@@ -152,10 +151,16 @@ def check_screensaver_preferences(client: Client) -> None:
 def check_theme_catalog(client: Client) -> None:
     from pythia import gaming_theme_catalog
 
-    catalog = {"themes": [{
-        "name": "Catalog fixture", "reponame": "fixture", "url": "https://example.org/theme.git",
-        "screenshots": [{"image": "fixture.jpg"}],
-    }]}
+    catalog = {
+        "themes": [
+            {
+                "name": "Catalog fixture",
+                "reponame": "fixture",
+                "url": "https://example.org/theme.git",
+                "screenshots": [{"image": "fixture.jpg"}],
+            }
+        ]
+    }
     payload = json.dumps(catalog).encode("utf-8")
     image = b"\xff\xd8\xfffixture"
 
@@ -224,15 +229,16 @@ def check_run_with(client: Client, game_id: str) -> None:
     assert original["status"] == "ok" and not original["chose"], original
     assert not (problems := answer_problems(original, GetLaunchChoicesResult)), problems
     assert "native" in original["vias"] and any(
-        candidate["exe"] == program["exe"] and candidate["kind"] == "linux"
-        for candidate in original["candidates"]
+        candidate["exe"] == program["exe"] and candidate["kind"] == "linux" for candidate in original["candidates"]
     ), original
 
     selection = {"game_id": game_id, **program, "expected_folder": original["folder"]}
     stale = client.call("set_launch", {**selection, "expected_folder": original["folder"] + "-stale"})
     assert stale["status"] == "error" and stale["code"] == "launch_folder_changed", stale
     unchanged = client.call("get_launch_choices", [game_id])
-    assert unchanged["status"] == "ok" and not unchanged["chose"] and unchanged["current"] == original["current"], unchanged
+    assert unchanged["status"] == "ok" and not unchanged["chose"] and unchanged["current"] == original["current"], (
+        unchanged
+    )
 
     saved = client.call("set_launch", selection)
     assert saved["status"] == "ok", saved
@@ -294,7 +300,9 @@ def check_launch(client: Client, game_id: str) -> None:
             assert detail_after["status"] == "ok", detail_after
             activity = detail_after["fields"]
             assert activity["playcount"] == detail_before["fields"]["playcount"] + 1, activity
-            assert activity["last_played"] and activity["last_played"] >= (detail_before["fields"]["last_played"] or 0), activity
+            assert activity["last_played"] and activity["last_played"] >= (
+                detail_before["fields"]["last_played"] or 0
+            ), activity
             refreshed = client.call("get_games", [games["version"]])
             assert refreshed["status"] == "ok" and refreshed["unchanged"] is False, refreshed
             assert refreshed["games"][0]["last_played"] == activity["last_played"], refreshed
@@ -316,9 +324,9 @@ def check_immediate_exit(client: Client, game_id: str, exit_code: int) -> None:
             state = client.call("get_play_state", [game_id])
             assert state["status"] == "ok", state
             events = [
-                event for event in client.events[first_event:]
-                if event["event"] in {"gameStarted", "gameStopped"}
-                and event["args"][0]["game_id"] == game_id
+                event
+                for event in client.events[first_event:]
+                if event["event"] in {"gameStarted", "gameStopped"} and event["args"][0]["game_id"] == game_id
             ]
             if any(event["event"] == "gameStopped" for event in events):
                 assert [event["event"] for event in events] == ["gameStarted", "gameStopped"], events
@@ -332,7 +340,9 @@ def check_immediate_exit(client: Client, game_id: str, exit_code: int) -> None:
                     assert primary["action"] == "play", primary
                     return
             sleep(0.1)
-        raise AssertionError(f"Folder game exiting with code {exit_code} did not publish its stop event and restore Play.")
+        raise AssertionError(
+            f"Folder game exiting with code {exit_code} did not publish its stop event and restore Play."
+        )
     finally:
         executable.write_bytes(original)
 
@@ -418,14 +428,18 @@ def check_steam_fixture(native_ui: str | None = None) -> None:
 
     def scan_installs(**_):
         assert scanner_release.wait(10), "The fixture did not release the store scan."
-        return {"games": [{
-            "base": str(apps),
-            "game": {
-                "key": "steam:000620",
-                "title": "Steam IPC fixture",
-                "install": {"installed": True, "launcher": "steam"},
-            },
-        }]}
+        return {
+            "games": [
+                {
+                    "base": str(apps),
+                    "game": {
+                        "key": "steam:000620",
+                        "title": "Steam IPC fixture",
+                        "install": {"installed": True, "launcher": "steam"},
+                    },
+                }
+            ]
+        }
 
     scanner = SimpleNamespace(scan_with=scan_installs)
     address = transport.address()
@@ -440,19 +454,28 @@ def check_steam_fixture(native_ui: str | None = None) -> None:
         assert server is not None, "Pythia did not start its backend channel"
         try:
             with Client(instance.channel_key(), where=address) as client:
-                save_entry_and_sync_cache({
-                    "game_id": game_id,
-                    "system_uuid": get_system_uuid(),
-                    "canonical_name": "Steam IPC fixture",
-                    "ownership": [{"platform": "steam"}],
-                    "versions": [{"version": "1", "variants": [{
-                        "id": "steam-variant",
-                        "path": str(apps),
-                        # Simulate a provider total of 150 minutes without local play history.
-                        "playtime": 2.5,
-                        "detected_at": "2026-12-01T00:00:00Z",
-                    }]}],
-                })
+                save_entry_and_sync_cache(
+                    {
+                        "game_id": game_id,
+                        "system_uuid": get_system_uuid(),
+                        "canonical_name": "Steam IPC fixture",
+                        "ownership": [{"platform": "steam"}],
+                        "versions": [
+                            {
+                                "version": "1",
+                                "variants": [
+                                    {
+                                        "id": "steam-variant",
+                                        "path": str(apps),
+                                        # Simulate a provider total of 150 minutes without local play history.
+                                        "playtime": 2.5,
+                                        "detected_at": "2026-12-01T00:00:00Z",
+                                    }
+                                ],
+                            }
+                        ],
+                    }
+                )
                 refreshed = client.call("reload_games")
                 assert [card["id"] for card in refreshed["games"]] == [game_id], refreshed
                 assert not refreshed["games"][0]["stores"], refreshed
@@ -546,6 +569,7 @@ def check_steam_fixture(native_ui: str | None = None) -> None:
                 assert returned["last_played"] > 0 and returned["playtime_hours"] == 2.5, returned
 
                 if native_ui is not None:
+
                     def start_from_native(uri: str) -> bool:
                         assert uri == "steam://rungameid/620", uri
                         registry.write_text(running_state, encoding="utf-8")
@@ -555,16 +579,22 @@ def check_steam_fixture(native_ui: str | None = None) -> None:
                     first_new_event = len(client.events)
                     with TemporaryDirectory(prefix="pythia-steam-probe-") as logs:
                         output = Path(logs) / "stdout.log"
-                        with output.open("wb") as log, subprocess.Popen(
-                            ["stdbuf", "-oL", native_ui, "--probe-launch", game_id, "--steam-until-exit"],
-                            stdout=log,
-                        ) as probe:
+                        with (
+                            output.open("wb") as log,
+                            subprocess.Popen(
+                                ["stdbuf", "-oL", native_ui, "--probe-launch", game_id, "--steam-until-exit"],
+                                stdout=log,
+                            ) as probe,
+                        ):
                             try:
                                 await_steam_state(client, game_id, running=True, from_event=first_new_event)
                                 wait_for_probe_start(probe, output)
                                 registry.write_text("", encoding="utf-8")
                                 assert probe.wait(timeout=15) == 0, output.read_text(encoding="utf-8")
-                                assert f"Steam app 620 for game {game_id} exited and Play is available" in output.read_text(encoding="utf-8")
+                                assert (
+                                    f"Steam app 620 for game {game_id} exited and Play is available"
+                                    in output.read_text(encoding="utf-8")
+                                )
                             finally:
                                 registry.write_text("", encoding="utf-8")
                                 if probe.poll() is None:
@@ -594,14 +624,16 @@ def wait_for_probe_start(probe: subprocess.Popen, output: Path) -> None:
 
 def check_steam_install(client: Client) -> None:
     game_id = "steam-install-fixture"
-    save_entry_and_sync_cache({
-        "game_id": game_id,
-        "system_uuid": get_system_uuid(),
-        "canonical_name": "Uninstalled Steam IPC fixture",
-        "platform_ids": [{"platform": "steam", "id": "440"}],
-        "ownership": [{"platform": "steam"}],
-        "versions": [],
-    })
+    save_entry_and_sync_cache(
+        {
+            "game_id": game_id,
+            "system_uuid": get_system_uuid(),
+            "canonical_name": "Uninstalled Steam IPC fixture",
+            "platform_ids": [{"platform": "steam", "id": "440"}],
+            "ownership": [{"platform": "steam"}],
+            "versions": [],
+        }
+    )
     assert client.call("reload_games")["status"] == "ok"
     stale_play = client.call("play_game", [game_id, "play"])
     assert stale_play["status"] == "error" and stale_play["code"] == "game_action_changed", stale_play

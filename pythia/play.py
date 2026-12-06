@@ -44,7 +44,9 @@ INSTALL_LINKS = {
 }
 NO_UPDATE = "Pythia records updates but does not download them yet."
 NO_RUNNER = "Nothing starts it here yet: choose how it runs."
-NO_AVAILABLE_FOLDER = "The recorded game folders are unavailable. Reconnect their storage or add the game from its current folder."
+NO_AVAILABLE_FOLDER = (
+    "The recorded game folders are unavailable. Reconnect their storage or add the game from its current folder."
+)
 NO_EPIC = "Epic's games start in Epic's launcher: More > Open in Epic Games Store."
 
 
@@ -259,7 +261,9 @@ def play(
             "code": "game_action_changed",
             "message": "The available game action changed. Check the game page and try again.",
         }
-    if (expected_via and primary.get("via") != expected_via) or (expected_appid and primary.get("appid") != expected_appid):
+    if (expected_via and primary.get("via") != expected_via) or (
+        expected_appid and primary.get("appid") != expected_appid
+    ):
         return _launch_target_changed()
     if primary["action"] == "install" and primary["enabled"]:
         logger.info("Installing %s through %s", entries[0].get("canonical_name") or game_id, primary["store"])

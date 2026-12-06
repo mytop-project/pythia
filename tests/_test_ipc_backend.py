@@ -101,7 +101,8 @@ class RealBackendTest(TestCase):
             settings, sio=config, read_setting=config.read_setting, write_setting=config.write_setting
         ):
             self.assertEqual(self.over_the_channel(lambda c: c.call("get_ui_config"))["gaming_theme_file"], "")
-            self.assertEqual(self.over_the_channel(lambda c: c.call("set_gaming_theme_file", [theme_file]))["status"], "ok")
+            result = self.over_the_channel(lambda c: c.call("set_gaming_theme_file", [theme_file]))
+            self.assertEqual(result["status"], "ok")
             self.assertEqual(self.over_the_channel(lambda c: c.call("get_ui_config"))["gaming_theme_file"], theme_file)
             self.assertEqual(SettingsIO(path).read_setting("gaming_theme_file"), theme_file)
             self.assertEqual(self.over_the_channel(lambda c: c.call("set_gaming_theme_file", [""]))["status"], "ok")

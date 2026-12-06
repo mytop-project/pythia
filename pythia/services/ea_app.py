@@ -53,9 +53,7 @@ class EAAppGames:
                 logger.warning("Cannot read EA installerdata.xml for %s: %s", game_folder, error)
                 continue
             content_ids = [
-                node.text.strip()
-                for node in tree.findall("contentIDs/contentID")
-                if node.text and node.text.strip()
+                node.text.strip() for node in tree.findall("contentIDs/contentID") if node.text and node.text.strip()
             ]
             if not content_ids:
                 logger.warning("Content ID not found for %s", game_folder)

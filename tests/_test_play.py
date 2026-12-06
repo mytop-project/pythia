@@ -2,11 +2,12 @@
 decisions 1 and 2 in docs/SPEC.md)."""
 
 import os
+import sys
 from pathlib import Path
 from queue import Queue
 from tempfile import TemporaryDirectory
 from threading import Event, Lock
-from unittest import TestCase, mock
+from unittest import TestCase, mock, skipIf
 
 from pythia import folder_launch, play, running, running_external
 from pythia.database import games as games_db
@@ -175,11 +176,14 @@ class PlayTest(TestCase):
         backend._on_running_game("started", running_game)
         backend._on_running_game("stopped", running_game)
 
-        self.assertEqual(events.mock_calls, [
-            mock.call.started(running_game),
-            mock.call.stopped(running_game),
-            mock.call.refresh(),
-        ])
+        self.assertEqual(
+            events.mock_calls,
+            [
+                mock.call.started(running_game),
+                mock.call.stopped(running_game),
+                mock.call.refresh(),
+            ],
+        )
 
     def test_second_launch_is_rejected_while_first_worker_is_handed_off(self):
         backend = Backend.__new__(Backend)
@@ -204,9 +208,14 @@ class PlayTest(TestCase):
         try:
             self.assertEqual(first["status"], "pending")
             self.assertTrue(started.wait(5))
-            with mock.patch.object(play, "state", return_value={
-                "status": "ok", "primary": {"action": "play", "via": "folder", "enabled": True},
-            }):
+            with mock.patch.object(
+                play,
+                "state",
+                return_value={
+                    "status": "ok",
+                    "primary": {"action": "play", "via": "folder", "enabled": True},
+                },
+            ):
                 pending_state = backend.get_play_state("g1")
                 self.assertEqual(pending_state["status"], "pending")
                 starting_state = settled.get(timeout=5)
@@ -247,10 +256,16 @@ class PlayTest(TestCase):
     def test_folder_launch_refuses_a_program_changed_since_readiness(self):
         own = entry()
         variant = own["versions"][0]["variants"][0]
-        state = {"status": "ok", "primary": {
-            "action": "play", "enabled": True, "via": "folder",
-            "folder": variant["path"], "launch": {"exe": "game.sh", "via": "native"},
-        }}
+        state = {
+            "status": "ok",
+            "primary": {
+                "action": "play",
+                "enabled": True,
+                "via": "folder",
+                "folder": variant["path"],
+                "launch": {"exe": "game.sh", "via": "native"},
+            },
+        }
         with (
             mock.patch.object(play, "state", return_value=state),
             mock.patch.object(play, "_own", return_value=own),
@@ -375,6 +390,10 @@ class SteamRunningTest(TestCase):
         running = running_external.detect(library, "me", {"620"}, [])
         self.assertEqual((running["g1"]["via"], running["g1"]["quittable"]), ("steam", False))
 
+    @skipIf(
+        sys.platform == "win32",
+        "The Flatpak Steam folders are a Linux layout; Windows picks its Steam folders at import",
+    )
     def test_flatpak_steam_install_supports_play_and_running_detection(self):
         with (
             TemporaryDirectory() as folder,

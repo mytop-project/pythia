@@ -22,7 +22,6 @@ LINUX_STEAM_DATA_DIRS = (
 )
 
 
-
 def unix_steam_data_dirs() -> tuple[str, ...]:
     if sys.platform == "darwin":
         return ("~/Library/Application Support/Steam",)

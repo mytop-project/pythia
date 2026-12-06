@@ -2,7 +2,8 @@
 
 With no UI override, frozen installs open their bundled shared UI when present.
 Source installs can point PYTHIA_NATIVE_UI at a separately built executable.
-Use --ui native to require the shared UI explicitly. Use --ui web to open the HTML test UI. --tray starts in the background.
+Use --ui native to require the shared UI explicitly. Use --ui web to open the HTML test UI.
+--tray starts in the background.
 """
 
 import logging
@@ -70,8 +71,11 @@ def run(argv: list[str] | None = None) -> int:
     )
     error_console = "--error-console" in argv
     existing = request_existing_window(
-        native_only=native_only, web_only=ui_hint == "web", preview_path=preview_path,
-        background=background, error_console=error_console,
+        native_only=native_only,
+        web_only=ui_hint == "web",
+        preview_path=preview_path,
+        background=background,
+        error_console=error_console,
     )
     if existing is not None:
         return existing
@@ -95,7 +99,8 @@ def run(argv: list[str] | None = None) -> int:
             if bundled_expected or not legacy_available:
                 message += (
                     " Reinstall the Pythia package for your Mac."
-                    if macos_missing_bundle else " Reinstall Pythia to restore it."
+                    if macos_missing_bundle
+                    else " Reinstall Pythia to restore it."
                 )
             if macos_missing_bundle:
                 message += " For a developer preview, set PYTHIA_NATIVE_UI and launch with --ui native."
@@ -140,7 +145,10 @@ def run(argv: list[str] | None = None) -> int:
         from pythia.ui import native_host
 
         return native_host.run(
-            executable, error_console=error_console, background=background, native_only=native_only,
+            executable,
+            error_console=error_console,
+            background=background,
+            native_only=native_only,
             preview_path=preview_path,
         )
 

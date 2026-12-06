@@ -30,10 +30,24 @@ NOT_KEPT = {
     "rating": "Pythia does not record a game's rating.",
 }
 NO_PLATFORM = "Unknown platform"
-_KNOWN_ENGINES = frozenset({
-    "renpy", "kirikiri", "unity", "unreal", "godot", "rpgmaker", "rpgmaker_mv", "rpgmaker_vx", "twine",
-    "august", "buriko", "catsystem2", "cmvs", "flash_air",
-})
+_KNOWN_ENGINES = frozenset(
+    {
+        "renpy",
+        "kirikiri",
+        "unity",
+        "unreal",
+        "godot",
+        "rpgmaker",
+        "rpgmaker_mv",
+        "rpgmaker_vx",
+        "twine",
+        "august",
+        "buriko",
+        "catsystem2",
+        "cmvs",
+        "flash_air",
+    }
+)
 
 ART_ROLES = ("cover", "banner", "logo", "background", "icon", "screenshot")
 # A screenshot is asked for as "screenshot" (the newest) or "screenshot:<n>" (n from 0, newest first; art_list says
@@ -248,7 +262,8 @@ def detail(game: dict, system_uuid: str) -> dict:
     updates = [u for e in entries for u in e.get("available_updates") or []]
     local_store_links = [
         {"platform": str(link["platform"]), "id": str(link.get("id") or "")}
-        for entry in entries if entry.get("system_uuid") == system_uuid
+        for entry in entries
+        if entry.get("system_uuid") == system_uuid
         for link in entry.get("platform_ids") or []
         if link.get("platform")
     ]
@@ -258,7 +273,8 @@ def detail(game: dict, system_uuid: str) -> dict:
             for link in variant.get("platform_ids") or []
             if link.get("platform")
         ]
-        for entry in entries if entry.get("system_uuid") == system_uuid
+        for entry in entries
+        if entry.get("system_uuid") == system_uuid
         for variant in _variants(entry)
         if variant.get("path")
     }
@@ -292,7 +308,8 @@ def detail(game: dict, system_uuid: str) -> dict:
                 "version": group.get("version"),
                 "base_version": variant.get("base_version"),
             }
-            for entry in entries if entry.get("system_uuid") == system_uuid
+            for entry in entries
+            if entry.get("system_uuid") == system_uuid
             for group in entry.get("versions") or []
             for variant in group.get("variants") or []
             if variant.get("path")
@@ -496,8 +513,12 @@ def art_bytes(entries: list[dict], role: str, offset: int = 0, length: int = DEF
 
     path, reason = art_path(entries, role)
     if path is None:
-        if _screenshot_index(role) is not None:
-            return ui_contract.error(reason or "Screenshot not found.", slot="get_game_art_data", code="screenshot-missing")
+        # A listed ``screenshot:<n>`` that is gone means the client's list moved; a game with no screenshot is just
+        # "not there".
+        if role.startswith("screenshot:") and _screenshot_index(role) is not None:
+            return ui_contract.error(
+                reason or "Screenshot not found.", slot="get_game_art_data", code="screenshot-missing"
+            )
         return ui_contract.unavailable(reason or "No art.", slot="get_game_art_data")
     if offset < 0 or length < 1:
         return ui_contract.error(
@@ -519,7 +540,11 @@ def art_bytes(entries: list[dict], role: str, offset: int = 0, length: int = DEF
         return ui_contract.unavailable("The art file is no longer available.", slot="get_game_art_data")
     except OSError as ex:
         return ui_contract.error(f"The art file could not be read: {ex}", slot="get_game_art_data", code="unreadable")
-    if (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (after.st_size, after.st_mtime_ns, after.st_ctime_ns):
+    if (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (
+        after.st_size,
+        after.st_mtime_ns,
+        after.st_ctime_ns,
+    ):
         return ui_contract.error("The art file changed while reading it.", slot="get_game_art_data", code="art-changed")
     if offset > size:
         return ui_contract.error(

@@ -26,8 +26,12 @@ def bundled_frontend() -> Path:
 
 
 def request_existing_window(
-    *, native_only: bool = False, web_only: bool = False, preview_path: str | None = None,
-    background: bool = False, error_console: bool = False,
+    *,
+    native_only: bool = False,
+    web_only: bool = False,
+    preview_path: str | None = None,
+    background: bool = False,
+    error_console: bool = False,
 ) -> int | None:
     """Open the resident window, or check the resident frontend for a background launch."""
     from pythia import instance
@@ -76,8 +80,12 @@ def report_startup_error(message: str, *, background: bool) -> None:
     environment = desktop_process_environment()
     try:
         result = subprocess.run(
-            command, env=environment,
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3, check=False,
+            command,
+            env=environment,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=3,
+            check=False,
         )
         if result.returncode == 0:
             return
@@ -92,8 +100,12 @@ def report_startup_error(message: str, *, background: bool) -> None:
         return
     try:
         subprocess.Popen(  # noqa: S603 -- local desktop error dialog
-            dialog, env=environment, start_new_session=True,
-            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            dialog,
+            env=environment,
+            start_new_session=True,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
         )
     except OSError:
         # The original error is already logged.

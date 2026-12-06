@@ -209,9 +209,8 @@ def add(rows: list[dict], should_cancel=None) -> dict:
         base_versions.update(
             group["version"]
             for group in entry.get("versions") or []
-            if group.get("version") and any(
-                variant.get("kind", "game") == "game" for variant in group.get("variants") or []
-            )
+            if group.get("version")
+            and any(variant.get("kind", "game") == "game" for variant in group.get("variants") or [])
         )
         for f in ok_paths:
             for group_ in entry.get("versions") or []:
@@ -234,8 +233,12 @@ def add(rows: list[dict], should_cancel=None) -> dict:
         folders_added += len(ok_paths)
         logger.info("Added %s (%d folders) from a reviewed scan", row["name"], len(ok_paths))
     return {
-        "status": "ok", "games": added, "folders": folders_added, "failures": failures,
-        "cancelled": cancelled, "pending": pending,
+        "status": "ok",
+        "games": added,
+        "folders": folders_added,
+        "failures": failures,
+        "cancelled": cancelled,
+        "pending": pending,
     }
 
 

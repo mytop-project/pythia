@@ -468,7 +468,7 @@ class Backend:
             job = next((j for j in self._jobs if j["id"] == job_id), None)
             if job is not None:
                 shortened = len(line) > _JOB_LOG_LINE_LENGTH
-                job["log"].append(f"{line[:_JOB_LOG_LINE_LENGTH - 1]}…" if shortened else line)
+                job["log"].append(f"{line[: _JOB_LOG_LINE_LENGTH - 1]}…" if shortened else line)
                 if len(job["log"]) > _JOB_LOG_LINES:
                     del job["log"][:-_JOB_LOG_LINES]
                     shortened = True
@@ -496,7 +496,9 @@ class Backend:
                     (entry for entry in self._jobs if entry["state"] != "running"),
                     # Keep recovery shortcuts ahead of routine history within the same limit.
                     key=lambda entry: (
-                        entry["state"] == "failed" and bool(entry.get("copied_folder")) and not entry.get("copied_imported"),
+                        entry["state"] == "failed"
+                        and bool(entry.get("copied_folder"))
+                        and not entry.get("copied_imported"),
                         entry["ended_at"] or "",
                     ),
                     reverse=True,
@@ -561,7 +563,6 @@ class Backend:
 
         path = desktop_open.local_path(value)
         return path, path_check.check(os.path.abspath(path) if path else "", want)
-
 
     # ---- onboard a single path (interactive) -----------------------------------
     @method("string", returns="answer")
@@ -647,7 +648,11 @@ class Backend:
             with self._lock:
                 for previous in self._jobs:
                     copied = previous.get("copied_folder")
-                    if previous["state"] == "failed" and copied and os.path.normcase(os.path.abspath(copied)) == imported:
+                    if (
+                        previous["state"] == "failed"
+                        and copied
+                        and os.path.normcase(os.path.abspath(copied)) == imported
+                    ):
                         previous["copied_imported"] = True
         self._job_finish(job, summary, ok)
         if ok:
@@ -709,7 +714,11 @@ class Backend:
 
         try:
             cancelled = self._cancel_flag(job)
-            result = look.look(path_str, progress=progress, should_cancel=lambda: cancelled() or not self._look.is_current(job))
+            result = look.look(
+                path_str,
+                progress=progress,
+                should_cancel=lambda: cancelled() or not self._look.is_current(job),
+            )
         except Exception as exc:  # noqa: BLE001 -- a worker failure must end the visible job
             logger.exception("Folder review failed for %s", path_str)
             message = (
@@ -807,14 +816,15 @@ class Backend:
             logger.exception("Could not refresh the library after adding reviewed games")
             text += ". Could not refresh the library. See the Pythia log."
             ok = False
-        self._job_finish(
-            job, text, ok=ok, cancelled=bool(result.get("cancelled"))
-        )
+        self._job_finish(job, text, ok=ok, cancelled=bool(result.get("cancelled")))
         pending = result.pop("pending", [])
         if reviewed_job is not None and pending:
             current = self._look.get() or {}
             review = {
-                **current, "status": "ok", "job": reviewed_job, "proposals": pending,
+                **current,
+                "status": "ok",
+                "job": reviewed_job,
+                "proposals": pending,
                 "summary": f"{len(pending)} game entries still have folders to add. {text}",
             }
             if self._look.finish(reviewed_job, review):
@@ -933,7 +943,9 @@ class Backend:
             return
         except Exception:  # noqa: BLE001 -- a plugin error must also finish the visible scan job
             logger.exception("Library scan failed for %s", path_str)
-            self._job_finish(job, f"Could not finish scanning {path_str}. See the diagnostics log for details.", ok=False)
+            self._job_finish(
+                job, f"Could not finish scanning {path_str}. See the diagnostics log for details.", ok=False
+            )
             self.scanComplete.emit([])
             return
         for r in results:
@@ -1036,7 +1048,9 @@ class Backend:
             return ui_contract.ok("resolveDecision")
         job = self._job_start("onboard", f"Record {Path(path_str).name}", path_str)
         try:
-            threading.Thread(target=self._reonboard_worker, args=(path_str, decision, job, recorded), daemon=True).start()
+            threading.Thread(
+                target=self._reonboard_worker, args=(path_str, decision, job, recorded), daemon=True
+            ).start()
         except RuntimeError:
             logger.exception("Could not start a game review")
             message = "Could not start applying this review. Try again."
@@ -1106,8 +1120,11 @@ class Backend:
                 watcher = self._watcher
                 stop_event = self._watch_stop_event
                 if (
-                    watcher and stop_event is not None and not stop_event.is_set()
-                    and watcher["folder"] == watch_dir_str and watcher["program"] == command_str
+                    watcher
+                    and stop_event is not None
+                    and not stop_event.is_set()
+                    and watcher["folder"] == watch_dir_str
+                    and watcher["program"] == command_str
                     and watcher["plugin"] == (plugin_id or None)
                 ):
                     return {"status": "ok", "already_watching": True}
@@ -1176,8 +1193,12 @@ class Backend:
         try:
             if command_str:
                 process = downloads.launch_and_watch(
-                    [command_str], Path(watch_dir_str), detected, stop_event=stop_event,
-                    on_read_error=read_error, create_folder=False,
+                    [command_str],
+                    Path(watch_dir_str),
+                    detected,
+                    stop_event=stop_event,
+                    on_read_error=read_error,
+                    create_folder=False,
                 )
                 if process is not None and not stop_event.is_set() and process.returncode not in (None, 0):
                     failure = f"{Path(command_str).name} exited with code {process.returncode}."
@@ -1193,8 +1214,10 @@ class Backend:
         else:
             stopped = stop_event.is_set()
             self._job_finish(
-                job, failure or ("Stopped watching" if stopped else "Folder watch finished."),
-                ok=failure is None, cancelled=stopped and failure is None,
+                job,
+                failure or ("Stopped watching" if stopped else "Folder watch finished."),
+                ok=failure is None,
+                cancelled=stopped and failure is None,
             )
         finally:
             with self._lock:
@@ -1222,7 +1245,10 @@ class Backend:
                 return {"status": "ok", "already_stopped": True}
             watch_job = self._watcher.get("job") if self._watcher else None
             if expected_job is not None and expected_job != watch_job:
-                return {"status": "error", "message": "The folder watch changed. Review the current watch and try again."}
+                return {
+                    "status": "error",
+                    "message": "The folder watch changed. Review the current watch and try again.",
+                }
             if stop_event.is_set():
                 return {"status": "ok"}
             job = next((j for j in self._jobs if j["id"] == watch_job and j["state"] == "running"), None)
@@ -1261,7 +1287,8 @@ class Backend:
             "status": "ok",
             "has_dismissed_groups": bool(dismissed),
             "groups": [
-                group for group in groups
+                group
+                for group in groups
                 if self._merge_group_key(member["game_id"] for member in group["members"]) not in dismissed
             ],
         }
@@ -1308,8 +1335,11 @@ class Backend:
         if not surviving_id or not retired_id or surviving_id == retired_id:
             return {"status": "error", "message": "Choose two different game records to combine."}
         return self._start_merge_job(
-            "Fold two records into one", f"{retired_id} into {surviving_id}",
-            self._merge_worker, surviving_id, retired_id,
+            "Fold two records into one",
+            f"{retired_id} into {surviving_id}",
+            self._merge_worker,
+            surviving_id,
+            retired_id,
         )
 
     def _merge_worker(self, surviving_id, retired_id, job):
@@ -1332,8 +1362,12 @@ class Backend:
         if not surviving_id or not retired:
             return {"status": "error", "message": "Choose at least two different records to combine."}
         return self._start_merge_job(
-            f"Combine {len(retired) + 1} records", f"into {surviving_id}",
-            self._merge_cluster_worker, surviving_id, retired, cancellable=True,
+            f"Combine {len(retired) + 1} records",
+            f"into {surviving_id}",
+            self._merge_cluster_worker,
+            surviving_id,
+            retired,
+            cancellable=True,
         )
 
     def _start_merge_job(self, title, detail, worker, *args, cancellable=False):
@@ -1780,19 +1814,21 @@ class Backend:
                 connected = plugin.is_connected()
             except Exception:  # noqa: BLE001 -- keep the rest of the accounts visible
                 logger.exception("Could not check account status for %s", plugin.id)
-            rows.append({
-                "id": plugin.id,
-                "display_name": plugin.display_name,
-                "connected": connected,
-                "has_local_credentials": has_local_credentials,
-                "bulk_sync": plugin.id in bulk_sync_ids,
-                "fields": [
-                    {"key": field["key"], "label": field["label"], "secret": bool(field.get("secret"))}
-                    for field in plugin.credential_fields
-                    if not plugin.browser_connect
-                ],
-                "browser": plugin.browser_connect,
-            })
+            rows.append(
+                {
+                    "id": plugin.id,
+                    "display_name": plugin.display_name,
+                    "connected": connected,
+                    "has_local_credentials": has_local_credentials,
+                    "bulk_sync": plugin.id in bulk_sync_ids,
+                    "fields": [
+                        {"key": field["key"], "label": field["label"], "secret": bool(field.get("secret"))}
+                        for field in plugin.credential_fields
+                        if not plugin.browser_connect
+                    ],
+                    "browser": plugin.browser_connect,
+                }
+            )
         return _jsonable(rows)
 
     @method("string", returns="answer")
@@ -1845,11 +1881,16 @@ class Backend:
         from pythia import credentials
         from pythia.plugins import library as library_plugins
 
-        if not any(p.id == plugin_id and (p.credential_fields or p.browser_connect) for p in library_plugins.all_plugins()):
+        if not any(
+            p.id == plugin_id and (p.credential_fields or p.browser_connect) for p in library_plugins.all_plugins()
+        ):
             return {"status": "error", "message": "This game source has no account settings."}
         with self._lock:
             if plugin_id in self._syncing_accounts:
-                return {"status": "error", "message": "Wait for the account sync to finish before clearing credentials."}
+                return {
+                    "status": "error",
+                    "message": "Wait for the account sync to finish before clearing credentials.",
+                }
             credentials.clear_local_credentials(plugin_id)
         return {"status": "ok"}
 
@@ -2275,8 +2316,7 @@ class Backend:
                 if starts_steam and not opened:
                     # A desktop opener can fail after handing off the URI. Trust a confirmed Steam start.
                     opened = any(
-                        game["game_id"] == game_id and game["via"] == "steam"
-                        for game in running.TRACKER.games()
+                        game["game_id"] == game_id and game["via"] == "steam" for game in running.TRACKER.games()
                     )
             finally:
                 if starts_steam and not opened:
@@ -2390,7 +2430,14 @@ class Backend:
         kind = (variant.get("source") or {}).get("kind")
         plugin, _detection = engine_plugins.identify(Path(variant["path"]), current_kind=kind)
         if plugin is None:
-            return {"status": "ok", "installed": True, "engine": None, "kind": kind, "path": variant["path"], "platforms": {}}
+            return {
+                "status": "ok",
+                "installed": True,
+                "engine": None,
+                "kind": kind,
+                "path": variant["path"],
+                "platforms": {},
+            }
         try:
             report = plugin.platform_status(Path(variant["path"]), PluginContext(log=self._log))
         except NotImplementedError:
@@ -2461,7 +2508,9 @@ class Backend:
             logger.exception("enable_platform failed")
             result = {"status": "error", "message": str(exc)}
         ok = result["status"] == "ok"
-        summary = f"{platform} ready" if ok else result.get("message") or "The engine plugin could not prepare this install."
+        summary = (
+            f"{platform} ready" if ok else result.get("message") or "The engine plugin could not prepare this install."
+        )
         self._job_finish(job, summary, ok)
         completion = {**result, "game_id": game_id, "platform": platform}
         if not ok:
@@ -2646,7 +2695,10 @@ class Backend:
             )
         except (OSError, ValueError) as ex:
             logger.warning("Could not read the community theme catalog: %s", ex)
-            return {"status": "error", "message": "Could not load the theme catalog. Check your connection and try again."}
+            return {
+                "status": "error",
+                "message": "Could not load the theme catalog. Check your connection and try again.",
+            }
         return {"status": "ok", "themes": themes}
 
     @method("string", returns="answer")
@@ -2677,7 +2729,9 @@ class Backend:
 
         try:
             theme = gaming_theme_catalog.install(
-                theme_id, Path(settings.DATA_DIR) / "gaming-themes", Path(settings.CACHE_DIR) / "gaming-theme-index.json"
+                theme_id,
+                Path(settings.DATA_DIR) / "gaming-themes",
+                Path(settings.CACHE_DIR) / "gaming-theme-index.json",
             )
         except ValueError as ex:
             return {"status": "error", "message": str(ex)}
@@ -2881,9 +2935,9 @@ class Backend:
             created = False
             try:
                 log_data = source.read_bytes()
-                with copied.open("xb") as output:
+                with copied.open("xb") as log_output:
                     created = True
-                    output.write(log_data)
+                    log_output.write(log_data)
             except OSError:
                 logger.exception("Could not copy the diagnostic log")
                 result["warning"] = "The report was saved, but the diagnostic log could not be copied."
@@ -3399,7 +3453,9 @@ class Backend:
 
         folder = accepted.get("folder") if isinstance(accepted, dict) else None
         if not isinstance(folder, str) or not folder.strip():
-            self._job_finish(job, "The copy did not report a game folder. Check the destination before retrying.", ok=False)
+            self._job_finish(
+                job, "The copy did not report a game folder. Check the destination before retrying.", ok=False
+            )
             return
         # Import the copy like any other game folder, asking if a match is ambiguous.
         with self._lock:
@@ -3505,7 +3561,11 @@ class Backend:
         def work():
             with self._save_archive_lock:
                 selected = next(
-                    (row for row in self._save_backup_rows(saves) if key and path and row["key"] == key and row["path"] == path),
+                    (
+                        row
+                        for row in self._save_backup_rows(saves)
+                        if key and path and row["key"] == key and row["path"] == path
+                    ),
                     None,
                 )
                 if selected is None:
@@ -3630,7 +3690,10 @@ class Backend:
         from pythia import store_installs
 
         if not self._store_scan_lock.acquire(blocking=False):
-            return {"status": "error", "message": "Store games are already being processed. Try again when that finishes."}
+            return {
+                "status": "error",
+                "message": "Store games are already being processed. Try again when that finishes.",
+            }
         try:
             result = store_installs.record(folder, key)
             try:

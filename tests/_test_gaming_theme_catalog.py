@@ -32,22 +32,26 @@ class ThemeCatalogTest(TestCase):
         with mock.patch.object(gaming_theme_catalog, "urlopen", return_value=io.BytesIO(json.dumps(index).encode())):
             answer = self.backend.get_gaming_theme_catalog()
         self.assertEqual(answer["status"], "ok")
-        self.assertEqual(answer["themes"], [{
-            "id": "example",
-            "name": "Example",
-            "url": "https://example.org/theme.git",
-            "author": "Theme author",
-            "deprecated": True,
-            "preview_url": gaming_theme_catalog._INDEX_ROOT + "screens/first%20preview.png",
-            "installed_path": None,
-        }])
+        self.assertEqual(
+            answer["themes"],
+            [
+                {
+                    "id": "example",
+                    "name": "Example",
+                    "url": "https://example.org/theme.git",
+                    "author": "Theme author",
+                    "deprecated": True,
+                    "preview_url": gaming_theme_catalog._INDEX_ROOT + "screens/first%20preview.png",
+                    "installed_path": None,
+                }
+            ],
+        )
 
     def test_a_failed_catalog_read_is_retryable(self):
         with mock.patch.object(gaming_theme_catalog, "urlopen", side_effect=OSError("offline")):
             answer = self.backend.get_gaming_theme_catalog()
         self.assertEqual(answer["status"], "error")
         self.assertIn("try again", answer["message"])
-
 
     def test_install_publishes_a_complete_theme_and_reuses_its_path(self):
         entry = {"id": "example", "url": "https://example.org/theme.git"}
@@ -81,7 +85,6 @@ class ThemeCatalogTest(TestCase):
                 gaming_theme_catalog.install("example", Path(directory))
             self.assertEqual(list(Path(directory).iterdir()), [])
 
-
     def test_cached_catalog_can_be_reopened_and_survives_an_offline_refresh(self):
         index = {"themes": [{"name": "Example", "reponame": "example", "url": "https://example.org/theme.git"}]}
         cache = Path(settings.CACHE_DIR) / "catalog.json"
@@ -94,7 +97,6 @@ class ThemeCatalogTest(TestCase):
             os.utime(cache, (0, 0))
             self.assertEqual(gaming_theme_catalog.read(cache=cache)[0]["id"], "example")
             request.assert_called_once()
-
 
     def test_theme_preview_is_cached_and_returned_as_a_local_image(self):
         entry = {"id": "example", "preview_url": "https://example.org/example.jpg"}
@@ -110,7 +112,6 @@ class ThemeCatalogTest(TestCase):
             self.assertEqual(self.backend.get_gaming_theme_preview("example"), result)
             self.assertEqual(self.backend.get_gaming_theme_preview("missing")["status"], "unavailable")
             request.assert_called_once_with(entry["preview_url"], timeout=15)
-
 
     def test_concurrent_install_reuses_the_copy_published_by_the_other_request(self):
         entry = {"id": "example", "url": "https://example.org/theme.git"}
@@ -132,7 +133,6 @@ class ThemeCatalogTest(TestCase):
             self.assertEqual(gaming_theme_catalog.install("example", target), installed)
             self.assertIn("first request", installed.read_text(encoding="utf-8"))
             self.assertEqual(list(target.iterdir()), [installed.parent])
-
 
     def test_malformed_xml_is_not_published(self):
         entry = {"id": "example", "url": "https://example.org/theme.git"}

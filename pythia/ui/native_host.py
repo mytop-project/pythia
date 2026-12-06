@@ -24,10 +24,7 @@ def _frontend_environment(executable: Path | None = None) -> dict[str, str]:
         if sys.platform.startswith("linux"):
             # Plasma matches the native window to the installed desktop entry.
             environment["SDL_APP_ID"] = "net.pythia.Pythia"
-        source_assets = (
-            Path(__file__).resolve().parents[2]
-            / "ui-native/vendor/mytop-ui/gaming-ui/src/main/assets"
-        )
+        source_assets = Path(__file__).resolve().parents[2] / "ui-native/vendor/mytop-ui/gaming-ui/src/main/assets"
         directories = (executable.parent / "themes", source_assets / "themes")
         for variable, theme in (
             ("PYTHIA_BUNDLED_GAMING_THEME", "decaffe-es-de"),
@@ -73,10 +70,15 @@ def _choose_path(title: str, folder: bool) -> str:
             "if ($d.ShowDialog() -eq 'OK') { [Console]::WriteLine($d.FileName) }"
         )
         command = [
-            str(powershell), "-NoProfile", "-NonInteractive", "-STA", "-Command",
+            str(powershell),
+            "-NoProfile",
+            "-NonInteractive",
+            "-STA",
+            "-Command",
             "$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.Encoding]::UTF8; "
             "Add-Type -AssemblyName System.Windows.Forms; " + dialog,
         ]
+        return _run_picker([command], environment)
     elif sys.platform == "darwin":
         picker = "choose folder" if folder else "choose file"
         script = (
@@ -89,20 +91,23 @@ def _choose_path(title: str, folder: bool) -> str:
             "  end try\n"
             "end run"
         )
-        command = ["/usr/bin/osascript", "-e", script, "--", title]
+        return _run_picker([["/usr/bin/osascript", "-e", script, "--", title]], environment)
     else:
         commands = []
         if zenity := shutil.which("zenity", path=environment.get("PATH")):
             commands.append([zenity, "--file-selection", f"--title={title}", *(["--directory"] if folder else [])])
         if kdialog := shutil.which("kdialog", path=environment.get("PATH")):
-            commands.append([
-                kdialog, f"--title={title}", "--getexistingdirectory" if folder else "--getopenfilename", str(Path.home())
-            ])
+            commands.append(
+                [
+                    kdialog,
+                    f"--title={title}",
+                    "--getexistingdirectory" if folder else "--getopenfilename",
+                    str(Path.home()),
+                ]
+            )
         if not commands:
             raise RuntimeError("No desktop file picker is installed. Enter the path directly.")
         return _run_picker(commands, environment)
-
-    return _run_picker([command], environment)
 
 
 def _run_picker(commands: list[list[str]], environment: dict[str, str]) -> str:
@@ -113,7 +118,12 @@ def _run_picker(commands: list[list[str]], environment: dict[str, str]) -> str:
             raise RuntimeError("The file picker timed out. Choose Browse again or enter the path directly.")
         try:
             completed = subprocess.run(
-                command, env=environment, capture_output=True, encoding="utf-8", errors="replace", timeout=remaining,
+                command,
+                env=environment,
+                capture_output=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=remaining,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
         except subprocess.TimeoutExpired:
@@ -130,8 +140,12 @@ def _run_picker(commands: list[list[str]], environment: dict[str, str]) -> str:
 
 
 def run(
-    executable: Path, *, error_console: bool = False, background: bool = False,
-    native_only: bool = False, preview_path: str | None = None,
+    executable: Path,
+    *,
+    error_console: bool = False,
+    background: bool = False,
+    native_only: bool = False,
+    preview_path: str | None = None,
 ) -> int:
     stop = threading.Event()
     startup_finished = threading.Event()
@@ -236,13 +250,22 @@ def run(
             return 1
         return check_frontend(args, say) or show(args, say)
 
-    running = instance.Instance({
-        "show": show, "show_native": show, "show_native_preview": show_preview,
-        "check_native_frontend": check_frontend, "quit": quit_app, **commands.HANDLERS,
-    })
+    running = instance.Instance(
+        {
+            "show": show,
+            "show_native": show,
+            "show_native_preview": show_preview,
+            "check_native_frontend": check_frontend,
+            "quit": quit_app,
+            **commands.HANDLERS,
+        }
+    )
     if not running.start():
         result = request_existing_window(
-            native_only=native_only, preview_path=preview_path, background=background, error_console=error_console,
+            native_only=native_only,
+            preview_path=preview_path,
+            background=background,
+            error_console=error_console,
         )
         return result if result is not None else 1
 

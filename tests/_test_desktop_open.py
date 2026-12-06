@@ -46,10 +46,14 @@ class OpenLauncherTest(TestCase):
         with (
             mock.patch.object(desktop_open.sys, "platform", "linux"),
             mock.patch.object(desktop_open.sys, "frozen", True, create=True),
-            mock.patch.dict(desktop_open.os.environ, {
-                "LD_LIBRARY_PATH": "/bundle/lib",
-                "LD_LIBRARY_PATH_ORIG": "/host/lib",
-            }, clear=True),
+            mock.patch.dict(
+                desktop_open.os.environ,
+                {
+                    "LD_LIBRARY_PATH": "/bundle/lib",
+                    "LD_LIBRARY_PATH_ORIG": "/host/lib",
+                },
+                clear=True,
+            ),
             mock.patch.object(desktop_open.subprocess, "run") as run,
         ):
             run.return_value.returncode = 0

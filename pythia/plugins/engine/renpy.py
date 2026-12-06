@@ -114,7 +114,8 @@ class RenpyEnginePlugin(EnginePlugin):
         platforms = set(target_platforms)
         report = self.platform_status(game_root, ctx)
         unavailable = sorted(
-            platform for platform in platforms
+            platform
+            for platform in platforms
             if not (report.get(platform, {}).get("supported") or report.get(platform, {}).get("fixable"))
         )
         if unavailable:

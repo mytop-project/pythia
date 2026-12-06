@@ -12,9 +12,7 @@ from pythia.ui import native_host
 
 class NativeHostTest(TestCase):
     def test_linux_window_identity_matches_the_plasma_launcher(self):
-        desktop_file = (
-            Path(__file__).resolve().parents[1] / "share/applications/net.pythia.Pythia.desktop"
-        )
+        desktop_file = Path(__file__).resolve().parents[1] / "share/applications/net.pythia.Pythia.desktop"
         entry = ConfigParser(interpolation=None)
         self.assertEqual(entry.read(desktop_file), [str(desktop_file)])
         self.assertEqual(entry["Desktop Action GamingMode"]["Exec"], "pythia --ui native")

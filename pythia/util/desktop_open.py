@@ -38,9 +38,9 @@ def _open_desktop_target(target: str) -> bool:
             os.startfile(target)  # type: ignore[attr-defined]
             return True
         opener = "open" if sys.platform == "darwin" else "xdg-open"
-        return subprocess.run(
-            [opener, target], env=desktop_process_environment(), check=False, timeout=15
-        ).returncode == 0
+        return (
+            subprocess.run([opener, target], env=desktop_process_environment(), check=False, timeout=15).returncode == 0
+        )
     except (OSError, subprocess.TimeoutExpired):
         logger.warning("The desktop could not open the requested target")
         return False

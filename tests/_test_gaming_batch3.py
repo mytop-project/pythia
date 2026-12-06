@@ -307,8 +307,13 @@ class TrackerExternalTest(TestCase):
         self.tracker.set_external({"g1": process})
         self.assertEqual(
             [(kind, item["via"]) for kind, item in self.told],
-            [("started", "process"), ("stopped", "process"), ("started", "steam"),
-             ("stopped", "steam"), ("started", "process")],
+            [
+                ("started", "process"),
+                ("stopped", "process"),
+                ("started", "steam"),
+                ("stopped", "steam"),
+                ("started", "process"),
+            ],
         )
         self.assertEqual(self.tracker.games()[0]["via"], "process")
 

@@ -18,8 +18,12 @@ def main(keys: list[str]) -> None:
     x11.XDefaultRootWindow.argtypes = [display_type]
     x11.XDefaultRootWindow.restype = window_type
     x11.XQueryTree.argtypes = [
-        display_type, window_type, c.POINTER(window_type), c.POINTER(window_type),
-        c.POINTER(c.POINTER(window_type)), c.POINTER(c.c_uint),
+        display_type,
+        window_type,
+        c.POINTER(window_type),
+        c.POINTER(window_type),
+        c.POINTER(c.POINTER(window_type)),
+        c.POINTER(c.c_uint),
     ]
     x11.XFetchName.argtypes = [display_type, window_type, c.POINTER(c.c_char_p)]
     x11.XFree.argtypes = [c.c_void_p]

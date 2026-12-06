@@ -111,15 +111,18 @@ def read(destination: Path | None = None, cache: Path | None = None) -> list[Gam
             continue
         author = item.get("author")
         theme = _theme_file(destination, key) if destination is not None else None
-        entries.setdefault(key, {
-            "id": key,
-            "name": name,
-            "url": url,
-            "author": author if isinstance(author, str) else "",
-            "deprecated": item.get("deprecated") is True,
-            "preview_url": _preview_url(item.get("screenshots")),
-            "installed_path": str(theme) if theme is not None and _installed(theme) else None,
-        })
+        entries.setdefault(
+            key,
+            {
+                "id": key,
+                "name": name,
+                "url": url,
+                "author": author if isinstance(author, str) else "",
+                "deprecated": item.get("deprecated") is True,
+                "preview_url": _preview_url(item.get("screenshots")),
+                "installed_path": str(theme) if theme is not None and _installed(theme) else None,
+            },
+        )
     return list(entries.values())
 
 
@@ -188,15 +191,33 @@ def install(theme_id: str, destination: Path, cache: Path | None = None) -> Path
     with TemporaryDirectory(prefix=".install-", dir=destination) as staging:
         checkout = Path(staging) / "theme"
         environment = dict(
-            desktop_process_environment(), GIT_TERMINAL_PROMPT="0",
-            GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+            desktop_process_environment(),
+            GIT_TERMINAL_PROMPT="0",
+            GIT_CONFIG_NOSYSTEM="1",
+            GIT_CONFIG_GLOBAL=os.devnull,
         )
         try:
             subprocess.run(
-                ["git", "-c", "protocol.allow=never", "-c", "protocol.https.allow=always",
-                 "-c", f"core.hooksPath={os.devnull}", "clone", "--depth=1", "--", entry["url"], str(checkout)],
-                env=environment, check=True, timeout=120, stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                [
+                    "git",
+                    "-c",
+                    "protocol.allow=never",
+                    "-c",
+                    "protocol.https.allow=always",
+                    "-c",
+                    f"core.hooksPath={os.devnull}",
+                    "clone",
+                    "--depth=1",
+                    "--",
+                    entry["url"],
+                    str(checkout),
+                ],
+                env=environment,
+                check=True,
+                timeout=120,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
             )
         except FileNotFoundError as ex:
             raise ValueError("Git is required to download community themes.") from ex

@@ -4,12 +4,8 @@ import argparse
 from pathlib import Path
 from shutil import copytree
 
-
 THEMES = ("decaffe-es-de", "slate-es-de")
-SOURCE = (
-    Path(__file__).resolve().parents[1]
-    / "ui-native/vendor/mytop-ui/gaming-ui/src/main/assets"
-)
+SOURCE = Path(__file__).resolve().parents[1] / "ui-native/vendor/mytop-ui/gaming-ui/src/main/assets"
 
 
 def main() -> None:

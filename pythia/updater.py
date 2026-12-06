@@ -167,7 +167,10 @@ def check() -> dict:
         return {"state": "unavailable", "line": reason}
     current = lane()
     if current is None:
-        return {"state": "error", "line": "Could not detect your update channel. Try again or choose a channel in Settings."}
+        return {
+            "state": "error",
+            "line": "Could not detect your update channel. Try again or choose a channel in Settings.",
+        }
     try:
         info = release_info(current)
         build = _release_build(info) if info is not None else None
@@ -176,8 +179,18 @@ def check() -> dict:
     if info is None or build is None:
         return {"state": "none", "line": f"Nothing is published on {LANE_NAMES[current]} yet", "channel": current}
     if build <= installed_build():
-        return {"state": "current", "line": f"Pythia is up to date ({LANE_NAMES[current]})", "info": info, "channel": current}
-    return {"state": "newer", "line": f"Pythia {info.get('versionName')} is available", "info": info, "channel": current}
+        return {
+            "state": "current",
+            "line": f"Pythia is up to date ({LANE_NAMES[current]})",
+            "info": info,
+            "channel": current,
+        }
+    return {
+        "state": "newer",
+        "line": f"Pythia {info.get('versionName')} is available",
+        "info": info,
+        "channel": current,
+    }
 
 
 class UpdateCancelled(Exception):
@@ -253,7 +266,7 @@ def apply(path: str) -> None:
         _after_quit(
             "set -e\n"
             "mnt=$(mktemp -d)\n"
-            "trap 'hdiutil detach \"$mnt\" >/dev/null 2>&1 || true; rmdir \"$mnt\" 2>/dev/null || true' EXIT\n"
+            'trap \'hdiutil detach "$mnt" >/dev/null 2>&1 || true; rmdir "$mnt" 2>/dev/null || true\' EXIT\n'
             f'if ! hdiutil attach -nobrowse -readonly -mountpoint "$mnt" {shlex.quote(path)} >/dev/null; then\n'
             f"    open {current}\n"
             "    exit 1\n"
