@@ -270,9 +270,10 @@ if [ "$WINDOW" = "--window" ]; then
         done
         return 1
       }
-      # The software-rendered Home view can take well over eight seconds after "smoke: ready" to take focus, and a key
-      # sent before that is dropped, so the first wait is long and the others allow for the slow runner.
-      if WAIT_TENTHS=900 wait_for_ui "^ui: focused Home system=collection:all$"; then
+      # Without a window manager nothing focuses the window, and the Home view places its focus only once the window
+      # is focused, so focus it first (no keys) and wait for Home before the first key; an earlier key is dropped.
+      drive_keyboard
+      if WAIT_TENTHS=300 wait_for_ui "^ui: focused Home system=collection:all$"; then
         drive_keyboard F4
         if wait_for_ui "^ui: focused Home search$"; then
           drive_keyboard --keep-focus l a u
