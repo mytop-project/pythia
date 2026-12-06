@@ -2,14 +2,33 @@
 
 import importlib.util
 import os
+import struct
 import subprocess
 import sys
 import tempfile
 import threading
 import time
-import wave
 from multiprocessing.connection import Client
 from pathlib import Path
+
+
+def pcm16_frames(data: bytes) -> int:
+    """Frames in a 16-bit PCM WAV, 0 when it is not one. The frozen host has no ``wave`` module."""
+    if data[:4] != b"RIFF" or data[8:12] != b"WAVE":
+        return 0
+    position, bits, channels, size = 12, 0, 0, 0
+    while position + 8 <= len(data):
+        name, length = data[position : position + 4], struct.unpack_from("<I", data, position + 4)[0]
+        body = position + 8
+        if name == b"fmt " and length >= 16:
+            audio_format, channels, _rate, _bytes_per_second, _align, bits = struct.unpack_from("<HHIIHH", data, body)
+            if audio_format != 1:
+                return 0
+        elif name == b"data":
+            size = length
+            break
+        position = body + length + (length & 1)
+    return size // (channels * 2) if bits == 16 and channels else 0
 
 
 def require_packaged_themes(executable: Path, environment: dict[str, str]) -> None:
@@ -69,8 +88,7 @@ def require_packaged_ui_sounds(executable: Path) -> None:
     for role in roles:
         cue = directory / f"{role}.wav"
         assert cue.is_file(), f"Missing packaged Gaming Mode sound: {cue}"
-        with wave.open(str(cue), "rb") as recording:
-            assert recording.getsampwidth() == 2 and recording.getnframes() > 0, f"Invalid PCM cue: {cue}"
+        assert pcm16_frames(cue.read_bytes()) > 0, f"Invalid PCM cue: {cue}"
 
 
 def check_window(executable: Path) -> None:
