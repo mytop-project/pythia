@@ -102,7 +102,7 @@ internal fun probeLaunch(gameId: String, steam: Boolean, waitForSteamExit: Boole
                 try {
                     withContext(NonCancellable) {
                         withTimeout(5_000) {
-                            val quit = connection.call { quitGame(gameId) }
+                            val quit = connection.call { quitGame(gameId).asAnswer() }
                             check(quit is Answer.Ok) { "Pythia could not stop the fixture: $quit" }
                         }
                     }

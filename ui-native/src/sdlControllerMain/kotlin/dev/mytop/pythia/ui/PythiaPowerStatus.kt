@@ -9,7 +9,7 @@ import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.value
 import sdl3.SDL_GetPowerInfo
-import sdl3.SDL_PowerState
+import sdl3.SDL_POWERSTATE_CHARGING
 
 @OptIn(ExperimentalForeignApi::class)
 internal actual fun readPythiaPowerStatus(): GamingStatus? = memScoped {
@@ -22,6 +22,6 @@ internal actual fun readPythiaPowerStatus(): GamingStatus? = memScoped {
         validated = false,
         wifiLevel = null,
         batteryPercent = battery,
-        charging = state == SDL_PowerState.SDL_POWERSTATE_CHARGING,
+        charging = state == SDL_POWERSTATE_CHARGING,
     )
 }

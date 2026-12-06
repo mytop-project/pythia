@@ -1663,7 +1663,7 @@ internal fun LibraryScreen(
                                                             element = list.element,
                                                             connection = connection,
                                                             games = list.games,
-                                                            inCollection = shownGroup.isEmpty() || shownGroup.startsWith("collection:"),
+                                                            inCollection = shownGroup.isNullOrEmpty() || shownGroup?.startsWith("collection:") == true,
                                                             initialGame = list.focusedGame,
                                                             restoreFocus = restoreTarget,
                                                             onFocusRestored = {
@@ -2936,7 +2936,7 @@ private fun GamePage(
             launchFailure = Answer.Error(when {
                 runningStatusError != null -> "Could not check whether the game is running."
                 alreadyRunning -> "This game is already running."
-                !primary.reason.isNullOrBlank() -> primary.reason
+                !primary.reason.isNullOrBlank() -> primary.reason.orEmpty()
                 primary.action == GameAction.INSTALL -> "Install this game before playing."
                 primary.action == GameAction.UPDATE -> "Update this game before playing."
                 else -> "This game is not ready to play."
@@ -3697,7 +3697,7 @@ private fun GamePage(
                     storeResult = null
                 }
             })),
-            ActionRow("Link page", onSelect = if (savingStore || draft.isBlank()) null else save@{
+            ActionRow("Link page", onSelect = if (savingStore || draft.isBlank()) null else (save@{
                 val linkText = storeDraft?.trim()?.takeIf(String::isNotBlank) ?: return@save
                 if (savingStore) return@save
                 savingStore = true
@@ -3717,7 +3717,7 @@ private fun GamePage(
                         }
                     } finally { savingStore = false }
                 }
-            }),
+            })),
             ActionRow("Cancel", onSelect = if (savingStore) null else dismiss),
         )
         val window = LocalShellWindow.current
@@ -3891,7 +3891,7 @@ private fun EngineCompatibilityDialog(
             add(ActionRow("Try again", onSelect = { report = null; retry++ }))
         }
         if (engine.isNullOrBlank() && path.isNotBlank()) {
-            add(ActionRow("Rescan game folder", onSelect = if (starting) null else rescan@{
+            add(ActionRow("Rescan game folder", onSelect = if (starting) null else (rescan@{
                 if (starting) return@rescan
                 starting = true
                 failure = null
@@ -3904,7 +3904,7 @@ private fun EngineCompatibilityDialog(
                         } else failure = response
                     } finally { starting = false }
                 }
-            }))
+            })))
         }
         platforms?.entries?.forEach { (platform, entry) ->
             val status = entry as? JsonObject ?: return@forEach
