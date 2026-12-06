@@ -73,6 +73,33 @@ def main(keys: list[str]) -> None:
             x11.XGetInputFocus(display, c.byref(focused), c.byref(revert))
             if focused.value in (0, 1, x11.XDefaultRootWindow(display)):
                 raise RuntimeError("No application window has keyboard focus.")
+        focused_now = window_type()
+        revert_now = c.c_int()
+        x11.XGetInputFocus(display, c.byref(focused_now), c.byref(revert_now))
+        top, top_owner, top_count = window_type(), window_type(), c.c_uint()
+        top_children = c.POINTER(window_type)()
+        summary = []
+        if x11.XQueryTree(
+            display,
+            x11.XDefaultRootWindow(display),
+            c.byref(top),
+            c.byref(top_owner),
+            c.byref(top_children),
+            c.byref(top_count),
+        ):
+            for index in range(top_count.value):
+                shown = c.c_char_p()
+                named = x11.XFetchName(display, top_children[index], c.byref(shown))
+                summary.append(f"{top_children[index]:#x}={shown.value if named else None!r}")
+                if named:
+                    x11.XFree(shown)
+            if top_children:
+                x11.XFree(top_children)
+        print(
+            f"driver: keys={keys} window={window:#x} focus={focused_now.value:#x} root_children={summary}",
+            file=sys.stderr,
+            flush=True,
+        )
         if any(key.startswith("hold:") for key in keys):
             x11.XAutoRepeatOn(display)
         for key in keys:
