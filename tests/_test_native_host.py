@@ -27,6 +27,9 @@ class NativeHostTest(TestCase):
             picker = native_host._frontend_environment()
         self.assertEqual(frontend["SDL_APP_ID"], desktop_id)
         self.assertEqual(picker["SDL_APP_ID"], "parent")
+        # The bundled window must not load the system GTK3 libdecor plugin (it crashes on Wayland), unless asked to.
+        self.assertEqual(frontend["SDL_VIDEO_WAYLAND_ALLOW_LIBDECOR"], "0")
+        self.assertNotIn("SDL_VIDEO_WAYLAND_ALLOW_LIBDECOR", picker)
 
     def test_packaged_gaming_assets_override_the_checkout(self):
         with TemporaryDirectory() as directory:

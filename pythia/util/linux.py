@@ -134,7 +134,11 @@ class LinuxSystem:  # pylint: disable=too-many-public-methods
                     self._cache[key][command] = command_path
                 elif key == "COMMANDS" and sys.platform.startswith("linux"):
                     # These are Linux tools; on Windows or macOS their absence is normal.
-                    logger.warning("Command '%s' not found on your system", command)
+                    if command in {"xrandr", "glxinfo", "vulkaninfo"} and not os.environ.get("DISPLAY"):
+                        # X11 tools have nothing to report in a Wayland-only session.
+                        logger.debug("Command '%s' not found; this session has no X server", command)
+                    else:
+                        logger.warning("Command '%s' not found on your system", command)
 
         # Detect if system is 64bit capable
         self.is_64_bit = sys.maxsize > 2**32

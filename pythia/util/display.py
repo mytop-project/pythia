@@ -143,7 +143,7 @@ def get_display_manager() -> MutterDisplayManager | DisplayManager | LegacyDispl
         except Exception as ex:  # pylint: disable=broad-except
             logger.exception("Failed to instantiate MutterDisplayConfig. Please report with exception: %s", ex)
     elif sys.platform.startswith("linux"):  # DBus is a Linux desktop's; elsewhere it is not expected
-        logger.error("DBus is not available, Pythia was not properly installed.")
+        logger.info("The Python D-Bus bindings are not part of this install; display changes use the fallback.")
 
     if LIB_GNOME_DESKTOP_AVAILABLE:
         try:

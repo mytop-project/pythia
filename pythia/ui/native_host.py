@@ -24,6 +24,9 @@ def _frontend_environment(executable: Path | None = None) -> dict[str, str]:
         if sys.platform.startswith("linux"):
             # Plasma matches the native window to the installed desktop entry.
             environment["SDL_APP_ID"] = "net.pythia.Pythia"
+            # SDL's libdecor loads the system GTK3 plugin, which clashes with the libpng the window bundles and
+            # crashes it on Wayland desktops with GTK3 installed. SDL then draws its own window decorations.
+            environment.setdefault("SDL_VIDEO_WAYLAND_ALLOW_LIBDECOR", "0")
         source_assets = Path(__file__).resolve().parents[2] / "ui-native/vendor/mytop-ui/gaming-ui/src/main/assets"
         directories = (executable.parent / "themes", source_assets / "themes")
         for variable, theme in (
