@@ -163,7 +163,7 @@ fun main(args: Array<String>) {
                     uiLog("smoke: timed out")
                 } else {
                     uiLog("smoke: ready")
-                    val navigationReached = withTimeoutOrNull(if (keyboardSmoke) 60_000 else 30_000) {
+                    val navigationReached = withTimeoutOrNull(if (keyboardSmoke) 240_000 else 30_000) {
                         snapshotFlow { gamingSmoke?.pending?.isEmpty() == true }.first { it }
                     } == true
                     if (navigationReached) {

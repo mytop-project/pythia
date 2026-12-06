@@ -263,19 +263,17 @@ if [ "$WINDOW" = "--window" ]; then
         exit 0
       }
       wait_for_ui() {
-        for _ in $(seq 1 80); do
+        for _ in $(seq 1 "${WAIT_TENTHS:-250}"); do
           sed -n "${2:-1},\$p" "$OUT/ui.log" | grep "$1" >/dev/null && return 0
           kill -0 "$app" 2>/dev/null || return 1
           sleep 0.1
         done
         return 1
       }
-      if wait_for_ui "^ui: focused Home system=collection:all$"; then
-        # The first key can arrive before Compose routes keys to the Home focus; press F4 until search opens.
-        for _ in $(seq 1 8); do
-          drive_keyboard F4
-          wait_for_ui "^ui: focused Home search$" && break
-        done
+      # The software-rendered Home view can take well over eight seconds after "smoke: ready" to take focus, and a key
+      # sent before that is dropped, so the first wait is long and the others allow for the slow runner.
+      if WAIT_TENTHS=900 wait_for_ui "^ui: focused Home system=collection:all$"; then
+        drive_keyboard F4
         if wait_for_ui "^ui: focused Home search$"; then
           drive_keyboard --keep-focus l a u
           if wait_for_ui "^ui: Home search found game id=launch-fixture$"; then
