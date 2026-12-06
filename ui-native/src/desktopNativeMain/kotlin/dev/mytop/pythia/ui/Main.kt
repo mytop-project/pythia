@@ -86,7 +86,18 @@ private data class LoadedGamingTheme(val path: String, val ratio: Float?, val ap
  */
 fun main(args: Array<String>) {
     if (args.firstOrNull() == "--probe-theme") {
-        exitProcess(args.getOrNull(1)?.let { probeGamingTheme(it, expectAssets = "--expect-assets" in args) } ?: 2)
+        val path = args.getOrNull(1) ?: exitProcess(2)
+        if ("--expect-assets" !in args) exitProcess(probeGamingTheme(path))
+        var result = 1
+        application {
+            Window(onCloseRequest = ::exitApplication, title = "Pythia theme probe") {
+                LaunchedEffect(path) {
+                    result = probeGamingTheme(path, expectAssets = true)
+                    exitApplication()
+                }
+            }
+        }
+        exitProcess(result)
     }
     if (args.firstOrNull() == "--probe-launch") {
         val gameId = args.getOrNull(1)?.takeIf { it.isNotBlank() && !it.startsWith("-") }

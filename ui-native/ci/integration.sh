@@ -104,7 +104,8 @@ SVG
   </view>
 </theme>
 XML
-    "$BIN" --probe-theme "$theme_data/theme.xml" --expect-assets | tee "$OUT/theme-assets.txt"
+    LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1280x800x24" \
+      "$BIN" --probe-theme "$theme_data/theme.xml" --expect-assets | tee "$OUT/theme-assets.txt"
     grep -qx "probe-theme: navigation cues=select" "$OUT/theme-assets.txt"
   )
   echo "== Backend launch and running-state check"
