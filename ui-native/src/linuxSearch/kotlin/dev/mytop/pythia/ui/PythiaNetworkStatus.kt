@@ -30,7 +30,7 @@ internal actual fun readPythiaNetworkStatus(): PythiaNetworkState? {
     return null
 }
 
-private val spaces = Regex("\s+")
+private val spaces = Regex("""\s+""")
 
 private fun readNetworkFile(path: String): String? = readFileBytes(path, 256 * 1024)?.decodeToString()
 
