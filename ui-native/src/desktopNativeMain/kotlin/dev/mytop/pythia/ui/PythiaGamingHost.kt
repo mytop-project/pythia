@@ -32,12 +32,17 @@ import kotlinx.serialization.json.contentOrNull
 import kotlin.time.Instant
 
 /** Pythia's answers to what the shared Gaming Mode asks of its host. */
-internal fun pythiaGamingHost(connection: PythiaConnection, scope: CoroutineScope): GamingHost = GamingHost(
+internal fun pythiaGamingHost(
+    connection: PythiaConnection,
+    scope: CoroutineScope,
+    moreSettings: () -> Unit = {},
+): GamingHost = GamingHost(
     library = PythiaSharedLibrary(connection, scope),
     launcher = PythiaSharedLauncher(connection, scope),
     artwork = PythiaSharedArtwork(connection),
     sections = listOf(GamingSection.HOME, GamingSection.PC_GAMES, GamingSection.DOWNLOADS, GamingSection.SETTINGS),
     details = PythiaSharedDetails(connection),
+    settings = PythiaGamingSettings(connection, moreSettings),
 )
 
 private const val COVER_PREFIX = "cover:"

@@ -43,9 +43,11 @@ internal fun PythiaFrontDoor(
         return
     }
     val scope = rememberCoroutineScope()
-    val host = remember(connection) { pythiaGamingHost(connection, scope) }
-    val games by host.library.games.collectAsState()
     var request by remember(connection) { mutableStateOf<PythiaScreenRequest?>(null) }
+    val host = remember(connection) {
+        pythiaGamingHost(connection, scope, moreSettings = { request = PythiaScreenRequest(page = "Settings") })
+    }
+    val games by host.library.games.collectAsState()
     val current = request
     when {
         current != null -> key(current) { screens(current) { request = null } }
