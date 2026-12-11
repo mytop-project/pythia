@@ -260,6 +260,13 @@ if [ "$WINDOW" = "--window" ]; then
       wait "$app" || { cat "$log"; exit 1; }
       trap - EXIT
       grep -q "^smoke: ok$" "$log"
+      "$window_bin" --smoke-home-game >"$OUT/game.log" 2>&1 &
+      app=$!
+      trap "kill $app 2>/dev/null || true" EXIT
+      wait_for "$OUT/game.log" "^smoke: ready$" 125
+      import -window root "$OUT/game.png" || true
+      wait "$app" || { cat "$OUT/game.log"; exit 1; }
+      trap - EXIT
     '
   )
   fi

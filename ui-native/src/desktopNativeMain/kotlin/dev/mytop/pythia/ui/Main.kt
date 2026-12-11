@@ -143,7 +143,8 @@ fun main(args: Array<String>) {
     val keyboardSmoke = "--smoke-keyboard" in args
     val emptyImportSmoke = "--smoke-empty-import" in args
     val smoke = "--smoke" in args || keyboardSmoke || emptyImportSmoke
-    val homeSmoke = "--smoke-home" in args
+    // --smoke-home-game is the same check with the test game's page open, for its screenshot.
+    val homeSmoke = "--smoke-home" in args || "--smoke-home-game" in args
     var smokePassed = false
     application {
         val scope = rememberCoroutineScope()
@@ -298,7 +299,12 @@ fun main(args: Array<String>) {
                                 },
                             ) {
                                 // The older window checks drive Pythia's own screens from start to finish.
-                                PythiaFrontDoor(connection, enabled = !smoke && "--error-console" !in args) { request, home ->
+                                val openGame = "launch-fixture".takeIf { "--smoke-home-game" in args }
+                                PythiaFrontDoor(
+                                    connection,
+                                    enabled = !smoke && "--error-console" !in args,
+                                    openGame = openGame,
+                                ) { request, home ->
                                 LibraryScreen(
                                     connection,
                                     request = request,

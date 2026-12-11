@@ -9,11 +9,14 @@ import dev.droidtop.library.LibraryEntryKind
 import dev.droidtop.library.PcInfo
 import dev.droidtop.shell.gamepad.GamingSection
 import dev.droidtop.shell.gamepad.host.GamingArtwork
+import dev.droidtop.shell.gamepad.host.GamingGameDetails
 import dev.droidtop.shell.gamepad.host.GamingHost
 import dev.droidtop.shell.gamepad.host.GamingLauncher
 import dev.droidtop.shell.gamepad.host.GamingLibrary
 import dev.droidtop.shell.gamepad.host.GamingPlayAction
 import dev.droidtop.shell.gamepad.host.GamingPlayState
+import dev.droidtop.shell.gamepad.pc.GamingPageFact
+import dev.droidtop.shell.gamepad.pc.PageTab
 import dev.mytop.pythia.ui.backend.Card
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -22,6 +25,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlin.time.Instant
 
 /** Pythia's answers to what the shared Gaming Mode asks of its host. */
@@ -30,6 +37,7 @@ internal fun pythiaGamingHost(connection: PythiaConnection, scope: CoroutineScop
     launcher = PythiaSharedLauncher(connection, scope),
     artwork = PythiaSharedArtwork(connection),
     sections = listOf(GamingSection.HOME, GamingSection.PC_GAMES, GamingSection.DOWNLOADS, GamingSection.SETTINGS),
+    details = PythiaSharedDetails(connection),
 )
 
 private const val COVER_PREFIX = "cover:"
@@ -49,6 +57,34 @@ internal fun Card.toLibraryEntry(): LibraryEntry = LibraryEntry(
     firstSeenEpochMs = added?.let { text -> runCatching { Instant.parse(text).toEpochMilliseconds() }.getOrNull() ?: 1L } ?: 1L,
     pcInfo = PcInfo(installed = installed),
 )
+
+/** What Pythia records about one game, as the shared page's rows. What it does not record is left out. */
+private class PythiaSharedDetails(private val connection: PythiaConnection) : GamingGameDetails {
+    override suspend fun facts(id: String): List<GamingPageFact<Nothing>> {
+        val game = (connection.gameDetail(id) as? TypedAnswer.Ok)?.value?.fields ?: return emptyList()
+        val rows = mutableListOf<GamingPageFact<Nothing>>()
+        fun add(tab: PageTab, title: String, value: String, path: Boolean = false, subtitle: String? = null) {
+            if (value.isNotBlank()) rows += GamingPageFact(title, value = value, subtitle = subtitle, tab = tab, path = path)
+        }
+        add(PageTab.OVERVIEW, "About", game.description.words())
+        add(PageTab.OVERVIEW, "Released", game.year?.toString().orEmpty())
+        add(PageTab.OVERVIEW, "Developer", game.developer.words())
+        add(PageTab.OVERVIEW, "Publisher", game.publisher.words())
+        add(PageTab.OVERVIEW, "Genre", game.genre.words())
+        game.localFolders.orEmpty().distinctBy { it.path }.forEach { folder ->
+            add(PageTab.VERSIONS, folder.version?.takeIf(String::isNotBlank) ?: "Installed copy", folder.path, path = true)
+        }
+        add(PageTab.DETAILS, "Platforms", game.platforms.joinToString(", "))
+        add(PageTab.DETAILS, "Runners", game.runners.joinToString(", "))
+        return rows
+    }
+
+    private fun JsonElement?.words(): String = when (this) {
+        is JsonPrimitive -> contentOrNull.orEmpty().trim()
+        is JsonArray -> mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim() }.filter { it.isNotEmpty() }.joinToString(", ")
+        else -> ""
+    }
+}
 
 private class PythiaSharedLibrary(private val connection: PythiaConnection, scope: CoroutineScope) : GamingLibrary {
     override val games: StateFlow<List<LibraryEntry>?> = connection.state
