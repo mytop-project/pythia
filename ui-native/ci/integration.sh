@@ -240,6 +240,29 @@ if [ "$WINDOW" = "--window" ]; then
     '
   )
   fi
+  if [ "$KEYBOARD_SMOKE" != only ]; then
+  (
+    home_data=$(mktemp -d "$TMP/pythia-home.XXXXXX")
+    trap 'stop_server; rm -rf -- "$home_data"' EXIT
+    export PYTHIA_DATA_DIR="$home_data" PYTHIA_DATADIR_OVERRIDE="$home_data/datadir"
+    export XDG_CONFIG_HOME="$home_data/config" XDG_DATA_HOME="$home_data/data"
+    export XDG_CACHE_HOME="$home_data/cache" XDG_STATE_HOME="$home_data/state"
+    python -I "$ROOT/ui-native/ci/check_folder_launch.py" --seed-only
+    PYTHIA_SERVE_EMIT=gamesChanged start_server "$home_data" "$OUT/server-home.log"
+    xvfb-run -a -s "-screen 0 1280x800x24" bash -ec "$(declare -f wait_for)"$'\n''
+      log="$OUT/home.log"
+      "$window_bin" --smoke-home >"$log" 2>&1 &
+      app=$!
+      trap "kill $app 2>/dev/null || true" EXIT
+      wait_for "$log" "^smoke: ready$" 125
+      grep -q "^ui: showing shared Home" "$log"
+      import -window root "$OUT/home.png" || true
+      wait "$app" || { cat "$log"; exit 1; }
+      trap - EXIT
+      grep -q "^smoke: ok$" "$log"
+    '
+  )
+  fi
   if [ "$KEYBOARD_SMOKE" = skip ]; then
     echo "integration: ok (the keyboard window smoke runs as its own step)"
     exit 0

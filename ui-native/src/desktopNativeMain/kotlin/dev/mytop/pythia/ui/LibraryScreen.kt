@@ -248,6 +248,9 @@ internal fun LibraryScreen(
     selectedThemeLabel: String? = null,
     bundledThemes: Map<String, String> = emptyMap(),
     selectThemeFile: (suspend (String?) -> Answer)? = null,
+    // Set when the shared Gaming Mode's Home sent the person here: where to land, and the way back to that Home.
+    request: PythiaScreenRequest? = null,
+    onSharedHome: (() -> Unit)? = null,
 ) {
     var screensaverMode by remember(connection) { mutableStateOf(ScreensaverMode.OFF) }
     var screensaverLook by remember(connection) { mutableStateOf(ScreensaverLook()) }
@@ -311,14 +314,14 @@ internal fun LibraryScreen(
         } else systemNamesFailed = true
     }
     val connected = state is PythiaState.Ready
-    var auxiliaryPage by remember { mutableStateOf("Diagnostics".takeIf { startInDiagnostics }) }
+    var auxiliaryPage by remember { mutableStateOf(request?.page ?: "Diagnostics".takeIf { startInDiagnostics }) }
     var requestedActivityJob by remember(connection) { mutableStateOf<String?>(null) }
     var codePairingRequest by remember(connection, connected) { mutableStateOf<Answer?>(null) }
     var submittingPairingCode by remember(connection, connected) { mutableStateOf(false) }
     val pairingScope = key(connection, connected) { rememberCoroutineScope() }
     var startupConfigRead by remember(connection) { mutableStateOf(false) }
     val gamingNav = remember(connection) {
-        ShellBackStack(if (startInLibrary) GamingSection.PC_GAMES else GamingSection.HOME)
+        ShellBackStack(if (startInLibrary) GamingSection.PC_GAMES else request?.section ?: GamingSection.HOME)
     }
     val route by remember(gamingNav) {
         derivedStateOf { PythiaShellRoute(gamingNav.place, auxiliaryPage) }
@@ -490,6 +493,12 @@ internal fun LibraryScreen(
         returnFocus = id
         if (page != "Library" || !hasHomeGroup()) gamingNav.openSection(GamingSection.PC_GAMES)
         showGameDetail(id, origin, playNow, openOptions)
+    }
+    LaunchedEffect(request) {
+        request?.gameId?.let { openLibraryGame(it, null, playNow = false) }
+    }
+    if (onSharedHome != null) {
+        LaunchedEffect(page) { if (page == "Home") onSharedHome() }
     }
     val browseCue = LocalPythiaThemeCue.current
     var favoriteBusy by remember(connection) { mutableStateOf(false) }

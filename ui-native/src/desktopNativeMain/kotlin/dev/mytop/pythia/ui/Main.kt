@@ -143,6 +143,7 @@ fun main(args: Array<String>) {
     val keyboardSmoke = "--smoke-keyboard" in args
     val emptyImportSmoke = "--smoke-empty-import" in args
     val smoke = "--smoke" in args || keyboardSmoke || emptyImportSmoke
+    val homeSmoke = "--smoke-home" in args
     var smokePassed = false
     application {
         val scope = rememberCoroutineScope()
@@ -173,6 +174,17 @@ fun main(args: Array<String>) {
                     } else {
                         uiLog("smoke: timed out waiting for ${gamingSmoke?.pending?.joinToString()}")
                     }
+                }
+                exitApplication()
+            }
+        }
+        if (homeSmoke) {
+            LaunchedEffect(connection) {
+                if (withTimeoutOrNull(150_000) { checkSharedHome(connection) } == true) {
+                    uiLog("smoke: ok")
+                    smokePassed = true
+                } else {
+                    uiLog("smoke: shared Home check failed")
                 }
                 exitApplication()
             }
@@ -285,8 +297,12 @@ fun main(args: Array<String>) {
                                     )
                                 },
                             ) {
+                                // The older window checks drive Pythia's own screens from start to finish.
+                                PythiaFrontDoor(connection, enabled = !smoke && "--error-console" !in args) { request, home ->
                                 LibraryScreen(
                                     connection,
+                                    request = request,
+                                    onSharedHome = home,
                                     startInDiagnostics = "--error-console" in args,
                                     startInLibrary = smoke && !keyboardSmoke,
                                     gamingSmoke = gamingSmoke,
@@ -328,6 +344,7 @@ fun main(args: Array<String>) {
                                         }
                                     },
                                 )
+                                }
                             }
                         }
                     }
@@ -335,7 +352,7 @@ fun main(args: Array<String>) {
             }
         }
     }
-    if (smoke && !smokePassed) exitProcess(1)
+    if ((smoke || homeSmoke) && !smokePassed) exitProcess(1)
 }
 
 @Composable
