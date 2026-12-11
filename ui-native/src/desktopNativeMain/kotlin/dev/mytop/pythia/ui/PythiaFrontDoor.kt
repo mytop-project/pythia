@@ -25,8 +25,8 @@ internal data class PythiaScreenRequest(
 )
 
 /**
- * Home, the left menu and a game's page are the shared Gaming Mode's. PC Games, Downloads, Settings and a game's
- * versions and saves are still
+ * Home, the left menu, PC Games and a game's page are the shared Gaming Mode's. Adding games, Downloads, Settings and
+ * a game's versions and saves are still
  * Pythia's own [screens], which come back here when they would show their Home. With no games yet (or no backend)
  * Pythia's own screens show, since they are where games are added.
  */
@@ -35,6 +35,7 @@ internal fun PythiaFrontDoor(
     connection: PythiaConnection,
     enabled: Boolean,
     openGame: String? = null,
+    startSection: GamingSection = GamingSection.HOME,
     screens: @Composable (PythiaScreenRequest?, (() -> Unit)?) -> Unit,
 ) {
     if (!enabled) {
@@ -55,6 +56,8 @@ internal fun PythiaFrontDoor(
                 host,
                 onManageGame = { request = PythiaScreenRequest(GamingSection.PC_GAMES, gameId = it.id) },
                 openGameAtStart = openGame,
+                onManageLibrary = { request = PythiaScreenRequest(GamingSection.PC_GAMES) },
+                sectionAtStart = startSection,
                 page = { section ->
                     LaunchedEffect(section) {
                         request = when (section) {

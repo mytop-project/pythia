@@ -266,6 +266,12 @@ if [ "$WINDOW" = "--window" ]; then
       wait_for "$OUT/game.log" "^smoke: ready$" 125
       import -window root "$OUT/game.png" || true
       wait "$app" || { cat "$OUT/game.log"; exit 1; }
+      "$window_bin" --smoke-home-pc >"$OUT/pc.log" 2>&1 &
+      app=$!
+      trap "kill $app 2>/dev/null || true" EXIT
+      wait_for "$OUT/pc.log" "^smoke: ready$" 125
+      import -window root "$OUT/pc.png" || true
+      wait "$app" || { cat "$OUT/pc.log"; exit 1; }
       trap - EXIT
     '
   )

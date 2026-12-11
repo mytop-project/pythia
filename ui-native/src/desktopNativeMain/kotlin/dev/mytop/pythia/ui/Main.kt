@@ -47,6 +47,7 @@ import dev.droidtop.shell.gamepad.GamingMode
 import dev.droidtop.library.theme.GamingBundledThemes
 import dev.droidtop.library.theme.gamingThemeDisplayName
 import dev.droidtop.shell.gamepad.GamingModeWindow
+import dev.droidtop.shell.gamepad.GamingSection
 import dev.droidtop.shell.gamepad.ShellWindow
 import dev.droidtop.shell.gamepad.input.GamepadAction
 import dev.mytop.pythia.ui.backend.GetGamesResult
@@ -144,7 +145,7 @@ fun main(args: Array<String>) {
     val emptyImportSmoke = "--smoke-empty-import" in args
     val smoke = "--smoke" in args || keyboardSmoke || emptyImportSmoke
     // --smoke-home-game is the same check with the test game's page open, for its screenshot.
-    val homeSmoke = "--smoke-home" in args || "--smoke-home-game" in args
+    val homeSmoke = "--smoke-home" in args || "--smoke-home-game" in args || "--smoke-home-pc" in args
     var smokePassed = false
     application {
         val scope = rememberCoroutineScope()
@@ -304,6 +305,7 @@ fun main(args: Array<String>) {
                                     connection,
                                     enabled = !smoke && "--error-console" !in args,
                                     openGame = openGame,
+                                    startSection = if ("--smoke-home-pc" in args) GamingSection.PC_GAMES else GamingSection.HOME,
                                 ) { request, home ->
                                 LibraryScreen(
                                     connection,
