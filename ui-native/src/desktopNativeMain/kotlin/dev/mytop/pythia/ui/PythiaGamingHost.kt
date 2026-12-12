@@ -36,6 +36,7 @@ internal fun pythiaGamingHost(
     connection: PythiaConnection,
     scope: CoroutineScope,
     moreSettings: () -> Unit = {},
+    moreDownloads: () -> Unit = {},
 ): GamingHost = GamingHost(
     library = PythiaSharedLibrary(connection, scope),
     launcher = PythiaSharedLauncher(connection, scope),
@@ -43,6 +44,7 @@ internal fun pythiaGamingHost(
     sections = listOf(GamingSection.HOME, GamingSection.PC_GAMES, GamingSection.DOWNLOADS, GamingSection.SETTINGS),
     details = PythiaSharedDetails(connection),
     settings = PythiaGamingSettings(connection, moreSettings),
+    downloads = PythiaGamingDownloads(connection, moreDownloads),
 )
 
 private const val COVER_PREFIX = "cover:"
