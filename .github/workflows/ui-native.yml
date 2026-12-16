@@ -14,6 +14,10 @@ on:
       require_macos_window:
         type: boolean
         default: false
+    outputs:
+      keyboard-smoke:
+        description: Outcome of the keyboard window smoke on linuxX64 (success, failure or skipped)
+        value: ${{ jobs.integration.outputs.keyboard-smoke }}
 
 permissions:
   contents: read
@@ -36,6 +40,8 @@ jobs:
     if: github.ref_name != 'develop'
     name: linuxX64 (build, test)
     runs-on: ${{ inputs.qt_free && 'ubuntu-22.04' || 'ubuntu-24.04' }}
+    outputs:
+      sdl-cache-key: ${{ steps.sdl-key.outputs.key }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -61,12 +67,15 @@ jobs:
         run: |
           sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
           sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o DPkg::Lock::Timeout=120 install -y --no-install-recommends $DEV_PACKAGES
+      - name: Select SDL3 cache key
+        id: sdl-key
+        run: echo "key=sdl3-${SDL_TAG}-x64-${{ inputs.qt_free && 'ubuntu22' || 'ubuntu24' }}-v2" >> "$GITHUB_OUTPUT"
       - name: Cache SDL3
         id: sdl-cache
         uses: actions/cache@v4
         with:
           path: /opt/sdl3
-          key: sdl3-${{ env.SDL_TAG }}-x64-${{ inputs.qt_free && 'ubuntu22' || 'ubuntu24' }}-v2
+          key: ${{ steps.sdl-key.outputs.key }}
       - name: Build SDL3 (Ubuntu 24.04 has no libsdl3)
         if: steps.sdl-cache.outputs.cache-hit != 'true'
         run: |
@@ -111,6 +120,7 @@ jobs:
           mkdir -p out/native-ui/lib
           cp ui-native/out/pythia-ui out/native-ui/
           cp -a /usr/local/lib/libSDL3.so* out/native-ui/lib/
+          python3 -I packaging/stage_gaming_themes.py out/native-ui
           patchelf --set-rpath '$ORIGIN/lib' out/native-ui/pythia-ui
           ldd out/native-ui/pythia-ui | tee out/native-ui/linked-libraries.txt
           ! grep -q 'not found' out/native-ui/linked-libraries.txt
@@ -126,19 +136,22 @@ jobs:
     name: Integration (linuxX64 against the real Backend)
     needs: linux-x64
     runs-on: ubuntu-24.04
+    outputs:
+      keyboard-smoke: ${{ steps.keyboard.outcome }}
     steps:
       - uses: actions/checkout@v4
         with:
+          submodules: true
           persist-credentials: false
       - name: Ubuntu dependencies
         run: |
           sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
           sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o DPkg::Lock::Timeout=120 install -y --no-install-recommends $DEV_PACKAGES xvfb x11-apps imagemagick libgl1-mesa-dri libglx-mesa0 libegl-mesa0
           sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o DPkg::Lock::Timeout=120 install -y libgirepository-2.0-dev python3-gi-cairo libcairo2-dev libgtk-3-dev libgdk-pixbuf-2.0-dev libgnome-desktop-3-dev libwebkit2gtk-4.1-dev
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         with:
           path: /opt/sdl3
-          key: sdl3-${{ env.SDL_TAG }}-x64-v1
+          key: ${{ needs.linux-x64.outputs.sdl-cache-key }}
           fail-on-cache-miss: true
       - name: Install SDL3
         run: |
@@ -153,6 +166,7 @@ jobs:
           python -m venv .venv
           . .venv/bin/activate
           make req-python
+          python -m pip install --no-deps .
           make dev
       - uses: actions/download-artifact@v4
         with:
@@ -164,7 +178,22 @@ jobs:
         run: |
           . .venv/bin/activate
           chmod +x bin/pythia-ui
-          ui-native/ci/integration.sh bin/pythia-ui --window
+          PYTHIA_KEYBOARD_SMOKE=skip ui-native/ci/integration.sh bin/pythia-ui --window
+      # The keyboard window smoke is its own required check. On review branches only it may fail without stopping
+      # the packages; the outcome is passed on and the packages are labelled when it is not green.
+      - name: Keyboard window smoke
+        id: keyboard
+        continue-on-error: ${{ startsWith(github.ref_name, 'review/') }}
+        env:
+          OUT: ${{ github.workspace }}/integration-out
+        run: |
+          . .venv/bin/activate
+          PYTHIA_KEYBOARD_SMOKE=only ui-native/ci/integration.sh bin/pythia-ui --window
+      - name: Say that the keyboard smoke is not green
+        if: always() && steps.keyboard.outcome != 'success'
+        run: |
+          echo "review, keyboard smoke not green (${{ steps.keyboard.outcome }})" | tee integration-out/KEYBOARD-SMOKE-NOT-GREEN.txt
+          echo "::warning title=Keyboard window smoke::review, keyboard smoke not green (${{ steps.keyboard.outcome }})"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

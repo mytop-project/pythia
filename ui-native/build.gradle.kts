@@ -1,3 +1,6 @@
+import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
+import org.jetbrains.kotlin.konan.target.Family
+
 plugins {
     kotlin("multiplatform") version "2.4.20"
     id("org.jetbrains.kotlin.plugin.compose") version "2.4.20"
@@ -19,6 +22,16 @@ kotlin {
         }
     }
 
+    // The Compose Native artifact publishes a separate SDL binding for each target.
+    // Keep SDL types in those compilations rather than exposing them to desktopNativeMain metadata.
+    targets.withType<KotlinNativeTarget>().configureEach {
+        val searchAdapter = if (konanTarget.family == Family.LINUX) "linuxSearch" else "portableSearch"
+        compilations.named("main") {
+            defaultSourceSet.kotlin.srcDir("src/sdlControllerMain/kotlin")
+            defaultSourceSet.kotlin.srcDir("src/$searchAdapter/kotlin")
+        }
+    }
+
     sourceSets {
         commonMain {
             dependencies {
@@ -37,6 +50,7 @@ kotlin {
                 implementation("dev.brahmkshatriya.compose.foundation:foundation:$composeNativeVersion")
                 implementation("dev.brahmkshatriya.compose.material3:material3:$composeNativeVersion")
                 implementation("dev.brahmkshatriya.compose.desktop:desktop-native:$composeNativeVersion")
+                implementation("io.github.pdvrieze.xmlutil:core:1.0.2")
             }
         }
     }

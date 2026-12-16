@@ -482,6 +482,36 @@
         }
       }
     },
+    "GamingThemeCatalogEntry": {
+      "fields": {
+        "author": {
+          "type": "string"
+        },
+        "deprecated": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "installed_path": {
+          "type": {
+            "oneOf": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "name": {
+          "type": "string"
+        },
+        "preview_url": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      }
+    },
     "GetCollectionsResult": {
       "fields": {
         "collections": {
@@ -623,6 +653,94 @@
         }
       }
     },
+    "GetGamingThemeCatalogResult": {
+      "fields": {
+        "themes": {
+          "type": {
+            "array": {
+              "object": "GamingThemeCatalogEntry"
+            }
+          }
+        }
+      }
+    },
+    "GetGamingThemePreviewResult": {
+      "fields": {
+        "path": {
+          "type": "string"
+        }
+      }
+    },
+    "GetLaunchChoicesResult": {
+      "fields": {
+        "candidates": {
+          "type": {
+            "array": {
+              "object": "LaunchCandidate"
+            }
+          }
+        },
+        "chose": {
+          "type": "boolean",
+          "optional": true
+        },
+        "current": {
+          "type": {
+            "oneOf": [
+              {
+                "object": "LaunchProgram"
+              },
+              "null"
+            ]
+          },
+          "optional": true
+        },
+        "folder": {
+          "type": "string"
+        },
+        "vias": {
+          "type": {
+            "array": "string"
+          }
+        },
+        "windows": {
+          "type": "boolean"
+        },
+        "wine": {
+          "type": {
+            "oneOf": [
+              "string",
+              "null"
+            ]
+          },
+          "optional": true
+        }
+      }
+    },
+    "GetPlayStateResult": {
+      "fields": {
+        "primary": {
+          "type": {
+            "object": "PlayPrimary"
+          }
+        },
+        "store_url": {
+          "type": {
+            "oneOf": [
+              "string",
+              "null"
+            ]
+          },
+          "optional": true
+        },
+        "update": {
+          "type": {
+            "map": "any"
+          },
+          "optional": true
+        }
+      }
+    },
     "GetRunningGamesResult": {
       "fields": {
         "games": {
@@ -634,6 +752,44 @@
         },
         "scope": {
           "type": "string"
+        }
+      }
+    },
+    "InstallGamingThemeResult": {
+      "fields": {
+        "path": {
+          "type": "string"
+        }
+      }
+    },
+    "LaunchCandidate": {
+      "fields": {
+        "exe": {
+          "type": "string"
+        },
+        "kind": {
+          "type": {
+            "enum": [
+              "linux",
+              "windows"
+            ]
+          }
+        },
+        "size": {
+          "type": "integer",
+          "optional": true
+        }
+      }
+    },
+    "LaunchProgram": {
+      "fields": {
+        "exe": {
+          "type": "string",
+          "optional": true
+        },
+        "via": {
+          "type": "string",
+          "optional": true
         }
       }
     },
@@ -678,6 +834,109 @@
         },
         "status": {
           "type": "string"
+        }
+      }
+    },
+    "PlayGameResult": {
+      "fields": {
+        "activity_warning": {
+          "type": "string",
+          "optional": true
+        },
+        "install": {
+          "type": "boolean",
+          "optional": true
+        },
+        "url": {
+          "type": "string",
+          "optional": true
+        },
+        "via": {
+          "type": {
+            "enum": [
+              "steam",
+              "folder",
+              "runner",
+              "gog",
+              "egs"
+            ]
+          }
+        }
+      }
+    },
+    "PlayPrimary": {
+      "fields": {
+        "action": {
+          "type": {
+            "enum": [
+              "play",
+              "install",
+              "update"
+            ]
+          }
+        },
+        "appid": {
+          "type": "string",
+          "optional": true
+        },
+        "choose": {
+          "type": "boolean",
+          "optional": true
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "fallback_from_version": {
+          "type": "string",
+          "optional": true
+        },
+        "fix": {
+          "type": "string",
+          "optional": true
+        },
+        "folder": {
+          "type": "string",
+          "optional": true
+        },
+        "launch": {
+          "type": {
+            "object": "LaunchProgram"
+          },
+          "optional": true
+        },
+        "reason": {
+          "type": {
+            "oneOf": [
+              "string",
+              "null"
+            ]
+          },
+          "optional": true
+        },
+        "running": {
+          "type": "boolean",
+          "optional": true
+        },
+        "starting": {
+          "type": "boolean",
+          "optional": true
+        },
+        "store": {
+          "type": "string",
+          "optional": true
+        },
+        "url": {
+          "type": "string",
+          "optional": true
+        },
+        "via": {
+          "type": {
+            "oneOf": [
+              "string",
+              "null"
+            ]
+          },
+          "optional": true
         }
       }
     },
@@ -1029,6 +1288,21 @@
       "result": "CollectionResult"
     },
     {
+      "name": "create_collection_with_game",
+      "params": [
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "game_id",
+          "type": "string"
+        }
+      ],
+      "returns": "answer",
+      "result": "CollectionResult"
+    },
+    {
       "name": "delete_collection",
       "params": [
         {
@@ -1365,6 +1639,25 @@
       "result": "GetGamesResult"
     },
     {
+      "name": "get_gaming_theme_catalog",
+      "params": [],
+      "returns": "answer",
+      "async": true,
+      "result": "GetGamingThemeCatalogResult"
+    },
+    {
+      "name": "get_gaming_theme_preview",
+      "params": [
+        {
+          "name": "theme_id",
+          "type": "string"
+        }
+      ],
+      "returns": "answer",
+      "async": true,
+      "result": "GetGamingThemePreviewResult"
+    },
+    {
       "name": "get_handheld_games",
       "params": [],
       "returns": "answer",
@@ -1394,7 +1687,8 @@
         }
       ],
       "returns": "answer",
-      "async": true
+      "async": true,
+      "result": "GetLaunchChoicesResult"
     },
     {
       "name": "get_launcher_entries",
@@ -1443,7 +1737,8 @@
         }
       ],
       "returns": "answer",
-      "async": true
+      "async": true,
+      "result": "GetPlayStateResult"
     },
     {
       "name": "get_plugin_repositories",
@@ -1541,6 +1836,18 @@
       ],
       "returns": "answer",
       "async": true
+    },
+    {
+      "name": "install_gaming_theme",
+      "params": [
+        {
+          "name": "theme_id",
+          "type": "string"
+        }
+      ],
+      "returns": "answer",
+      "async": true,
+      "result": "InstallGamingThemeResult"
     },
     {
       "name": "link_variant_to_version",
@@ -1712,9 +2019,26 @@
         {
           "name": "game_id",
           "type": "string"
+        },
+        {
+          "name": "expected_action",
+          "type": "string",
+          "optional": true
+        },
+        {
+          "name": "expected_via",
+          "type": "string",
+          "optional": true
+        },
+        {
+          "name": "expected_appid",
+          "type": "string",
+          "optional": true
         }
       ],
-      "returns": "answer"
+      "returns": "answer",
+      "async": true,
+      "result": "PlayGameResult"
     },
     {
       "name": "play_on_device",
@@ -1792,6 +2116,13 @@
       "name": "refresh_merge_candidates",
       "params": [],
       "returns": "none"
+    },
+    {
+      "name": "reload_games",
+      "params": [],
+      "returns": "answer",
+      "async": true,
+      "result": "GetGamesResult"
     },
     {
       "name": "remember_shell",
@@ -2052,6 +2383,44 @@
       "returns": "answer"
     },
     {
+      "name": "set_gaming_screensaver",
+      "params": [
+        {
+          "name": "mode",
+          "type": "string"
+        }
+      ],
+      "returns": "answer"
+    },
+    {
+      "name": "set_gaming_screensaver_look",
+      "params": [
+        {
+          "name": "content",
+          "type": "string"
+        },
+        {
+          "name": "dim",
+          "type": "boolean"
+        },
+        {
+          "name": "show_name",
+          "type": "boolean"
+        }
+      ],
+      "returns": "answer"
+    },
+    {
+      "name": "set_gaming_theme_file",
+      "params": [
+        {
+          "name": "path",
+          "type": "string"
+        }
+      ],
+      "returns": "answer"
+    },
+    {
       "name": "set_handheld_launch",
       "params": [
         {
@@ -2079,6 +2448,31 @@
         {
           "name": "via",
           "type": "string"
+        },
+        {
+          "name": "expected_folder",
+          "type": "string",
+          "optional": true
+        }
+      ],
+      "returns": "answer"
+    },
+    {
+      "name": "set_library_card_size",
+      "params": [
+        {
+          "name": "size",
+          "type": "string"
+        }
+      ],
+      "returns": "answer"
+    },
+    {
+      "name": "set_library_names_under_images",
+      "params": [
+        {
+          "name": "enabled",
+          "type": "boolean"
         }
       ],
       "returns": "answer"
@@ -2414,6 +2808,10 @@
           "type": "string"
         }
       ]
+    },
+    {
+      "name": "frontendActivationRequested",
+      "params": []
     },
     {
       "name": "gameStarted",

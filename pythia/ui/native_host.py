@@ -13,14 +13,38 @@ from pythia import instance
 from pythia.droidtop import commands
 from pythia.ipc import host
 from pythia.ui.backend import Backend
-from pythia.ui.startup_error import desktop_process_environment, report_startup_error, request_existing_window
+from pythia.ui.startup_error import report_startup_error, request_existing_window
+from pythia.util.desktop_open import desktop_process_environment
 from pythia.util.log import LOG_FILENAME, logger
 
 
-def _frontend_environment() -> dict[str, str]:
+def _frontend_environment(executable: Path | None = None) -> dict[str, str]:
     environment = desktop_process_environment()
-    if sys.platform.startswith("linux"):
-        environment.setdefault("SDL_APP_ID", "net.pythia.Pythia")
+    if executable is not None:
+        if sys.platform.startswith("linux"):
+            # Plasma matches the native window to the installed desktop entry.
+            environment["SDL_APP_ID"] = "net.pythia.Pythia"
+            # SDL's libdecor loads the system GTK3 plugin, which clashes with the libpng the window bundles and
+            # crashes it on Wayland desktops with GTK3 installed. SDL then draws its own window decorations.
+            environment.setdefault("SDL_VIDEO_WAYLAND_ALLOW_LIBDECOR", "0")
+        source_assets = Path(__file__).resolve().parents[2] / "ui-native/vendor/mytop-ui/gaming-ui/src/main/assets"
+        directories = (executable.parent / "themes", source_assets / "themes")
+        for variable, theme in (
+            ("PYTHIA_BUNDLED_GAMING_THEME", "decaffe-es-de"),
+            ("PYTHIA_BUNDLED_PORTRAIT_THEME", "slate-es-de"),
+        ):
+            if environment.get(variable):
+                continue
+            for directory in directories:
+                candidate = directory / theme / "theme.xml"
+                if candidate.is_file():
+                    environment[variable] = str(candidate.resolve())
+                    break
+        if not environment.get("PYTHIA_BUNDLED_UI_SOUNDS"):
+            for directory in (executable.parent / "ui-sounds", source_assets / "ui-sounds"):
+                if (directory / "move.wav").is_file():
+                    environment["PYTHIA_BUNDLED_UI_SOUNDS"] = str(directory.resolve())
+                    break
     return environment
 
 
@@ -58,7 +82,7 @@ def _choose_path(title: str, folder: bool) -> str:
             "Add-Type -AssemblyName System.Windows.Forms; " + dialog,
         ]
         return _run_picker([command], environment)
-    if sys.platform == "darwin":
+    elif sys.platform == "darwin":
         picker = "choose folder" if folder else "choose file"
         script = (
             "on run argv\n"
@@ -70,18 +94,23 @@ def _choose_path(title: str, folder: bool) -> str:
             "  end try\n"
             "end run"
         )
-        command = ["/usr/bin/osascript", "-e", script, "--", title]
-        return _run_picker([command], environment)
-
-    picker_commands = []
-    if zenity := shutil.which("zenity", path=environment.get("PATH")):
-        picker_commands.append([zenity, "--file-selection", f"--title={title}", *(["--directory"] if folder else [])])
-    if kdialog := shutil.which("kdialog", path=environment.get("PATH")):
-        mode = "--getexistingdirectory" if folder else "--getopenfilename"
-        picker_commands.append([kdialog, f"--title={title}", mode, str(Path.home())])
-    if not picker_commands:
-        raise RuntimeError("No desktop file picker is installed. Enter the path directly.")
-    return _run_picker(picker_commands, environment)
+        return _run_picker([["/usr/bin/osascript", "-e", script, "--", title]], environment)
+    else:
+        commands = []
+        if zenity := shutil.which("zenity", path=environment.get("PATH")):
+            commands.append([zenity, "--file-selection", f"--title={title}", *(["--directory"] if folder else [])])
+        if kdialog := shutil.which("kdialog", path=environment.get("PATH")):
+            commands.append(
+                [
+                    kdialog,
+                    f"--title={title}",
+                    "--getexistingdirectory" if folder else "--getopenfilename",
+                    str(Path.home()),
+                ]
+            )
+        if not commands:
+            raise RuntimeError("No desktop file picker is installed. Enter the path directly.")
+        return _run_picker(commands, environment)
 
 
 def _run_picker(commands: list[list[str]], environment: dict[str, str]) -> str:
@@ -155,6 +184,7 @@ def run(
             if frontend is not None:
                 previous_status = frontend.poll()
                 if previous_status is None:
+                    backend.frontendActivationRequested.emit()
                     return 0
                 if previous_status:
                     previous_failure = previous_status
@@ -165,7 +195,7 @@ def run(
                 command.append("--error-console")
             try:
                 frontend = subprocess.Popen(
-                    command, cwd=executable.parent, env=_frontend_environment(), stderr=subprocess.PIPE
+                    command, cwd=executable.parent, env=_frontend_environment(executable), stderr=subprocess.PIPE
                 )
             except OSError as error:
                 logger.exception("Could not start the shared UI at %s", executable)

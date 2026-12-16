@@ -159,7 +159,7 @@ def _taken(collections: list[dict], name: str, except_id: str | None = None) -> 
     return any(c["name"].casefold() == name.casefold() and c["id"] != except_id for c in collections)
 
 
-def create(name: str) -> dict[str, Any]:
+def create(name: str, *, game_ids: Sequence[str] = ()) -> dict[str, Any]:
     clean = _clean_name(name)
     with _write_lock:
         if _taken(merged(), clean):
@@ -171,7 +171,7 @@ def create(name: str) -> dict[str, Any]:
             "created_at": stamp,
             "name": {"value": clean, "at": stamp},
             "deleted": {"on": False, "at": stamp},
-            "members": {},
+            "members": {game_id: {"on": True, "at": stamp} for game_id in game_ids},
         }
         _write_own(own)
     return _find(merged(), cid)

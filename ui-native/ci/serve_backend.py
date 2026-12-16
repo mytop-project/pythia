@@ -20,6 +20,20 @@ def main() -> int:
     from pythia.ipc import host, transport  # noqa: PLC0415
     from pythia.ui.backend import Backend  # noqa: PLC0415
 
+    if os.environ.get("PYTHIA_WINDOW_EXIT_FIXTURE") == "1":
+        from pythia import folder_launch  # noqa: PLC0415
+
+        start_folder = folder_launch.start
+        exit_marker = os.path.join(os.environ["PYTHIA_DATA_DIR"], "wait-for-fixture-exit")
+
+        def start_immediate_exit_fixture(folder, launch, game_id):
+            process = start_folder(folder, launch, game_id)
+            if game_id == "launch-fixture" and os.path.exists(exit_marker):
+                process.wait(timeout=5)
+            return process
+
+        folder_launch.start = start_immediate_exit_fixture
+
     backend = Backend()
     server = host.start(backend)
     if server is None:

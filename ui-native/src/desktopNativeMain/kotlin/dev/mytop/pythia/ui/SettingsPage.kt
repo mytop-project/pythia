@@ -1,5 +1,6 @@
 package dev.mytop.pythia.ui
 
+import dev.droidtop.shell.gamepad.GamingLoadingStatus as LoadingStatus
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -30,6 +31,7 @@ internal fun SettingsPage(
     offeredUpdate: Answer.Ok?,
     onUpdateChannelChanged: () -> Unit,
     onActivity: () -> Unit,
+    appearance: @Composable () -> Unit = {},
 ) {
     var modes by remember { mutableStateOf<Answer?>(null) }
     var config by remember { mutableStateOf<Answer?>(null) }
@@ -174,6 +176,7 @@ internal fun SettingsPage(
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Text("Settings", style = MaterialTheme.typography.titleLarge)
+            appearance()
             TextButton(enabled = !busy, onClick = { busy = true; scope.launch {
                 try { reload() } finally { busy = false }
             } }) { Text("Refresh settings") }

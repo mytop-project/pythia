@@ -1,5 +1,6 @@
 package dev.mytop.pythia.ui
 
+import dev.droidtop.shell.gamepad.GamingLoadingStatus as LoadingStatus
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -531,7 +532,7 @@ internal fun SaveBackupsPage(
         if (gameId != null) {
             when (val detail = connection.gameDetail(gameId)) {
                 is TypedAnswer.Ok -> {
-                    currentGameKeys = detail.value.saveKeys.orEmpty().toSet()
+                    currentGameKeys = detail.value.fields.saveKeys.orEmpty().toSet()
                     gameLookupError = null
                 }
                 is TypedAnswer.Other -> gameLookupError = detail.answer

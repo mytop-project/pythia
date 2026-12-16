@@ -1,5 +1,6 @@
 package dev.mytop.pythia.ui
 
+import dev.droidtop.shell.gamepad.GamingLoadingStatus as LoadingStatus
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -27,7 +28,7 @@ internal fun DeviceSyncDialog(connection: PythiaConnection, deviceId: String, de
             val rows = response.fields["rows"] as? JsonArray
             val complete = rows != null && rows.all { item ->
                 val row = item as? JsonObject
-                !row?.get("what")?.text().isNullOrBlank() &&
+                row?.get("what")?.text().isNullOrBlank().not() &&
                     (row?.get("syncs") as? JsonPrimitive)?.booleanOrNull != null
             }
             if (complete) {

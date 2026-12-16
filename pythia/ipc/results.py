@@ -227,6 +227,28 @@ class SystemRow(TypedDict):
     last_played: int | None
 
 
+class GamingThemeCatalogEntry(TypedDict):
+    id: str
+    name: str
+    url: str
+    author: str
+    deprecated: bool
+    preview_url: str
+    installed_path: str | None
+
+
+class GetGamingThemeCatalogResult(TypedDict):
+    themes: list[GamingThemeCatalogEntry]
+
+
+class GetGamingThemePreviewResult(TypedDict):
+    path: str
+
+
+class InstallGamingThemeResult(TypedDict):
+    path: str
+
+
 class GetGameSystemsResult(TypedDict):
     version: str
     systems: list[SystemRow]
@@ -355,6 +377,72 @@ class GetRunningGamesResult(TypedDict):
 
 class GameStopped(RunningGame):
     exit_code: int | None
+
+
+class LaunchProgram(TypedDict, total=False):
+    exe: str
+    via: str
+
+
+class _LaunchCandidate(TypedDict):
+    exe: str
+    kind: Literal["linux", "windows"]
+
+
+class LaunchCandidate(_LaunchCandidate, total=False):
+    size: int
+
+
+class _GetLaunchChoicesResult(TypedDict):
+    folder: str
+    candidates: list[LaunchCandidate]
+    vias: list[str]
+    windows: bool
+
+
+class GetLaunchChoicesResult(_GetLaunchChoicesResult, total=False):
+    current: LaunchProgram | None
+    chose: bool
+    wine: str | None
+
+
+class _PlayPrimary(TypedDict):
+    action: Literal["play", "install", "update"]
+    enabled: bool
+
+
+class PlayPrimary(_PlayPrimary, total=False):
+    via: str | None
+    reason: str | None
+    appid: str
+    store: str
+    url: str
+    launch: LaunchProgram
+    fix: str
+    choose: bool
+    folder: str
+    fallback_from_version: str
+    running: bool
+    starting: bool
+
+
+class _GetPlayStateResult(TypedDict):
+    primary: PlayPrimary
+
+
+class GetPlayStateResult(_GetPlayStateResult, total=False):
+    update: dict[str, Any]
+    store_url: str | None
+
+
+class _PlayGameResult(TypedDict):
+    via: Literal["steam", "folder", "runner", "gog", "egs"]
+
+
+class PlayGameResult(_PlayGameResult, total=False):
+    url: str
+    install: bool
+    activity_warning: str
 
 
 class QuitGameResult(TypedDict):

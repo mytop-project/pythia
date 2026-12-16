@@ -11,6 +11,7 @@ from pythia import settings
 from pythia.services.base import SERVICE_LOGIN, AuthTokenExpiredError, OnlineService
 from pythia.services.steam import SteamGame, SteamService
 from pythia.util.log import logger
+from pythia.util.steam.appmanifest import is_steam_support_app
 from pythia.util.steam.config import get_active_steamid64, get_steam_library
 
 
@@ -162,7 +163,7 @@ class SteamFamilyService(SteamService, OnlineService):
                 logger.warning("Failed to get a new access token")
                 raise AuthTokenExpiredError("Access Token expired") from ex
         for steam_game in library:
-            if steam_game["appid"] in self.excluded_appids:
+            if is_steam_support_app(steam_game["appid"], steam_game["name"]):
                 continue
             game = self.game_class.new_from_steamfamily_game(steam_game)
             game.save()

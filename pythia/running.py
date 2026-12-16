@@ -38,6 +38,7 @@ class _Run:
         self.proc = proc
         self.via = via
         self.started_at = started_at
+        self.announced = False
 
     def alive(self) -> bool:
         return self.proc.poll() is None
@@ -144,27 +145,30 @@ class Tracker:
             before = self._external
             self._external = {g: dict(f) for g, f in found.items() if g not in self._runs}
             now = dict(self._external)
-        for game_id, item in now.items():
-            if game_id not in before:
-                self._tell("started", self._external_info(game_id, item))
         for game_id, item in before.items():
-            if game_id not in now:
+            if item["via"] != now.get(game_id, {}).get("via"):
                 info = self._external_info(game_id, item)
                 info["exit_code"] = None
                 self._tell("stopped", info)
+        for game_id, item in now.items():
+            if item["via"] != before.get(game_id, {}).get("via"):
+                self._tell("started", self._external_info(game_id, item))
 
     def track(self, game_id: str, proc: Any, via: str) -> None:
         """Records a game just started as ``proc`` (a subprocess.Popen)."""
         run = _Run(proc, via, _now())
         with self._lock:
             first = game_id not in self._runs
+            run.announced = not first
             self._runs.setdefault(game_id, []).append(run)
             if self._thread is None or not self._thread.is_alive():
                 self._thread = threading.Thread(target=self._watch, name="pythia-running-games", daemon=True)
                 self._thread.start()
-        self._wake.set()
         if first:
             self._tell("started", self._info(game_id, run))
+            with self._lock:
+                run.announced = True
+        self._wake.set()
 
     def _sweep(self) -> None:
         """Forgets the processes that ended; a game is stopped when its last process has."""
@@ -173,7 +177,8 @@ class Tracker:
             for game_id in list(self._runs):
                 still = []
                 for run in self._runs[game_id]:
-                    if run.alive():
+                    # A listener can query running games during the start notification.
+                    if not run.announced or run.alive():
                         still.append(run)
                     else:
                         stopped.append((game_id, run))

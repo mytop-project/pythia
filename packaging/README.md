@@ -90,6 +90,14 @@ no importable PySide/Qt binaries, a real native smoke window against the frozen
 backend, then the installed `--ui native` launcher, authenticated IPC and quit.
 These checks run in disposable data directories.
 
+`packaging/stage_gaming_themes.py` stages the pinned Gaming Mode themes and sound pack
+beside the native executable. The native frontend discovers assets there without
+environment overrides. The Linux integration script exercises this layout.
+The relocatable Linux assembly in `.github/workflows/ui-native.yml` stages these
+assets before upload so the standalone folder and installers include them. Setting
+`PYTHIA_REQUIRE_PACKAGED_THEMES=1` makes the frozen-host check require both bundled
+themes and all interface cues beside the executable.
+
 ## macOS shared UI dependency
 
 The macOS jobs in `.github/workflows/ui-native.yml` build and run the IPC probe

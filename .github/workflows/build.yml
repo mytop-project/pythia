@@ -207,7 +207,7 @@ jobs:
         if: contains(fromJSON('["unstable","testing","stable"]'), github.ref_name) || inputs.qt_free
         run: |
           chmod +x dist/standalone/pythia/native-ui/pythia-ui
-          LIBGL_ALWAYS_SOFTWARE=1 SDL_VIDEODRIVER=x11 xvfb-run -a dist/standalone/pythia/pythia --pythia-script packaging/check_qt_free.py
+          PYTHIA_REQUIRE_PACKAGED_THEMES=1 LIBGL_ALWAYS_SOFTWARE=1 SDL_VIDEODRIVER=x11 xvfb-run -a dist/standalone/pythia/pythia --pythia-script packaging/check_qt_free.py
       - name: deb and rpm
         run: |
           VERSION=$(python packaging/version.py --package)
@@ -222,7 +222,7 @@ jobs:
           test -f /usr/share/applications/net.pythia.Pythia.desktop
           HOME="$RUNNER_TEMP/home2" pythia --list-games
           if [ "$PYTHIA_QT_FREE" = 1 ]; then
-            LIBGL_ALWAYS_SOFTWARE=1 SDL_VIDEODRIVER=x11 xvfb-run -a pythia --pythia-script packaging/check_qt_free.py
+            PYTHIA_REQUIRE_PACKAGED_THEMES=1 LIBGL_ALWAYS_SOFTWARE=1 SDL_VIDEODRIVER=x11 xvfb-run -a pythia --pythia-script packaging/check_qt_free.py
           fi
       - name: Install the rpm on Fedora and run it
         run: |
@@ -238,6 +238,10 @@ jobs:
               fi
             fi
           '
+      - name: Label a review build whose keyboard smoke is not green
+        if: needs.native-preview.outputs.keyboard-smoke != 'success' && needs.native-preview.outputs.keyboard-smoke != ''
+        run: |
+          echo "review, keyboard smoke not green (${{ needs.native-preview.outputs.keyboard-smoke }}): bug test only, not for release" | tee dist/REVIEW-KEYBOARD-SMOKE-NOT-GREEN.txt
       - uses: actions/upload-artifact@v4
         with:
           name: pythia-linux-packages
@@ -245,6 +249,7 @@ jobs:
           path: |
             dist/pythia_*.deb
             dist/pythia-*.rpm
+            dist/REVIEW-KEYBOARD-SMOKE-NOT-GREEN.txt
 
   macos:
     name: macOS disk image (${{ matrix.arch }})

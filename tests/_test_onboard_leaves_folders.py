@@ -47,6 +47,35 @@ class OnboardLeavesFoldersTest(TestCase):
         paths = [v["path"] for g in entry["versions"] for v in g["variants"]]
         self.assertEqual(paths, [str(game.resolve())])
 
+    def test_a_side_loaded_appimage_refreshes_the_same_local_variant(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            game = Path(tmp) / "Lost Game"
+            game.mkdir()
+            (game / "game.dat").write_bytes(b"fixture data")
+            result, saved = self.onboard(game)
+            self.assertEqual(result["status"], "ok", result)
+            original = saved[0]["versions"][0]["variants"][0]
+            original_id = original["id"]
+            self.assertEqual(original["platforms"], [])
+
+            launcher = game / "Lost Game.AppImage"
+            launcher.write_bytes(b"\x7fELF fixture")
+            before = listing(game)
+            mode = launcher.stat().st_mode
+            refreshed, entries = self.onboard(game, entries=saved)
+
+            self.assertEqual(refreshed["status"], "ok", refreshed)
+            self.assertEqual(refreshed["game_id"], result["game_id"])
+            variants = [variant for group in entries[0]["versions"] for variant in group["variants"]]
+            self.assertEqual(len(variants), 1)
+            variant = variants[0]
+            self.assertEqual(variant["id"], original_id)
+            self.assertEqual(variant["path"], str(game.resolve()))
+            self.assertEqual(variant["platforms"], ["linux"])
+            self.assertEqual(variant["source"]["kind"], "unknown")
+            self.assertEqual(listing(game), before)
+            self.assertEqual(launcher.stat().st_mode, mode)
+
     def test_a_marker_an_earlier_pythia_wrote_is_still_read_and_left_alone(self):
         with tempfile.TemporaryDirectory() as tmp:
             game = Path(tmp) / "Lost Game-1.2-pc"

@@ -8,11 +8,11 @@ children of the scan root (see the plan's Detection + Scanning section). When a
 path is onboarded directly (the user pointed at it explicitly), that positional
 restriction doesn't apply and this always matches as the final catch-all.
 
-Moved verbatim from detectors/generic.py, adapted to the LibraryPlugin interface only.
 """
 
 from pathlib import Path
 
+from pythia.folder_launch import candidates
 from pythia.plugins import LibraryPlugin
 from pythia.plugins.registry import register_builtin
 
@@ -101,11 +101,15 @@ class GenericLibraryPlugin(LibraryPlugin):
         if self._looks_like_asset_only_dump(path):
             return None
 
+        platforms = ["windows"] if self._os_looks_windows(path) else []
+        if any(program["kind"] == "linux" for program in candidates(str(path))):
+            platforms.append("linux")
+
         return {
             "kind": "unknown",
             "name": None,
             "version_label": None,
-            "platforms": ["windows"] if self._os_looks_windows(path) else [],
+            "platforms": platforms,
             "external_id": None,
             "extra": {},
         }
@@ -131,7 +135,7 @@ class GenericLibraryPlugin(LibraryPlugin):
         strongly suggests a Windows install. Checks a few levels deep, not just the
         root, since many real installs (Unreal/Unity-style layouts) nest their actual
         executable under bin/ or Binaries/Win64/ (2026-08-02 real-library finding).
-        Doesn't claim to detect Linux native builds yet."""
+        Kept separate from launch candidates to recognize deeper Windows layouts."""
         try:
             for entry in path.iterdir():
                 if entry.is_file() and entry.suffix.lower() == ".exe":

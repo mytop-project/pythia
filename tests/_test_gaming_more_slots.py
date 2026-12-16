@@ -199,6 +199,62 @@ class MoreGamingSlotsTest(TestCase):
         self.assertEqual(next(s for s in settled if s["request"] == pending["request"])["code"], "no-such-game")
 
     # ---- the play count ---------------------------------------------------------------------------------------------
+    def test_an_older_refresh_cannot_replace_newer_activity(self):
+        self.put("g9", "Played Twice", [{"id": "runner", "playcount": 1}])
+        old_records = self.datadir_module.list_known_games()
+        self.put("g9", "Played Twice", [{"id": "runner", "playcount": 2}])
+        new_records = self.datadir_module.list_known_games()
+        published = []
+        self.backend.gamesVersionChanged.connect(published.append)
+
+        def finish_older_read():
+            with mock.patch.object(self.datadir_module, "list_known_games", return_value=new_records):
+                self.backend.refresh_games()
+            return old_records
+
+        with mock.patch.object(self.datadir_module, "list_known_games", side_effect=finish_older_read):
+            self.backend.refresh_games()
+
+        library = self.backend.get_games()
+        card = next(c for c in library["games"] if c["id"] == "g9")
+        self.assertEqual(card["playcount"], 2)
+        self.assertEqual(published, [library["version"]])
+
+    def test_runner_exit_publishes_activity_from_the_variant_it_used(self):
+        from pythia.database import games as games_db
+        from pythia.database import schema
+
+        schema.syncdb()
+        self.put(
+            "g9",
+            "Played Twice",
+            [
+                {"id": "folder", "path": "/g/folder", "playcount": 4},
+                {"id": "runner", "path": "/g/runner", "configpath": "runner-conf", "playcount": 1},
+            ],
+        )
+        self.backend.refresh_games()
+        before = self.backend.get_games()
+        self.assertEqual(next(c for c in before["games"] if c["id"] == "g9")["playcount"], 5)
+        games_db.update_runner_activity("g9", "runner-conf", lastplayed=123, playtime=0.5, playcount=2)
+        games_db.update_runner_activity("g9", "removed-conf", lastplayed=456, playtime=1.0, playcount=7)
+
+        kept = self.datadir_module.list_known_games()["g9"][0]
+        folder, runner = kept["versions"][0]["variants"]
+        self.assertEqual(folder["playcount"], 4)
+        self.assertEqual((runner["lastplayed"], runner["playtime"], runner["playcount"]), (123, 0.5, 2))
+
+        self.assertTrue(self.backend.get_games(before["version"])["unchanged"])
+        self.backend._on_running_game("stopped", {"game_id": "g9", "via": "runner", "exit_code": 0})
+        after = self.backend.get_games(before["version"])
+        self.assertFalse(after["unchanged"])
+        self.assertNotEqual(after["version"], before["version"])
+        detail = self.backend.get_game_detail("g9")["fields"]
+        card = next(c for c in after["games"] if c["id"] == "g9")
+        fields = ("last_played", "playtime_hours", "playcount")
+        self.assertEqual(tuple(card[key] for key in fields), (123, 0.5, 6))
+        self.assertEqual(tuple(detail[key] for key in fields), (123, 0.5, 6))
+
     def test_the_play_count_is_kept_with_the_variant_and_in_the_index_and_shows_on_the_card_and_detail(self):
         from pythia.database import games as games_db
         from pythia.database import schema

@@ -332,6 +332,8 @@ class Server:
                 if param["name"] in args:
                     ordered.append(args[param["name"]])
                 elif param.get("optional"):
+                    if len(ordered) != len(args):
+                        return f"{spec['name']} needs {param['name']} before later arguments."
                     break
                 else:
                     return f"{spec['name']} needs {param['name']}."

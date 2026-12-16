@@ -32,10 +32,15 @@ fun probe(out: (String) -> Unit = ::println): Int = runBlocking {
                 // The typed methods: read as the schema's types, so an answer that is not in the shape the schema says fails the probe.
                 val games = backend.getGames()
                 out("get_games: ${games.summary { "games=${it.games.size} version=${it.version}" }}")
+                val version = (games as? TypedAnswer.Ok)?.value?.version
+                val cached = version?.let { backend.getGames(sinceVersion = it) }
+                val unchanged = cached is TypedAnswer.Ok && cached.value.unchanged &&
+                    cached.value.version == version && cached.value.games.isEmpty()
+                out("get_games cached: unchanged=$unchanged")
                 val running = backend.getRunningGames()
                 out("get_running_games: ${running.summary { "games=${it.games.size}" }}")
                 opened.channel.close()
-                if (info is Answer.Ok && !games.isMalformed() && !running.isMalformed()) 0 else 1
+                if (info is Answer.Ok && unchanged && !running.isMalformed()) 0 else 1
             }
         }
     }

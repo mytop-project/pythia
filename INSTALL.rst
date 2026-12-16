@@ -16,6 +16,12 @@ Launch Pythia from the application menu after installation. The Linux
 packages also provide the ``pythia`` command. Windows and Linux release
 packages support ``pythia --ui native`` to require the shared UI.
 
+To use the colors from an unpacked ES-DE theme on Linux, set
+``PYTHIA_GAMING_THEME`` to the absolute path of its ``theme.xml`` before
+starting Pythia. Keep the theme's other files beside it so its includes can
+resolve. If Pythia is already running in the tray, quit it before changing
+this setting.
+
 In a standalone release using the shared UI, open **Settings → Pythia
 updates** to choose a channel, check for updates, and install an available
 version. **Activity** shows progress and lets you cancel before the

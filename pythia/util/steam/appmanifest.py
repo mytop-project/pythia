@@ -9,6 +9,25 @@ from pythia.util.steam.vdfutils import vdf_parse
 from pythia.util.strings import slugify
 from pythia.util.system import fix_path_case, path_exists
 
+# Keep the Steam service aligned with the support-app filter in games-scan.
+_SUPPORT_APP_IDS = frozenset(
+    {
+        "221410",  # Steam for Linux
+        "228980",  # Steamworks Common Redistributables
+        "1070560",  # Steam Linux Runtime
+        "1391110",  # Steam Linux Runtime - Soldier
+        "1628350",  # Steam Linux Runtime - Sniper
+        "1493710",  # Proton Experimental
+    }
+)
+_SUPPORT_APP_PREFIXES = ("Proton ", "Steam Linux Runtime", "Steamworks Common Redistributables")
+
+
+def is_steam_support_app(appid: str | int, name: str) -> bool:
+    """Identify Steam client, runtime, and compatibility packages."""
+    return str(appid) in _SUPPORT_APP_IDS or name.startswith(_SUPPORT_APP_PREFIXES)
+
+
 APP_STATE_FLAGS = [
     "Invalid",
     "Uninstalled",
@@ -84,13 +103,9 @@ class AppManifest:
     @property
     def states(self) -> list[str]:
         """Return the states of a Steam game."""
-        states = []
-        state_flags = self.app_state.get("StateFlags", 0)
-        state_flags = bin(int(state_flags))[:1:-1]
-        for index, flag in enumerate(state_flags):
-            if flag == "1":
-                states.append(APP_STATE_FLAGS[index + 1])
-        return states
+        state_flags = bin(int(self.app_state.get("StateFlags", 0)))[:1:-1]
+        # Steam can add flags beyond the states this version knows about.
+        return [state for state, flag in zip(APP_STATE_FLAGS[1:], state_flags) if flag == "1"]
 
     def is_installed(self) -> bool:
         """True if the game is fully installed"""

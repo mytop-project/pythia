@@ -1,5 +1,6 @@
 package dev.mytop.pythia.ui
 
+import dev.droidtop.shell.gamepad.GamingLoadingStatus as LoadingStatus
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,14 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.droidtop.lib.ui.contract.Answer
+import dev.droidtop.shell.gamepad.ActionRow
+import dev.droidtop.shell.gamepad.GamingActionSheetItems
+import dev.droidtop.shell.gamepad.GamingMenuPanel
+import dev.droidtop.shell.gamepad.GamingSheetActionRow
+import dev.droidtop.shell.gamepad.CompactValue
+import dev.droidtop.shell.gamepad.MenuTokens
+import dev.droidtop.ui.shared.tabularFigures
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 
@@ -273,4 +282,76 @@ internal fun DownloadsPage(
     selected?.let { path ->
         AddGameDialog(connection, onClose = { selected = null }, onActivity = onActivity, detectedPath = path)
     }
+}
+
+/** Quick access to job status and download destinations; setup stays on the Downloads page. */
+@Composable
+internal fun PythiaQuickDownloadsPane(
+    jobs: Answer?,
+    onRetry: () -> Unit,
+    onViewUpdates: () -> Unit,
+    onActivity: () -> Unit,
+    onOpenJob: (String) -> Unit,
+    onManage: () -> Unit,
+    onDismiss: () -> Unit,
+    keyboardSmoke: GamingSmoke? = null,
+) {
+    val running = jobs.pythiaActiveJobs()
+    val actions = buildList {
+        add(ActionRow("View games with updates", onSelect = onViewUpdates))
+        for (job in running) {
+            val id = job["id"]?.text()?.takeIf(String::isNotBlank)
+            add(ActionRow(
+                title = job.pythiaJobTitle(),
+                detail = if (id != null) "Open job log" else "Running",
+                progress = job.pythiaJobFraction(),
+                onSelect = id?.let { { onOpenJob(it) } },
+            ))
+        }
+        add(ActionRow("View activity", onSelect = onActivity))
+        add(ActionRow("Manage downloads", onSelect = onManage))
+        if (jobs != null && jobs !is Answer.Ok) {
+            add(ActionRow("Retry loading jobs", onSelect = onRetry))
+        }
+    }
+    val focus = remember { mutableIntStateOf(0) }
+    GamingActionSheetItems(
+        items = actions,
+        focus = focus,
+        onBack = onDismiss,
+        onDismiss = onDismiss,
+        panel = { _, onPad, content ->
+            GamingMenuPanel(focusLabel = "Quick Downloads", onPad = onPad) {
+                when {
+                    jobs == null -> LoadingStatus("Loading running jobs…")
+                    jobs !is Answer.Ok -> AnswerMessage(jobs)
+                    running.isEmpty() -> Text("No jobs running.")
+                }
+                content()
+            }
+        },
+        action = { row, selected, activate, select ->
+            if (keyboardSmoke != null && selected && (row.title == "View activity" || row.title == "Manage downloads")) {
+                LaunchedEffect(row.title) {
+                    uiLog("ui: Quick Downloads focused ${row.title}")
+                    keyboardSmoke.report(GamingSmokeStep.QUICK_DOWNLOADS_FOCUS)
+                }
+            }
+            val progress = row.progress?.takeIf { it >= 0f }
+            GamingSheetActionRow(
+                row, selected, activate, select,
+                titleAdornment = if (progress == null) null else ({
+                    CompactValue(
+                        value = "${(progress * 100).roundToInt()}%",
+                        style = MaterialTheme.typography.labelSmall.tabularFigures(),
+                        color = MenuTokens.OnSurfaceMuted,
+                    )
+                }),
+            )
+        },
+        textRow = { _, _, _ -> },
+        editor = { _, _ -> },
+        heading = {},
+        note = {},
+    )
 }

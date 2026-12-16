@@ -41,7 +41,7 @@ class FindTest(TestCase):
 
 
 class RecordNewTest(TestCase):
-    def test_new_folders_are_recorded_with_their_store_id_and_tracked_ones_left(self):
+    def test_scan_preserves_store_ids_for_new_and_previously_tracked_folders(self):
         with tempfile.TemporaryDirectory() as tmp:
             new, old = Path(tmp) / "Fortnite", Path(tmp) / "Portal 2"
             new.mkdir()
@@ -65,16 +65,20 @@ class RecordNewTest(TestCase):
             ):
                 counts = store_installs.record_new()
         self.assertEqual((counts["recorded"], counts["already"], counts["failed"]), (1, 1, 0))
+        self.assertEqual(counts["linked"], 1)
         onboard.assert_called_once_with(str(new))
         self.assertEqual(saved[0]["platform_ids"], [{"platform": "egs", "id": "Fortnite"}])
         self.assertEqual(saved[0]["ownership"], [{"platform": "egs"}])
+
+        self.assertEqual(saved[1]["platform_ids"], [{"platform": "steam", "id": "620"}])
+        self.assertEqual(saved[1]["ownership"], [{"platform": "steam"}])
 
     def test_a_folder_that_cannot_be_recorded_is_counted_and_said(self):
         with tempfile.TemporaryDirectory() as tmp:
             games = [{"key": "gog:1", "title": "G", "folder": tmp, "store": "gog"}]
             with (
                 mock.patch.object(store_installs, "find", return_value=games),
-                mock.patch.object(store_installs, "_tracked_folders", return_value=set()),
+                mock.patch.object(store_installs, "_tracked_folders", return_value={}),
                 mock.patch.object(
                     store_installs.onboarding, "onboard", return_value={"status": "error", "message": "no"}
                 ),

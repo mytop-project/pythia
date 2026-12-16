@@ -2,6 +2,7 @@
 
 import importlib.util
 import os
+import struct
 import subprocess
 import sys
 import tempfile
@@ -11,10 +12,103 @@ from multiprocessing.connection import Client
 from pathlib import Path
 
 
+def pcm16_frames(data: bytes) -> int:
+    """Frames in a 16-bit PCM WAV, 0 when it is not one. The frozen host has no ``wave`` module."""
+    if data[:4] != b"RIFF" or data[8:12] != b"WAVE":
+        return 0
+    position, bits, channels, size = 12, 0, 0, 0
+    while position + 8 <= len(data):
+        name, length = data[position : position + 4], struct.unpack_from("<I", data, position + 4)[0]
+        body = position + 8
+        if name == b"fmt " and length >= 16:
+            audio_format, channels, _rate, _bytes_per_second, _align, bits = struct.unpack_from("<HHIIHH", data, body)
+            if audio_format != 1:
+                return 0
+        elif name == b"data":
+            size = length
+            break
+        position = body + length + (length & 1)
+    return size // (channels * 2) if bits == 16 and channels else 0
+
+
+def require_packaged_themes(executable: Path, environment: dict[str, str]) -> None:
+    """Probe the packaged files directly so a checkout or user override cannot satisfy this check."""
+    png = b"\x89PNG\r\n\x1a\n"
+    assets = {
+        "decaffe-es-de": (
+            ("assets/images/background.png", png),
+            ("assets/fonts/bold.ttf", b"\x00\x01\x00\x00"),
+        ),
+        "slate-es-de": (
+            ("core/images/background.png", png),
+            ("core/fonts/Exo2-RegularCondensed.otf", b"OTTO"),
+        ),
+    }
+    for directory, resources in assets.items():
+        theme_dir = executable.parent / "themes" / directory
+        theme = theme_dir / "theme.xml"
+        assert theme.is_file(), f"Missing packaged Gaming Mode theme: {theme}"
+        for name, signature in resources:
+            resource = theme_dir / name
+            assert resource.is_file(), f"Missing packaged Gaming Mode theme asset: {resource}"
+            with resource.open("rb") as data:
+                assert data.read(len(signature)) == signature, f"Invalid packaged Gaming Mode theme asset: {resource}"
+        subprocess.run(
+            [str(executable), "--probe-theme", str(theme)],
+            cwd=executable.parent,
+            env=environment,
+            check=True,
+            timeout=30,
+        )
+
+
+def require_packaged_ui_sounds(executable: Path) -> None:
+    """Validate the installed cues without letting a source checkout supply them."""
+    directory = executable.parent / "ui-sounds"
+    roles = (
+        "back",
+        "bump",
+        "confirm",
+        "favorite",
+        "launch",
+        "modal_hide",
+        "modal_show",
+        "move",
+        "page_in",
+        "page_out",
+        "panel_close",
+        "panel_open",
+        "slider",
+        "system",
+        "tab",
+        "toast",
+        "toggle_off",
+        "toggle_on",
+    )
+    for role in roles:
+        cue = directory / f"{role}.wav"
+        assert cue.is_file(), f"Missing packaged Gaming Mode sound: {cue}"
+        assert pcm16_frames(cue.read_bytes()) > 0, f"Invalid PCM cue: {cue}"
+
+
 def check_window(executable: Path) -> None:
     from pythia.ipc import host
     from pythia.ui.backend import Backend
     from pythia.ui.native_host import _frontend_environment
+
+    environment = _frontend_environment(executable)
+    check_themes = os.environ.get("PYTHIA_REQUIRE_PACKAGED_THEMES") == "1"
+    if check_themes:
+        # Exercise the native executable's own lookup in the installed layout.
+        for override in (
+            "PYTHIA_GAMING_THEME",
+            "PYTHIA_BUNDLED_GAMING_THEME",
+            "PYTHIA_BUNDLED_PORTRAIT_THEME",
+            "PYTHIA_BUNDLED_UI_SOUNDS",
+        ):
+            environment.pop(override, None)
+        require_packaged_themes(executable, environment)
+        require_packaged_ui_sounds(executable)
 
     backend = Backend()
     server = host.start(backend)
@@ -31,7 +125,7 @@ def check_window(executable: Path) -> None:
         completed = subprocess.run(
             [str(executable), "--smoke"],
             cwd=executable.parent,
-            env=_frontend_environment(),
+            env=environment,
             capture_output=True,
             text=True,
             timeout=150,
@@ -41,6 +135,8 @@ def check_window(executable: Path) -> None:
         print(completed.stderr, file=sys.stderr, flush=True)
         assert completed.returncode == 0, completed.returncode
         assert "ui: rendered library games=" in completed.stdout
+        if check_themes:
+            assert "ui: loaded bundled Gaming Mode theme" in completed.stdout
         assert "smoke: ok" in completed.stdout
     finally:
         stop.set()
@@ -51,8 +147,11 @@ def check_window(executable: Path) -> None:
 def main() -> None:
     from pythia.ui.startup_error import bundled_frontend
 
-    root = Path(sys.executable).parent
+    launcher = Path(sys.executable)
     executable = bundled_frontend()
+    # A packaged Linux command can be a symlink in /usr/bin. Scan its actual
+    # installation tree while launching through the same command as the caller.
+    root = executable.parent.parent if sys.platform.startswith("linux") else launcher.parent
     assert executable.is_file() and os.access(executable, os.X_OK), f"Missing or non-executable shared UI: {executable}"
     if sys.argv[1:] == ["--window-only"]:
         check_window(executable)
@@ -99,7 +198,8 @@ def main() -> None:
         from pythia import instance
         from pythia.ui.native_host import _frontend_environment
 
-        launcher = root / "Pythia.exe" if sys.platform == "win32" else Path(sys.executable)
+        if sys.platform == "win32":
+            launcher = root / "Pythia.exe"
         with tempfile.TemporaryFile(mode="w+") as log:
             launcher_env = os.environ.copy()
             launcher_env.pop("PYTHIA_NATIVE_UI", None)
@@ -128,6 +228,16 @@ def main() -> None:
                     raise AssertionError("installed native launcher did not serve authenticated IPC")
                 key = instance.key_path()
                 assert key.is_file(), "installed launcher did not create its command-channel key"
+                if sys.platform.startswith("linux"):
+                    # The installed desktop action must reuse the live native host.
+                    subprocess.run(
+                        [str(launcher), "--ui", "native"],
+                        env=launcher_env,
+                        stdout=log,
+                        stderr=log,
+                        check=True,
+                        timeout=30,
+                    )
                 assert application.poll() is None, "installed native launcher exited before quit"
                 # Keep connection and authentication exceptions visible in CI. The ordinary
                 # CLI treats both as "no running instance" and attempts to start one.

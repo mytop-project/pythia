@@ -55,7 +55,9 @@ dependencyResolutionManagement {
 
 // The shared UI library (tokens, format, the backend contract) is consumed from source, at the tag the submodule is
 // pinned to, so nothing of it is copied here (mytop-project/tracker#958).
-includeBuild("vendor/mytop-ui") {
+val gamingUi = file(providers.gradleProperty("gamingUiDir").orElse("vendor/mytop-ui/gaming-ui").get()).canonicalFile
+val mytopUi = gamingUi.parentFile
+includeBuild(mytopUi) {
     dependencySubstitution {
         for (name in listOf("contract", "tokens", "format", "notices")) {
             substitute(module("dev.droidtop.lib.ui:$name")).using(project(":$name"))
@@ -63,7 +65,7 @@ includeBuild("vendor/mytop-ui") {
     }
 }
 
-includeBuild("vendor/mytop-ui/components") {
+includeBuild(mytopUi.resolve("components")) {
     dependencySubstitution {
         substitute(module("dev.droidtop.lib.ui:components")).using(project(":"))
     }

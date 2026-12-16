@@ -6,11 +6,20 @@ as a file URL; a game without one gets the page's drawn art."""
 
 from functools import lru_cache
 from pathlib import Path
+from stat import S_ISREG
 
 from pythia import settings
 from pythia.util.strings import slugify
 
 _EXTENSIONS = (".jpg", ".png", ".webp")
+
+
+def _has_cover_data(path: Path) -> bool:
+    try:
+        metadata = path.stat()
+    except OSError:
+        return False
+    return S_ISREG(metadata.st_mode) and metadata.st_size > 0
 
 
 @lru_cache(maxsize=1)
@@ -31,7 +40,7 @@ def _steam_art(appid: str) -> Path | None:
         return None
     # Older Steam keeps it flat; newer Steam keeps a folder per game.
     for path in (cache / f"{appid}_library_600x900.jpg", cache / appid / "library_600x900.jpg"):
-        if path.is_file():
+        if _has_cover_data(path):
             return path
     return None
 
@@ -42,7 +51,7 @@ def cover_for(name: str, platform_ids: list[dict]) -> Path | None:
     if slug:
         for ext in _EXTENSIONS:
             path = Path(settings.COVERART_PATH) / f"{slug}{ext}"
-            if path.is_file():
+            if _has_cover_data(path):
                 return path
     for link in platform_ids or []:
         if link.get("platform") == "steam":

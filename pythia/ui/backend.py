@@ -34,6 +34,7 @@ import threading
 import uuid
 from collections.abc import Callable
 from pathlib import Path
+from time import monotonic
 from typing import Any
 
 from pythia import (
@@ -59,6 +60,9 @@ _UI_LOG_LIMIT = 500
 _JOB_LIMIT = 100
 _JOB_LOG_LINES = 40
 _JOB_LOG_LINE_LENGTH = 256
+_STEAM_START_TIMEOUT = 60
+_GAME_ALREADY_RUNNING = "This game is already running."
+_LAUNCH_IN_PROGRESS = "A launch or install request is already in progress for this game."
 # Slot arguments that are secrets: never written to the log, shown as "***".
 _SECRET_ARG_SLOTS = {"set_account_credential": {2}}
 
@@ -166,6 +170,7 @@ class Backend:
     onboardComplete = Event("any")
     scanComplete = Event("any")
     gamesChanged = Event()
+    frontendActivationRequested = Event()
     downloadDetected = Event("string")  # a new file's path, from a watched Downloads folder
     mergeCandidatesReady = Event("any")
     mergeComplete = Event("any")
@@ -219,9 +224,13 @@ class Backend:
         self._games_by_id: dict[str, dict] = {}
         self._cards: list[dict] = []
         self._games_version = ""
+        self._games_refresh_sequence = 0
+        self._games_published_sequence = 0
         self._collections_version = ""
         self._lock = threading.Lock()
         self._preparing_games: set[str] = set()
+        self._launching_games: set[str] = set()
+        self._steam_launch_until: dict[str, tuple[str, float]] = {}
         self._app_update_running = False
         self._syncing_accounts: set[str] = set()
         from pythia.pairing_offers import PairingOffers
@@ -506,6 +515,9 @@ class Backend:
 
     # ---- games list -----------------------------------------------------------
     def refresh_games(self):
+        with self._lock:
+            self._games_refresh_sequence += 1
+            sequence = self._games_refresh_sequence
         games = datadir.list_known_games()
         from pythia import favourites
         from pythia.covers import cover_url
@@ -520,12 +532,15 @@ class Backend:
             for gid, entries in sorted(games.items())
         ]
         with self._lock:
+            if sequence < self._games_published_sequence:
+                return
             cards = gaming_api.cards(records, get_system_uuid())
             version = gaming_api.version(cards)
             self._games = records
             self._games_by_id = {record["game_id"]: record for record in records}
             self._cards = cards
             self._games_version = version
+            self._games_published_sequence = sequence
         self.gamesChanged.emit()
         self.gamesVersionChanged.emit(version)
         # A collection another computer changed arrives with the library folder, as its games do.
@@ -700,7 +715,9 @@ class Backend:
         try:
             cancelled = self._cancel_flag(job)
             result = look.look(
-                path_str, progress=progress, should_cancel=lambda: cancelled() or not self._look.is_current(job)
+                path_str,
+                progress=progress,
+                should_cancel=lambda: cancelled() or not self._look.is_current(job),
             )
         except Exception as exc:  # noqa: BLE001 -- a worker failure must end the visible job
             logger.exception("Folder review failed for %s", path_str)
@@ -901,6 +918,8 @@ class Backend:
             f"{counts['found']} store game{'s' if counts['found'] != 1 else ''} found: {counts['recorded']} recorded, "
             f"{counts['already']} already in the library"
         )
+        if counts["linked"]:
+            summary += f", {counts['linked']} existing store links updated"
         if counts["failed"]:
             summary += f", {counts['failed']} failed"
         if counts["cancelled"]:
@@ -2115,12 +2134,29 @@ class Backend:
     @method("string", returns="answer")
     @_guarded
     @_off_the_main_thread
+    @ipc_results.returns(ipc_results.GetPlayStateResult)
     def get_play_state(self, game_id: str):
         """Play, Install or Update for the game page's primary slot, each with
         whether it can run and why not, and the game's store page."""
         from pythia import play
 
-        return play.state(game_id, self._entries_of(game_id))
+        state = play.state(game_id, self._entries_of(game_id))
+        primary = state.get("primary")
+        if primary and primary.get("action") == "play":
+            if running.TRACKER.is_running(game_id):
+                state["primary"] = {**primary, "enabled": False, "running": True, "reason": _GAME_ALREADY_RUNNING}
+            else:
+                steam_url = play.steam_launch_url(primary["appid"]) if primary.get("via") == "steam" else None
+                with self._lock:
+                    launching = game_id in self._launching_games
+                    now = monotonic()
+                    steam_starting = steam_url is not None and any(
+                        uri == steam_url and until > now for uri, until in self._steam_launch_until.values()
+                    )
+                if launching or steam_starting:
+                    reason = "Steam is still starting this game." if steam_starting else _LAUNCH_IN_PROGRESS
+                    state["primary"] = {**primary, "enabled": False, "starting": True, "reason": reason}
+        return state
 
     @method(returns="answer")
     @_guarded
@@ -2214,6 +2250,7 @@ class Backend:
     @method("string", returns="answer")
     @_guarded
     @_off_the_main_thread
+    @ipc_results.returns(ipc_results.GetLaunchChoicesResult)
     def get_launch_choices(self, game_id: str):
         """What "Choose how it runs" offers for a folder game: the programs in
         its folder, what Play starts now, and the ways it can run here."""
@@ -2221,37 +2258,88 @@ class Backend:
 
         return play.launch_choices(game_id)
 
-    @method("string", "string", "string", returns="answer")
+    @method("string", "string", "string", "string", returns="answer")
     @_guarded
-    def set_launch(self, game_id: str, exe: str, via: str):
+    def set_launch(self, game_id: str, exe: str, via: str, expected_folder: str = ""):
         """Keeps what Play starts for a folder game; an empty exe goes back to
         Pythia's own pick."""
         from pythia import play
 
-        result = play.set_launch(game_id, exe, via)
+        result = play.set_launch(game_id, exe, via, expected_folder)
         if result.get("status") == "ok":
             self.refresh_games()
         return result
 
-    @method("string", returns="answer")
+    @method("string", "string", "string", "string", returns="answer")
     @_guarded
-    def play_game(self, game_id: str):
-        """Starts the game: through Steam (its steam:// link), Pythia's runner, or
-        a folder game's own program (natively, or through Wine)."""
+    @_off_the_main_thread
+    @ipc_results.returns(ipc_results.PlayGameResult)
+    def play_game(self, game_id: str, expected_action: str = "", expected_via: str = "", expected_appid: str = ""):
+        """Starts the game through its store, Pythia's runner, or the folder's own program."""
+        with self._lock:
+            if game_id in self._launching_games:
+                return {"status": "error", "message": _LAUNCH_IN_PROGRESS}
+            now = monotonic()
+            self._steam_launch_until = {
+                key: request for key, request in self._steam_launch_until.items() if request[1] > now
+            }
+            if game_id in self._steam_launch_until:
+                return {"status": "error", "message": "Steam is still starting this game."}
+            self._launching_games.add(game_id)
+        try:
+            if running.TRACKER.is_running(game_id):
+                return {"status": "error", "message": _GAME_ALREADY_RUNNING}
+            return self._play_game(game_id, expected_action, expected_via, expected_appid)
+        finally:
+            with self._lock:
+                self._launching_games.remove(game_id)
+
+    def _play_game(self, game_id: str, expected_action: str, expected_via: str, expected_appid: str) -> dict:
         from pythia import play
 
-        result = play.play(game_id, self._entries_of(game_id))
+        result = play.play(game_id, self._entries_of(game_id), expected_action, expected_via, expected_appid)
         if result.get("status") == "ok" and result.get("url"):
-            if not desktop_open.open_web(result["url"]):
+            starts_steam = result.get("via") == "steam" and not result.get("install")
+            url = result["url"]
+            opened = False
+            if starts_steam:
+                # Register before the desktop call so a fast Steam start can clear the pending request.
+                with self._lock:
+                    now = monotonic()
+                    if any(uri == url and until > now for uri, until in self._steam_launch_until.values()):
+                        return {"status": "error", "message": "Steam is still starting this game."}
+                    self._steam_launch_until[game_id] = (url, now + _STEAM_START_TIMEOUT)
+            try:
+                if starts_steam and running.TRACKER.is_running(game_id):
+                    return {"status": "error", "message": _GAME_ALREADY_RUNNING}
+                opened = desktop_open.open_store_uri(url)
+                if starts_steam and not opened:
+                    # A desktop opener can fail after handing off the URI. Trust a confirmed Steam start.
+                    opened = any(
+                        game["game_id"] == game_id and game["via"] == "steam" for game in running.TRACKER.games()
+                    )
+            finally:
+                if starts_steam and not opened:
+                    with self._lock:
+                        self._steam_launch_until.pop(game_id, None)
+            if not opened:
                 store = {"steam": "Steam", "gog": "GOG Galaxy", "egs": "The Epic Games Launcher"}.get(
                     result.get("via") or "", "Its launcher"
                 )
-                return {"status": "error", "message": f"{store} did not open. Is it installed?"}
+                return {
+                    "status": "error",
+                    "code": "store_handoff_failed",
+                    "message": f"{store} did not open. Check that it is installed and set to open its game links.",
+                }
         if result.get("status") == "ok":
             action = "Install requested for" if result.get("install") else "Launch requested for"
             self._record("info", "pythia", f"{action} {game_id} ({result.get('via')})", "play_game")
         if result.get("via") == "folder":
-            self.refresh_games()  # its last-played time, for Continue playing
+            try:
+                self.refresh_games()  # Its last-played time, for Continue playing.
+            except Exception:
+                logger.exception("Could not refresh the library after launching %s", game_id)
+                result.setdefault("activity_warning", "Could not refresh Activity after launching this game.")
         return result
 
     # ---- launcher hand-off --------------------------------------------------
@@ -2564,7 +2652,119 @@ class Backend:
             "error_console": self._error_console or settings.sio.read_bool_setting("error_console", False),
             "log_level": logging.getLevelName(logger.level).lower(),
             "start_at_sign_in": autostart.enabled(),
+            "library_names_under_images": settings.sio.read_bool_setting("library_names_under_images", True),
+            "library_card_size": settings.read_setting("library_card_size") or "STANDARD",
+            "gaming_theme_file": settings.read_setting("gaming_theme_file") or "",
+            "gaming_screensaver": settings.read_setting("gaming_screensaver") or "OFF",
+            "gaming_screensaver_look": settings.read_setting("gaming_screensaver_look"),
         }
+
+    @method("string", returns="answer")
+    @_guarded
+    def set_gaming_screensaver(self, mode: str):
+        from pythia import settings
+
+        if mode not in {"OFF", "AFTER_2", "AFTER_5", "AFTER_10"}:
+            return {"status": "error", "message": "Unknown screensaver timeout."}
+        settings.write_setting("gaming_screensaver", mode)
+        return {"status": "ok"}
+
+    @method("string", "boolean", "boolean", returns="answer")
+    @_guarded
+    def set_gaming_screensaver_look(self, content: str, dim: bool, show_name: bool):
+        from pythia import settings
+
+        if content not in {"COVERS", "SCREENSHOTS", "CLOCK", "BLACK"}:
+            return {"status": "error", "message": "Unknown screensaver content."}
+        settings.write_setting(
+            "gaming_screensaver_look", json.dumps({"content": content, "dim": dim, "show_name": show_name})
+        )
+        return {"status": "ok"}
+
+    @method(returns="answer")
+    @_guarded
+    @_off_the_main_thread
+    @ipc_results.returns(ipc_results.GetGamingThemeCatalogResult)
+    def get_gaming_theme_catalog(self):
+        """Return ES-DE's desktop theme catalog for the shared Gaming Mode browser."""
+        from pythia import gaming_theme_catalog, settings
+
+        try:
+            themes = gaming_theme_catalog.read(
+                Path(settings.DATA_DIR) / "gaming-themes", Path(settings.CACHE_DIR) / "gaming-theme-index.json"
+            )
+        except (OSError, ValueError) as ex:
+            logger.warning("Could not read the community theme catalog: %s", ex)
+            return {
+                "status": "error",
+                "message": "Could not load the theme catalog. Check your connection and try again.",
+            }
+        return {"status": "ok", "themes": themes}
+
+    @method("string", returns="answer")
+    @_guarded
+    @_off_the_main_thread
+    @ipc_results.returns(ipc_results.GetGamingThemePreviewResult)
+    def get_gaming_theme_preview(self, theme_id: str):
+        """Return a local screenshot from the theme catalog when one is available."""
+        from pythia import gaming_theme_catalog, settings
+
+        try:
+            path = gaming_theme_catalog.preview(theme_id, Path(settings.CACHE_DIR) / "gaming-theme-index.json")
+        except (OSError, ValueError):
+            path = None
+        if path is None:
+            return {"status": "unavailable", "message": "No preview is available for this theme."}
+        return {"status": "ok", "path": str(path)}
+
+    @method("string", returns="answer")
+    @_guarded
+    @_off_the_main_thread
+    @ipc_results.returns(ipc_results.InstallGamingThemeResult)
+    def install_gaming_theme(self, theme_id: str):
+        """Install a community theme by catalog ID and return its local theme.xml."""
+        import subprocess
+
+        from pythia import gaming_theme_catalog, settings
+
+        try:
+            theme = gaming_theme_catalog.install(
+                theme_id,
+                Path(settings.DATA_DIR) / "gaming-themes",
+                Path(settings.CACHE_DIR) / "gaming-theme-index.json",
+            )
+        except ValueError as ex:
+            return {"status": "error", "message": str(ex)}
+        except (OSError, subprocess.SubprocessError) as ex:
+            logger.warning("Could not install the community theme: %s", ex)
+            return {"status": "error", "message": "Could not download the theme. Check your connection and try again."}
+        return {"status": "ok", "path": str(theme)}
+
+    @method("string", returns="answer")
+    @_guarded
+    def set_gaming_theme_file(self, path: str):
+        from pythia import settings
+
+        settings.write_setting("gaming_theme_file", path)
+        return {"status": "ok"}
+
+    @method("string", returns="answer")
+    @_guarded
+    def set_library_card_size(self, size: str):
+        from pythia import settings
+
+        if size not in {"SMALLEST", "SMALL", "STANDARD", "LARGE", "LARGEST"}:
+            return {"status": "error", "message": "Unknown library card size."}
+        settings.write_setting("library_card_size", size)
+        return {"status": "ok"}
+
+    @method("boolean", returns="answer")
+    @_guarded
+    def set_library_names_under_images(self, enabled: bool):
+        from pythia import settings
+
+        settings.write_setting("library_names_under_images", enabled)
+        return {"status": "ok"}
 
     @method("boolean", returns="answer")
     @_guarded
@@ -3881,6 +4081,15 @@ class Backend:
     # ---- the library as a gaming front end reads it (pythia.gaming_api; mytop-project/tracker#920) -----------------
     @method(returns="answer")
     @_guarded
+    @_off_the_main_thread
+    @ipc_results.returns(ipc_results.GetGamesResult)
+    def reload_games(self):
+        """Read this computer's library records again and return the current cards."""
+        self.refresh_games()
+        return self.get_games()
+
+    @method(returns="answer")
+    @_guarded
     @ipc_results.returns(ipc_results.GetGamesResult)
     def get_games(self, since_version: str = ""):
         """Every game as one card, from the library as it is held in memory: ``version`` (changes when any card
@@ -4069,6 +4278,22 @@ class Backend:
     @method("string", "string", returns="answer")
     @_guarded
     @ipc_results.returns(ipc_results.CollectionResult)
+    def create_collection_with_game(self, name: str, game_id: str):
+        """Creates a collection with a known game in it in one write."""
+        from pythia.ipc import ui_contract
+
+        known, _ = self._known_games([game_id])
+        if not known:
+            return ui_contract.error(
+                "The game is no longer in the library.", slot="create_collection_with_game", code="no-such-game"
+            )
+        return self._collection_call(
+            "create_collection_with_game", lambda: game_collections.create(name, game_ids=known), "created"
+        )
+
+    @method("string", "string", returns="answer")
+    @_guarded
+    @ipc_results.returns(ipc_results.CollectionResult)
     def rename_collection(self, collection_id: str, name: str):
         """Renames a collection; the newest name wins on every computer."""
         return self._collection_call(
@@ -4123,7 +4348,25 @@ class Backend:
 
     # ---- running games ----------------------------------------------------------------------------------------------
     def _on_running_game(self, kind: str, info: dict):
+        steam_request = None
+        if kind == "started" and info.get("via") == "steam":
+            with self._lock:
+                steam_request = self._steam_launch_until.pop(info["game_id"], None)
         (self.gameStarted if kind == "started" else self.gameStopped).emit(_jsonable(info))
+        if steam_request is not None and steam_request[1] > monotonic():
+            from pythia import play
+
+            try:
+                if play.record_steam_activity(info["game_id"], steam_request[0]):
+                    self.refresh_games()
+            except Exception:  # noqa: BLE001 -- Activity persistence must not interrupt running-state updates
+                logger.exception("Could not record Activity for Steam game %s", info["game_id"])
+        if kind == "stopped" and info.get("via") == "runner":
+            # The separate runner process saved Activity before it exited.
+            try:
+                self.refresh_games()
+            except Exception:  # noqa: BLE001 -- an Activity read failure must not interrupt running-state updates
+                logger.exception("Could not refresh Activity after runner game %s stopped", info["game_id"])
 
     @method(returns="answer")
     @_guarded
