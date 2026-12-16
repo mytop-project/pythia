@@ -2419,9 +2419,6 @@ private fun PythiaListOptions(
     }
 }
 
-private fun libraryFilterOptions(values: List<String>): List<String> =
-    values.filter(String::isNotBlank).distinct().sortedWith(compareBy { it.lowercase() })
-
 @Composable
 private fun LibraryCapsule(
     connection: PythiaConnection,

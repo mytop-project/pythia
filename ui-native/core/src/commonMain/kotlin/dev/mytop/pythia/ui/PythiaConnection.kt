@@ -70,27 +70,6 @@ class PythiaSession internal constructor(private val backend: PythiaBackend, pri
     }
 }
 
-private fun eventPreview(value: JsonElement, depth: Int = 0): String = when (value) {
-    is JsonPrimitive -> value.content.take(96).let { if (value.content.length > it.length) "$it…" else it }
-    is JsonArray -> if (depth >= 2 || value.size > 4) "[${value.size} items]"
-        else value.joinToString(prefix = "[", postfix = "]") { eventPreview(it, depth + 1) }
-    is JsonObject -> if (depth >= 2) "{${value.size} fields}"
-        else value.entries.take(4).joinToString(prefix = "{", postfix = if (value.size > 4) ", …}" else "}") {
-            "${it.key.take(48)}=${eventPreview(it.value, depth + 1)}"
-        }
-}
-
-/** An action bound to the connection which owns it; reconnecting never redirects cleanup to another backend. */
-class PythiaSession internal constructor(private val backend: PythiaBackend, private val isCurrent: () -> Boolean) {
-    suspend fun call(action: suspend PythiaBackend.() -> Answer): Answer {
-        if (isCurrent()) {
-            val answer = backend.action()
-            if (isCurrent()) return answer
-        }
-        return Answer.Unavailable("The connection which owned this pairing offer has ended.")
-    }
-}
-
 /**
  * Keeps a connection to the running Pythia: connects, asks `hello` and `get_system_info`, logs every event, and when
  * Pythia is not there (or goes away) says why and tries again every few seconds. Nothing is invented while it is down.
