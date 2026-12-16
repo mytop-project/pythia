@@ -1773,99 +1773,6 @@ internal fun LibraryScreen(
                                         onJobOpened = { requestedActivityJob = null },
                                     )
                                 }
-                                "Accounts" -> AccountsPage(connection)
-                                "Plugins" -> PluginsPage(connection)
-                                "Devices" -> DevicesPage(
-                                    connection,
-                                    codePairingRequest = codePairingRequest,
-                                    submittingPairingCode = submittingPairingCode,
-                                    onSubmitPairingCode = { code ->
-                                        if (!submittingPairingCode) {
-                                            submittingPairingCode = true
-                                            codePairingRequest = null
-                                            pairingScope.launch {
-                                                try {
-                                                    codePairingRequest = connection.call { pairWithCode(code) }
-                                                } finally {
-                                                    submittingPairingCode = false
-                                                }
-                                            }
-                                        }
-                                    },
-                                    onActivity = { auxiliaryPage = "Activity" },
-                                )
-                                "Save backups" -> key(selected) {
-                                    SaveBackupsPage(
-                                        connection, initialQuery = saveSearch, gameKeys = saveKeys, gameId = selected,
-                                        onBack = if (selected != null) ({ auxiliaryPage = null }) else null,
-                                        onShowAll = if (selected != null) ({
-                                            gamingNav.back()
-                                            returnFocus = null
-                                            saveSearch = ""
-                                            saveKeys = emptySet()
-                                        }) else null,
-                                    )
-                                }
-                                "Settings" -> SettingsPage(
-                                    connection,
-                                    offeredUpdate = automaticUpdate,
-                                    onUpdateChannelChanged = {
-                                        automaticUpdate = null
-                                        dismissedUpdate = null
-                                        updateChannelRevision++
-                                    },
-                                    onActivity = { auxiliaryPage = "Activity" },
-                                    appearance = appearance,
-                                )
-                                "Diagnostics" -> Column(
-                                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Text("Diagnostics", style = MaterialTheme.typography.titleLarge)
-                                    DiagnosticActions(connection)
-                                    DiagnosticLog(connection)
-                                    var refresh by remember(connection) { mutableIntStateOf(0) }
-                                    var refreshedInfo by remember(connection) { mutableStateOf<Answer?>(null) }
-                                    var openingFolder by remember(connection) { mutableStateOf(false) }
-                                    var folderResult by remember(connection) { mutableStateOf<Answer?>(null) }
-                                    val diagnosticsScope = rememberCoroutineScope()
-                                    LaunchedEffect(connection, refresh) {
-                                        if (refresh > 0) refreshedInfo = connection.call { getSystemInfo() }
-                                    }
-                                    val info = if (refresh == 0) s.systemInfo else refreshedInfo
-                                    when (info) {
-                                        null -> LoadingStatus("Loading system information…")
-                                        is Answer.Ok -> {
-                                            val folders = listOf("app_data_folder" to "App data folder", "sync_folder" to "Sync folder")
-                                            for ((key, label) in folders) {
-                                                val path = info.fields[key]?.text()?.takeIf(String::isNotBlank) ?: continue
-                                                Text(label, style = MaterialTheme.typography.labelMedium)
-                                                SelectionContainer { Text(path) }
-                                                TextButton(enabled = !openingFolder, onClick = open@{
-                                                    if (openingFolder) return@open
-                                                    openingFolder = true
-                                                    folderResult = null
-                                                    diagnosticsScope.launch {
-                                                        try {
-                                                            folderResult = connection.call { openPath(path) }
-                                                        } finally {
-                                                            openingFolder = false
-                                                        }
-                                                    }
-                                                }) { Text(if (key == "app_data_folder") "Open app data folder" else "Open sync folder") }
-                                            }
-                                        }
-                                        else -> AnswerMessage(info)
-                                    }
-                                    TextButton(enabled = info != null && !openingFolder, onClick = {
-                                        refreshedInfo = null
-                                        folderResult = null
-                                        refresh++
-                                    }) {
-                                        Text(if (info is Answer.Ok) "Refresh system information" else "Retry loading system information")
-                                    }
-                                    folderResult?.let { AnswerMessage(it) }
-                                }
                                 else -> Unit
                             }
                         }
@@ -2001,7 +1908,7 @@ internal fun LibraryScreen(
                                 close()
                             },
                         )
-                        QuickSection.PLUGINS -> PluginsPage(connection)
+                        QuickSection.PLUGINS -> Unit
                         QuickSection.SYSTEM -> PythiaQuickSystemPane(
                             onSettings = {
                                 gamingNav.back()
@@ -4083,7 +3990,6 @@ private fun FoldersPage(connection: PythiaConnection, focusImportOnEntry: Boolea
                     } finally { busy = false }
                 }
             }) { Text("Find installed store games") }
-            LibraryReview(connection, onActivity)
         }
         item {
             OutlinedTextField(
@@ -4230,9 +4136,6 @@ private fun FoldersPage(connection: PythiaConnection, focusImportOnEntry: Boolea
         item { Text("Stopping tracking leaves the folder, its files and games already added untouched.") }
     }
     if (importing) AddGameDialog(connection, onClose = { importing = false }, onActivity = onActivity)
-    if (exportingLibrary) ExportReportDialog(connection, diagnostics = false, onClose = { exportingLibrary = false })
-    if (reviewingStoreInstalls) StoreInstallReviewDialog(connection, onClose = { reviewingStoreInstalls = false })
-    if (reviewingDuplicates) DuplicateReviewDialog(connection, onClose = { reviewingDuplicates = false }, onActivity = onActivity)
 }
 
 @Composable
