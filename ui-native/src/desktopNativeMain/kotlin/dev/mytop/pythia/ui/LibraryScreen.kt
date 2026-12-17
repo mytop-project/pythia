@@ -1352,6 +1352,10 @@ internal fun LibraryScreen(
                                         val group = gamingNav.groupKey
                                         libraryScope.launch {
                                             libraryFeed.observeGames(rescan = true)
+                                            if (keyboardSmoke != null) {
+                                                val now = connection.state.value as? PythiaState.Ready
+                                                uiLog("ui: refresh returned group=$group nav=${gamingNav.groupKey} ready=${now != null} games=${now?.games?.let { it::class.simpleName }} error=${now?.gamesRefreshError != null}")
+                                            }
                                             if (keyboardSmoke != null && group != null && gamingNav.groupKey == group) {
                                                 val refreshed = connection.state.value as? PythiaState.Ready
                                                 if (refreshed != null && refreshed.games is TypedAnswer.Ok && refreshed.gamesRefreshError == null) {
