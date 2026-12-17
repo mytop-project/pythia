@@ -1350,6 +1350,7 @@ internal fun LibraryScreen(
                                     }
                                     val refreshLibrary: () -> Unit = {
                                         val group = gamingNav.groupKey
+                                        if (keyboardSmoke != null) uiLog("ui: refresh requested group=$group")
                                         libraryScope.launch {
                                             libraryFeed.observeGames(rescan = true)
                                             if (keyboardSmoke != null) {
@@ -2187,6 +2188,7 @@ private fun PythiaListOptions(
         if (smoke) {
             var visitedLetters by remember { mutableStateOf(false) }
             val selectedAction = actions.getOrNull(jumpMenu.focus.intValue)?.title
+            LaunchedEffect(selectedAction) { uiLog("ui: list options focus=$selectedAction") }
             LaunchedEffect(jumpMenu.pickingLetter, selectedAction) {
                 if (jumpMenu.pickingLetter && !visitedLetters) {
                     visitedLetters = true
