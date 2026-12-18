@@ -387,7 +387,7 @@ if [ "$WINDOW" = "--window" ]; then
             drive_keyboard --keep-focus Escape
             if wait_for_ui "^ui: restored Library filter focus$" "$next_filter_focus_line"; then
               next_focus_line=$(( $(wc -l <"$OUT/ui.log") + 1 ))
-              drive_keyboard Up Return
+              drive_keyboard Down Return
               if wait_for_ui "^ui: focused library game=launch-fixture$" "$next_focus_line"; then
                 drive_keyboard Return
                 if wait_for_ui "^ui: rendered game detail id=launch-fixture tab=OVERVIEW$" &&
