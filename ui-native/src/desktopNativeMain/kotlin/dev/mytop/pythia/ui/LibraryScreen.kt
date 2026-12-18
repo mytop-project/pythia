@@ -2189,6 +2189,7 @@ private fun PythiaListOptions(
             var visitedLetters by remember { mutableStateOf(false) }
             val selectedAction = actions.getOrNull(jumpMenu.focus.intValue)?.title
             LaunchedEffect(selectedAction) { uiLog("ui: list options focus=$selectedAction") }
+            LaunchedEffect(actions.size) { uiLog("ui: list options rows=${actions.joinToString("|") { it.title }}") }
             LaunchedEffect(jumpMenu.pickingLetter, selectedAction) {
                 if (jumpMenu.pickingLetter && !visitedLetters) {
                     visitedLetters = true
