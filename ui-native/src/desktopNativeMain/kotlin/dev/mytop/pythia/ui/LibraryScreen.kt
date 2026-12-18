@@ -2924,6 +2924,7 @@ private fun GamePage(
         }
     }
     fun openGameOptions(fromButton: Boolean = false) {
+        if (keyboardSmoke != null) uiLog("ui: game options requested busy=$busy detailOk=${detail is TypedAnswer.Ok} running=$alreadyRunning play=$playAvailable")
         if (busy || detail !is TypedAnswer.Ok) return
         returnToOptionsButton = fromButton
         if (alreadyRunning) runningControlsOpen = true else gameOptionsOpen = true
