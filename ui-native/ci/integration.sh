@@ -443,8 +443,13 @@ if [ "$WINDOW" = "--window" ]; then
                         # The sheet rebuilds on each running-status refresh; keys sent in that moment are dropped.
                         sleep 2
                         drive_keyboard --keep-focus Down
-                        sleep 1
-                        drive_keyboard --keep-focus Return
+                        # The Quit row is disabled while the controls refresh, which the fixture backend triggers every second; press until it takes.
+                        for _ in 1 2 3 4 5 6 7 8; do
+                          sleep 1
+                          drive_keyboard --keep-focus Return
+                          sleep 1
+                          grep -q "^ui: game detail quit confirmation id=launch-fixture$" "$OUT/ui.log" && break
+                        done
                         if wait_for_ui "^ui: game detail quit confirmation id=launch-fixture$"; then
                           next_hold_line=$(( $(wc -l <"$OUT/ui.log") + 1 ))
                           drive_keyboard --keep-focus hold:Escape
