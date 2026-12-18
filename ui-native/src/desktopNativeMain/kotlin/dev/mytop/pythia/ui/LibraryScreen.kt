@@ -2958,6 +2958,7 @@ private fun GamePage(
             if (readyToFocusPlay && pageFocus.primaryFocused) uiLog("ui: focused game detail Play id=$id")
         }
         LaunchedEffect(id, alreadyRunning, playAvailable, pageFocus.primaryFocused) {
+            uiLog("ui: game page state id=$id running=$alreadyRunning play=$playAvailable primaryFocused=${pageFocus.primaryFocused}")
             if (alreadyRunning && !playAvailable && pageFocus.primaryFocused) {
                 uiLog("ui: retained game detail Play focus while running id=$id")
                 keyboardSmoke.report(GamingSmokeStep.LAUNCH_FOCUS)
