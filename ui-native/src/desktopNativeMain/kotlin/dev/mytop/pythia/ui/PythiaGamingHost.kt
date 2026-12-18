@@ -45,6 +45,7 @@ internal fun pythiaGamingHost(
     details = PythiaSharedDetails(connection),
     settings = PythiaGamingSettings(connection, moreSettings),
     downloads = PythiaGamingDownloads(connection, moreDownloads),
+    device = PythiaGamingDevice(),
 )
 
 private const val COVER_PREFIX = "cover:"
