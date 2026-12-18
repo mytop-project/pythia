@@ -327,8 +327,8 @@ if [ "$WINDOW" = "--window" ]; then
           wait_for_ui "^ui: focused themed library game=launch-fixture group=collection:all$"; then
           drive_keyboard F6
           if wait_for_ui "^ui: reached Library list options$"; then
-            # The themed list options read Sort by, Jump to letter, Random game, Refresh, Close (seen in the focus log).
-            drive_keyboard --keep-focus Down Down Down Return
+            # The themed list options open on Jump to letter (Sort by is skipped), then Random game, Refresh, Close.
+            drive_keyboard --keep-focus Down Down Return
             if wait_for_ui "^ui: refreshed themed library group=collection:all$"; then
               drive_keyboard Escape
               wait_for_ui "^ui: restored Home system focus=collection:all$"
