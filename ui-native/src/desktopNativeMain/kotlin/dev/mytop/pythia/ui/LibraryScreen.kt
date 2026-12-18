@@ -2785,7 +2785,8 @@ private fun GamePage(
     val pageFocus = rememberGamingPageFocus(
         id, detailPageState, pagePositions,
         pageReady = detail is TypedAnswer.Ok,
-        primaryAvailable = playAvailable,
+        // The primary button stays focusable while the game runs, so focus rests on it and opens the running-game controls.
+        primaryAvailable = playAvailable || alreadyRunning,
         runWithAvailable = primary.canChooseLaunch,
         preferPrimary = readyToFocusPlay,
         restoreAllowed = !menuOrDialogOpen && !busy && !refreshingControls,
