@@ -685,6 +685,7 @@ internal fun LibraryScreen(
         }
     }
     fun goBackFromLibrary(): Boolean {
+        if (keyboardSmoke != null) uiLog("ui: back from library aux=$auxiliaryPage page=$page detail=${gamingNav.detailId} place=${gamingNav.place}")
         if (auxiliaryPage != null) {
             val closingActivity = auxiliaryPage == "Activity"
             val closingEmptyImport = auxiliaryPage == "Folders" && importFromEmptyLibrary
