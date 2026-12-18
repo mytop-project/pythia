@@ -93,7 +93,13 @@ jobs:
         working-directory: ui-native
         env:
           LINUX_X64_NATIVE_LIBRARY_DIRS: /usr/local/lib
-        run: ./gradlew --no-daemon --stacktrace linuxX64Test linkReleaseExecutableLinuxX64
+        # Maven Central now and then drops one request, and Gradle then disables the repository for the whole build.
+        run: |
+          for attempt in 1 2 3; do
+            ./gradlew --no-daemon --stacktrace linuxX64Test linkReleaseExecutableLinuxX64 && exit 0
+            [ "$attempt" = 3 ] || sleep 30
+          done
+          exit 1
       - name: Size
         working-directory: ui-native
         run: |
@@ -270,7 +276,13 @@ jobs:
         working-directory: ui-native
         env:
           LINUX_ARM64_NATIVE_LIBRARY_DIRS: /opt/arm64-sysroot
-        run: ./gradlew --no-daemon --stacktrace linkReleaseExecutableLinuxArm64
+        # Maven Central now and then drops one request, and Gradle then disables the repository for the whole build.
+        run: |
+          for attempt in 1 2 3; do
+            ./gradlew --no-daemon --stacktrace linkReleaseExecutableLinuxArm64 && exit 0
+            [ "$attempt" = 3 ] || sleep 30
+          done
+          exit 1
       - name: Size
         working-directory: ui-native
         run: |
