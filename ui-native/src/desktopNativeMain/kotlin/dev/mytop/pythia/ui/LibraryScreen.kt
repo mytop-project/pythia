@@ -685,7 +685,6 @@ internal fun LibraryScreen(
         }
     }
     fun goBackFromLibrary(): Boolean {
-        if (keyboardSmoke != null) uiLog("ui: back from library aux=$auxiliaryPage page=$page detail=${gamingNav.detailId} place=${gamingNav.place}")
         if (auxiliaryPage != null) {
             val closingActivity = auxiliaryPage == "Activity"
             val closingEmptyImport = auxiliaryPage == "Folders" && importFromEmptyLibrary
@@ -1351,13 +1350,8 @@ internal fun LibraryScreen(
                                     }
                                     val refreshLibrary: () -> Unit = {
                                         val group = gamingNav.groupKey
-                                        if (keyboardSmoke != null) uiLog("ui: refresh requested group=$group")
                                         libraryScope.launch {
                                             libraryFeed.observeGames(rescan = true)
-                                            if (keyboardSmoke != null) {
-                                                val now = connection.state.value as? PythiaState.Ready
-                                                uiLog("ui: refresh returned group=$group nav=${gamingNav.groupKey} ready=${now != null} games=${now?.games?.let { it::class.simpleName }} error=${now?.gamesRefreshError != null}")
-                                            }
                                             if (keyboardSmoke != null && group != null && gamingNav.groupKey == group) {
                                                 val refreshed = connection.state.value as? PythiaState.Ready
                                                 if (refreshed != null && refreshed.games is TypedAnswer.Ok && refreshed.gamesRefreshError == null) {
@@ -2189,8 +2183,6 @@ private fun PythiaListOptions(
         if (smoke) {
             var visitedLetters by remember { mutableStateOf(false) }
             val selectedAction = actions.getOrNull(jumpMenu.focus.intValue)?.title
-            LaunchedEffect(selectedAction) { uiLog("ui: list options focus=$selectedAction") }
-            LaunchedEffect(actions.size) { uiLog("ui: list options rows=${actions.joinToString("|") { it.title }}") }
             LaunchedEffect(jumpMenu.pickingLetter, selectedAction) {
                 if (jumpMenu.pickingLetter && !visitedLetters) {
                     visitedLetters = true
@@ -2531,7 +2523,6 @@ private fun GamePage(
             is TypedAnswer.Ok -> {
                 runningStatusError = null
                 val runningEntries = active.value.games.filter { it.gameId == id }
-                if (keyboardSmoke != null) uiLog("ui: running status id=$id mine=${runningEntries.size} all=${active.value.games.size}")
                 runningQuittable = runningEntries.takeIf { it.isNotEmpty() }?.any { it.quittable }
                 if (runningEntries.isEmpty()) {
                     val ended = quitRequest ?: confirmedLaunch
@@ -2931,7 +2922,6 @@ private fun GamePage(
         }
     }
     fun openGameOptions(fromButton: Boolean = false) {
-        if (keyboardSmoke != null) uiLog("ui: game options requested busy=$busy detailOk=${detail is TypedAnswer.Ok} running=$alreadyRunning play=$playAvailable")
         if (busy || detail !is TypedAnswer.Ok) return
         returnToOptionsButton = fromButton
         if (alreadyRunning) runningControlsOpen = true else gameOptionsOpen = true
@@ -2965,7 +2955,6 @@ private fun GamePage(
             if (readyToFocusPlay && pageFocus.primaryFocused) uiLog("ui: focused game detail Play id=$id")
         }
         LaunchedEffect(id, alreadyRunning, playAvailable, pageFocus.primaryFocused) {
-            uiLog("ui: game page state id=$id running=$alreadyRunning play=$playAvailable primaryFocused=${pageFocus.primaryFocused}")
             if (alreadyRunning && !playAvailable && pageFocus.primaryFocused) {
                 uiLog("ui: retained game detail Play focus while running id=$id")
                 keyboardSmoke.report(GamingSmokeStep.LAUNCH_FOCUS)
