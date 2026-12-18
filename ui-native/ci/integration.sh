@@ -330,6 +330,8 @@ if [ "$WINDOW" = "--window" ]; then
             # The themed list options open on Jump to letter (Sort by is skipped), then Random game, Refresh, Close.
             drive_keyboard --keep-focus Down Down Return
             if wait_for_ui "^ui: refreshed themed library group=collection:all$"; then
+              # The options dialog is still closing; an Escape sent now can be dropped.
+              sleep 2
               drive_keyboard Escape
               wait_for_ui "^ui: restored Home system focus=collection:all$"
             fi
@@ -356,7 +358,8 @@ if [ "$WINDOW" = "--window" ]; then
           wait_for_ui "^ui: focused library game=launch-fixture$" "$next_list_options_line"
           drive_keyboard F6
           if wait_for_ui "^ui: reached Library list options$" "$next_list_options_line"; then
-            drive_keyboard --keep-focus Down Down Down Return
+            # The list options open on Jump to letter.
+            drive_keyboard --keep-focus Return
             if wait_for_ui "^ui: reached Library letter picker$"; then
               drive_keyboard --keep-focus Escape
               if wait_for_ui "^ui: restored Library letter action focus$"; then
