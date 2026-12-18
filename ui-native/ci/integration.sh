@@ -387,7 +387,7 @@ if [ "$WINDOW" = "--window" ]; then
             drive_keyboard --keep-focus Escape
             if wait_for_ui "^ui: restored Library filter focus$" "$next_filter_focus_line"; then
               next_focus_line=$(( $(wc -l <"$OUT/ui.log") + 1 ))
-              # Focus stays on the Filter control and Up/Down do not leave it; the search field's Return reaches the game.
+              # Focus stays on the Filter control and Up/Down do not leave it; Return from the search field reaches the game.
               sleep 2
               drive_keyboard F4
               wait_for_ui "^ui: focused ungrouped library search$" "$next_focus_line"
