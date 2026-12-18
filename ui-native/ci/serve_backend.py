@@ -17,6 +17,7 @@ def main() -> int:
         return 2
     os.environ.setdefault("PYTHIA_DATADIR_OVERRIDE", os.path.join(os.environ["PYTHIA_DATA_DIR"], "datadir"))
 
+    from pythia.database.schema import syncdb  # noqa: PLC0415
     from pythia.ipc import host, transport  # noqa: PLC0415
     from pythia.ui.backend import Backend  # noqa: PLC0415
 
@@ -34,6 +35,8 @@ def main() -> int:
 
         folder_launch.start = start_immediate_exit_fixture
 
+    # A person's Pythia creates its tables on start; a launch records Activity in them.
+    syncdb()
     backend = Backend()
     server = host.start(backend)
     if server is None:
