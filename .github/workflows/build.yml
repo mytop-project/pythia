@@ -320,7 +320,7 @@ jobs:
         run: |
           app=dist/standalone/Pythia.app/Contents/MacOS/pythia
           file "$app"
-          lipo -verify_arch "$EXPECTED_ARCH" "$app"
+          lipo "$app" -verify_arch "$EXPECTED_ARCH"
           "$app" --version
           "$app" --pythia-script packaging/check_standalone.py
           HOME="$RUNNER_TEMP/home" "$app" --list-games
@@ -337,7 +337,7 @@ jobs:
           trap 'hdiutil detach "$mount"' EXIT
           app="$mount/Pythia.app"
           frontend="$app/Contents/Helpers/PythiaUI.app"
-          lipo -verify_arch "${{ matrix.arch }}" "$frontend/Contents/MacOS/pythia-ui"
+          lipo "$frontend/Contents/MacOS/pythia-ui" -verify_arch "${{ matrix.arch }}"
           codesign --verify --deep --strict "$frontend"
           "$app/Contents/MacOS/pythia" --pythia-script packaging/check_qt_free.py
       - uses: actions/upload-artifact@v4
