@@ -410,6 +410,8 @@ if [ "$WINDOW" = "--window" ]; then
                       touch "$OUT/startup-failure-focus-ok"
                     fi
                   fi
+                  # The failure dialog is still closing, and the Play focus line repeats on every refresh; a key now is dropped.
+                  sleep 2
                   drive_keyboard Page_Down
                   if wait_for_ui "^ui: rendered game detail id=launch-fixture tab=VERSIONS$"; then
                     drive_keyboard F2
