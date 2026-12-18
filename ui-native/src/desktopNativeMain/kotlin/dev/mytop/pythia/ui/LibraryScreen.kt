@@ -2983,7 +2983,8 @@ private fun GamePage(
                 else -> primary.label
             },
             detailText = primary.reason.orEmpty(),
-            pressable = playAvailable,
+            // A running game keeps its button focusable (pressing it does nothing; launchGame ignores a running game).
+            pressable = playAvailable || alreadyRunning,
             look = dev.droidtop.library.settings.JobLook.CHECKING.takeIf { launchPending },
         ),
         favourite = game?.favourite == true,
