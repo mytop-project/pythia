@@ -2791,6 +2791,10 @@ private fun GamePage(
         preferPrimary = readyToFocusPlay || alreadyRunning,
         restoreAllowed = !menuOrDialogOpen && !busy && !refreshingControls,
     )
+    // The launch left the button disabled while it started; once the backend confirms the game, focus returns to it.
+    LaunchedEffect(confirmedLaunch) {
+        if (confirmedLaunch != null) pageFocus.restoreTo(PageButton.PRIMARY)
+    }
     LaunchedEffect(play, primary.canChooseLaunch) {
         if (play is TypedAnswer.Ok && !primary.canChooseLaunch && showChoices) {
             showChoices = false
