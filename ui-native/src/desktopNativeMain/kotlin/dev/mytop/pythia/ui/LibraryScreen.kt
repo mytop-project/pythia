@@ -2530,6 +2530,7 @@ private fun GamePage(
             is TypedAnswer.Ok -> {
                 runningStatusError = null
                 val runningEntries = active.value.games.filter { it.gameId == id }
+                if (keyboardSmoke != null) uiLog("ui: running status id=$id mine=${runningEntries.size} all=${active.value.games.size}")
                 runningQuittable = runningEntries.takeIf { it.isNotEmpty() }?.any { it.quittable }
                 if (runningEntries.isEmpty()) {
                     val ended = quitRequest ?: confirmedLaunch
