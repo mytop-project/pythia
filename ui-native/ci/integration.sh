@@ -440,7 +440,11 @@ if [ "$WINDOW" = "--window" ]; then
                       wait_for_ui "^ui: retained game detail Play focus while running id=launch-fixture$"; then
                       drive_keyboard F5
                       if wait_for_ui "^ui: focused running-game sheet id=launch-fixture$"; then
-                        drive_keyboard --keep-focus Down Return
+                        # The sheet rebuilds on each running-status refresh; keys sent in that moment are dropped.
+                        sleep 2
+                        drive_keyboard --keep-focus Down
+                        sleep 1
+                        drive_keyboard --keep-focus Return
                         if wait_for_ui "^ui: game detail quit confirmation id=launch-fixture$"; then
                           next_hold_line=$(( $(wc -l <"$OUT/ui.log") + 1 ))
                           drive_keyboard --keep-focus hold:Escape
