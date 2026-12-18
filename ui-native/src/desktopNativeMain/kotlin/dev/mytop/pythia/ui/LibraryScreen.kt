@@ -2788,7 +2788,7 @@ private fun GamePage(
         // The primary button stays focusable while the game runs, so focus rests on it and opens the running-game controls.
         primaryAvailable = playAvailable || alreadyRunning,
         runWithAvailable = primary.canChooseLaunch,
-        preferPrimary = readyToFocusPlay,
+        preferPrimary = readyToFocusPlay || alreadyRunning,
         restoreAllowed = !menuOrDialogOpen && !busy && !refreshingControls,
     )
     LaunchedEffect(play, primary.canChooseLaunch) {
