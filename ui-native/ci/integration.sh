@@ -419,7 +419,9 @@ if [ "$WINDOW" = "--window" ]; then
                         drive_keyboard Escape
                       fi
                     fi
-                    # The Main Menu is still closing; an F5 sent at once is dropped.
+                    # The Main Menu opened over the Quick Menu: the first Escape closed the Main Menu, the second the Quick Menu.
+                    sleep 2
+                    drive_keyboard Escape
                     sleep 2
                     drive_keyboard F5
                     if wait_for_ui "^ui: game options ready id=launch-fixture$"; then
