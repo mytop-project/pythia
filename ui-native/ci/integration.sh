@@ -474,8 +474,11 @@ if [ "$WINDOW" = "--window" ]; then
                                     if wait_for_ui "^ui: Quick Menu focused System tile=Activity$"; then
                                       drive_keyboard Return
                                       if wait_for_ui "^ui: rendered Activity$"; then
+                                        # The Quick Menu is still closing and focus has not reached the page; an Escape now is dropped.
+                                        sleep 2
                                         drive_keyboard Escape
                                         if wait_for_ui "^ui: returned from Activity to Library$"; then
+                                          sleep 2
                                           drive_keyboard Escape
                                           wait_for_ui "^ui: returned from Library to Home$"
                                         fi
