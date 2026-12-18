@@ -419,6 +419,8 @@ if [ "$WINDOW" = "--window" ]; then
                         drive_keyboard Escape
                       fi
                     fi
+                    # The Main Menu is still closing; an F5 sent at once is dropped.
+                    sleep 2
                     drive_keyboard F5
                     if wait_for_ui "^ui: game options ready id=launch-fixture$"; then
                       next_options_line=$(( $(wc -l <"$OUT/ui.log") + 1 ))
