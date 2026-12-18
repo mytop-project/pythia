@@ -411,7 +411,7 @@ jobs:
           ./gradlew --no-daemon --stacktrace "$BUNDLE_TASK"
           app="$(find build -type d -name "Pythia-*-macos-$ARCH.app" -print -quit)"
           test -n "$app"
-          lipo -verify_arch "$ARCH" "$app/Contents/MacOS/pythia-ui"
+          lipo "$app/Contents/MacOS/pythia-ui" -verify_arch "$ARCH"
           codesign --verify --deep --strict "$app"
           mkdir -p out
           cp -R "$app" out/PythiaUI.app

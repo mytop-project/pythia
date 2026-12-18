@@ -10,7 +10,7 @@ arch=${2:?arch}
 native_ui=${3:-}
 app=dist/standalone/Pythia.app
 [ -d "$app" ] || { echo "no $app: build the standalone app first" >&2; exit 1; }
-lipo -verify_arch "$arch" "$app/Contents/MacOS/pythia"
+lipo "$app/Contents/MacOS/pythia" -verify_arch "$arch"
 distribution=$native_ui
 if [ -z "$distribution" ]; then
     bundled_helper="$app/Contents/Helpers/PythiaUI.app"
@@ -35,7 +35,7 @@ if [ -n "$distribution" ]; then
         codesign --verify --deep --strict "$distribution"
     fi
     [ -x "$frontend" ] || { echo "no executable pythia-ui under $distribution" >&2; exit 1; }
-    lipo -verify_arch "$arch" "$frontend"
+    lipo "$frontend" -verify_arch "$arch"
 fi
 stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
