@@ -351,7 +351,10 @@ if [ "$WINDOW" = "--window" ]; then
         fi
         if wait_for_ui "^ui: reached Quick Menu Downloads$"; then
           next_list_options_line=$(( $(wc -l <"$OUT/ui.log") + 1 ))
-          drive_keyboard Escape F6
+          drive_keyboard Escape
+          # F6 is only heard once the Library has its focus back from the Quick Menu.
+          wait_for_ui "^ui: focused library game=launch-fixture$" "$next_list_options_line"
+          drive_keyboard F6
           if wait_for_ui "^ui: reached Library list options$" "$next_list_options_line"; then
             drive_keyboard --keep-focus Down Down Down Return
             if wait_for_ui "^ui: reached Library letter picker$"; then
