@@ -473,7 +473,11 @@ if [ "$WINDOW" = "--window" ]; then
                               drive_keyboard --keep-focus Down Return
                             fi
                             if wait_for_ui "^ui: Quick Menu stopped game id=launch-fixture$"; then
-                              drive_keyboard Page_Down Page_Down
+                              # The quit dialog is still closing; tab keys sent now are dropped.
+                              sleep 2
+                              drive_keyboard Page_Down
+                              sleep 1
+                              drive_keyboard Page_Down
                               if wait_for_ui "^ui: Quick Menu returned to Downloads after stopping id=launch-fixture$"; then
                                 drive_keyboard Down Down
                                 if wait_for_ui "^ui: Quick Downloads focused \(View activity\|Manage downloads\)$"; then
