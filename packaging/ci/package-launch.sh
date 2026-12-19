@@ -83,7 +83,7 @@ if docker run --rm "$test_image" sh -c '
 ' >"$out/dependencies.txt" 2>&1; then
   record dependencies pass "Vulkan loader, 32-bit GL, Vulkan and gnutls, every Recommends, a Vulkan device"
 else
-  record dependencies fail "$(grep -E 'MISSING|NOT INSTALLED|not installed' "$out/dependencies.txt" | head -n4 | tr '\n' ';')"
+  record dependencies fail "$(grep -E 'MISSING|NOT INSTALLED|not installed' "$out/dependencies.txt" | head -n4 | tr '\n' ';' || true)"
 fi
 cat "$out/dependencies.txt"
 
@@ -131,19 +131,19 @@ leg() {
 # Pass or fail one leg from its exit status, its result file and, for a window, its screenshot.
 judge() {
   local name=$1 mode=$2 status=$3 detail
-  detail=$(head -n3 "$out/$name/result.txt" 2>/dev/null | tr '\n' ';')
+  detail=$(head -n3 "$out/$name/result.txt" 2>/dev/null | tr '\n' ';' || true)
   if [ "$status" -ne 0 ]; then
     record "$name" fail "${detail:-exit status $status, see leg.log}"
     return
   fi
   if [ "$mode" = window ]; then
     local colours=0
-    if [ -s "$out/$name/window.png" ]; then colours=$(identify -format '%k' "$out/$name/window.png" 2>/dev/null || echo 0); fi
+    if [ -s "$out/$name/window.png" ]; then colours=$(identify -format '%k' "$out/$name/window.png" 2>/dev/null) || colours=0; fi
     if [ "$colours" -lt 16 ]; then
       record "$name" fail "window ran but the screenshot is missing or blank ($colours colours; $(cat "$out/$name/screenshot.txt" 2>/dev/null))"
       return
     fi
-    record "$name" pass "window opened and drew ($colours colours), theme loaded, smoke ok; $(grep -m1 '^WAYLAND_DISPLAY=\|^DISPLAY=' "$out/$name/display.txt" | head -n1)"
+    record "$name" pass "window opened and drew ($colours colours), theme loaded, smoke ok; $(grep -m1 '^WAYLAND_DISPLAY=.' "$out/$name/display.txt" || grep -m1 '^DISPLAY=.' "$out/$name/display.txt" || true)"
   else
     record "$name" pass "said in words that no display is reachable"
   fi

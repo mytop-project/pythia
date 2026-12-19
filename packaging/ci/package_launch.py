@@ -112,11 +112,18 @@ def main() -> int:
     out, mode = Path(arguments[1]), arguments[2]
     out.mkdir(parents=True, exist_ok=True)
 
-    from pythia.ui.native_host import _frontend_environment, display_problem
+    from pythia.ui import native_host
     from pythia.ui.startup_error import bundled_frontend
 
+    display_problem = getattr(native_host, "display_problem", None)
+    if display_problem is None:
+        failure = "this build has no display discovery (pythia.ui.native_host.display_problem is missing)"
+        (out / "result.txt").write_text(failure + "\n", encoding="utf-8")
+        print(f"FAILED: {failure}", flush=True)
+        return 1
+
     executable = bundled_frontend()
-    environment = _frontend_environment(executable)
+    environment = native_host._frontend_environment(executable)
     found = "\n".join(f"{name}={environment.get(name, '')}" for name in DISPLAY_SETTINGS)
     (out / "display.txt").write_text(found + "\n", encoding="utf-8")
     print(found, flush=True)
