@@ -191,7 +191,13 @@ set +e
 ) >"$out/distrobox/leg.log" 2>&1
 status=$?
 if [ "$status" -ne 0 ]; then
-  { echo "== podman logs pythia-f45"; podman logs pythia-f45 2>&1 | tail -n 80; } >>"$out/distrobox/leg.log" 2>&1
+  {
+    for log in ui-stderr.log ui.log; do
+      if [ -s "$out/distrobox/$log" ]; then echo "-- last lines of $log"; tail -n 40 "$out/distrobox/$log"; fi
+    done
+    echo "== podman logs pythia-f45"
+    podman logs pythia-f45 2>&1 | tail -n 30
+  } >>"$out/distrobox/leg.log" 2>&1
 fi
 set -e
 grep -v 'level=warning' "$out/distrobox/leg.log" | tail -n 100
