@@ -92,7 +92,7 @@ jobs:
         run: |
           sudo apt-get -o Acquire::Retries=5 update
           sudo apt-get -o Acquire::Retries=5 -o DPkg::Lock::Timeout=120 install -y --no-install-recommends \
-            sway xvfb imagemagick podman
+            sway xvfb imagemagick podman wlrctl wtype
       - name: A current distrobox (Ubuntu's 1.7 cannot set up a Fedora 45 user)
         env:
           GH_TOKEN: ${{ github.token }}
