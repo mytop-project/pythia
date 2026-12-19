@@ -88,11 +88,24 @@ jobs:
           path: packages
           run-id: ${{ steps.build.outputs.run }}
           github-token: ${{ github.token }}
-      - name: Desktop pieces on the runner (sway headless, Xvfb, distrobox)
+      - name: Desktop pieces on the runner (sway headless, Xvfb, podman)
         run: |
           sudo apt-get -o Acquire::Retries=5 update
           sudo apt-get -o Acquire::Retries=5 -o DPkg::Lock::Timeout=120 install -y --no-install-recommends \
-            sway xvfb imagemagick distrobox podman
+            sway xvfb imagemagick podman
+      - name: A current distrobox (Ubuntu's 1.7 cannot set up a Fedora 45 user)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=$(gh api repos/89luca89/distrobox/releases/latest --jq .tag_name)
+          echo "distrobox $tag" | tee -a "$GITHUB_STEP_SUMMARY"
+          curl --fail --location --silent --show-error -o "$RUNNER_TEMP/distrobox.tar.gz" \
+            "https://github.com/89luca89/distrobox/archive/refs/tags/$tag.tar.gz"
+          mkdir -p "$RUNNER_TEMP/distrobox-src"
+          tar -xzf "$RUNNER_TEMP/distrobox.tar.gz" -C "$RUNNER_TEMP/distrobox-src" --strip-components=1
+          sudo "$RUNNER_TEMP/distrobox-src/install" --prefix /usr/local
+          distrobox version
       - name: Install, open, screenshot
         run: packaging/ci/package-launch.sh packages package-launch-out
       - uses: actions/upload-artifact@v4

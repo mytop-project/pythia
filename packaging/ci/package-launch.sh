@@ -125,6 +125,11 @@ leg() {
   local status=$?
   set -e
   cat "$out/$name/leg.log"
+  if [ "$status" -ne 0 ]; then
+    for log in ui-stderr.log ui.log; do
+      if [ -s "$out/$name/$log" ]; then echo "-- last lines of $log"; tail -n 40 "$out/$name/$log"; fi
+    done
+  fi
   judge "$name" "$mode" "$status"
 }
 
