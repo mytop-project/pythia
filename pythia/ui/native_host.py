@@ -50,7 +50,8 @@ def find_host_display(
     desktop's socket and X authority, and changes `environment` only where it finds one. Returns what it set, for
     the log.
     """
-    uid = os.getuid() if uid is None else uid
+    if uid is None:
+        uid = os.getuid() if hasattr(os, "getuid") else 0
     directories = _runtime_directories(environment, uid, host_root)
     found: list[str] = []
 

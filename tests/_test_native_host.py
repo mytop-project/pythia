@@ -6,7 +6,7 @@ from pathlib import Path
 from queue import Queue
 from tempfile import TemporaryDirectory
 from threading import Event, Thread
-from unittest import TestCase, mock
+from unittest import TestCase, mock, skipUnless
 
 from pythia.ui import native_host
 
@@ -49,6 +49,7 @@ class NativeHostTest(TestCase):
             self.assertEqual(environment["PYTHIA_BUNDLED_PORTRAIT_THEME"], str(portrait.resolve()))
             self.assertEqual(environment["PYTHIA_BUNDLED_UI_SOUNDS"], str(cue.parent.resolve()))
 
+    @skipUnless(hasattr(socket, "AF_UNIX"), "the desktop sockets are Unix sockets")
     def test_a_container_finds_the_hosts_wayland_socket_and_x_authority(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
@@ -70,6 +71,7 @@ class NativeHostTest(TestCase):
             self.assertEqual(environment["XAUTHORITY"], str(authority))
             self.assertEqual(found, [f"WAYLAND_DISPLAY={socket_path}", f"XAUTHORITY={authority}"])
 
+    @skipUnless(hasattr(socket, "AF_UNIX"), "the desktop sockets are Unix sockets")
     def test_a_working_display_setting_is_left_alone(self):
         with TemporaryDirectory() as directory:
             runtime = Path(directory)
