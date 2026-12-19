@@ -2,6 +2,7 @@
 
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import threading
@@ -18,6 +19,81 @@ from pythia.util.desktop_open import desktop_process_environment
 from pythia.util.log import LOG_FILENAME, logger
 
 
+def _runtime_directories(environment: dict[str, str], uid: int, host_root: Path) -> list[Path]:
+    """Where a desktop session keeps its sockets: this process's own, then the host's seen from inside a container."""
+    directories = []
+    for candidate in (
+        environment.get("XDG_RUNTIME_DIR"),
+        f"/run/user/{uid}",
+        # A distrobox or toolbox mounts the host's /run here; its own /run/user/<uid> is empty.
+        str(host_root / "run" / "user" / str(uid)),
+    ):
+        if candidate and Path(candidate) not in directories and Path(candidate).is_dir():
+            directories.append(Path(candidate))
+    return directories
+
+
+def _is_socket(path: Path) -> bool:
+    try:
+        return stat.S_ISSOCK(path.stat().st_mode)
+    except OSError:
+        return False
+
+
+def find_host_display(
+    environment: dict[str, str], uid: int | None = None, host_root: Path = Path("/run/host")
+) -> list[str]:
+    """Point the window at the desktop's display when the environment does not reach it.
+
+    Inside a container the desktop's Wayland socket and X authority live under the host's runtime directory, and
+    nothing in the container's environment names them. This keeps a working setting, otherwise looks for the
+    desktop's socket and X authority, and changes `environment` only where it finds one. Returns what it set, for
+    the log.
+    """
+    uid = os.getuid() if uid is None else uid
+    directories = _runtime_directories(environment, uid, host_root)
+    found: list[str] = []
+
+    wayland = environment.get("WAYLAND_DISPLAY", "")
+    wayland_candidates = [Path(wayland)] if wayland.startswith("/") else [d / wayland for d in directories] if wayland else []
+    if not any(_is_socket(candidate) for candidate in wayland_candidates):
+        for directory in directories:
+            sockets = sorted(
+                path for path in directory.glob("wayland-*") if not path.name.endswith(".lock") and _is_socket(path)
+            )
+            if sockets:
+                environment["WAYLAND_DISPLAY"] = str(sockets[0])
+                found.append(f"WAYLAND_DISPLAY={sockets[0]}")
+                break
+    elif wayland and not wayland.startswith("/"):
+        # Written relative to a directory the window's own environment does not name; say where it is.
+        socket = next(candidate for candidate in wayland_candidates if _is_socket(candidate))
+        if environment.get("XDG_RUNTIME_DIR") != str(socket.parent):
+            environment["WAYLAND_DISPLAY"] = str(socket)
+            found.append(f"WAYLAND_DISPLAY={socket}")
+
+    authority = environment.get("XAUTHORITY")
+    if environment.get("DISPLAY") and not (authority and Path(authority).is_file()):
+        candidates = [path for directory in directories for path in sorted(directory.glob("xauth_*")) if path.is_file()]
+        candidates.append(Path.home() / ".Xauthority")
+        authority_file = next((path for path in candidates if path.is_file()), None)
+        if authority_file is not None:
+            environment["XAUTHORITY"] = str(authority_file)
+            found.append(f"XAUTHORITY={authority_file}")
+    return found
+
+
+def display_problem(environment: dict[str, str]) -> str | None:
+    """Why no window can open, in words that say what to set; None when a display is named or found."""
+    if environment.get("WAYLAND_DISPLAY") or environment.get("DISPLAY"):
+        return None
+    return (
+        "Pythia could not find a desktop to draw its window on: no Wayland socket or X display is reachable from "
+        "here. Start Pythia from a desktop session, or set WAYLAND_DISPLAY (for a container, the path to the host's "
+        "socket under /run/host/run/user/<your id>/) or DISPLAY."
+    )
+
+
 def _frontend_environment(executable: Path | None = None) -> dict[str, str]:
     environment = desktop_process_environment()
     if executable is not None:
@@ -27,6 +103,8 @@ def _frontend_environment(executable: Path | None = None) -> dict[str, str]:
             # SDL's libdecor loads the system GTK3 plugin, which clashes with the libpng the window bundles and
             # crashes it on Wayland desktops with GTK3 installed. SDL then draws its own window decorations.
             environment.setdefault("SDL_VIDEO_WAYLAND_ALLOW_LIBDECOR", "0")
+            for setting in find_host_display(environment):
+                logger.info("Using the desktop's display: %s", setting)
         source_assets = Path(__file__).resolve().parents[2] / "ui-native/vendor/mytop-ui/gaming-ui/src/main/assets"
         directories = (executable.parent / "themes", source_assets / "themes")
         for variable, theme in (
@@ -190,12 +268,16 @@ def run(
                     previous_failure = previous_status
             frontend = None
             frontend_log = None
+            frontend_environment = _frontend_environment(executable)
+            if sys.platform.startswith("linux") and (problem := display_problem(frontend_environment)):
+                say(f"{problem}\nLog file: {LOG_FILENAME}")
+                return 1
             command = [str(executable)]
             if error_console or args.get("error_console") is True:
                 command.append("--error-console")
             try:
                 frontend = subprocess.Popen(
-                    command, cwd=executable.parent, env=_frontend_environment(executable), stderr=subprocess.PIPE
+                    command, cwd=executable.parent, env=frontend_environment, stderr=subprocess.PIPE
                 )
             except OSError as error:
                 logger.exception("Could not start the shared UI at %s", executable)

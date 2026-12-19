@@ -1,5 +1,6 @@
 """Native host activation reuses the frontend belonging to the backend."""
 
+import socket
 from configparser import ConfigParser
 from pathlib import Path
 from queue import Queue
@@ -48,6 +49,52 @@ class NativeHostTest(TestCase):
             self.assertEqual(environment["PYTHIA_BUNDLED_PORTRAIT_THEME"], str(portrait.resolve()))
             self.assertEqual(environment["PYTHIA_BUNDLED_UI_SOUNDS"], str(cue.parent.resolve()))
 
+    def test_a_container_finds_the_hosts_wayland_socket_and_x_authority(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            own = root / "run" / "user" / "1000"
+            own.mkdir(parents=True)
+            host = root / "run" / "host" / "run" / "user" / "1000"
+            host.mkdir(parents=True)
+            socket_path = host / "wayland-1"
+            listener = socket.socket(socket.AF_UNIX)
+            self.addCleanup(listener.close)
+            listener.bind(str(socket_path))
+            (host / "wayland-1.lock").touch()
+            authority = host / "xauth_AbC123"
+            authority.touch()
+            environment = {"DISPLAY": ":0"}
+            with mock.patch.object(native_host, "_runtime_directories", return_value=[own, host]):
+                found = native_host.find_host_display(environment, uid=1000)
+            self.assertEqual(environment["WAYLAND_DISPLAY"], str(socket_path))
+            self.assertEqual(environment["XAUTHORITY"], str(authority))
+            self.assertEqual(found, [f"WAYLAND_DISPLAY={socket_path}", f"XAUTHORITY={authority}"])
+
+    def test_a_working_display_setting_is_left_alone(self):
+        with TemporaryDirectory() as directory:
+            runtime = Path(directory)
+            listener = socket.socket(socket.AF_UNIX)
+            self.addCleanup(listener.close)
+            listener.bind(str(runtime / "wayland-0"))
+            authority = runtime / "mine"
+            authority.touch()
+            environment = {
+                "XDG_RUNTIME_DIR": str(runtime),
+                "WAYLAND_DISPLAY": "wayland-0",
+                "DISPLAY": ":0",
+                "XAUTHORITY": str(authority),
+            }
+            before = dict(environment)
+            self.assertEqual(native_host.find_host_display(environment, uid=1000, host_root=runtime / "none"), [])
+            self.assertEqual(environment, before)
+
+    def test_no_display_is_one_plain_message_not_a_crash(self):
+        self.assertIsNone(native_host.display_problem({"DISPLAY": ":0"}))
+        self.assertIsNone(native_host.display_problem({"WAYLAND_DISPLAY": "wayland-0"}))
+        message = native_host.display_problem({})
+        self.assertIn("WAYLAND_DISPLAY", message)
+        self.assertIn("DISPLAY", message)
+
     def test_opening_native_twice_requests_activation_without_spawning_another_frontend(self):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -74,6 +121,8 @@ class NativeHostTest(TestCase):
             mock.patch.object(native_host.host, "start", return_value=server),
             mock.patch.object(native_host.instance, "Instance", return_value=instance) as instance_factory,
             mock.patch.object(native_host.subprocess, "Popen", side_effect=spawn) as popen,
+            # A test runner may have no desktop; this test is about activation, not the display.
+            mock.patch.object(native_host, "display_problem", return_value=None),
         ):
             thread = Thread(target=lambda: result.put(native_host.run(executable)), daemon=True)
             thread.start()
