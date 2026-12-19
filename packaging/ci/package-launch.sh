@@ -170,8 +170,11 @@ set +e
     pythia --pythia-script /ci/package_launch.py --out /out window
 ) >"$out/distrobox/leg.log" 2>&1
 status=$?
+if [ "$status" -ne 0 ]; then
+  { echo "== podman logs pythia-f45"; podman logs pythia-f45 2>&1 | tail -n 80; } >>"$out/distrobox/leg.log" 2>&1
+fi
 set -e
-tail -n 60 "$out/distrobox/leg.log"
+grep -v 'level=warning' "$out/distrobox/leg.log" | tail -n 100
 judge distrobox window "$status"
 
 summary
