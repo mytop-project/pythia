@@ -1,0 +1,103 @@
+# Package launch (tracker issue #1003, first check): the Linux rpm a Build run made, installed in Fedora 45 and
+# opened the ways a person's computer reaches it (Wayland in a box that shares the desktop's runtime directory,
+# Wayland only under /run/host as in a distrobox with its own /run/user, X11, no display at all, and a real
+# distrobox), plus its dependencies on Fedora 45. It tests what Build made; it builds nothing.
+# The work is in packaging/ci/package-launch.sh; the in-package part is packaging/ci/package_launch.py.
+#
+# Which build: a Build run that calls this tests its own packages (same_run); a by-hand run tests the Build run
+# given, or the newest successful Build run whose Linux packages have not expired; a push of this check tests the
+# newest one too.
+name: Package launch
+
+on:
+  push:
+    branches: [develop]
+    paths:
+      - ".github/workflows/package-launch.yml"
+      - "packaging/ci/**"
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "A Build run whose Linux packages to test (empty: the newest successful one)"
+        required: false
+        type: string
+  workflow_call:
+    inputs:
+      same_run:
+        description: Test the pythia-linux-packages artifact of the calling run
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: package-launch-${{ github.ref }}-${{ inputs.run_id || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  launch:
+    name: Fedora 45 install and window
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: packaging/ci
+      - name: Which Build run
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SAME_RUN: ${{ inputs.same_run && 'true' || 'false' }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          if [ "$SAME_RUN" = true ]; then
+            echo "run=" >> "$GITHUB_OUTPUT"
+            echo "Testing this run's own Linux packages ($GITHUB_SHA)" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          run="$RUN_ID"
+          if [ -z "$run" ]; then
+            for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs?status=success&per_page=30" --jq '.workflow_runs[].id'); do
+              if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts?per_page=100" \
+                  --jq '.artifacts[] | select(.name == "pythia-linux-packages" and (.expired | not)) | .id' | grep -q .; then
+                run=$id
+                break
+              fi
+            done
+          fi
+          test -n "$run" || { echo "No Build run with unexpired Linux packages to test." >&2; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" \
+            --jq '"Testing the Linux packages of Build run \(.id) (\(.head_branch) \(.head_sha), \(.html_url))"' \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - name: Download this run's Linux packages
+        if: steps.build.outputs.run == ''
+        uses: actions/download-artifact@v4
+        with:
+          name: pythia-linux-packages
+          path: packages
+      - name: Download that run's Linux packages
+        if: steps.build.outputs.run != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: pythia-linux-packages
+          path: packages
+          run-id: ${{ steps.build.outputs.run }}
+          github-token: ${{ github.token }}
+      - name: Desktop pieces on the runner (sway headless, Xvfb, distrobox)
+        run: |
+          sudo apt-get -o Acquire::Retries=5 update
+          sudo apt-get -o Acquire::Retries=5 -o DPkg::Lock::Timeout=120 install -y --no-install-recommends \
+            sway xvfb imagemagick distrobox podman
+      - name: Install, open, screenshot
+        run: packaging/ci/package-launch.sh packages package-launch-out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: package-launch-evidence
+          path: package-launch-out
+          retention-days: 90
