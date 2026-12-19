@@ -1,5 +1,6 @@
 package dev.mytop.pythia.ui
 
+import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.toKString
 import kotlinx.datetime.TimeZone
 import platform.posix.getenv
@@ -12,6 +13,7 @@ import platform.posix.getenv
  */
 internal val pythiaTimeZone: TimeZone by lazy { resolvePythiaTimeZone() }
 
+@OptIn(ExperimentalForeignApi::class)
 private fun resolvePythiaTimeZone(): TimeZone {
     try {
         return TimeZone.currentSystemDefault()
