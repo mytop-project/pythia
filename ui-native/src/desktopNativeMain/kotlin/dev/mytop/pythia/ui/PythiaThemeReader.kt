@@ -85,7 +85,6 @@ import dev.droidtop.library.theme.mapEsDeGamingPalette
 import dev.mytop.pythia.ui.backend.Card
 import nl.adaptivity.xmlutil.EventType
 import nl.adaptivity.xmlutil.xmlStreaming
-import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.math.roundToLong
 import kotlin.math.roundToInt
@@ -498,7 +497,7 @@ internal fun PythiaThemeClocks(layers: List<ThemeBackdropLayer>, width: Dp, heig
 }
 
 internal fun formatPythiaEsDeDate(epochSeconds: Long, format: String): String {
-    val time = Instant.fromEpochSeconds(epochSeconds).toLocalDateTime(TimeZone.currentSystemDefault())
+    val time = Instant.fromEpochSeconds(epochSeconds).toLocalDateTime(pythiaTimeZone)
     fun two(value: Int) = value.toString().padStart(2, '0')
     fun displayName(name: String) = name.lowercase().replaceFirstChar { it.uppercaseChar() }
     return formatEsDeClock(format) { token ->

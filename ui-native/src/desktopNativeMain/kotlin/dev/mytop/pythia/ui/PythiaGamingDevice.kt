@@ -6,7 +6,6 @@ import androidx.compose.runtime.produceState
 import dev.droidtop.shell.gamepad.host.GamingDeviceStatus
 import dev.droidtop.shell.gamepad.GamingStatus
 import kotlinx.coroutines.delay
-import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
 
@@ -27,7 +26,7 @@ internal class PythiaGamingDevice : GamingDeviceStatus {
     }
 
     private fun nowAsClock(): String {
-        val time = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+        val time = Clock.System.now().toLocalDateTime(pythiaTimeZone)
         return "${time.hour.toString().padStart(2, '0')}:${time.minute.toString().padStart(2, '0')}"
     }
 }
