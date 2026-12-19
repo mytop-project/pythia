@@ -55,7 +55,10 @@ def find_host_display(
     found: list[str] = []
 
     wayland = environment.get("WAYLAND_DISPLAY", "")
-    wayland_candidates = [Path(wayland)] if wayland.startswith("/") else [d / wayland for d in directories] if wayland else []
+    if wayland.startswith("/"):
+        wayland_candidates = [Path(wayland)]
+    else:
+        wayland_candidates = [directory / wayland for directory in directories] if wayland else []
     if not any(_is_socket(candidate) for candidate in wayland_candidates):
         for directory in directories:
             sockets = sorted(
