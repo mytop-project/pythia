@@ -141,6 +141,10 @@ fun main(args: Array<String>) {
         GamingBundledThemes.LANDSCAPE to bundledThemeFile,
         GamingBundledThemes.PORTRAIT to portraitThemeFile,
     )
+    uiLog(
+        "theme: application directory ${appDirectory ?: "unknown"}, " +
+            "landscape theme ${bundledThemeFile ?: "not found"}, portrait theme ${portraitThemeFile ?: "not found"}",
+    )
     val keyboardSmoke = "--smoke-keyboard" in args
     val emptyImportSmoke = "--smoke-empty-import" in args
     val smoke = "--smoke" in args || keyboardSmoke || emptyImportSmoke
@@ -257,6 +261,9 @@ fun main(args: Array<String>) {
                                 ?: readTheme(path)?.let { LoadedGamingTheme(path, ratio, it) }
                         }
                         unavailableThemeFile = selectedFile?.takeUnless { it == loadedTheme?.path }
+                        if (loadedTheme == null) {
+                            uiLog("theme: none of ${themeCandidates.size} candidate themes could be read; drawing the default palette")
+                        }
                     }
                     val activeTheme = loadedTheme?.takeIf { it.path in themeCandidates }
                     val theme = activeTheme?.appearance
