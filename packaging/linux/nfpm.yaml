@@ -54,11 +54,17 @@ overrides:
     recommends:
       - zenity | kdialog
       - libgl1-mesa-dri
+      - mesa-vulkan-drivers
+      # Windows games under Wine and Proton are mostly 32-bit programs: they need the 32-bit graphics and TLS set.
+      - libgl1:i386
+      - libvulkan1:i386
+      - libgnutls30:i386
     depends:
       - libc6 (>= 2.35)
       - libcrypt1
       - libegl1
       - libgl1
+      - libvulkan1
       - libfontconfig1
       - libwayland-client0
       - libx11-6
@@ -74,11 +80,17 @@ overrides:
     recommends:
       - zenity
       - mesa-dri-drivers
+      - mesa-vulkan-drivers
+      # Windows games under Wine and Proton are mostly 32-bit programs: they need the 32-bit graphics and TLS set.
+      - mesa-libGL(x86-32)
+      - vulkan-loader(x86-32)
+      - gnutls(x86-32)
     depends:
       - glibc >= 2.35
       - libxcrypt-compat
       - mesa-libEGL
       - mesa-libGL
+      - vulkan-loader
       - fontconfig
       - libwayland-client
       - libX11
