@@ -251,6 +251,19 @@ jobs:
             dist/pythia-*.rpm
             dist/REVIEW-KEYBOARD-SMOKE-NOT-GREEN.txt
 
+  # The rpm this run made, installed in Fedora 45 and opened the ways a person's computer reaches it (tracker #1003).
+  # It does not hold up Publish yet; that comes once it has been green on a few builds.
+  package-launch:
+    name: Package launch
+    needs: linux
+    if: github.ref_name != 'develop' && needs.linux.result == 'success'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/package-launch.yml
+    with:
+      same_run: true
+
   macos:
     name: macOS disk image (${{ matrix.arch }})
     needs: native-preview
