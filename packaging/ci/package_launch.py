@@ -10,7 +10,6 @@ window that aborts.
 Data directories come from PYTHIA_DATA_DIR and PYTHIA_DATADIR_OVERRIDE, set by the caller before Pythia starts.
 """
 
-import os
 import shutil
 import subprocess
 import sys
