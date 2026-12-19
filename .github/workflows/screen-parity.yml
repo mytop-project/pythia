@@ -1,0 +1,67 @@
+# Screen parity (tracker issue #1003, second check): the Gaming Mode screens Pythia offers against the ones
+# OniiDroid offers. OniiDroid's list comes from its own Gaming Mode screen walk (the newest successful run on
+# mytop-project/oniidroid develop); Pythia's is read from its source by packaging/ci/screen_parity.py. Fails on every
+# OniiDroid screen Pythia lacks that packaging/ci/screen-parity-allowed.json does not record as the owner's decision.
+name: Screen parity
+
+on:
+  push:
+    branches: [develop]
+    paths:
+      - ".github/workflows/screen-parity.yml"
+      - "packaging/ci/screen_parity.py"
+      - "packaging/ci/screen-parity-allowed.json"
+      - "ui-native/src/**"
+  workflow_dispatch:
+    inputs:
+      oniidroid_run:
+        description: "A Gaming Mode screen walk run on mytop-project/oniidroid (empty: the newest successful one on develop)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  parity:
+    name: Pythia against OniiDroid
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Which OniiDroid screen walk
+        id: walk
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.oniidroid_run }}
+        run: |
+          set -euo pipefail
+          if [ -z "$RUN" ]; then
+            RUN=$(gh api "repos/mytop-project/oniidroid/actions/workflows/gaming-screen-walk.yml/runs?branch=develop&status=success&per_page=1" \
+              --jq '.workflow_runs[0].id')
+          fi
+          test -n "$RUN" && test "$RUN" != null || { echo "No successful OniiDroid screen walk on develop." >&2; exit 1; }
+          gh api "repos/mytop-project/oniidroid/actions/runs/$RUN" \
+            --jq '"OniiDroid screen walk \(.id) (\(.head_branch) \(.head_sha), \(.html_url))"' | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "run=$RUN" >> "$GITHUB_OUTPUT"
+      - name: OniiDroid's screen list
+        uses: actions/download-artifact@v4
+        with:
+          name: gaming-screen-walk
+          path: oniidroid-walk
+          repository: mytop-project/oniidroid
+          run-id: ${{ steps.walk.outputs.run }}
+          github-token: ${{ github.token }}
+      - name: Compare
+        run: |
+          python3 packaging/ci/screen_parity.py oniidroid-walk/inventory.json screen-parity-out | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "${PIPESTATUS[0]}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screen-parity
+          path: screen-parity-out
+          retention-days: 90
