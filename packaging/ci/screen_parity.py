@@ -96,7 +96,11 @@ def main() -> int:
             result = "MISSING"
             missing.append(screen_id)
         rows.append({"id": screen_id, "label": label, "result": result})
-    extra = sorted(set(pythia) - {screen["id"] for screen in oniidroid} - NOT_COMPARED)
+    known = {screen["id"] for screen in oniidroid}
+    if any(screen_id.startswith("settings/") for screen_id in known):
+        # OniiDroid lists Settings by its categories; Pythia's Settings section is the same place.
+        known.add("settings")
+    extra = sorted(set(pythia) - known - NOT_COMPARED)
 
     report = {"oniidroid": len(oniidroid), "missing": missing, "pythia_only": extra, "rows": rows, "notes": notes}
     (out / "parity.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
