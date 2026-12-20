@@ -1,1 +1,7 @@
-[]
+[
+  {
+    "id": "apps",
+    "decision": "C58 (Mech, 2026-12-20, tracker #1002)",
+    "reason": "The Apps launcher is kept but hidden by default; Pythia shows it when apps are streamed from another machine. Until that source exists there is nothing to list, so Pythia has no Apps section yet."
+  }
+]
