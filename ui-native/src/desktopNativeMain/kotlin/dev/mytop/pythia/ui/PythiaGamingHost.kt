@@ -37,7 +37,6 @@ internal object PythiaGamingSections {
 internal fun pythiaGamingHost(
     connection: PythiaConnection,
     scope: CoroutineScope,
-    moreSettings: () -> Unit = {},
     moreDownloads: () -> Unit = {},
     activity: () -> Unit = {},
 ): GamingHost = GamingHost(
@@ -47,7 +46,7 @@ internal fun pythiaGamingHost(
     sections = PythiaGamingSections.sections,
     collections = PythiaSharedCollections(connection, scope),
     details = PythiaSharedDetails(connection, activity),
-    settings = PythiaGamingSettings(connection, moreSettings),
+    settingsCatalog = pythiaSettingsCatalog(PythiaSettingsState(connection, scope)),
     downloads = PythiaGamingDownloads(connection, moreDownloads),
     device = PythiaGamingDevice(connection),
     systems = PythiaGamingSystems(connection, scope),

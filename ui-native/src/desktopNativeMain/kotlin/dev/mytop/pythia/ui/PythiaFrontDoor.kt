@@ -1,6 +1,7 @@
 package dev.mytop.pythia.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -12,6 +13,7 @@ import androidx.compose.runtime.setValue
 import dev.droidtop.lib.ui.contract.Answer
 import dev.droidtop.shell.gamepad.GamingSection
 import dev.droidtop.shell.gamepad.GamingShellContent
+import dev.droidtop.shell.gamepad.LocalCatalogRendererHost
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
@@ -61,7 +63,6 @@ internal fun PythiaFrontDoor(
     val host = remember(connection) {
         pythiaGamingHost(
             connection, scope,
-            moreSettings = { request = PythiaScreenRequest(page = "Settings") },
             moreDownloads = { request = PythiaScreenRequest(page = "Downloads") },
             activity = { request = PythiaScreenRequest(page = "Activity") },
         )
@@ -80,21 +81,25 @@ internal fun PythiaFrontDoor(
         games.isNullOrEmpty() -> screens(null, null)
         else -> {
             LaunchedEffect(Unit) { uiLog("ui: showing shared Home games=${games?.size}") }
-            GamingShellContent(
-                host,
-                openGameAtStart = gameOnReturn,
-                onManageLibrary = { request = PythiaScreenRequest(GamingSection.PC_GAMES) },
-                sectionAtStart = returnTo,
-                page = { section ->
-                    LaunchedEffect(section) {
-                        request = when (section) {
-                            GamingSection.DOWNLOADS -> PythiaScreenRequest(page = "Downloads")
-                            GamingSection.SETTINGS -> PythiaScreenRequest(page = "Settings")
-                            else -> PythiaScreenRequest(GamingSection.PC_GAMES)
+            // The shared Settings renderer draws Pythia's catalogs with Pythia's pickers (tracker #1002, A5).
+            val catalogHost = remember(connection) { pythiaCatalogRendererHost(connection, scope) }
+            CompositionLocalProvider(LocalCatalogRendererHost provides catalogHost) {
+                GamingShellContent(
+                    host,
+                    openGameAtStart = gameOnReturn,
+                    onManageLibrary = { request = PythiaScreenRequest(GamingSection.PC_GAMES) },
+                    sectionAtStart = returnTo,
+                    page = { section ->
+                        LaunchedEffect(section) {
+                            request = when (section) {
+                                GamingSection.DOWNLOADS -> PythiaScreenRequest(page = "Downloads")
+                                GamingSection.SETTINGS -> PythiaScreenRequest(page = "Settings")
+                                else -> PythiaScreenRequest(GamingSection.PC_GAMES)
+                            }
                         }
-                    }
-                },
-            )
+                    },
+                )
+            }
         }
     }
 }
