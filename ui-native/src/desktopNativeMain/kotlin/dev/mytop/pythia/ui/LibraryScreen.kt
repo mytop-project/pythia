@@ -1667,6 +1667,7 @@ internal fun LibraryScreen(
                                         }
                                     }
                                 }
+                                "Devices" -> PythiaDevices(connection) { goBackFromLibrary() }
                                 "Folders" -> FoldersPage(
                                     connection,
                                     focusImportOnEntry = importFromEmptyLibrary,
