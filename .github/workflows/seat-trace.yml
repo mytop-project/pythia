@@ -1,0 +1,45 @@
+name: Packaged Wayland seat trace
+on:
+  push:
+    branches: [candidate/seat-trace-b64aca]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  trace:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Fetch and identify the packaged build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD: '50578677395'
+          SOURCE: 86186eb1b2935ce03d8730e369c7726512c1d44f
+          ARTIFACT: '17347592147'
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          api="repos/$GITHUB_REPOSITORY/actions"
+          gh api "$api/runs/$BUILD" > evidence/build.json
+          jq -e --arg sha "$SOURCE" '.head_sha==$sha and .name=="Build" and .conclusion=="success"' evidence/build.json
+          gh api "$api/artifacts/$ARTIFACT" > evidence/artifact.json
+          jq -e --arg id "$BUILD" '(.workflow_run.id|tostring)==$id and .name=="pythia-linux-packages"' evidence/artifact.json
+          gh api "$api/artifacts/$ARTIFACT/zip" > packages.zip
+          echo "9d5b16c5d7e4e30f97fb346c367e3f9e54858a79a15acf79c577c22c1b87e5c5  packages.zip" | sha256sum -c -
+          unzip -q packages.zip -d packages
+          git rev-parse HEAD > evidence/fixture-sha
+          git ls-tree -r "$SOURCE" | grep '^160000' > evidence/submodules
+          git grep -nE 'CN_VERSION|composeNativeVersion' "$SOURCE" -- ui-native/build.gradle.kts .github/workflows/build.yml > evidence/dependencies
+          sudo apt-get update
+          sudo apt-get install -y sway wlrctl imagemagick
+      - run: bash ci/seat/run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: seat-trace
+          path: evidence
+          retention-days: 14
