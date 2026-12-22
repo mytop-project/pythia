@@ -933,10 +933,15 @@ class Backend:
             ok = False
         self._job_finish(job, summary, ok=ok, cancelled=counts["cancelled"])
 
-    def _scan_worker(self, path_str: str, job: str):
+    def _scan_worker(self, path_str: str, job: str, roms_only: bool = False):
         self._job_log(job, f"Scanning '{path_str}' ...")
         try:
-            results = scanning.scan_library(path_str, should_cancel=self._cancel_flag(job))
+            if roms_only:
+                from pythia.retro import library as retro_library
+
+                results = retro_library.import_root(Path(path_str).resolve(), self._cancel_flag(job))
+            else:
+                results = scanning.scan_library(path_str, should_cancel=self._cancel_flag(job))
         except OSError as exc:
             self._job_finish(job, f"Could not scan {path_str}: {exc}", ok=False)
             self.scanComplete.emit([])
@@ -3731,12 +3736,19 @@ class Backend:
         if not droidtop.available():
             return self._agent_unavailable("get_library_folders")
         from pythia.droidtop import store
+        from pythia.retro import library as retro_library
 
         folders = store.library_folders()
         rows = [
             {"path": path, "kind": kind, "present": Path(path).is_dir()}
             for kind in ("games", "roms")
             for path in folders[kind]
+        ]
+        # ES-DE's ROM root, scanned when no ROMs folder is configured and it exists (pythia.retro.library).
+        rows += [
+            {"path": root["path"], "kind": "roms", "present": True, "default": True}
+            for root in retro_library.rom_roots(list(folders["roms"]))
+            if root["default"]
         ]
         return _jsonable({"status": "ok", "folders": rows, "scan_minutes": store.scan_minutes()})
 
@@ -3764,7 +3776,18 @@ class Backend:
         self.libraryFoldersChanged.emit()
         if kind == "games":
             self.start_scan(path_str)
+        else:
+            # A ROMs folder: its ES-DE system folders' ROMs become library records, nothing else (pythia.retro).
+            self._start_rom_scan(path_str)
         return {"status": "ok"}
+
+    def _start_rom_scan(self, path_str: str):
+        job = self._job_start("scan", f"Scan {Path(path_str).name or path_str}", "A ROMs folder", cancellable=True)
+        try:
+            threading.Thread(target=self._scan_worker, args=(path_str, job, True), daemon=True).start()
+        except RuntimeError:
+            logger.exception("Could not start the ROMs folder scan")
+            self._job_finish(job, "Could not start the ROMs folder scan. Try again.", ok=False)
 
     @method("string", "string", returns="answer")
     @_guarded
@@ -3810,16 +3833,86 @@ class Backend:
 
         if not self._library_scan_running.acquire(blocking=False):
             return
+        from pythia.retro import library as retro_library
+
         try:
-            for path in store.library_folders()["games"]:
+            folders = store.library_folders()
+            roms = [root["path"] for root in retro_library.rom_roots(list(folders["roms"]))]
+            for path, roms_only in [*((p, False) for p in folders["games"]), *((p, True) for p in roms)]:
                 if not Path(path).is_dir():
                     continue
                 job = self._job_start(
                     "scan", f"Scan {Path(path).name or path}", "A library folder: new games are added"
                 )
-                self._scan_worker(path, job)
+                self._scan_worker(path, job, roms_only)
         finally:
             self._library_scan_running.release()
+
+    # ---- retro games (pythia.retro; tracker #1002, Design B) -------------------------------------------------
+    def _rom_roots(self) -> list[str]:
+        from pythia.retro import library as retro_library
+
+        return [root["path"] for root in retro_library.rom_roots()]
+
+    @method("string", returns="answer")
+    @_guarded
+    @_off_the_main_thread
+    @ipc_results.returns(ipc_results.GetBiosStatusResult)
+    def get_bios_status(self, system: str = ""):
+        """Which BIOS files a system needs (every system of the BIOS registry when ``system`` is empty), whether
+        each is here with a known checksum, and the folders looked in (pythia.retro.bios)."""
+        from pythia.retro import bios
+
+        return _jsonable(bios.status(system, self._rom_roots()))
+
+    @method(returns="answer")
+    @_guarded
+    @_off_the_main_thread
+    @ipc_results.returns(ipc_results.GetRomFoldersResult)
+    def get_rom_folders(self):
+        """The ROM roots used here (the configured ROMs folders, else ES-DE's ``~/ES-DE/ROMs``) and the ES-DE
+        system folders in each, with how many ROMs each holds (pythia.retro.library)."""
+        from pythia.retro import library as retro_library
+
+        return _jsonable(retro_library.rom_folders())
+
+    @method("string", returns="answer")
+    @_guarded
+    @_off_the_main_thread
+    @ipc_results.returns(ipc_results.GetSystemEmulatorsResult)
+    def get_system_emulators(self, system: str = ""):
+        """The ways a retro system can run here and the one chosen (pythia.retro.emulators); with ``system``
+        empty, every system the library has ROMs of."""
+        from pythia.retro import emulators
+
+        if system:
+            ids = [system]
+        else:
+            with self._lock:
+                games = list(self._games)
+            ids = sorted(
+                {
+                    str(variant["system"])
+                    for game in games
+                    for entry in game.get("entries") or []
+                    for group in entry.get("versions") or []
+                    for variant in group.get("variants") or []
+                    if variant.get("kind") == "rom" and variant.get("system")
+                }
+            )
+        rows = [row for row in (emulators.system_state(i) for i in ids) if row is not None]
+        if system and not rows:
+            return {"status": "error", "message": f"{system} is not a retro system Pythia knows."}
+        return _jsonable({"status": "ok", "systems": rows})
+
+    @method("string", "string", returns="answer")
+    @_guarded
+    def set_system_emulator(self, system: str, choice_id: str = ""):
+        """Keeps the way a retro system runs on this computer (a choice id from get_system_emulators); an empty
+        choice goes back to the default."""
+        from pythia.retro import emulators
+
+        return emulators.set_choice(system, choice_id)
 
     @method(returns="answer")
     @_guarded

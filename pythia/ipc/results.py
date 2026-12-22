@@ -186,6 +186,7 @@ def answer_problems(answer: dict, tp: type) -> list[str]:
 
 class OptionalCardFields(TypedDict, total=False):
     unidentified: bool
+    retro: bool  # a console or old computer's game, not a PC game (pythia.retro.systems)
 
 
 class Card(OptionalCardFields):
@@ -400,10 +401,23 @@ class _GetLaunchChoicesResult(TypedDict):
     windows: bool
 
 
+class EmulatorChoice(TypedDict):
+    id: str
+    kind: Literal["libretro", "standalone"]
+    name: str
+    installed: bool
+    default: bool
+    install_hint: str | None
+
+
 class GetLaunchChoicesResult(_GetLaunchChoicesResult, total=False):
     current: LaunchProgram | None
     chose: bool
     wine: str | None
+    # A ROM game (vias ["emulator"]): its system, the emulator Play uses and the ways its system can run.
+    system: str
+    emulator: str | None
+    emulators: list[EmulatorChoice]
 
 
 class _PlayPrimary(TypedDict):
@@ -424,6 +438,8 @@ class PlayPrimary(_PlayPrimary, total=False):
     fallback_from_version: str
     running: bool
     starting: bool
+    system: str
+    emulator: str | None
 
 
 class _GetPlayStateResult(TypedDict):
@@ -436,7 +452,7 @@ class GetPlayStateResult(_GetPlayStateResult, total=False):
 
 
 class _PlayGameResult(TypedDict):
-    via: Literal["steam", "folder", "runner", "gog", "egs"]
+    via: Literal["steam", "folder", "runner", "gog", "egs", "emulator"]
 
 
 class PlayGameResult(_PlayGameResult, total=False):
@@ -532,6 +548,66 @@ class _CollectionsChanged(TypedDict):
 
 class CollectionsChanged(_CollectionsChanged, total=False):
     id: str  # the collection; absent for kind "synced"
+
+
+class BiosFile(TypedDict):
+    file: str
+    state: Literal["ok", "missing", "wrong_checksum", "unchecked"]
+    found: str | None
+    md5: str | None
+    known_md5: list[str]
+
+
+class BiosSystem(TypedDict):
+    id: str
+    name: str
+    needed: int
+    present: int
+    matched: int
+    ready: bool
+    files: list[BiosFile]
+
+
+class FolderPresence(TypedDict):
+    path: str
+    present: bool
+
+
+class GetBiosStatusResult(TypedDict):
+    systems: list[BiosSystem]
+    search_dirs: list[FolderPresence]
+
+
+class RomSystemFolder(TypedDict):
+    id: str
+    name: str
+    path: str
+    roms: int
+
+
+class RomFolder(TypedDict):
+    path: str
+    present: bool
+    default: bool
+    systems: list[RomSystemFolder]
+
+
+class GetRomFoldersResult(TypedDict):
+    default_root: str
+    folders: list[RomFolder]
+
+
+class SystemEmulators(TypedDict):
+    id: str
+    name: str
+    chosen: str | None
+    chosen_by_person: bool
+    ready: bool
+    choices: list[EmulatorChoice]
+
+
+class GetSystemEmulatorsResult(TypedDict):
+    systems: list[SystemEmulators]
 
 
 # What each event carries, by the name of its signal (the ones whose payload is an object this file declares).

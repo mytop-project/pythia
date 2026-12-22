@@ -47,6 +47,8 @@ NO_RUNNER = "Nothing starts it here yet: choose how it runs."
 NO_AVAILABLE_FOLDER = (
     "The recorded game folders are unavailable. Reconnect their storage or add the game from its current folder."
 )
+NO_ROM = "The ROM file is unavailable. Reconnect its storage or scan its folder again."
+NO_EMULATOR = "Pythia knows no emulator for {system}."
 NO_EPIC = "Epic's games start in Epic's launcher: More > Open in Epic Games Store."
 
 
@@ -113,6 +115,8 @@ def folder_variant(own: dict | None) -> dict | None:
             if not path or not os.path.isdir(path):
                 continue
             kind = variant.get("kind")
+            if kind == "rom":
+                continue  # a ROM is started by its emulator (rom_variant), never as a folder
             rank = (
                 kind not in ("mod", "patch", "translation"),
                 current is not None and group.get("version") == current,
@@ -121,6 +125,33 @@ def folder_variant(own: dict | None) -> dict | None:
             if best is None or rank > best[0]:
                 best = (rank, variant)
     return best[1] if best else None
+
+
+def rom_variant(own: dict | None) -> dict | None:
+    """The ROM a ROM game plays (pythia.retro): its first ROM variant whose file is here, else its first one."""
+    roms = [v for v in _variants(own or {}) if v.get("kind") == "rom" and v.get("path")]
+    return next((v for v in roms if os.path.exists(v["path"])), roms[0] if roms else None)
+
+
+def emulator_of(variant: dict) -> dict:
+    """How a ROM runs here: ``system``, ``emulator`` (the game's own choice, else its system's, else None),
+    ``chose`` (the game has its own) and ``command`` or the ``reason`` it cannot run."""
+    from pythia.retro import emulators  # noqa: PLC0415
+
+    system = str(variant.get("system") or "")
+    state = emulators.system_state(system)
+    own_choice = variant.get("emulator")
+    if own_choice and state and own_choice not in {c["id"] for c in state["choices"]}:
+        own_choice = None
+    choice = own_choice or (state or {}).get("chosen")
+    found = {"system": system, "emulator": choice, "chose": bool(own_choice), "command": None, "reason": None}
+    if not os.path.exists(variant["path"]):
+        found["reason"] = NO_ROM
+    elif not choice:
+        found["reason"] = NO_EMULATOR.format(system=(state or {}).get("name") or system or "this system")
+    else:
+        found["command"], found["reason"] = emulators.command(choice, variant["path"])
+    return found
 
 
 def launch_of(own: dict | None) -> tuple[dict | None, dict | None]:
@@ -188,6 +219,19 @@ def state(game_id: str, entries: list[dict] | None = None) -> dict:
         primary = install_state(entries)
     elif steam and _steam_here():
         primary = {"action": "play", "enabled": True, "via": "steam", "reason": None, "appid": steam}
+    elif (rom := rom_variant(own)) is not None:
+        # A ROM game (pythia.retro): its system's emulator, or the one chosen for it.
+        how = emulator_of(rom)
+        primary = {
+            "action": "play",
+            "enabled": how["command"] is not None,
+            "via": "emulator",
+            "reason": how["reason"],
+            "system": how["system"],
+            "emulator": how["emulator"],
+            "choose": True,
+            "folder": rom["path"],
+        }
     elif any(v.get("runner") for v in _variants(own or {})):
         refused = _runner_check(game_id)
         primary = {"action": "play", "enabled": refused is None, "via": "runner", "reason": refused}
@@ -276,6 +320,8 @@ def play(
         return {"status": "ok", "via": "steam", "url": steam_launch_url(primary["appid"])}
     if primary["via"] == "folder":
         return _play_folder(game_id, name, primary["folder"], primary["launch"])
+    if primary["via"] == "emulator":
+        return _play_rom(game_id, name, primary["folder"], primary["emulator"])
     from pythia.droidtop.launch import _run_in_pythia  # noqa: PLC0415
 
     result = _run_in_pythia(game_id, name)
@@ -342,6 +388,66 @@ def _play_folder(game_id: str, name: str, expected_folder: str, expected_program
     return result
 
 
+def _play_rom(game_id: str, name: str, expected_rom: str, expected_emulator: str) -> dict:
+    """Starts a ROM with its emulator, in a process of its own that pythia.running follows, and notes the play."""
+    import subprocess  # noqa: PLC0415
+
+    from pythia import folder_launch  # noqa: PLC0415
+    from pythia.database import games as games_db  # noqa: PLC0415
+
+    own = _own(game_id)
+    variant = rom_variant(own)
+    if own is None or variant is None:
+        return {"status": "error", "message": NO_ROM}
+    how = emulator_of(variant)
+    if variant["path"] != expected_rom or how["emulator"] != expected_emulator:
+        return _launch_target_changed()
+    if how["command"] is None:
+        return {"status": "error", "message": how["reason"] or NO_RUNNER}
+    kwargs: dict = {"cwd": os.path.dirname(variant["path"]) or None, "stdin": subprocess.DEVNULL}
+    if folder_launch.on_windows():
+        kwargs["creationflags"] = getattr(subprocess, "DETACHED_PROCESS", 0x8) | getattr(
+            subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200
+        )
+    else:
+        kwargs["start_new_session"] = True
+    try:
+        proc = subprocess.Popen(how["command"], **kwargs)  # noqa: S603 -- the person's emulator and ROM
+    except OSError as ex:
+        return {"status": "error", "message": f"{name} did not start: {ex}"}
+    running.TRACKER.track(game_id, proc, "emulator")
+    result = {"status": "ok", "via": "emulator"}
+    try:
+        variant["lastplayed"] = folder_launch.now()
+        variant["playcount"] = int(variant.get("playcount") or 0) + 1
+        games_db.save_entry_and_sync_cache(own)
+    except (OSError, sqlite3.Error, ValueError, TypeError):
+        logger.exception("Could not record Activity for ROM game %s", game_id)
+        result["activity_warning"] = "Could not record this launch in Activity."
+    logger.info("Started %s with %s", name, how["emulator"])
+    return result
+
+
+def _rom_launch_choices(own: dict, variant: dict) -> dict:
+    from pythia import folder_launch  # noqa: PLC0415
+    from pythia.retro import emulators  # noqa: PLC0415
+
+    how = emulator_of(variant)
+    state = emulators.system_state(how["system"])
+    return {
+        "status": "ok",
+        "folder": variant["path"],
+        "candidates": [],
+        "current": {"exe": variant["path"], "via": "emulator"},
+        "chose": how["chose"],
+        "vias": ["emulator"],
+        "windows": folder_launch.on_windows(),
+        "system": how["system"],
+        "emulator": how["emulator"],
+        "emulators": (state or {}).get("choices") or [],
+    }
+
+
 def launch_choices(game_id: str) -> dict:
     """What "Choose how it runs" offers: the folder, the programs in it
     (``candidates``), what Play starts now (``current``, and whether the person
@@ -349,6 +455,9 @@ def launch_choices(game_id: str) -> dict:
     from pythia import folder_launch  # noqa: PLC0415
 
     own = _own(game_id)
+    rom = rom_variant(own)
+    if own is not None and rom is not None:
+        return _rom_launch_choices(own, rom)
     variant, launch = launch_of(own)
     if variant is None:
         return {"status": "error", "message": "It has no folder on this computer."}
@@ -373,6 +482,9 @@ def set_launch(game_id: str, exe: str, via: str, expected_folder: str = "") -> d
     from pythia.database import games as games_db  # noqa: PLC0415
 
     own = _own(game_id)
+    rom = rom_variant(own)
+    if own is not None and rom is not None:
+        return _set_rom_emulator(own, rom, exe, via, expected_folder)
     variant = folder_variant(own)
     if own is None or variant is None:
         return {"status": "error", "message": "It has no folder on this computer."}
@@ -392,5 +504,29 @@ def set_launch(game_id: str, exe: str, via: str, expected_folder: str = "") -> d
         if root not in target.parents or not target.is_file():
             return {"status": "error", "message": f"{exe} is not a file in its folder."}
         variant["launch"] = {"exe": target.relative_to(root).as_posix(), "via": via}
+    games_db.save_entry_and_sync_cache(own)
+    return {"status": "ok"}
+
+
+def _set_rom_emulator(own: dict, variant: dict, choice: str, via: str, expected_rom: str) -> dict:
+    """Keeps a ROM game's own emulator (``via`` emulator, ``choice`` a choice id of its system); an empty choice
+    goes back to its system's."""
+    from pythia.database import games as games_db  # noqa: PLC0415
+    from pythia.retro import emulators  # noqa: PLC0415
+
+    if expected_rom and variant["path"] != expected_rom:
+        return {
+            "status": "error",
+            "code": "launch_folder_changed",
+            "message": "The ROM changed. Choose how to run the game again.",
+        }
+    if not choice:
+        variant.pop("emulator", None)
+    else:
+        if via != "emulator":
+            return {"status": "error", "message": f"{via} is not a way to run a ROM."}
+        if choice not in {c["id"] for c in emulators.choices(str(variant.get("system") or ""))}:
+            return {"status": "error", "message": f"{choice} is not a way to run this game."}
+        variant["emulator"] = choice
     games_db.save_entry_and_sync_cache(own)
     return {"status": "ok"}

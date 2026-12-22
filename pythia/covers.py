@@ -62,7 +62,13 @@ def cover_for(name: str, platform_ids: list[dict]) -> Path | None:
 
 
 def cover_url(entries: list[dict]) -> str | None:
-    """The file URL of the cover of a game recorded as ``entries``."""
+    """The file URL of the cover of a game recorded as ``entries``: a ROM's own cover first (pythia.retro)."""
+    for entry in entries:
+        for group in entry.get("versions") or []:
+            for variant in group.get("variants") or []:
+                cover = (variant.get("media") or {}).get("cover") if variant.get("kind") == "rom" else None
+                if cover and Path(cover).is_file():
+                    return Path(cover).as_uri()
     for entry in entries:
         path = cover_for(entry.get("canonical_name") or "", entry.get("platform_ids") or [])
         if path:

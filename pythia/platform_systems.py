@@ -49,10 +49,16 @@ class Systems:
             if not ident or not name:
                 continue
             aliases = item.get("aliases")
+            extensions = item.get("extensions")
             self.by_id[str(ident)] = {
                 "id": str(ident),
                 "name": str(name),
                 "aliases": [str(a) for a in aliases] if isinstance(aliases, list) else [],
+                # What a ROM of it is named (``sfc``, ``zip``: no dot, lower case), its RetroArch core and who owns
+                # it (``store`` for a store's own list, Steam's and Epic's): read by pythia.retro.
+                "extensions": [str(e).lower().lstrip(".") for e in extensions] if isinstance(extensions, list) else [],
+                "core": str(item["retroArchCore"]) if item.get("retroArchCore") else None,
+                "owned_by": str(item["ownedBy"]) if item.get("ownedBy") else None,
             }
         for system in self.by_id.values():
             # A name shared by two systems (Sega Mega Drive and its Japanese twin) belongs to the first.
@@ -65,6 +71,10 @@ class Systems:
 
     def __len__(self) -> int:
         return len(self.by_id)
+
+    def get(self, ident: str) -> dict[str, Any] | None:
+        """The system with this id (``id``, ``name``, ``aliases``, ``extensions``, ``core``, ``owned_by``), or None."""
+        return self.by_id.get(ident)
 
     def system_of(self, platform: str) -> dict[str, Any]:
         """``id``, ``name`` and ``known`` for one platform name."""

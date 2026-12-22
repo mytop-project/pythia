@@ -21,4 +21,8 @@ from pythia import platform_systems
 assert platform_systems.PINNED.is_file(), platform_systems.PINNED
 assert platform_systems.system_of("Super Nintendo Entertainment System")["id"] == "snes", "the aliases are missing"
 assert platform_systems.system_of("Sony PlayStation 2")["id"] == "ps2"
+# The BIOS registry pythia.retro.bios reads.
+from pythia.retro import bios
+
+assert bios.DATABASE.is_file(), bios.DATABASE
 print("pythia._native", native.__version__, "data", data, "platforms", len(platform_systems.load()))

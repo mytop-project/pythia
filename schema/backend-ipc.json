@@ -52,6 +52,73 @@
         }
       }
     },
+    "BiosFile": {
+      "fields": {
+        "file": {
+          "type": "string"
+        },
+        "found": {
+          "type": {
+            "oneOf": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "known_md5": {
+          "type": {
+            "array": "string"
+          }
+        },
+        "md5": {
+          "type": {
+            "oneOf": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "state": {
+          "type": {
+            "enum": [
+              "ok",
+              "missing",
+              "wrong_checksum",
+              "unchecked"
+            ]
+          }
+        }
+      }
+    },
+    "BiosSystem": {
+      "fields": {
+        "files": {
+          "type": {
+            "array": {
+              "object": "BiosFile"
+            }
+          }
+        },
+        "id": {
+          "type": "string"
+        },
+        "matched": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "needed": {
+          "type": "integer"
+        },
+        "present": {
+          "type": "integer"
+        },
+        "ready": {
+          "type": "boolean"
+        }
+      }
+    },
     "CancelJobResult": {
       "fields": {
         "job": {
@@ -107,6 +174,10 @@
         },
         "playtime_hours": {
           "type": "number"
+        },
+        "retro": {
+          "type": "boolean",
+          "optional": true
         },
         "runner": {
           "type": {
@@ -233,6 +304,38 @@
         }
       }
     },
+    "EmulatorChoice": {
+      "fields": {
+        "default": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "install_hint": {
+          "type": {
+            "oneOf": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "installed": {
+          "type": "boolean"
+        },
+        "kind": {
+          "type": {
+            "enum": [
+              "libretro",
+              "standalone"
+            ]
+          }
+        },
+        "name": {
+          "type": "string"
+        }
+      }
+    },
     "Facets": {
       "fields": {
         "favourite": {
@@ -285,6 +388,16 @@
           "type": "integer"
         },
         "value": {
+          "type": "boolean"
+        }
+      }
+    },
+    "FolderPresence": {
+      "fields": {
+        "path": {
+          "type": "string"
+        },
+        "present": {
           "type": "boolean"
         }
       }
@@ -512,6 +625,24 @@
         }
       }
     },
+    "GetBiosStatusResult": {
+      "fields": {
+        "search_dirs": {
+          "type": {
+            "array": {
+              "object": "FolderPresence"
+            }
+          }
+        },
+        "systems": {
+          "type": {
+            "array": {
+              "object": "BiosSystem"
+            }
+          }
+        }
+      }
+    },
     "GetCollectionsResult": {
       "fields": {
         "collections": {
@@ -695,8 +826,29 @@
           },
           "optional": true
         },
+        "emulator": {
+          "type": {
+            "oneOf": [
+              "string",
+              "null"
+            ]
+          },
+          "optional": true
+        },
+        "emulators": {
+          "type": {
+            "array": {
+              "object": "EmulatorChoice"
+            }
+          },
+          "optional": true
+        },
         "folder": {
           "type": "string"
+        },
+        "system": {
+          "type": "string",
+          "optional": true
         },
         "vias": {
           "type": {
@@ -741,6 +893,20 @@
         }
       }
     },
+    "GetRomFoldersResult": {
+      "fields": {
+        "default_root": {
+          "type": "string"
+        },
+        "folders": {
+          "type": {
+            "array": {
+              "object": "RomFolder"
+            }
+          }
+        }
+      }
+    },
     "GetRunningGamesResult": {
       "fields": {
         "games": {
@@ -752,6 +918,17 @@
         },
         "scope": {
           "type": "string"
+        }
+      }
+    },
+    "GetSystemEmulatorsResult": {
+      "fields": {
+        "systems": {
+          "type": {
+            "array": {
+              "object": "SystemEmulators"
+            }
+          }
         }
       }
     },
@@ -858,7 +1035,8 @@
               "folder",
               "runner",
               "gog",
-              "egs"
+              "egs",
+              "emulator"
             ]
           }
         }
@@ -881,6 +1059,15 @@
         },
         "choose": {
           "type": "boolean",
+          "optional": true
+        },
+        "emulator": {
+          "type": {
+            "oneOf": [
+              "string",
+              "null"
+            ]
+          },
           "optional": true
         },
         "enabled": {
@@ -922,6 +1109,10 @@
           "optional": true
         },
         "store": {
+          "type": "string",
+          "optional": true
+        },
+        "system": {
           "type": "string",
           "optional": true
         },
@@ -976,6 +1167,42 @@
         },
         "game_id": {
           "type": "string"
+        }
+      }
+    },
+    "RomFolder": {
+      "fields": {
+        "default": {
+          "type": "boolean"
+        },
+        "path": {
+          "type": "string"
+        },
+        "present": {
+          "type": "boolean"
+        },
+        "systems": {
+          "type": {
+            "array": {
+              "object": "RomSystemFolder"
+            }
+          }
+        }
+      }
+    },
+    "RomSystemFolder": {
+      "fields": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "roms": {
+          "type": "integer"
         }
       }
     },
@@ -1034,6 +1261,37 @@
         },
         "platform": {
           "type": "string"
+        }
+      }
+    },
+    "SystemEmulators": {
+      "fields": {
+        "choices": {
+          "type": {
+            "array": {
+              "object": "EmulatorChoice"
+            }
+          }
+        },
+        "chosen": {
+          "type": {
+            "oneOf": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "chosen_by_person": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "ready": {
+          "type": "boolean"
         }
       }
     },
@@ -1503,6 +1761,19 @@
       "async": true
     },
     {
+      "name": "get_bios_status",
+      "params": [
+        {
+          "name": "system",
+          "type": "string",
+          "optional": true
+        }
+      ],
+      "returns": "answer",
+      "async": true,
+      "result": "GetBiosStatusResult"
+    },
+    {
       "name": "get_capabilities",
       "params": [
         {
@@ -1746,6 +2017,13 @@
       "returns": "answer"
     },
     {
+      "name": "get_rom_folders",
+      "params": [],
+      "returns": "answer",
+      "async": true,
+      "result": "GetRomFoldersResult"
+    },
+    {
       "name": "get_running_games",
       "params": [],
       "returns": "answer",
@@ -1770,6 +2048,19 @@
       "name": "get_storage_roles",
       "params": [],
       "returns": "answer"
+    },
+    {
+      "name": "get_system_emulators",
+      "params": [
+        {
+          "name": "system",
+          "type": "string",
+          "optional": true
+        }
+      ],
+      "returns": "answer",
+      "async": true,
+      "result": "GetSystemEmulatorsResult"
     },
     {
       "name": "get_system_info",
@@ -2590,6 +2881,21 @@
         {
           "name": "path",
           "type": "string"
+        }
+      ],
+      "returns": "answer"
+    },
+    {
+      "name": "set_system_emulator",
+      "params": [
+        {
+          "name": "system",
+          "type": "string"
+        },
+        {
+          "name": "choice_id",
+          "type": "string",
+          "optional": true
         }
       ],
       "returns": "answer"

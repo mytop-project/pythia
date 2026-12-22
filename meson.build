@@ -51,6 +51,11 @@ install_data(
   files('pythia/data/droidtop-platforms/platforms-database.json'),
   install_dir: join_paths(pylibdir, 'pythia', 'data', 'droidtop-platforms'),
 )
+# The BIOS registry pythia.retro.bios reads.
+install_data(
+  files('pythia/data/droidtop-platforms/legacy/bios-database.json'),
+  install_dir: join_paths(pylibdir, 'pythia', 'data', 'droidtop-platforms', 'legacy'),
+)
 
 # Pythia's droidtop side, pythia._native (native/), built with cargo.
 cargo = find_program('cargo', required: get_option('native'))

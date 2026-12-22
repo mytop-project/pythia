@@ -20,6 +20,8 @@ from pathlib import Path
 
 from pythia import onboarding
 from pythia.plugins import engine, library
+from pythia.retro import esde
+from pythia.retro import library as retro_library
 from pythia.util.log import logger
 
 
@@ -138,11 +140,17 @@ def scan_library(root: Path | str, should_cancel=None):
     generic = library.generic_plugin if library.generic_plugin in library.enabled_plugins() else None
 
     roms = _rom_folders(root)
+    # ES-DE's system folders (pythia.retro.esde): their ROMs become library records, never PC games.
+    retro_folders = esde.system_folders(root)
+    retro_paths = [Path(folder["path"]) for folder in retro_folders]
     is_launcher = _launcher_rule()
     results = []
     for discovered in _discover_roots(root, enabled, generic):
         if should_cancel is not None and should_cancel():
             break
+        # A system folder, a folder inside one (a multi-disc game) or one holding one (a ROM root) is no PC game.
+        if any(f == discovered or f in discovered.parents or discovered in f.parents for f in retro_paths):
+            continue
         # The walk can go below a launcher's folder (Epic's Launcher/Portal):
         # it, or any folder between it and the scanned one, counts.
         launcher = next(
@@ -172,6 +180,8 @@ def scan_library(root: Path | str, should_cancel=None):
         result = onboarding.onboard(discovered)
         result.setdefault("game_path", str(discovered))
         results.append(result)
+    if retro_folders and not (should_cancel is not None and should_cancel()):
+        results += retro_library.import_root(root, should_cancel, retro_folders)
     return results
 
 

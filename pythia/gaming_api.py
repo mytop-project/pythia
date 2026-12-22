@@ -18,6 +18,7 @@ from typing import Any
 
 from pythia import platform_systems
 from pythia.droidtop.library import keys_of
+from pythia.retro import systems as retro_systems
 from pythia.util.strings import slugify
 
 # What a game page reads that Pythia's records do not carry (docs: the entry shape in pythia.datadir has the name,
@@ -193,6 +194,8 @@ def card(game: dict, system_uuid: str) -> dict:
         "sources": sources,
         "has_update": any(e.get("available_updates") for e in entries),
         "unidentified": _unidentified_here(entries, system_uuid),
+        # A console or old computer's game (a ROM, or a known non-PC system): OniiDroid's rule, pythia.retro.
+        "retro": any(v.get("kind") == "rom" for v in variants) or retro_systems.is_retro(systems),
     }
 
 
@@ -428,6 +431,9 @@ def art_path(entries: list[dict], role: str) -> tuple[Path | None, str | None]:
         if index < len(shots):
             return shots[index], None
         return None, _NO_SCREENSHOTS if not shots else f"There are only {len(shots)} screenshots of this game."
+    rom_media = _rom_media(entries, role)
+    if rom_media is not None:
+        return rom_media, None
     steam_ids = _steam_ids(entries)
     slugs = [s for s in dict.fromkeys(slugify(e.get("canonical_name") or "") for e in entries) if s]
     found: Path | None = None
@@ -452,6 +458,16 @@ def art_path(entries: list[dict], role: str) -> tuple[Path | None, str | None]:
     if role == "icon":
         where = "Pythia's icon folder"
     return None, f"There is no {role} for this game in {where} on this computer."
+
+
+def _rom_media(entries: list[dict], role: str) -> Path | None:
+    """A ROM's own art of ``role`` (its gamelist's or ES-DE's downloaded media, pythia.retro.library)."""
+    for entry in entries:
+        for variant in _variants(entry):
+            path = (variant.get("media") or {}).get(role) if variant.get("kind") == "rom" else None
+            if path and Path(path).is_file():
+                return Path(path)
+    return None
 
 
 def art_list(entries: list[dict]) -> dict:
