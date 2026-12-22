@@ -1,7 +1,7 @@
 name: Packaged Wayland seat trace
 on:
   push:
-    branches: [candidate/seat-trace-b64aca]
+    branches: [candidate/seat-trace-b64aca, develop]
 permissions:
   contents: read
   actions: read
