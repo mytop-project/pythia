@@ -81,6 +81,7 @@ import dev.droidtop.library.theme.resolveTransitions
 import dev.droidtop.library.theme.EsDeThemeValue
 import dev.droidtop.library.theme.EsDeXmlCursor
 import dev.droidtop.library.theme.EsDeXmlEvent
+import dev.droidtop.library.theme.esDeColorSchemeForAppearance
 import dev.droidtop.library.theme.mapEsDeGamingPalette
 import dev.mytop.pythia.ui.backend.Card
 import nl.adaptivity.xmlutil.EventType
@@ -96,6 +97,7 @@ internal fun readPythiaTheme(
     systemId: String? = null,
     systemName: String? = null,
     collectionKind: EsDeCollectionKind = EsDeCollectionKind.NONE,
+    colorScheme: String? = null,
     onCapabilities: ((EsDeThemeCapabilities) -> Unit)? = null,
 ): EsDeTheme {
     val locale = listOf("LC_ALL", "LC_MESSAGES", "LANG")
@@ -116,6 +118,7 @@ internal fun readPythiaTheme(
         systemFullName = systemName,
         collectionKind = collectionKind,
         themeRootDir = root,
+        colorSchemeOverride = colorScheme,
         onCapabilities = onCapabilities,
     )
 }
@@ -129,15 +132,34 @@ internal data class PythiaThemeAppearance(
     val transitions: Map<EsDeViewTransition, EsDeTransitionAnimation>,
     val navigationCues: Map<String, String>,
     val displayName: String,
+    /** The colour scheme the theme was read with, picked for the appearance; null is the theme's first. */
+    val colorScheme: String? = null,
 )
 
-internal fun loadPythiaThemeAppearance(path: String, aspectRatio: Float?): PythiaThemeAppearance {
+/**
+ * Reads the theme at [path] for the desktop's appearance ([light]): with the first colour scheme whose ground is that
+ * appearance's (the rule OniiDroid uses, `esDeColorSchemeForAppearance`), else the theme's first scheme, whose palette
+ * is then derived for the appearance. Pythia has no per-theme scheme choice yet, so the appearance always decides.
+ */
+internal fun loadPythiaThemeAppearance(path: String, aspectRatio: Float?, light: Boolean? = null): PythiaThemeAppearance {
     var capabilities: EsDeThemeCapabilities? = null
-    val theme = readPythiaTheme(path, aspectRatio) { capabilities = it }
     val assets = mutableMapOf<String, ByteArray?>()
-    val palette = mapEsDeGamingPalette(theme, isFile = { asset ->
+    val isFile = { asset: String ->
         assets.getOrPut(asset) { readFileBytes(asset, 4 * 1024 * 1024) }?.isNotEmpty() == true
-    })
+    }
+    val first = readPythiaTheme(path, aspectRatio) { capabilities = it }
+    val parsed = mutableMapOf<String, EsDeTheme>()
+    val schemes = capabilities?.colorSchemes.orEmpty()
+    schemes.firstOrNull()?.let { parsed[it] = first }
+    val colorScheme = light?.let { wanted ->
+        esDeColorSchemeForAppearance(schemes, wanted) { scheme ->
+            runCatching {
+                parsed.getOrPut(scheme) { readPythiaTheme(path, aspectRatio, colorScheme = scheme) }
+            }.getOrNull()?.let { mapEsDeGamingPalette(it, isFile = isFile) }
+        }
+    }
+    val theme = colorScheme?.let(parsed::get) ?: first
+    val palette = mapEsDeGamingPalette(theme, light = light, isFile = isFile)
     val texture = palette.textureImagePath?.let { path ->
         assets[path]?.let { decodeThemeArtwork(path, it, maxSide = 1_024) }?.let(::gamingTextureBrush)
     }
@@ -173,6 +195,7 @@ internal fun loadPythiaThemeAppearance(path: String, aspectRatio: Float?): Pythi
     return PythiaThemeAppearance(
         palette, texture, typography, backdrops, theme.views, transitions, navigationSoundPaths(theme),
         gamingThemeDisplayName(themeId, capabilities?.themeName),
+        colorScheme,
     )
 }
 
@@ -238,7 +261,7 @@ internal data class ThemeBackdropLayer(
     val icons: Map<String, ImageBitmap> = emptyMap(),
 )
 
-internal data class PythiaThemeSource(val path: String, val aspectRatio: Float?) {
+internal data class PythiaThemeSource(val path: String, val aspectRatio: Float?, val colorScheme: String? = null) {
     fun systemTheme(systemId: String?, label: String): EsDeTheme? = runCatching {
         readPythiaTheme(
             path = path,
@@ -246,6 +269,7 @@ internal data class PythiaThemeSource(val path: String, val aspectRatio: Float?)
             systemId = systemId ?: "auto-allgames",
             systemName = label,
             collectionKind = if (systemId == null) EsDeCollectionKind.AUTO else EsDeCollectionKind.NONE,
+            colorScheme = colorScheme,
         )
     }.getOrNull()
 }

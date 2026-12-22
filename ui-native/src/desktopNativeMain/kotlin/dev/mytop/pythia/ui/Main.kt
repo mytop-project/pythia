@@ -82,7 +82,12 @@ internal class GamingSmoke(val keyboard: Boolean, val emptyImport: Boolean = fal
 
 private const val BUNDLED_THEME_PREFIX = "bundled:"
 
-private data class LoadedGamingTheme(val path: String, val ratio: Float?, val appearance: PythiaThemeAppearance)
+private data class LoadedGamingTheme(
+    val path: String,
+    val ratio: Float?,
+    val appearance: PythiaThemeAppearance,
+    val light: Boolean? = null,
+)
 
 /**
  * Pythia's native front end, a skeleton that proves the path: the window connects to the running Pythia's backend
@@ -224,7 +229,7 @@ fun main(args: Array<String>) {
                     var unavailableThemeFile by remember { mutableStateOf<String?>(null) }
                     suspend fun readTheme(path: String): PythiaThemeAppearance? = withContext(blockingDispatcher) {
                         try {
-                            loadPythiaThemeAppearance(path, ratio).takeIf { it.views.isNotEmpty() }
+                            loadPythiaThemeAppearance(path, ratio, lightAppearance).takeIf { it.views.isNotEmpty() }
                         } catch (cancelled: kotlinx.coroutines.CancellationException) {
                             throw cancelled
                         } catch (error: Exception) {
@@ -233,12 +238,15 @@ fun main(args: Array<String>) {
                         }
                     }
                     var themeChanged by remember { mutableStateOf(false) }
+                    // First start: no theme was ever chosen, so the recommended theme is downloaded and offered.
+                    var noThemeChosen by remember { mutableStateOf(false) }
                     LaunchedEffect(connection) {
                         if (initialThemeFile == null) {
                             connection.state.first { it is PythiaState.Ready }
                             val config = connection.call { getUiConfig() } as? Answer.Ok
                             if (!themeChanged) {
                                 val saved = config?.fields?.get("gaming_theme_file")?.text()?.takeIf(String::isNotBlank)
+                                noThemeChosen = config != null && saved == null
                                 themeFile = when {
                                     saved == null -> null
                                     saved.startsWith(BUNDLED_THEME_PREFIX) ->
@@ -255,10 +263,10 @@ fun main(args: Array<String>) {
                     // Keep an unavailable saved bundle selectable for reset, but never treat its ID as a file path.
                     val selectedPath = selectedFile?.takeUnless { it.startsWith(BUNDLED_THEME_PREFIX) }
                     val themeCandidates = (listOfNotNull(selectedPath) + bundledCandidates).distinct()
-                    LaunchedEffect(themeCandidates, ratio, selectedFile) {
+                    LaunchedEffect(themeCandidates, ratio, selectedFile, lightAppearance) {
                         loadedTheme = themeCandidates.firstNotNullOfOrNull { path ->
-                            loadedTheme?.takeIf { it.path == path && it.ratio == ratio }
-                                ?: readTheme(path)?.let { LoadedGamingTheme(path, ratio, it) }
+                            loadedTheme?.takeIf { it.path == path && it.ratio == ratio && it.light == lightAppearance }
+                                ?: readTheme(path)?.let { LoadedGamingTheme(path, ratio, it, lightAppearance) }
                         }
                         unavailableThemeFile = selectedFile?.takeUnless { it == loadedTheme?.path }
                         if (loadedTheme == null) {
@@ -279,6 +287,26 @@ fun main(args: Array<String>) {
                     }
                     val palette = remember(theme, lightAppearance) {
                         theme?.palette?.takeIf { it.declared } ?: defaultGamingPalette(lightAppearance)
+                    }
+                    val selectThemeFile: suspend (String?) -> Answer = { path ->
+                        val appearance = path?.let { readTheme(it) }
+                        if (path != null && appearance == null) {
+                            Answer.Error("Couldn't read an ES-DE theme from that file.")
+                        } else {
+                            val bundledId = path?.let { selected ->
+                                bundledThemePaths.entries.firstOrNull { it.value == selected }?.key
+                            }
+                            val setting = bundledId?.let { "$BUNDLED_THEME_PREFIX$it" } ?: path.orEmpty()
+                            val result = connection.call { setGamingThemeFile(setting) }
+                            if (result is Answer.Ok) {
+                                themeChanged = true
+                                if (path != null && appearance != null) {
+                                    loadedTheme = LoadedGamingTheme(path, ratio, appearance, lightAppearance)
+                                }
+                                themeFile = path
+                            }
+                            result
+                        }
                     }
                     val geometry = ShellWindow(maxWidth.value.toInt(), maxHeight.value.toInt(), padPresent = controllerLabels != null)
                     val bundledCues = activeTheme?.takeIf { it.path in bundledCandidates }?.appearance?.navigationCues.orEmpty()
@@ -306,6 +334,12 @@ fun main(args: Array<String>) {
                                     )
                                 },
                             ) {
+                                PythiaRecommendedThemeOffer(
+                                    connection,
+                                    enabled = noThemeChosen && !themeChanged && !smoke && !homeSmoke,
+                                    useTheme = { path -> selectThemeFile(path) },
+                                    keepCurrent = { selectThemeFile(bundledDefault) },
+                                )
                                 // The older window checks drive Pythia's own screens from start to finish.
                                 val openGame = "launch-fixture".takeIf { "--smoke-home-game" in args }
                                 PythiaFrontDoor(
@@ -325,7 +359,7 @@ fun main(args: Array<String>) {
                                     themeViews = theme?.views.orEmpty(),
                                     themeTransitions = theme?.transitions.orEmpty(),
                                     themeSource = activeTheme?.let {
-                                        PythiaThemeSource(it.path, it.ratio)
+                                        PythiaThemeSource(it.path, it.ratio, it.appearance.colorScheme)
                                     },
                                     selectedThemeFile = themeFile,
                                     selectedThemeLabel = if (selectedFile != null && selectedFile == unavailableThemeFile) {
@@ -338,26 +372,7 @@ fun main(args: Array<String>) {
                                             if (path != null) put(path, gamingThemeDisplayName(id))
                                         }
                                     },
-                                    selectThemeFile = { path ->
-                                        val appearance = path?.let { readTheme(it) }
-                                        if (path != null && appearance == null) {
-                                            Answer.Error("Couldn't read an ES-DE theme from that file.")
-                                        } else {
-                                            val bundledId = path?.let { selected ->
-                                                bundledThemePaths.entries.firstOrNull { it.value == selected }?.key
-                                            }
-                                            val setting = bundledId?.let { "$BUNDLED_THEME_PREFIX$it" } ?: path.orEmpty()
-                                            val result = connection.call { setGamingThemeFile(setting) }
-                                            if (result is Answer.Ok) {
-                                                themeChanged = true
-                                                if (path != null && appearance != null) {
-                                                    loadedTheme = LoadedGamingTheme(path, ratio, appearance)
-                                                }
-                                                themeFile = path
-                                            }
-                                            result
-                                        }
-                                    },
+                                    selectThemeFile = selectThemeFile,
                                 )
                                 }
                             }
