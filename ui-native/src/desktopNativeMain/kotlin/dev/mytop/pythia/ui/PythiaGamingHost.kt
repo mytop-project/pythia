@@ -35,7 +35,6 @@ import kotlin.time.Instant
 internal fun pythiaGamingHost(
     connection: PythiaConnection,
     scope: CoroutineScope,
-    moreSettings: () -> Unit = {},
     moreDownloads: () -> Unit = {},
 ): GamingHost = GamingHost(
     library = PythiaSharedLibrary(connection, scope),
@@ -43,7 +42,7 @@ internal fun pythiaGamingHost(
     artwork = PythiaSharedArtwork(connection),
     sections = listOf(GamingSection.HOME, GamingSection.PC_GAMES, GamingSection.DOWNLOADS, GamingSection.SETTINGS),
     details = PythiaSharedDetails(connection),
-    settings = PythiaGamingSettings(connection, moreSettings),
+    settingsCatalog = pythiaSettingsCatalog(PythiaSettingsState(connection, scope)),
     downloads = PythiaGamingDownloads(connection, moreDownloads),
     device = PythiaGamingDevice(),
 )
