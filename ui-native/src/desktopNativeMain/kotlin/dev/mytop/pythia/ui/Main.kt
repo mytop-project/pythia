@@ -309,8 +309,10 @@ fun main(args: Array<String>) {
                         }
                     }
                     val geometry = ShellWindow(maxWidth.value.toInt(), maxHeight.value.toInt(), padPresent = controllerLabels != null)
-                    val bundledCues = activeTheme?.takeIf { it.path in bundledCandidates }?.appearance?.navigationCues.orEmpty()
-                    val playThemeCue = rememberPythiaThemeCue(bundledCues, bundledSoundDirectory)
+                    // Every theme's own navigation sounds play, as on OniiDroid; only the bundled themes' skip the check.
+                    val themeCues = activeTheme?.appearance?.navigationCues.orEmpty()
+                    val cuesTrusted = activeTheme?.path in bundledCandidates
+                    val playThemeCue = rememberPythiaThemeCue(themeCues, bundledSoundDirectory, cuesTrusted)
                     CompositionLocalProvider(
                         LocalPythiaControllerLabels provides controllerLabels,
                         LocalPythiaThemeCue provides playThemeCue,
