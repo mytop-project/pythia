@@ -49,6 +49,11 @@ run_case() (
   fi
   status=0
   wait "$client" || status=$?
+  if [[ ! -s $out/ui-stderr.log ]]; then
+    echo "$mode produced no window trace (container status $status)" >&2
+    tail -n 50 "$out/leg.log" >&2
+    exit 1
+  fi
   grep -E 'wl_seat[@#]|wl_display[@#].*error|fatal' "$out/ui-stderr.log" | tee "$out/seat.log"
   if [[ $mode == stack ]]; then
     grep -A 16 'POINTER REQUEST' "$out/ui.log" || true

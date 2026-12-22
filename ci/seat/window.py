@@ -2,8 +2,7 @@
 import os
 import runpy
 import subprocess
-
-launch = subprocess.Popen
+import sys
 
 
 def trace(args, *rest, **kwargs):
@@ -14,8 +13,18 @@ def trace(args, *rest, **kwargs):
                     "-x", "/seat/pointer.gdb", "--args", *args]
         else:
             kwargs["env"] = dict(kwargs["env"], WAYLAND_DEBUG="1")
-    return launch(args, *rest, **kwargs)
+    return subprocess.Popen(args, *rest, **kwargs)
 
 
-subprocess.Popen = trace
-runpy.run_path("/ci/package_launch.py", run_name="__main__")
+class SmokeProcesses:
+    Popen = staticmethod(trace)
+
+    def __getattr__(self, name):
+        return getattr(subprocess, name)
+
+
+# Keep subprocess.Popen a type for imports in the frozen backend. Only
+# the smoke script should see the wrapper, including during main().
+smoke = runpy.run_path("/ci/package_launch.py")
+smoke["window"].__globals__["subprocess"] = SmokeProcesses()
+sys.exit(smoke["main"]())
