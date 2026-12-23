@@ -19,7 +19,7 @@ import kotlinx.serialization.json.JsonObject
  * Save backups, over the backend ops the old pages used. See PythiaSettingsCatalog.kt for the root.
  */
 
-/** Library: the games and ROMs folders Pythia scans and adding one, then Plugins and Save backups. */
+/** Library: the games and ROMs folders Pythia scans and adding one, then Console systems, Plugins and Save backups. */
 internal fun foldersScreen(state: PythiaSettingsState) = CatalogScreen("pythia.library", "Library", live = state.changes, groups = { _ ->
     val connection = state.connection
     val read = connection.call { getLibraryFolders() }
@@ -54,6 +54,7 @@ internal fun foldersScreen(state: PythiaSettingsState) = CatalogScreen("pythia.l
         CatalogGroup(
             "library-pages", "More",
             listOf(
+                NestedScreenItem("console-systems", "Console systems", "Emulators, BIOS files and ROM folders", inline = consoleSystemsScreen(state), icon = CatalogIcon.CONSOLE_SYSTEMS),
                 NestedScreenItem("plugins", "Plugins", "What Pythia can read, run and download", inline = pluginsScreen(state), icon = CatalogIcon.INTEGRATIONS),
                 NestedScreenItem("saves", "Save backups", "Copies of saves kept on this computer", inline = saveBackupsScreen(state), icon = CatalogIcon.DATA),
             ),
