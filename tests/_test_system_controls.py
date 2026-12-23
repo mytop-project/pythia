@@ -49,7 +49,7 @@ SINKS = json.dumps(
 
 class AudioTests(TestCase):
     def pactl(self, extra: dict | None = None):
-        answers = {
+        answers: dict[tuple[str, ...], str | None] = {
             ("pactl", "get-default-sink"): "alsa_output.hdmi\n",
             (
                 "pactl",
