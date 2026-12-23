@@ -90,6 +90,37 @@ def _redact(name: str, args: tuple) -> str:
     return ", ".join(shown)
 
 
+CONTROLLER_CONFIRM_BUTTONS = ("south", "east")
+CONTROLLER_LABEL_FAMILIES = ("xbox", "playstation", "nintendo")
+CONTROLLER_DEAD_ZONE_MIN = 10
+CONTROLLER_DEAD_ZONE_MAX = 90
+CONTROLLER_DEAD_ZONE_DEFAULT = 55
+
+
+def _controller_settings(settings) -> dict:
+    """Settings > Controls as get_ui_config gives it, each value checked so a hand-edited pythia.conf cannot
+    hand the screens something they do not draw."""
+    confirm = settings.read_setting("controller_confirm")
+    try:
+        dead_zone = int(settings.read_setting("controller_dead_zone") or CONTROLLER_DEAD_ZONE_DEFAULT)
+    except ValueError:
+        dead_zone = CONTROLLER_DEAD_ZONE_DEFAULT
+    try:
+        stored = json.loads(settings.read_setting("controller_labels") or "{}")
+    except ValueError:
+        stored = {}
+    labels = {
+        str(name): family
+        for name, family in (stored.items() if isinstance(stored, dict) else ())
+        if family in CONTROLLER_LABEL_FAMILIES
+    }
+    return {
+        "controller_confirm": confirm if confirm in CONTROLLER_CONFIRM_BUTTONS else "south",
+        "controller_dead_zone": min(max(dead_zone, CONTROLLER_DEAD_ZONE_MIN), CONTROLLER_DEAD_ZONE_MAX),
+        "controller_labels": labels,
+    }
+
+
 def _guarded(fn):
     """Every slot a page calls: an exception becomes a logged, typed error result
     instead of a silent null over QWebChannel."""
@@ -2662,6 +2693,7 @@ class Backend:
             "gaming_theme_file": settings.read_setting("gaming_theme_file") or "",
             "gaming_screensaver": settings.read_setting("gaming_screensaver") or "OFF",
             "gaming_screensaver_look": settings.read_setting("gaming_screensaver_look"),
+            **_controller_settings(settings),
         }
 
     @method("string", returns="answer")
@@ -2684,6 +2716,53 @@ class Backend:
         settings.write_setting(
             "gaming_screensaver_look", json.dumps({"content": content, "dim": dim, "show_name": show_name})
         )
+        return {"status": "ok"}
+
+    @method("string", returns="answer")
+    @_guarded
+    def set_controller_confirm(self, button: str):
+        """Which face button confirms in Pythia's screens (Settings > Controls): ``south``, the bottom one, as
+        Pythia always did, or ``east``, the right one, as Nintendo's consoles do. The other one goes back."""
+        from pythia import settings
+
+        if button not in CONTROLLER_CONFIRM_BUTTONS:
+            return {"status": "error", "message": "Unknown confirm button."}
+        settings.write_setting("controller_confirm", button)
+        return {"status": "ok"}
+
+    @method("integer", returns="answer")
+    @_guarded
+    def set_controller_dead_zone(self, percent: int):
+        """How far a stick leans, in percent of its travel, before it moves through Pythia's screens."""
+        from pythia import settings
+
+        if isinstance(percent, bool) or not isinstance(percent, int):
+            return {"status": "error", "message": "The dead zone is a whole number of percent."}
+        if not CONTROLLER_DEAD_ZONE_MIN <= percent <= CONTROLLER_DEAD_ZONE_MAX:
+            low, high = CONTROLLER_DEAD_ZONE_MIN, CONTROLLER_DEAD_ZONE_MAX
+            return {"status": "error", "message": f"The dead zone is between {low} and {high} percent."}
+        settings.write_setting("controller_dead_zone", str(percent))
+        return {"status": "ok"}
+
+    @method("string", "string", returns="answer")
+    @_guarded
+    def set_controller_labels(self, controller: str, family: str):
+        """The button labels shown for one controller, by its name: ``xbox``, ``playstation`` or ``nintendo``
+        glyphs in place of the ones the controller reports, or ``""`` for those it reports. Only the labels
+        change; which button confirms is set_controller_confirm's."""
+        from pythia import settings
+
+        controller = (controller or "").strip()
+        if not controller:
+            return {"status": "error", "message": "No controller named."}
+        if family and family not in CONTROLLER_LABEL_FAMILIES:
+            return {"status": "error", "message": "Unknown button labels."}
+        labels = _controller_settings(settings)["controller_labels"]
+        if family:
+            labels[controller] = family
+        else:
+            labels.pop(controller, None)
+        settings.write_setting("controller_labels", json.dumps(labels, sort_keys=True))
         return {"status": "ok"}
 
     @method(returns="answer")

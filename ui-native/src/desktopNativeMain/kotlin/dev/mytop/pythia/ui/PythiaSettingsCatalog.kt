@@ -29,7 +29,8 @@ import kotlinx.serialization.json.booleanOrNull
 
 /**
  * The Settings root: one row per category, each opening its catalog. The ids are OniiDroid's category ids where the
- * meaning is the same (Modes, Library, Accounts, Appearance, Displays, System), so the two Settings read alike.
+ * meaning is the same (Modes, Library, Accounts, Appearance, Displays, Controls, Network, System), so the two Settings
+ * read alike.
  */
 internal fun pythiaSettingsCatalog(state: PythiaSettingsState): CatalogScreen = CatalogScreen(
     id = "pythia.settings",
@@ -49,6 +50,8 @@ internal fun pythiaSettingsCatalog(state: PythiaSettingsState): CatalogScreen = 
                 listOf(
                     NestedScreenItem("appearance", "Appearance", "Theme and screensaver", inline = appearanceScreen(state), icon = CatalogIcon.APPEARANCE),
                     NestedScreenItem("displays", "Displays", "Brightness, sound and power profile", inline = displaysScreen(state), icon = CatalogIcon.DISPLAY),
+                    NestedScreenItem("controls", "Controls", "Controllers, button labels and the stick", inline = controlsScreen(state), icon = CatalogIcon.CONTROLLER),
+                    NestedScreenItem("pref-gaming-internet", "Network", "Connection, downloaders and other computers", inline = networkScreen(state), icon = CatalogIcon.DOWNLOADS),
                     NestedScreenItem("system", "System", "Updates, diagnostics, quitting", inline = systemScreen(state), icon = CatalogIcon.GLOBAL),
                 ),
             ),

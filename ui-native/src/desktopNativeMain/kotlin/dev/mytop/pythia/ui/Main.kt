@@ -222,6 +222,7 @@ fun main(args: Array<String>) {
             } else {
                 var controllerLabels by remember { mutableStateOf<Map<GamepadAction, String>?>(null) }
                 PythiaController { controllerLabels = it }
+                LoadPythiaControllerPrefs(connection)
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val ratio = (maxWidth.value / maxHeight.value).takeIf { it.isFinite() && it > 0f }
                     var themeFile by remember { mutableStateOf(initialThemeFile) }

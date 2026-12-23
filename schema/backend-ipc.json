@@ -2814,6 +2814,40 @@
       "async": true
     },
     {
+      "name": "set_controller_confirm",
+      "params": [
+        {
+          "name": "button",
+          "type": "string"
+        }
+      ],
+      "returns": "answer"
+    },
+    {
+      "name": "set_controller_dead_zone",
+      "params": [
+        {
+          "name": "percent",
+          "type": "integer"
+        }
+      ],
+      "returns": "answer"
+    },
+    {
+      "name": "set_controller_labels",
+      "params": [
+        {
+          "name": "controller",
+          "type": "string"
+        },
+        {
+          "name": "family",
+          "type": "string"
+        }
+      ],
+      "returns": "answer"
+    },
+    {
       "name": "set_current_version",
       "params": [
         {

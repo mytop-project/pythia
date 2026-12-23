@@ -17,4 +17,13 @@ class ControllerDirectionTest {
         assertFalse(controllerDirectionDown(dpad = false, oppositeDpad = false, signedStick = 15_000, held = false))
         assertTrue(controllerDirectionDown(dpad = false, oppositeDpad = false, signedStick = 15_000, held = true))
     }
+
+    @Test
+    fun theDeadZoneMovesBothThresholds() {
+        assertFalse(controllerDirectionDown(dpad = false, oppositeDpad = false, signedStick = 9_000, held = false, press = 10_000))
+        assertTrue(controllerDirectionDown(dpad = false, oppositeDpad = false, signedStick = 10_000, held = false, press = 10_000))
+        assertTrue(controllerDirectionDown(dpad = false, oppositeDpad = false, signedStick = 7_000, held = true, press = 10_000))
+        assertFalse(controllerDirectionDown(dpad = false, oppositeDpad = false, signedStick = 6_000, held = true, press = 10_000))
+        assertFalse(controllerDirectionDown(dpad = false, oppositeDpad = false, signedStick = 25_000, held = false, press = 29_000))
+    }
 }

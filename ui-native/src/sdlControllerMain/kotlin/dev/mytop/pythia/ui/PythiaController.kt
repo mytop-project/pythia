@@ -64,6 +64,11 @@ internal actual fun PythiaController(onLabelsChanged: (Map<GamepadAction, String
             SDL_GAMEPAD_BUTTON_LEFT_SHOULDER to SDL_SCANCODE_PAGEUP,
             SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER to SDL_SCANCODE_PAGEDOWN,
         )
+        // Settings > Controls' "Confirm with the right button": the bottom and right face buttons trade keys.
+        val eastConfirms = bindings + mapOf(
+            SDL_GAMEPAD_BUTTON_SOUTH to SDL_SCANCODE_ESCAPE,
+            SDL_GAMEPAD_BUTTON_EAST to SDL_SCANCODE_RETURN,
+        )
         val layerShortcuts = bindings.values.toSet() + triggerBindings.values
         val settle = KeySettle<ControllerKeyEdge>(
             deliver = deliver@{ edge ->
@@ -92,12 +97,17 @@ internal actual fun PythiaController(onLabelsChanged: (Map<GamepadAction, String
         val watchContext = StableRef.create(inputSource)
         val watching = SDL_AddEventWatch(watchInput, watchContext.asCPointer())
         var previousSource = NO_INPUT
+        var labelPrefs: PythiaControllerPrefs? = null
         try {
             while (isActive) {
+                val prefs = PythiaControllers.prefs.value
+                val faceBindings = if (prefs.confirmEast) eastConfirms else bindings
                 val discover = discoveryTick == 0
                 if (discover) {
                     updatePads(pads)
                     if (pads.values.none { it === activePad }) activePad = pads.values.firstOrNull()
+                    val found = pads.values.map { it.info() }
+                    if (found != PythiaControllers.pads.value) PythiaControllers.pads.value = found
                 }
                 discoveryTick = (discoveryTick + 1) % 30
                 val window = SDL_GetKeyboardFocus()?.let { SDL_GetWindowID(it) } ?: 0u
@@ -111,8 +121,8 @@ internal actual fun PythiaController(onLabelsChanged: (Map<GamepadAction, String
                 for (pad in pads.values) {
                     if (!pad.input.canDeliver()) continue
                     val acceptsInput = pad.input.acceptsInput(sameWindow)
-                    if (sampleDirections(pad, window, acceptsInput)) activePad = pad
-                    for ((button, scancode) in bindings) {
+                    if (sampleDirections(pad, window, acceptsInput, prefs.stickPress)) activePad = pad
+                    for ((button, scancode) in faceBindings) {
                         val down = SDL_GetGamepadButton(pad.handle, button)
                         val hold = pad.menuHolds[button]
                         if (hold != null) {
@@ -156,9 +166,10 @@ internal actual fun PythiaController(onLabelsChanged: (Map<GamepadAction, String
                     }.filterValues { it.isNotEmpty() }
                     routeDirections(window, sources, directionKeys, now, settle::dispatch)
                 }
-                if (discover || activePad !== labelPad) {
+                if (discover || activePad !== labelPad || prefs !== labelPrefs) {
                     labelPad = activePad
-                    val labels = activePad?.faceLabels()
+                    labelPrefs = prefs
+                    val labels = activePad?.faceLabels(prefs)
                     if (labels != currentLabels) {
                         currentLabels = labels
                         onLabelsChanged(labels)
@@ -210,7 +221,27 @@ private class OpenPad(val handle: CPointer<SDL_Gamepad>) {
 }
 
 @OptIn(ExperimentalForeignApi::class)
-private fun OpenPad.faceLabels(): Map<GamepadAction, String> {
+private fun OpenPad.name(): String = SDL_GetGamepadName(handle)?.toKString()?.takeIf(String::isNotBlank) ?: "Controller"
+
+/** The glyphs printed on this pad, as SDL reports them (Xbox's where it reports none it knows). */
+@OptIn(ExperimentalForeignApi::class)
+private fun OpenPad.reportedLabels(): PadLabels = when (SDL_GetGamepadButtonLabel(handle, SDL_GAMEPAD_BUTTON_SOUTH)) {
+    SDL_GamepadButtonLabel.SDL_GAMEPAD_BUTTON_LABEL_CROSS -> PadLabels.PLAYSTATION
+    SDL_GamepadButtonLabel.SDL_GAMEPAD_BUTTON_LABEL_B -> PadLabels.NINTENDO
+    else -> PadLabels.XBOX
+}
+
+/** What Settings > Controls lists for this pad. */
+@OptIn(ExperimentalForeignApi::class)
+private fun OpenPad.info(): PythiaPad = memScoped {
+    val percent = alloc<IntVar>()
+    percent.value = -1
+    SDL_GetGamepadPowerInfo(handle, percent.ptr)
+    PythiaPad(name(), percent.value.takeIf { it in 0..100 }, reportedLabels())
+}
+
+@OptIn(ExperimentalForeignApi::class)
+private fun OpenPad.faceLabels(prefs: PythiaControllerPrefs): Map<GamepadAction, String> {
     fun label(button: Int, fallback: String): String = when (SDL_GetGamepadButtonLabel(handle, button)) {
         SDL_GamepadButtonLabel.SDL_GAMEPAD_BUTTON_LABEL_A -> "A"
         SDL_GamepadButtonLabel.SDL_GAMEPAD_BUTTON_LABEL_B -> "B"
@@ -222,11 +253,15 @@ private fun OpenPad.faceLabels(): Map<GamepadAction, String> {
         SDL_GamepadButtonLabel.SDL_GAMEPAD_BUTTON_LABEL_TRIANGLE -> "△"
         else -> fallback
     }
+    // Labels chosen in Settings > Controls replace what SDL reports; only the glyphs change, not the keys.
+    val chosen = prefs.labels[name()]
+    val south = chosen?.south ?: label(SDL_GAMEPAD_BUTTON_SOUTH, "A")
+    val east = chosen?.east ?: label(SDL_GAMEPAD_BUTTON_EAST, "B")
     return mapOf(
-        GamepadAction.A to label(SDL_GAMEPAD_BUTTON_SOUTH, "A"),
-        GamepadAction.B to label(SDL_GAMEPAD_BUTTON_EAST, "B"),
-        GamepadAction.X to label(SDL_GAMEPAD_BUTTON_WEST, "X"),
-        GamepadAction.Y to label(SDL_GAMEPAD_BUTTON_NORTH, "Y"),
+        GamepadAction.A to (if (prefs.confirmEast) east else south),
+        GamepadAction.B to (if (prefs.confirmEast) south else east),
+        GamepadAction.X to (chosen?.west ?: label(SDL_GAMEPAD_BUTTON_WEST, "X")),
+        GamepadAction.Y to (chosen?.north ?: label(SDL_GAMEPAD_BUTTON_NORTH, "Y")),
         GamepadAction.SELECT to "Select",
         GamepadAction.L2 to if (SDL_GAMEPAD_BUTTON_START in menuHolds) "Hold Start" else "L2",
         GamepadAction.R2 to if (SDL_GAMEPAD_BUTTON_BACK in menuHolds) "Hold Select" else "R2",
@@ -244,7 +279,7 @@ private val directionBindings = listOf(
 )
 
 @OptIn(ExperimentalForeignApi::class)
-private fun sampleDirections(pad: OpenPad, window: UInt, acceptsInput: Boolean): Boolean {
+private fun sampleDirections(pad: OpenPad, window: UInt, acceptsInput: Boolean, stickPress: Int): Boolean {
     var beganDirection = false
     for ((button, _, opposite, axis, sign) in directionBindings) {
         val owner = pad.directions[button]
@@ -253,6 +288,7 @@ private fun sampleDirections(pad: OpenPad, window: UInt, acceptsInput: Boolean):
             oppositeDpad = SDL_GetGamepadButton(pad.handle, opposite),
             signedStick = sign * SDL_GetGamepadAxis(pad.handle, axis).toInt(),
             held = owner != null,
+            press = stickPress,
         )
         when {
             !down -> pad.directions.remove(button)
