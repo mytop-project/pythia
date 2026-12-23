@@ -405,6 +405,7 @@ if [ "$WINDOW" = "--window" ]; then
                     rm "$PYTHIA_DATA_DIR/wait-for-fixture-exit"
                     cat "$PYTHIA_DATA_DIR/original-fixture" >"$fixture"
                     next_play_line=$(( $(wc -l <"$OUT/ui.log") + 1 ))
+                    sleep 1
                     drive_keyboard --keep-focus Escape
                     if wait_for_ui "^ui: focused game detail Play id=launch-fixture$" "$next_play_line"; then
                       touch "$OUT/startup-failure-focus-ok"
@@ -425,35 +426,40 @@ if [ "$WINDOW" = "--window" ]; then
                     sleep 2
                     drive_keyboard Escape
                     sleep 2
+                    # Options on the shared game page: a held Back closes it and must not leave the page.
+                    next_options_line=$(( $(wc -l <"$OUT/ui.log") + 1 ))
                     drive_keyboard F5
-                    if wait_for_ui "^ui: game options ready id=launch-fixture$"; then
-                      next_options_line=$(( $(wc -l <"$OUT/ui.log") + 1 ))
+                    if wait_for_ui "^ui: game options ready id=launch-fixture$" "$next_options_line"; then
+                      next_hold_line=$(( $(wc -l <"$OUT/ui.log") + 1 ))
                       drive_keyboard --keep-focus hold:Escape
-                      if wait_for_ui "^ui: overlay blocked repeat action=B$" "$next_options_line"; then
-                        drive_keyboard F5
-                        if wait_for_ui "^ui: game options ready id=launch-fixture$" "$next_options_line"; then
-                          drive_keyboard --keep-focus Return
-                        fi
+                      sleep 2
+                      if sed -n "${next_hold_line},\$p" "$OUT/ui.log" | grep -q "^ui: restored game focus id=launch-fixture$"; then
+                        kill "$app" 2>/dev/null || true
+                        wait "$app" 2>/dev/null || true
+                        echo "Held Back leaked through the game options" >"$OUT/ui.exit"
+                        exit 0
+                      fi
+                      touch "$OUT/options-hold-ok"
+                      next_options_line=$(( $(wc -l <"$OUT/ui.log") + 1 ))
+                      drive_keyboard F5
+                      if wait_for_ui "^ui: game options ready id=launch-fixture$" "$next_options_line"; then
+                        # Options opens on Play while the game can be started.
+                        drive_keyboard --keep-focus Return
                       fi
                     fi
                     if wait_for_ui "^ui: launch feedback cleared id=launch-fixture$" &&
                       wait_for_ui "^ui: retained game detail Play focus while running id=launch-fixture$"; then
+                      # While the game runs, Options opens on Quit game, which asks first.
+                      sleep 1
+                      next_options_line=$(( $(wc -l <"$OUT/ui.log") + 1 ))
                       drive_keyboard F5
-                      if wait_for_ui "^ui: focused running-game sheet id=launch-fixture$"; then
-                        # The sheet rebuilds on each running-status refresh; keys sent in that moment are dropped.
-                        sleep 2
-                        drive_keyboard --keep-focus Down
-                        # The Quit row is disabled while the controls refresh, which the fixture backend triggers every second; press until it takes.
-                        for _ in 1 2 3 4 5 6 7 8; do
-                          sleep 1
-                          drive_keyboard --keep-focus Return
-                          sleep 1
-                          grep -q "^ui: game detail quit confirmation id=launch-fixture$" "$OUT/ui.log" && break
-                        done
+                      if wait_for_ui "^ui: game options ready id=launch-fixture$" "$next_options_line"; then
+                        drive_keyboard --keep-focus Return
                         if wait_for_ui "^ui: game detail quit confirmation id=launch-fixture$"; then
                           next_hold_line=$(( $(wc -l <"$OUT/ui.log") + 1 ))
                           drive_keyboard --keep-focus hold:Escape
                           wait_for_ui "^ui: cancelled game detail quit id=launch-fixture$"
+                          sleep 1
                           if sed -n "${next_hold_line},\$p" "$OUT/ui.log" | grep -q "^ui: restored game focus id=launch-fixture$"; then
                             kill "$app" 2>/dev/null || true
                             wait "$app" 2>/dev/null || true
@@ -520,7 +526,7 @@ if [ "$WINDOW" = "--window" ]; then
   '
   cat "$OUT/ui.log"
   cat "$OUT/ui.exit"
-  grep -q '^ui: overlay blocked repeat action=B$' "$OUT/ui.log"
+  test -f "$OUT/options-hold-ok"
   grep -q '^ui: rendered library games=1$' "$OUT/ui.log"
   grep -q '^ui: loaded bundled Gaming Mode theme$' "$OUT/ui.log"
   grep -q '^ui: focused Home search$' "$OUT/ui.log"

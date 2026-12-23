@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import dev.droidtop.lib.ui.contract.Answer
+import dev.droidtop.lib.ui.format.GameAction
 import dev.droidtop.library.LibraryEntry
 import dev.droidtop.library.LibraryEntryKind
 import dev.droidtop.library.PcInfo
@@ -15,6 +16,7 @@ import dev.droidtop.shell.gamepad.host.GamingLibrary
 import dev.droidtop.shell.gamepad.host.GamingPlayAction
 import dev.droidtop.shell.gamepad.host.GamingPlayState
 import dev.droidtop.shell.gamepad.host.GamingRunner
+import dev.droidtop.shell.gamepad.host.GamingTraceEvent
 import dev.mytop.pythia.ui.backend.Card
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -53,6 +55,78 @@ internal fun pythiaGamingHost(
     homeFeed = PythiaGamingFeed(connection, scope),
     quickPanels = PythiaQuickPanels(connection),
 )
+
+/**
+ * What a game's page needs when Pythia's own screens draw the shared one (the shared shell is off): the library, the
+ * launcher, pictures, collections and the page's answers. [trace] hears what the page does (the keyboard smoke).
+ */
+internal fun pythiaGamePageHost(
+    connection: PythiaConnection,
+    scope: CoroutineScope,
+    activity: () -> Unit = {},
+    trace: ((GamingTraceEvent) -> Unit)? = null,
+): GamingHost = GamingHost(
+    library = PythiaSharedLibrary(connection, scope),
+    launcher = PythiaSharedLauncher(connection, scope),
+    artwork = PythiaSharedArtwork(connection),
+    sections = PythiaGamingSections.sections,
+    collections = PythiaSharedCollections(connection, scope),
+    details = PythiaSharedDetails(connection, activity),
+    trace = trace,
+)
+
+private fun Answer.withLaunchActivityWarning(message: String): String =
+    listOfNotNull(message, (this as? Answer.Ok)?.fields?.get("activity_warning")?.text()).joinToString(" ")
+
+/**
+ * Does what a game's Play button says and, for Play, waits for the backend to see the game run or stop: a few checks two
+ * seconds apart (Steam gets a minute to start its client). A game that exits with an error while starting answers an
+ * error with its exit code; one that could not be confirmed either way is not a failure. [starting] is told the runner
+ * just before a game is started; [running] once the backend reports it running.
+ */
+internal suspend fun pythiaLaunchAndConfirm(
+    connection: PythiaConnection,
+    id: String,
+    starting: (runner: String?) -> Unit = {},
+    running: () -> Unit = {},
+): Answer {
+    val state = connection.playState(id)
+    val play = primaryAction(state)
+    if (!play.enabled) {
+        return Answer.Unavailable(
+            when {
+                play.running -> "That game is already running."
+                play.starting -> "That game is already starting."
+                else -> play.reason ?: "Open the game's page to set it up."
+            },
+        )
+    }
+    val primary = (state as? TypedAnswer.Ok)?.value?.primary
+    val playing = play.action == GameAction.PLAY
+    if (playing) starting(play.runnerName)
+    val afterEvent = connection.events.value.firstOrNull()?.number ?: 0L
+    val launch = connection.launchGame(id, play.action.name.lowercase(), primary?.via, primary?.appid)
+    val launched = launch.asAnswer()
+    val result = (launch as? TypedAnswer.Ok)?.value ?: return launched
+    if (!playing || result.install == true) return launched
+    val via = result.via
+    repeat(if (via == "steam") 30 else 5) {
+        delay(2_000)
+        val active = connection.runningGames()
+        if (active is TypedAnswer.Ok && active.value.confirmsLaunch(id, via)) {
+            running()
+            return launched
+        }
+        // A matching stop event settles the attempt even if the running list could not be read.
+        val stopped = connection.launchStop(id, afterEvent, via)
+        val code = stopped?.exitCode
+        if (code != null && code != 0L) {
+            return Answer.Error(launched.withLaunchActivityWarning("Game exited during startup (code $code)."))
+        }
+        if (stopped != null) return launched
+    }
+    return launched
+}
 
 private const val COVER_PREFIX = "cover:"
 
@@ -119,20 +193,8 @@ private class PythiaSharedLauncher(private val connection: PythiaConnection, sco
         )
     }
 
-    override suspend fun launch(id: String): Answer {
-        val state = connection.playState(id)
-        val play = primaryAction(state)
-        if (!play.enabled) {
-            return Answer.Unavailable(
-                when {
-                    play.running -> "That game is already running."
-                    play.starting -> "That game is already starting."
-                    else -> play.reason ?: "Open the game's page to set it up."
-                },
-            )
-        }
-        val primary = (state as? TypedAnswer.Ok)?.value?.primary
-        return connection.launchGame(id, play.action.name.lowercase(), primary?.via, primary?.appid).asAnswer()
+    override suspend fun launch(id: String): Answer = pythiaLaunchAndConfirm(connection, id).also {
+        if (it is Answer.Ok) connection.refreshGames()
     }
 
     override suspend fun quit(id: String): Answer = connection.call { quitGame(id).asAnswer() }

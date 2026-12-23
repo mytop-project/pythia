@@ -50,6 +50,7 @@ import dev.droidtop.shell.gamepad.GamingModeWindow
 import dev.droidtop.shell.gamepad.GamingSection
 import dev.droidtop.shell.gamepad.ShellWindow
 import dev.droidtop.shell.gamepad.input.GamepadAction
+import dev.droidtop.shell.gamepad.host.GamingTraceEvent
 import dev.mytop.pythia.ui.backend.GetGamesResult
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
@@ -77,6 +78,34 @@ internal class GamingSmoke(val keyboard: Boolean, val emptyImport: Boolean = fal
 
     fun report(step: GamingSmokeStep) {
         reached = reached + step
+    }
+}
+
+/** The keyboard smoke's lines and steps for what the shared game page tells its host (`GamingHost.trace`). */
+internal fun GamingSmoke.traceGamePage(event: GamingTraceEvent) {
+    val id = event.gameId
+    when (event) {
+        is GamingTraceEvent.PageTab -> {
+            uiLog("ui: rendered game detail id=$id tab=${event.tab}")
+            if (event.tab == "VERSIONS") report(GamingSmokeStep.VERSIONS)
+        }
+        is GamingTraceEvent.PrimaryFocused -> if (event.running) {
+            uiLog("ui: retained game detail Play focus while running id=$id")
+            report(GamingSmokeStep.LAUNCH_FOCUS)
+        } else {
+            uiLog("ui: focused game detail Play id=$id")
+        }
+        is GamingTraceEvent.OptionsOpened -> uiLog("ui: game options ready id=$id")
+        is GamingTraceEvent.OptionsPrimary -> {
+            uiLog("ui: activated game options primary action id=$id")
+            report(GamingSmokeStep.OPTIONS_PRIMARY)
+        }
+        is GamingTraceEvent.LaunchFailed -> uiLog("ui: launch failure ready id=$id message=${event.message}")
+        is GamingTraceEvent.QuitAsked -> uiLog("ui: game detail quit confirmation id=$id")
+        is GamingTraceEvent.QuitCancelled -> {
+            uiLog("ui: cancelled game detail quit id=$id")
+            report(GamingSmokeStep.RUNNING_QUIT_CANCELLED)
+        }
     }
 }
 

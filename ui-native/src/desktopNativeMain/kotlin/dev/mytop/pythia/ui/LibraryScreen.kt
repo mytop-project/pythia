@@ -114,7 +114,9 @@ import dev.droidtop.shell.gamepad.ShoulderStripRegistry
 import dev.droidtop.shell.gamepad.input.GamepadAction
 import dev.droidtop.shell.gamepad.input.PadModality
 import dev.droidtop.shell.gamepad.requestFocusWhenAttached
+import dev.droidtop.shell.gamepad.host.LocalGamingHost
 import dev.droidtop.shell.gamepad.pc.CardSize
+import dev.droidtop.shell.gamepad.pc.GamingGameScreen
 import dev.droidtop.shell.gamepad.pc.GamingEmptyLibrary
 import dev.droidtop.shell.gamepad.pc.GamingEmptyLibraryFocus
 import dev.droidtop.shell.gamepad.pc.GamingLibraryLoading
@@ -687,6 +689,44 @@ internal fun LibraryScreen(
         GamingLaunchFeedbackState<GamingLaunchPresentation>()
     }
     val launchPresentation = launchFeedback.current
+    // A game's page is the shared one here too, answered by Pythia; the keyboard smoke follows it through its trace.
+    val gamePageHost = remember(connection, libraryScope) {
+        pythiaGamePageHost(
+            connection,
+            libraryScope,
+            activity = {
+                gamingNav.back()
+                auxiliaryPage = "Activity"
+            },
+            trace = keyboardSmoke?.let { smoke -> smoke::traceGamePage },
+        )
+    }
+    /** Play on a game's page: the launch screen while it starts, and the backend's word on whether it runs. */
+    suspend fun launchFromPage(id: String, title: String): Answer {
+        var attempt: Int? = null
+        try {
+            val answer = pythiaLaunchAndConfirm(
+                connection,
+                id,
+                starting = { runner ->
+                    browseCue(UiSound.LAUNCH)
+                    attempt = launchFeedback.show(GamingLaunchPresentation(id, title, runner, null))
+                },
+                running = {
+                    attempt?.let(launchFeedback::dismiss)
+                    if (keyboardSmoke != null) {
+                        uiLog("ui: backend reports running game id=$id")
+                        uiLog("ui: launch feedback cleared id=$id")
+                        keyboardSmoke.report(GamingSmokeStep.LAUNCH)
+                    }
+                },
+            )
+            if (answer is Answer.Ok) connection.refreshGames()
+            return answer
+        } finally {
+            attempt?.let(launchFeedback::dismiss)
+        }
+    }
     val homeSystems = remember(libraryCards, systemNames) {
         val ids = libraryCards.orEmpty().flatMap { it.systems }.filter(String::isNotBlank).distinct()
         orderGamingSystems(ids) { systemNames.systemDisplayName(it) }
@@ -871,7 +911,6 @@ internal fun LibraryScreen(
     val slideSurface = if (captureSystemView) with(systemViewSlide) { Modifier.slideSurface(captureLayer) } else Modifier
     var detailHints by remember(selected) { mutableStateOf<List<Pair<GamepadAction, String>>>(emptyList()) }
     var pressDetailHint by remember(selected) { mutableStateOf<((GamepadAction) -> Unit)?>(null) }
-    var editingDetailText by remember(selected) { mutableStateOf(false) }
     var shellOrigin by remember { mutableStateOf(Offset.Zero) }
     Box(Modifier.fillMaxSize().onGloballyPositioned { shellOrigin = it.positionInRoot() }
         .blockGamingPageInput(systemViewTransitionRunning).onPreviewKeyEvent {
@@ -895,11 +934,11 @@ internal fun LibraryScreen(
         shellMenus,
         shoulderStrips,
         detailOpen = selected != null,
-        enabled = !screensaverShowing && !menus.leftOpen && !menus.quickOpen && !editingDetailText && !detailTransition.leaving,
+        enabled = !screensaverShowing && !menus.leftOpen && !menus.quickOpen && !detailTransition.leaving,
         quickAvailable = connected,
     ).onPad(preview = true) { press ->
         if (detailTransition.leaving) return@onPad true
-        if (screensaverShowing || menus.leftOpen || menus.quickOpen || editingDetailText) return@onPad false
+        if (screensaverShowing || menus.leftOpen || menus.quickOpen) return@onPad false
         when (press.action) {
             GamepadAction.SELECT -> {
                 if (page != "Library" || selected != null || libraryCards == null) return@onPad false
@@ -922,7 +961,8 @@ internal fun LibraryScreen(
                     else -> false // The shared grid dispatches its own card actions.
                 }
             }
-            GamepadAction.B, GamepadAction.BACK -> return@onPad goBackFromLibrary()
+            // A game's page answers Back itself: its menus and typed rows close first, then the page.
+            GamepadAction.B, GamepadAction.BACK -> return@onPad if (selected != null && auxiliaryPage == null) false else goBackFromLibrary()
             else -> return@onPad false
         }
         true
@@ -1218,39 +1258,35 @@ internal fun LibraryScreen(
                                 }
                                 "Library" -> if (screenDetailId != null) key(screenDetailId) {
                                     val gameId = screenDetailId
-                                    val artworkRoles = remember(libraryCards, gameId) {
-                                        libraryCards?.firstOrNull { it.id == gameId }?.art.orEmpty()
-                                    }
+                                    val card = libraryCards?.firstOrNull { it.id == gameId }
                                     GamingDetailSurface(
                                         from = detailTransition.origin,
                                         leaving = detailTransition.leaving,
                                         onLeft = ::closeGame,
                                         screenOrigin = { it.positionInRoot() },
                                     ) {
-                                        GamePage(connection, gameId, artworkRoles,
-                                            runningGameActions = runningGameActions,
-                                            onEditingText = { editingDetailText = it },
-                                            publishHints = { hints, press ->
-                                                detailHints = hints
-                                                pressDetailHint = press
-                                            },
-                                            keyboardSmoke = keyboardSmoke,
-                                            observedRunning = gameId in confirmedRunningIds,
-                                            playOnOpen = pendingPlayId == gameId && !detailTransition.leaving,
-                                            playOnOpenOrigin = detailTransition.origin,
-                                            onPlayOnOpenHandled = { pendingPlayId = null },
-                                            optionsOnOpen = pendingOptionsId == gameId && !detailTransition.leaving,
-                                            onOptionsOnOpenHandled = { pendingOptionsId = null },
-                                            launchFeedback = launchFeedback,
-                                            onBack = ::requestDetailBack, backLabel = if (gamingNav.section == GamingSection.HOME && !hasHomeGroup()) "Back to Home" else "Back to library", onRemoved = {
-                                            returnFocus = null
-                                            focusSearchOnReturn = true
-                                            closeGame()
-                                        }, onActivity = { gamingNav.back(); auxiliaryPage = "Activity" }, onFindBackups = { title, keys ->
-                                            saveSearch = title
-                                            saveKeys = keys
-                                            auxiliaryPage = "Save backups"
-                                        })
+                                        if (card == null) {
+                                            LoadingStatus("Loading game…")
+                                        } else {
+                                            CompositionLocalProvider(LocalGamingHost provides gamePageHost) {
+                                                GamingGameScreen(
+                                                    entry = card.toLibraryEntry(),
+                                                    onPlay = {},
+                                                    onBack = ::requestDetailBack,
+                                                    hints = { bindings ->
+                                                        detailHints = activeHintPairs(bindings)
+                                                        if (pressDetailHint == null) {
+                                                            pressDetailHint = { action ->
+                                                                if (action == GamepadAction.B) requestDetailBack()
+                                                            }
+                                                        }
+                                                    },
+                                                    launchGame = { launchFromPage(gameId, card.title) },
+                                                    playNow = pendingPlayId == gameId && !detailTransition.leaving,
+                                                    optionsNow = pendingOptionsId == gameId && !detailTransition.leaving,
+                                                )
+                                            }
+                                        }
                                     }
                                 } else {
                                     favoriteResult?.let { AnswerMessage(it) }

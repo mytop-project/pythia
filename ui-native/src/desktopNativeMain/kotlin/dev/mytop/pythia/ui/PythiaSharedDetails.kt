@@ -34,6 +34,9 @@ import kotlinx.serialization.json.contentOrNull
 internal const val ART_PREFIX = "art:"
 private const val SEP = '\u001f'
 
+/** A game's wide pictures, best first, for a page's hero and the launch screen. */
+internal val wideGameArtworkRoles = listOf("background", "banner")
+
 internal fun pythiaArtSource(gameId: String, role: String, uri: String? = null): String =
     "$ART_PREFIX$gameId$SEP$role$SEP${uri.orEmpty()}"
 

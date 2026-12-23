@@ -33,18 +33,6 @@ internal fun ToggleRow(label: String, on: Boolean, enabled: Boolean = true, chan
     }
 }
 
-@Composable
-internal fun WineSetupDialog(onDismiss: () -> Unit, enabled: Boolean, onConfirm: () -> Unit) {
-    PythiaConfirmationDialog(
-        question = "Set up Windows games?",
-        action = "Set up Wine",
-        detail = "Pythia checks Kron4ek’s Wine-Builds for the latest Wine Staging and installs it in its own runners folder. Each Windows game runs in its own Wine prefix.",
-        busy = !enabled,
-        onCancel = onDismiss,
-        onConfirm = onConfirm,
-    )
-}
-
 /** Native window adapter for the same Gaming Mode confirmation used on Android. */
 @Composable
 internal fun PythiaConfirmationDialog(
