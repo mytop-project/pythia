@@ -420,6 +420,16 @@ internal fun LibraryScreen(
     if (onSharedHome != null) {
         LaunchedEffect(page) { if (page == "Home") onSharedHome(GamingSection.HOME) }
     }
+    // Settings is the shared Gaming Mode's (tracker #1002, Design A): from these screens it goes back to the shared
+    // shell at Settings. Pythia's own Settings page is left only for when that shell is not shown (no games yet).
+    fun openSettings() {
+        if (onSharedHome != null) {
+            onSharedHome(GamingSection.SETTINGS)
+        } else {
+            gamingNav.back()
+            auxiliaryPage = "Settings"
+        }
+    }
     val browseCue = LocalPythiaThemeCue.current
     var favoriteBusy by remember(connection) { mutableStateOf(false) }
     var favoriteResult by remember(connection) { mutableStateOf<Answer?>(null) }
@@ -1011,8 +1021,7 @@ internal fun LibraryScreen(
                         )
                         TextButton(onClick = {
                             dismissedUpdate = updateVersion
-                            gamingNav.back()
-                            auxiliaryPage = "Settings"
+                            openSettings()
                         }) { Text("Review update") }
                         TextButton(onClick = { dismissedUpdate = updateVersion }) { Text("Dismiss") }
                     }
@@ -1757,10 +1766,11 @@ internal fun LibraryScreen(
                     pendingOptionsId = null
                     if (section != GamingSection.PC_GAMES || selected == null) returnFocus = null
                     when (section) {
-                        GamingSection.DOWNLOADS, GamingSection.SETTINGS -> {
+                        GamingSection.DOWNLOADS -> {
                             gamingNav.back()
-                            auxiliaryPage = if (section == GamingSection.DOWNLOADS) "Downloads" else "Settings"
+                            auxiliaryPage = "Downloads"
                         }
+                        GamingSection.SETTINGS -> openSettings()
                         GamingSection.GAMES -> if (onSharedHome != null) {
                             onSharedHome(GamingSection.GAMES)
                         } else {
@@ -1839,8 +1849,7 @@ internal fun LibraryScreen(
                         QuickSection.PLUGINS -> Unit
                         QuickSection.SYSTEM -> PythiaQuickSystemPane(
                             onSettings = {
-                                gamingNav.back()
-                                auxiliaryPage = "Settings"
+                                openSettings()
                                 close()
                             },
                             onActivity = { openActivity(); close() },
