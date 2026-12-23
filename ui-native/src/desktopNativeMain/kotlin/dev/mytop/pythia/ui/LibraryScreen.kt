@@ -168,7 +168,7 @@ internal fun LibraryScreen(
     selectThemeFile: (suspend (String?) -> Answer)? = null,
     // Set when the shared Gaming Mode's Home sent the person here: where to land, and the way back to that Home.
     request: PythiaScreenRequest? = null,
-    onSharedHome: (() -> Unit)? = null,
+    onSharedHome: ((GamingSection) -> Unit)? = null,
 ) {
     var screensaverMode by remember(connection) { mutableStateOf(ScreensaverMode.OFF) }
     var screensaverLook by remember(connection) { mutableStateOf(ScreensaverLook()) }
@@ -416,7 +416,7 @@ internal fun LibraryScreen(
         request?.gameId?.let { openLibraryGame(it, null, playNow = false) }
     }
     if (onSharedHome != null) {
-        LaunchedEffect(page) { if (page == "Home") onSharedHome() }
+        LaunchedEffect(page) { if (page == "Home") onSharedHome(GamingSection.HOME) }
     }
     val browseCue = LocalPythiaThemeCue.current
     var favoriteBusy by remember(connection) { mutableStateOf(false) }
@@ -1758,6 +1758,12 @@ internal fun LibraryScreen(
                         GamingSection.DOWNLOADS, GamingSection.SETTINGS -> {
                             gamingNav.back()
                             auxiliaryPage = if (section == GamingSection.DOWNLOADS) "Downloads" else "Settings"
+                        }
+                        GamingSection.GAMES -> if (onSharedHome != null) {
+                            onSharedHome(GamingSection.GAMES)
+                        } else {
+                            gamingNav.openSection(GamingSection.PC_GAMES)
+                            auxiliaryPage = null
                         }
                         else -> {
                             gamingNav.openSection(section)

@@ -27,7 +27,7 @@ internal data class PythiaScreenRequest(
 /**
  * Home, the left menu, PC Games and a game's page are the shared Gaming Mode's. Adding games, Downloads, Settings and
  * a game's versions and saves are still
- * Pythia's own [screens], which come back here when they would show their Home. With no games yet (or no backend)
+ * Pythia's own [screens], which come back here, at that section, when they would show their Home or Retro Games. With no games yet (or no backend)
  * Pythia's own screens show, since they are where games are added.
  */
 @Composable
@@ -36,7 +36,7 @@ internal fun PythiaFrontDoor(
     enabled: Boolean,
     openGame: String? = null,
     startSection: GamingSection = GamingSection.HOME,
-    screens: @Composable (PythiaScreenRequest?, (() -> Unit)?) -> Unit,
+    screens: @Composable (PythiaScreenRequest?, ((GamingSection) -> Unit)?) -> Unit,
 ) {
     if (!enabled) {
         screens(null, null)
@@ -44,6 +44,7 @@ internal fun PythiaFrontDoor(
     }
     val scope = rememberCoroutineScope()
     var request by remember(connection) { mutableStateOf<PythiaScreenRequest?>(null) }
+    var returnTo by remember(connection) { mutableStateOf(startSection) }
     val host = remember(connection) {
         pythiaGamingHost(
             connection, scope,
@@ -54,7 +55,12 @@ internal fun PythiaFrontDoor(
     val games by host.library.games.collectAsState()
     val current = request
     when {
-        current != null -> key(current) { screens(current) { request = null } }
+        current != null -> key(current) {
+            screens(current) { section ->
+                returnTo = section
+                request = null
+            }
+        }
         games.isNullOrEmpty() -> screens(null, null)
         else -> {
             LaunchedEffect(Unit) { uiLog("ui: showing shared Home games=${games?.size}") }
@@ -63,7 +69,7 @@ internal fun PythiaFrontDoor(
                 onManageGame = { request = PythiaScreenRequest(GamingSection.PC_GAMES, gameId = it.id) },
                 openGameAtStart = openGame,
                 onManageLibrary = { request = PythiaScreenRequest(GamingSection.PC_GAMES) },
-                sectionAtStart = startSection,
+                sectionAtStart = returnTo,
                 page = { section ->
                     LaunchedEffect(section) {
                         request = when (section) {
