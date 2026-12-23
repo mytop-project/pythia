@@ -3914,6 +3914,82 @@ class Backend:
 
         return emulators.set_choice(system, choice_id)
 
+    # ---- the machine's controls (pythia.system; tracker #1002, step 6c: the Quick Menu's sections) ---------------
+    @method(returns="answer")
+    @_guarded
+    @_off_the_main_thread
+    @ipc_results.returns(ipc_results.GetAudioStatusResult)
+    def get_audio_status(self):
+        """The default sound output's volume and mute, and the outputs to choose from (pythia.system.audio)."""
+        from pythia.system import audio
+
+        return audio.status()
+
+    @method("integer", returns="answer")
+    @_guarded
+    @_off_the_main_thread
+    def set_audio_volume(self, percent: int):
+        """Sets the default output's volume, 0 to 100."""
+        from pythia.system import audio
+
+        return audio.set_volume(percent)
+
+    @method("boolean", returns="answer")
+    @_guarded
+    @_off_the_main_thread
+    def set_audio_muted(self, muted: bool):
+        from pythia.system import audio
+
+        return audio.set_muted(muted)
+
+    @method("string", returns="answer")
+    @_guarded
+    @_off_the_main_thread
+    def set_audio_output(self, output_id: str):
+        """Makes one of get_audio_status's outputs the default."""
+        from pythia.system import audio
+
+        return audio.set_output(output_id)
+
+    @method(returns="answer")
+    @_guarded
+    @_off_the_main_thread
+    @ipc_results.returns(ipc_results.GetDisplayStatusResult)
+    def get_display_status(self):
+        """Each screen backlight's brightness as a percentage (pythia.system.display)."""
+        from pythia.system import display
+
+        return display.status()
+
+    @method("integer", "string", returns="answer")
+    @_guarded
+    @_off_the_main_thread
+    def set_display_brightness(self, percent: int, backlight_id: str = ""):
+        """Sets a backlight's brightness (the first one when ``backlight_id`` is empty); never fully dark."""
+        from pythia.system import display
+
+        return display.set_brightness(percent, backlight_id)
+
+    @method(returns="answer")
+    @_guarded
+    @_off_the_main_thread
+    @ipc_results.returns(ipc_results.GetPerformanceStatusResult)
+    def get_performance_status(self):
+        """CPU load, memory in use, the hottest sensor and its level, and the power profile
+        (pythia.system.performance)."""
+        from pythia.system import performance
+
+        return performance.status()
+
+    @method("string", returns="answer")
+    @_guarded
+    @_off_the_main_thread
+    def set_power_profile(self, profile: str):
+        """Switches power-profiles-daemon's profile (one of get_performance_status's ``power_profiles``)."""
+        from pythia.system import performance
+
+        return performance.set_power_profile(profile)
+
     @method(returns="answer")
     @_guarded
     def get_plugin_repositories(self):

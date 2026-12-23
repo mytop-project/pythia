@@ -52,6 +52,32 @@
         }
       }
     },
+    "AudioOutput": {
+      "fields": {
+        "default": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      }
+    },
+    "Backlight": {
+      "fields": {
+        "brightness": {
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      }
+    },
     "BiosFile": {
       "fields": {
         "file": {
@@ -625,6 +651,52 @@
         }
       }
     },
+    "GetAudioStatusResult": {
+      "fields": {
+        "available": {
+          "type": "boolean"
+        },
+        "muted": {
+          "type": {
+            "oneOf": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "outputs": {
+          "type": {
+            "array": {
+              "object": "AudioOutput"
+            }
+          }
+        },
+        "reason": {
+          "type": {
+            "oneOf": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "via": {
+          "type": {
+            "oneOf": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "volume": {
+          "type": {
+            "oneOf": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      }
+    },
     "GetBiosStatusResult": {
       "fields": {
         "search_dirs": {
@@ -654,6 +726,28 @@
         },
         "version": {
           "type": "string"
+        }
+      }
+    },
+    "GetDisplayStatusResult": {
+      "fields": {
+        "available": {
+          "type": "boolean"
+        },
+        "backlights": {
+          "type": {
+            "array": {
+              "object": "Backlight"
+            }
+          }
+        },
+        "reason": {
+          "type": {
+            "oneOf": [
+              "string",
+              "null"
+            ]
+          }
         }
       }
     },
@@ -866,6 +960,58 @@
             ]
           },
           "optional": true
+        }
+      }
+    },
+    "GetPerformanceStatusResult": {
+      "fields": {
+        "celsius": {
+          "type": {
+            "oneOf": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "cpu_percent": {
+          "type": {
+            "oneOf": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "memory_percent": {
+          "type": {
+            "oneOf": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "power_profile": {
+          "type": {
+            "oneOf": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "power_profiles": {
+          "type": {
+            "array": "string"
+          }
+        },
+        "thermal": {
+          "type": {
+            "enum": [
+              "normal",
+              "warm",
+              "hot",
+              "critical",
+              "unknown"
+            ]
+          }
         }
       }
     },
@@ -1761,6 +1907,13 @@
       "async": true
     },
     {
+      "name": "get_audio_status",
+      "params": [],
+      "returns": "answer",
+      "async": true,
+      "result": "GetAudioStatusResult"
+    },
+    {
       "name": "get_bios_status",
       "params": [
         {
@@ -1789,6 +1942,13 @@
       "params": [],
       "returns": "answer",
       "result": "GetCollectionsResult"
+    },
+    {
+      "name": "get_display_status",
+      "params": [],
+      "returns": "answer",
+      "async": true,
+      "result": "GetDisplayStatusResult"
     },
     {
       "name": "get_downloader_plugins",
@@ -1987,6 +2147,13 @@
       "name": "get_modes",
       "params": [],
       "returns": "answer"
+    },
+    {
+      "name": "get_performance_status",
+      "params": [],
+      "returns": "answer",
+      "async": true,
+      "result": "GetPerformanceStatusResult"
     },
     {
       "name": "get_platform_status",
@@ -2614,6 +2781,39 @@
       "async": true
     },
     {
+      "name": "set_audio_muted",
+      "params": [
+        {
+          "name": "muted",
+          "type": "boolean"
+        }
+      ],
+      "returns": "answer",
+      "async": true
+    },
+    {
+      "name": "set_audio_output",
+      "params": [
+        {
+          "name": "output_id",
+          "type": "string"
+        }
+      ],
+      "returns": "answer",
+      "async": true
+    },
+    {
+      "name": "set_audio_volume",
+      "params": [
+        {
+          "name": "percent",
+          "type": "integer"
+        }
+      ],
+      "returns": "answer",
+      "async": true
+    },
+    {
       "name": "set_current_version",
       "params": [
         {
@@ -2644,6 +2844,22 @@
         }
       ],
       "returns": "answer"
+    },
+    {
+      "name": "set_display_brightness",
+      "params": [
+        {
+          "name": "percent",
+          "type": "integer"
+        },
+        {
+          "name": "backlight_id",
+          "type": "string",
+          "optional": true
+        }
+      ],
+      "returns": "answer",
+      "async": true
     },
     {
       "name": "set_engine_kind",
@@ -2815,6 +3031,17 @@
         }
       ],
       "returns": "answer"
+    },
+    {
+      "name": "set_power_profile",
+      "params": [
+        {
+          "name": "profile",
+          "type": "string"
+        }
+      ],
+      "returns": "answer",
+      "async": true
     },
     {
       "name": "set_resident_watcher",

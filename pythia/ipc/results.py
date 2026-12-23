@@ -611,6 +611,45 @@ class GetSystemEmulatorsResult(TypedDict):
 
 
 # What each event carries, by the name of its signal (the ones whose payload is an object this file declares).
+# ---- the machine's controls (pythia.system; tracker #1002, step 6c) ------------------------------------------------
+
+
+class AudioOutput(TypedDict):
+    id: str
+    name: str
+    default: bool
+
+
+class GetAudioStatusResult(TypedDict):
+    available: bool
+    reason: str | None
+    via: str | None
+    volume: int | None
+    muted: bool | None
+    outputs: list[AudioOutput]
+
+
+class Backlight(TypedDict):
+    id: str
+    name: str
+    brightness: int
+
+
+class GetDisplayStatusResult(TypedDict):
+    available: bool
+    reason: str | None
+    backlights: list[Backlight]
+
+
+class GetPerformanceStatusResult(TypedDict):
+    cpu_percent: int | None
+    memory_percent: int | None
+    celsius: int | None
+    thermal: Literal["normal", "warm", "hot", "critical", "unknown"]
+    power_profile: str | None
+    power_profiles: list[str]
+
+
 EVENT_PAYLOADS: dict[str, type] = {
     "collectionsChanged": CollectionsChanged,
     "gameStarted": RunningGame,
