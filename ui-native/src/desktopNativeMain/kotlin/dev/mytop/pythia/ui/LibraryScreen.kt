@@ -168,7 +168,7 @@ internal fun LibraryScreen(
     selectThemeFile: (suspend (String?) -> Answer)? = null,
     // Set when the shared Gaming Mode's Home sent the person here: where to land, and the way back to that Home.
     request: PythiaScreenRequest? = null,
-    onSharedHome: ((GamingSection) -> Unit)? = null,
+    onSharedHome: PythiaSharedReturn? = null,
 ) {
     var screensaverMode by remember(connection) { mutableStateOf(ScreensaverMode.OFF) }
     var screensaverLook by remember(connection) { mutableStateOf(ScreensaverLook()) }
@@ -400,6 +400,8 @@ internal fun LibraryScreen(
         }
     }
     fun showGameDetail(id: String, origin: Rect?, playNow: Boolean, openOptions: Boolean) {
+        // With the shared Gaming Mode up, a game's page is its page there.
+        if (onSharedHome != null) return onSharedHome.openGame(id, playNow)
         pendingPlayId = id.takeIf { playNow }
         pendingOptionsId = id.takeIf { openOptions }
         detailTransition.reset(origin)

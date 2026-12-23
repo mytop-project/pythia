@@ -16,6 +16,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /** Where to land in Pythia's own screens, for what the shared Gaming Mode does not draw yet. */
 internal data class PythiaScreenRequest(
@@ -23,6 +24,17 @@ internal data class PythiaScreenRequest(
     val page: String? = null,
     val gameId: String? = null,
 )
+
+/**
+ * The way from Pythia's own screens back to the shared Gaming Mode: to a section, or to a game's page there (the
+ * shared page is the only game page people see; Pythia's older one is left for the window checks that run without the
+ * shared shell).
+ */
+internal class PythiaSharedReturn(private val back: (GamingSection, String?, Boolean) -> Unit) {
+    operator fun invoke(section: GamingSection) = back(section, null, false)
+
+    fun openGame(id: String, playNow: Boolean) = back(GamingSection.PC_GAMES, id, playNow)
+}
 
 /**
  * Home, the left menu, PC Games and a game's page (versions, saves and files included) are the shared Gaming Mode's.
@@ -36,7 +48,7 @@ internal fun PythiaFrontDoor(
     enabled: Boolean,
     openGame: String? = null,
     startSection: GamingSection = GamingSection.HOME,
-    screens: @Composable (PythiaScreenRequest?, ((GamingSection) -> Unit)?) -> Unit,
+    screens: @Composable (PythiaScreenRequest?, PythiaSharedReturn?) -> Unit,
 ) {
     if (!enabled) {
         screens(null, null)
@@ -45,6 +57,7 @@ internal fun PythiaFrontDoor(
     val scope = rememberCoroutineScope()
     var request by remember(connection) { mutableStateOf<PythiaScreenRequest?>(null) }
     var returnTo by remember(connection) { mutableStateOf(startSection) }
+    var gameOnReturn by remember(connection) { mutableStateOf(openGame) }
     val host = remember(connection) {
         pythiaGamingHost(
             connection, scope,
@@ -57,17 +70,19 @@ internal fun PythiaFrontDoor(
     val current = request
     when {
         current != null -> key(current) {
-            screens(current) { section ->
+            screens(current, PythiaSharedReturn { section, gameId, playNow ->
                 returnTo = section
+                gameOnReturn = gameId
+                if (gameId != null && playNow) scope.launch { host.launcher.launch(gameId) }
                 request = null
-            }
+            })
         }
         games.isNullOrEmpty() -> screens(null, null)
         else -> {
             LaunchedEffect(Unit) { uiLog("ui: showing shared Home games=${games?.size}") }
             GamingShellContent(
                 host,
-                openGameAtStart = openGame,
+                openGameAtStart = gameOnReturn,
                 onManageLibrary = { request = PythiaScreenRequest(GamingSection.PC_GAMES) },
                 sectionAtStart = returnTo,
                 page = { section ->
