@@ -41,11 +41,12 @@ internal fun pythiaGamingHost(
     library = PythiaSharedLibrary(connection, scope),
     launcher = PythiaSharedLauncher(connection, scope),
     artwork = PythiaSharedArtwork(connection),
-    sections = listOf(GamingSection.HOME, GamingSection.PC_GAMES, GamingSection.DOWNLOADS, GamingSection.SETTINGS),
+    sections = listOf(GamingSection.HOME, GamingSection.GAMES, GamingSection.PC_GAMES, GamingSection.DOWNLOADS, GamingSection.SETTINGS),
     details = PythiaSharedDetails(connection),
     settings = PythiaGamingSettings(connection, moreSettings),
     downloads = PythiaGamingDownloads(connection, moreDownloads),
     device = PythiaGamingDevice(),
+    systems = PythiaGamingSystems(connection, scope),
 )
 
 private const val COVER_PREFIX = "cover:"
@@ -54,7 +55,9 @@ private const val COVER_PREFIX = "cover:"
 internal fun Card.toLibraryEntry(): LibraryEntry = LibraryEntry(
     id = id,
     title = title,
-    kind = LibraryEntryKind.WINE_PROFILE,
+    // A ROM the backend marks retro is a console game of its first system (Retro Games, PythiaGamingSystems).
+    kind = if (retro == true) LibraryEntryKind.CONSOLE_ROM else LibraryEntryKind.WINE_PROFILE,
+    systemId = if (retro == true) systems.firstOrNull() else null,
     artworkUri = if ("cover" in art) "$COVER_PREFIX$id" else null,
     playtimeSeconds = (playtimeHours.toDouble() * 3600).toLong(),
     lastPlayedEpochMs = lastPlayed?.let { it.toLong() * 1000 },
