@@ -48,7 +48,7 @@ SINKS = json.dumps(
 
 
 class AudioTests(TestCase):
-    def pactl(self, **extra):
+    def pactl(self, extra: dict | None = None):
         answers = {
             ("pactl", "get-default-sink"): "alsa_output.hdmi\n",
             (
@@ -59,7 +59,7 @@ class AudioTests(TestCase):
             ("pactl", "get-sink-mute", "@DEFAULT_SINK@"): "Mute: yes\n",
             ("pactl", "--format=json", "list", "sinks"): SINKS,
         }
-        answers.update(extra)
+        answers.update(extra or {})
         return FakeTools({"pactl"}, answers)
 
     def test_pactl_reads_outputs_volume_and_mute(self):
@@ -87,7 +87,7 @@ class AudioTests(TestCase):
         self.assertEqual(audio.set_volume(50)["status"], "unavailable")
 
     def test_volume_is_kept_between_0_and_100(self):
-        with self.pactl(**{("pactl", "set-sink-volume", "@DEFAULT_SINK@", "100%"): ""}) as tools:
+        with self.pactl({("pactl", "set-sink-volume", "@DEFAULT_SINK@", "100%"): ""}) as tools:
             self.assertEqual(audio.set_volume(140)["status"], "ok")
         self.assertIn(["/usr/bin/pactl", "set-sink-volume", "@DEFAULT_SINK@", "100%"], tools.calls)
 
@@ -97,12 +97,12 @@ class AudioTests(TestCase):
             self.assertEqual(audio.set_volume(25)["status"], "ok")
 
     def test_mute_and_a_failed_command(self):
-        with self.pactl(**{("pactl", "set-sink-mute", "@DEFAULT_SINK@", "0"): ""}):
+        with self.pactl({("pactl", "set-sink-mute", "@DEFAULT_SINK@", "0"): ""}):
             self.assertEqual(audio.set_muted(False)["status"], "ok")
             self.assertEqual(audio.set_muted(True)["status"], "error")
 
     def test_output_must_be_one_listed(self):
-        with self.pactl(**{("pactl", "set-default-sink", "alsa_output.speakers"): ""}):
+        with self.pactl({("pactl", "set-default-sink", "alsa_output.speakers"): ""}):
             self.assertEqual(audio.set_output("alsa_output.speakers")["status"], "ok")
             self.assertEqual(audio.set_output("bluez_output.gone")["status"], "error")
 
