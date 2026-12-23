@@ -22,7 +22,7 @@ private fun JsonObject.list(name: String): List<JsonObject> = (get(name) as? Jso
 
 private fun JsonObject.str(name: String): String? = get(name)?.text()?.takeIf(String::isNotBlank)
 
-private fun JsonObject.count(name: String): Int = str(name)?.toIntOrNull() ?: 0
+private fun JsonObject.int(name: String): Int = str(name)?.toIntOrNull() ?: 0
 
 /** The emulator a system plays with, in a few words: the chosen one, else what is missing. */
 private fun emulatorLine(system: JsonObject): String {
@@ -44,12 +44,12 @@ internal fun consoleSystemsScreen(state: PythiaSettingsState) = CatalogScreen("p
     val systems = emulators.rows("systems").map { system ->
         val id = system.str("id").orEmpty()
         val name = system.str("name") ?: id
-        NestedScreenItem("system-$id", name, emulatorLine(system), inline = systemScreen(state, id, name))
+        NestedScreenItem("system-$id", name, emulatorLine(system), inline = consoleSystemScreen(state, id, name))
     }
     val folderRows = folders.rows("folders").map { folder ->
         val path = folder.str("path").orEmpty()
         val held = folder.list("systems")
-        val roms = held.sumOf { it.count("roms") }
+        val roms = held.sumOf { it.int("roms") }
         val words = listOfNotNull(
             if (held.isEmpty()) "No systems in it" else "${held.size} systems, $roms ROMs",
             "ES-DE's ROM folder".takeIf { folder["default"].flag() == true },
@@ -83,7 +83,7 @@ internal fun consoleSystemsScreen(state: PythiaSettingsState) = CatalogScreen("p
 })
 
 /** One system: the emulator it plays with (or the default) and its BIOS files. */
-private fun systemScreen(state: PythiaSettingsState, id: String, name: String) = CatalogScreen("pythia.system", name, live = state.changes, groups = { _ ->
+private fun consoleSystemScreen(state: PythiaSettingsState, id: String, name: String) = CatalogScreen("pythia.system", name, live = state.changes, groups = { _ ->
     val connection = state.connection
     val read = connection.call { getSystemEmulators(id).asAnswer() }
     val system = read.rows("systems").firstOrNull { it.str("id") == id }
@@ -132,7 +132,7 @@ private fun biosScreen(state: PythiaSettingsState, system: String, title: String
             val name = file.str("file").orEmpty()
             ActionItem("bios-$id-$name", name, file.str("found"), value = biosStateWords(file.str("state")))
         }
-        val summary = if (entry["ready"].flag() == true) "Ready" else "${entry.count("present")} of ${entry.count("needed")} found"
+        val summary = if (entry["ready"].flag() == true) "Ready" else "${entry.int("present")} of ${entry.int("needed")} found"
         CatalogGroup(
             "bios-$id", if (system.isEmpty()) "${entry.str("name") ?: id} · $summary" else summary,
             files.ifEmpty { listOf(TextBlockItem("bios-$id-none", "This system needs no BIOS files.")) },
