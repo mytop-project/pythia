@@ -31,6 +31,14 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlin.time.Instant
 
+/**
+ * The sections Pythia's Gaming Mode has, in left menu order; its own screens' left menu shows the same rows. CI's
+ * screen parity check reads the list below from this file.
+ */
+internal object PythiaGamingSections {
+    val sections = listOf(GamingSection.HOME, GamingSection.GAMES, GamingSection.PC_GAMES, GamingSection.DOWNLOADS, GamingSection.SETTINGS)
+}
+
 /** Pythia's answers to what the shared Gaming Mode asks of its host. */
 internal fun pythiaGamingHost(
     connection: PythiaConnection,
@@ -41,7 +49,7 @@ internal fun pythiaGamingHost(
     library = PythiaSharedLibrary(connection, scope),
     launcher = PythiaSharedLauncher(connection, scope),
     artwork = PythiaSharedArtwork(connection),
-    sections = listOf(GamingSection.HOME, GamingSection.GAMES, GamingSection.PC_GAMES, GamingSection.DOWNLOADS, GamingSection.SETTINGS),
+    sections = PythiaGamingSections.sections,
     details = PythiaSharedDetails(connection),
     settings = PythiaGamingSettings(connection, moreSettings),
     downloads = PythiaGamingDownloads(connection, moreDownloads),

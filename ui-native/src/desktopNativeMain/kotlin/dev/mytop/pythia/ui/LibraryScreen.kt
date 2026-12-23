@@ -1744,24 +1744,25 @@ internal fun LibraryScreen(
                 }
                 val runningCard = runningCards.firstOrNull()
                 PythiaGamingNavigation(
-                    section = gamingNav.section,
-                    auxiliaryPage = auxiliaryPage,
+                    current = pythiaMenuSection(auxiliaryPage, gamingNav.section),
                     dismiss = dismiss,
                     openQuickMenu = if (connected) ::openQuickMenu else null,
                     runningTitle = runningCard?.title,
                     openRunningGame = { runningCard?.let(::openRunningGameControls) },
-                ) { destination ->
+                ) { section ->
                     if (hasHomeGroup()) systemFilter = emptySet()
                     pendingPlayId = null
                     pendingOptionsId = null
-                    val section = destination.section
                     if (section != GamingSection.PC_GAMES || selected == null) returnFocus = null
-                    if (section != null) {
-                        gamingNav.openSection(section)
-                        auxiliaryPage = null
-                    } else {
-                        gamingNav.back()
-                        auxiliaryPage = destination.page
+                    when (section) {
+                        GamingSection.DOWNLOADS, GamingSection.SETTINGS -> {
+                            gamingNav.back()
+                            auxiliaryPage = if (section == GamingSection.DOWNLOADS) "Downloads" else "Settings"
+                        }
+                        else -> {
+                            gamingNav.openSection(section)
+                            auxiliaryPage = null
+                        }
                     }
                     saveSearch = ""
                     saveKeys = emptySet()
