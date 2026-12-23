@@ -1783,6 +1783,7 @@ internal fun LibraryScreen(
                     downloadsActive = jobs.pythiaActiveJobs().isNotEmpty(),
                     startSection = startSection,
                     startRequestId = requestId,
+                    panels = remember(connection) { PythiaQuickPanels(connection) },
                 ) { section, close ->
                     if (section == QuickSection.DOWNLOADS && keyboardSmoke != null) {
                         LaunchedEffect(Unit) {

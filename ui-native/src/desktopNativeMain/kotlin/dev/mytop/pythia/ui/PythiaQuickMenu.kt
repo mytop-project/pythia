@@ -10,6 +10,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import dev.droidtop.shell.gamepad.GamingQuickTile
+import dev.droidtop.shell.gamepad.GamingSettingsScreen
 import dev.droidtop.shell.gamepad.GamingQuickSettingsPane
 import dev.droidtop.shell.gamepad.QuickGlyph
 import dev.droidtop.shell.gamepad.GamingQuickMenu
@@ -19,10 +20,14 @@ import dev.droidtop.shell.gamepad.QuickSection
 import dev.droidtop.shell.gamepad.theme.UiSound
 import dev.droidtop.shell.gamepad.theme.menuMoveSound
 import dev.droidtop.shell.gamepad.input.PadModality
+import dev.droidtop.shell.gamepad.host.GamingQuickPanels
 
-private val desktopQuickSections = QuickSection.entries.filter { section ->
-    section in setOf(QuickSection.APPS, QuickSection.SYSTEM, QuickSection.DOWNLOADS, QuickSection.PLUGINS)
-}
+/**
+ * Apps, System and Downloads stay side by side, as before the machine's sections came: the keyboard window smoke
+ * (ui-native/ci/integration.sh, tracker #1003) walks them with Page Up and Page Down. The host's sections follow in
+ * the shared order, then Plugins.
+ */
+private val leadingQuickSections = listOf(QuickSection.APPS, QuickSection.SYSTEM, QuickSection.DOWNLOADS)
 
 @Composable
 internal fun PythiaQuickMenu(
@@ -31,8 +36,12 @@ internal fun PythiaQuickMenu(
     downloadsActive: Boolean,
     startSection: QuickSection?,
     startRequestId: Int = 0,
+    panels: GamingQuickPanels? = null,
     content: @Composable (QuickSection, () -> Unit) -> Unit,
 ) {
+    val sections = leadingQuickSections +
+        QuickSection.entries.filter { it in panels?.sections.orEmpty() && it !in leadingQuickSections } +
+        QuickSection.PLUGINS
     val window = LocalShellWindow.current
     val cue = LocalPythiaThemeCue.current
     GamingQuickMenu(
@@ -43,7 +52,7 @@ internal fun PythiaQuickMenu(
         startRequestId = startRequestId,
         sectionState = {
             GamingQuickMenuSections(
-                desktopQuickSections, QuickSection.SYSTEM,
+                sections, QuickSection.SYSTEM,
                 if (downloadsActive) setOf(QuickSection.DOWNLOADS) else emptySet(),
             )
         },
@@ -55,7 +64,8 @@ internal fun PythiaQuickMenu(
         capturePanelFocus = true,
     ) { section, close ->
         Box(Modifier.weight(1f).padding(horizontal = LocalShellWindow.current.edgePadding)) {
-            content(section, close)
+            val panel = panels?.takeIf { section in it.sections }?.panel(section)
+            if (panel != null) GamingSettingsScreen(panel, refreshMs = 3_000) else content(section, close)
         }
     }
 }
