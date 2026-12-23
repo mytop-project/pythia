@@ -13,8 +13,8 @@ import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * Pythia's jobs as the shared Downloads list: what is running, with how far it has got, then what finished. Each job
- * opens a page of what can be done to it now (tracker #1002, step 6e): stop it while it runs, where Pythia can, or
- * clear it once it ended; "Clear finished" ends the list.
+ * opens a page of what can be done to it now (tracker #1002, step 6e): pause, resume or stop it while it runs, where
+ * Pythia can, or start it again or clear it once it ended; "Clear finished" ends the list.
  */
 internal class PythiaGamingDownloads(
     private val connection: PythiaConnection,
@@ -30,6 +30,7 @@ internal class PythiaGamingDownloads(
             val fraction = job.pythiaJobFraction()
             val value = when {
                 job["stopping"]?.text() == "true" -> "Stopping…"
+                job["paused"]?.text() == "true" -> "Paused"
                 fraction >= 0f -> "${(fraction * 100).toInt()}%"
                 else -> "Working…"
             }
@@ -60,9 +61,28 @@ internal class PythiaGamingDownloads(
         job["detail"]?.text()?.takeIf(String::isNotBlank)?.let { rows += GamingSettingNote("detail", it) }
         if (job["state"]?.text() == "running") {
             val fraction = job.pythiaJobFraction()
-            rows += fact("progress", "Progress", if (fraction >= 0f) "${(fraction * 100).toInt()}%" else "Working…")
+            val paused = job["paused"]?.text() == "true"
+            rows += fact(
+                "progress", "Progress",
+                when {
+                    paused -> "Paused"
+                    fraction >= 0f -> "${(fraction * 100).toInt()}%"
+                    else -> "Working…"
+                },
+            )
+            val stopping = job["stopping"]?.text() == "true"
+            if (!stopping && job["cancellable"]?.text() == "true" && job["pausable"]?.text() == "true") {
+                rows += if (paused) {
+                    GamingSettingAction("resume", "Resume", { said(connection.call { resumeJob(id) }, "Resumed.") })
+                } else {
+                    GamingSettingAction(
+                        "pause", "Pause",
+                        { said(connection.call { pauseJob(id) }, "Pausing after this step.") },
+                    )
+                }
+            }
             when {
-                job["stopping"]?.text() == "true" -> rows += GamingSettingNote("stopping", "Stopping after this step.")
+                stopping -> rows += GamingSettingNote("stopping", "Stopping after this step.")
                 job["cancellable"]?.text() == "true" -> rows += GamingSettingAction(
                     "cancel", "Stop",
                     { said(connection.call { cancelJob(id).asAnswer() }, "Stopping.") },
@@ -73,6 +93,13 @@ internal class PythiaGamingDownloads(
         } else {
             rows += fact("state", "Result", job.endedAs())
             job["summary"]?.text()?.takeIf(String::isNotBlank)?.let { rows += GamingSettingNote("summary", it) }
+            val again = job["state"]?.text() == "failed" || job["cancelled"]?.text() == "true"
+            if (again && job["retryable"]?.text() == "true") {
+                rows += GamingSettingAction(
+                    "retry", "Try again",
+                    { said(connection.call { retryJob(id) }, "Started again. It shows in Downloads.") },
+                )
+            }
             rows += GamingSettingAction(
                 "clear", "Clear from the list",
                 { said(connection.call { clearSelectedFinishedJobs(JsonArray(listOf(JsonPrimitive(id)))) }, "Done.") },

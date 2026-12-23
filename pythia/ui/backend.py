@@ -59,6 +59,7 @@ from pythia.util.log import logger
 _UI_LOG_LIMIT = 500
 _JOB_LIMIT = 100
 _JOB_LOG_LINES = 40
+_JOB_PAUSE_POLL_SECONDS = 0.25
 _JOB_LOG_LINE_LENGTH = 256
 _STEAM_START_TIMEOUT = 60
 _GAME_ALREADY_RUNNING = "This game is already running."
@@ -271,6 +272,8 @@ class Backend:
         self._ui_log: list[dict] = []
         self._jobs: list[dict] = []
         self._cancels: dict[str, threading.Event] = {}  # a job's cancel flag, set by cancel_job
+        self._resumes: dict[str, threading.Event] = {}  # set while a pausable job may go on; pause_job clears it
+        self._retries: dict[str, Callable[[], dict]] = {}  # how retry_job starts a failed or stopped job again
         self._detected: list[dict] = []
         self._watch_error: str | None = None
         # Scan decisions waiting survive a restart (pythia.intake_store; UX review A16).
@@ -472,7 +475,17 @@ class Backend:
         return {"status": "pending", "slot": slot, "request": request}
 
     # ---- jobs: the backend's own operations, start to finish -------------------
-    def _job_start(self, kind: str, title: str, detail: str = "", cancellable: bool = False) -> str:
+    def _job_start(
+        self,
+        kind: str,
+        title: str,
+        detail: str = "",
+        cancellable: bool = False,
+        retry: Callable[[], dict] | None = None,
+    ) -> str:
+        # A job that stops between two items can wait there too (pause_job), all but the folder watch, which only
+        # waits for files. ``retry`` is the start retry_job calls again once the job failed or was stopped.
+        pausable = cancellable and kind != "watch"
         job = {
             "id": f"{kind}-{uuid.uuid4().hex}",
             "kind": kind,
@@ -486,11 +499,20 @@ class Backend:
             # Whether cancel_job can stop it between two items (its worker checks the flag), and whether it did.
             "cancellable": cancellable,
             "cancelled": False,
+            "pausable": pausable,
+            "paused": False,
+            "retryable": retry is not None,
         }
         with self._lock:
             self._jobs.insert(0, job)
             if cancellable:
                 self._cancels[str(job["id"])] = threading.Event()
+            if pausable:
+                resume = threading.Event()
+                resume.set()
+                self._resumes[str(job["id"])] = resume
+            if retry is not None:
+                self._retries[str(job["id"])] = retry
         self.jobsChanged.emit(_jsonable(self._jobs))
         return str(job["id"])
 
@@ -508,9 +530,21 @@ class Backend:
         self._log(line)
 
     def _cancel_flag(self, job_id: str):
-        """What a worker asks between two items: has cancel_job asked this job to stop?"""
+        """What a worker asks between two items: has cancel_job asked this job to stop? While pause_job holds the
+        job, the question waits there until resume_job or cancel_job, so the job pauses between two items."""
         event = self._cancels.get(job_id)
-        return event.is_set if event is not None else (lambda: False)
+        if event is None:
+            return lambda: False
+        resume = self._resumes.get(job_id)
+        if resume is None:
+            return event.is_set
+
+        def should_cancel() -> bool:
+            while not resume.is_set() and not event.is_set():
+                resume.wait(_JOB_PAUSE_POLL_SECONDS)
+            return event.is_set()
+
+        return should_cancel
 
     def _job_finish(self, job_id: str, summary: str, ok: bool = True, cancelled: bool = False):
         """Ends a job. A job that was cancelled ends as "done" (what it did stays) with ``cancelled`` true."""
@@ -522,6 +556,7 @@ class Backend:
                 job["ended_at"] = _now()
                 job["cancelled"] = cancelled
                 job.pop("stopping", None)
+                job["paused"] = False
                 # Keep every running job addressable until its worker reports an outcome.
                 finished = sorted(
                     (entry for entry in self._jobs if entry["state"] != "running"),
@@ -537,7 +572,12 @@ class Backend:
                 expired = {entry["id"] for entry in finished[_JOB_LIMIT:]}
                 if expired:
                     self._jobs[:] = [entry for entry in self._jobs if entry["id"] not in expired]
+                    for gone in expired:
+                        self._retries.pop(gone, None)
             self._cancels.pop(job_id, None)
+            resume = self._resumes.pop(job_id, None)
+            if resume is not None:
+                resume.set()
         self.jobsChanged.emit(_jsonable(self._jobs))
         self._record("info" if ok else "warn", "pythia", summary)
 
@@ -700,7 +740,13 @@ class Backend:
         path_str, reason = self._check_job_path(path_str, "folder")
         if reason:
             return {"status": "error", "message": reason}
-        job = self._job_start("scan", f"Scan {path_str}", "Finds every game folder inside", cancellable=True)
+        job = self._job_start(
+            "scan",
+            f"Scan {path_str}",
+            "Finds every game folder inside",
+            cancellable=True,
+            retry=lambda: self.start_scan(path_str),
+        )
         try:
             threading.Thread(target=self._scan_worker, args=(path_str, job), daemon=True).start()
         except RuntimeError:
@@ -1958,7 +2004,13 @@ class Backend:
 
         job = None
         try:
-            job = self._job_start(f"sync:{plugin_id}", f"Sync {plugin_id}", "Owned games", cancellable=True)
+            job = self._job_start(
+                f"sync:{plugin_id}",
+                f"Sync {plugin_id}",
+                "Owned games",
+                cancellable=True,
+                retry=lambda: self.sync_account(plugin_id),
+            )
             threading.Thread(target=work, args=(job,), daemon=True).start()
         except Exception as exc:  # noqa: BLE001 -- release the reservation if startup fails
             message = "Could not start account sync. Try again."
@@ -2028,7 +2080,9 @@ class Backend:
         desktop UI at all until now. Reuses accountSyncComplete since the
         result shape (linked/created/status) is identical to a real account
         sync's, even though F95's import isn't an ongoing sync."""
-        job = self._job_start("sync:f95", "Import from F95Checker", db_path, cancellable=True)
+        job = self._job_start(
+            "sync:f95", "Import from F95Checker", db_path, cancellable=True, retry=lambda: self.import_f95(db_path)
+        )
         threading.Thread(target=self._import_f95_worker, args=(db_path, job), daemon=True).start()
 
     def _import_f95_worker(self, db_path: str, job: str):
@@ -2062,7 +2116,9 @@ class Backend:
             return {"status": "error", "message": "An update check is already running. See Activity for progress."}
         started = False
         try:
-            job = self._job_start("updates", "Check for updates", "Games with an F95zone id", cancellable=True)
+            job = self._job_start(
+                "updates", "Check for updates", "Games with an F95zone id", cancellable=True, retry=self.check_updates
+            )
             try:
                 threading.Thread(target=self._check_updates_worker, args=(job,), daemon=True).start()
                 started = True
@@ -2921,6 +2977,74 @@ class Backend:
             return {"status": "error", "message": "Expected a list of finished job IDs."}
         return self._clear_finished_jobs(set(job_ids))
 
+    @method("string", returns="answer")
+    @_guarded
+    def pause_job(self, job_id: str):
+        """Holds a running job between two items, where it would stop for cancel_job (``pausable``): what it is
+        doing now finishes, then it waits until resume_job. Stopping a paused job still works (cancel_job)."""
+        return self._set_job_paused(job_id, True, "pause_job")
+
+    @method("string", returns="answer")
+    @_guarded
+    def resume_job(self, job_id: str):
+        """Lets a paused job go on from where it waited."""
+        return self._set_job_paused(job_id, False, "resume_job")
+
+    def _set_job_paused(self, job_id: str, paused: bool, slot: str):
+        from pythia.ipc import ui_contract
+
+        # Why it cannot change is worked out under the lock and answered after it: an answer logs, and logging
+        # takes the same lock.
+        refused = None
+        with self._lock:
+            job = next((j for j in self._jobs if j["id"] == job_id), None)
+            resume = self._resumes.get(job_id)
+            if job is None:
+                refused = "gone"
+            elif job["state"] != "running":
+                refused = f"This job already ended ({job['state']})."
+            elif resume is None or not job.get("cancellable"):
+                refused = f"Pythia cannot pause this {job['kind']} job now; it runs to its end."
+            elif job.get("stopping"):
+                refused = "This job is stopping."
+            else:
+                job["paused"] = paused
+                if paused:
+                    resume.clear()
+                else:
+                    resume.set()
+        if refused == "gone":
+            return ui_contract.error("This job is no longer in Activity.", slot=slot, code="no-such-job")
+        if refused is not None:
+            return self._unavailable(slot, refused)
+        self.jobsChanged.emit(self.get_jobs()["jobs"])
+        return ui_contract.ok(slot, job=job_id, paused=paused)
+
+    @method("string", returns="answer")
+    @_guarded
+    def retry_job(self, job_id: str):
+        """Starts a job that failed or was stopped again, the same way it was started (``retryable``): a scan, a
+        ROMs folder scan, an account sync, the F95Checker import or the update check. The new job takes the old
+        one's place in the list; the answer is the start's own (with ``job``, the new job's id, where it has one)."""
+        from pythia.ipc import ui_contract
+
+        with self._lock:
+            job = next((j for j in self._jobs if j["id"] == job_id), None)
+            retry = self._retries.get(job_id)
+        if job is None:
+            return ui_contract.error("This job is no longer in Activity.", slot="retry_job", code="no-such-job")
+        if job["state"] == "running":
+            return self._unavailable("retry_job", "This job is still running.")
+        if job["state"] == "done" and not job.get("cancelled"):
+            return self._unavailable("retry_job", "This job finished; there is nothing to retry.")
+        if retry is None:
+            return self._unavailable("retry_job", f"Pythia cannot start a {job['kind']} job again from here.")
+        # A start that returns nothing has started (import_f95), as the channel's own wrapping says.
+        answer = retry() or {"status": "ok"}
+        if answer.get("status") == "ok":
+            self._clear_finished_jobs({job_id})
+        return answer
+
     def _clear_finished_jobs(self, job_ids: set[str] | None = None):
         with self._lock:
             previous_count = len(self._jobs)
@@ -2928,6 +3052,9 @@ class Backend:
                 j for j in self._jobs if j["state"] == "running" or (job_ids is not None and j["id"] not in job_ids)
             ]
             cleared = previous_count - len(self._jobs)
+            kept = {j["id"] for j in self._jobs}
+            for gone in [job_id for job_id in self._retries if job_id not in kept]:
+                self._retries.pop(gone, None)
         self.jobsChanged.emit(_jsonable(self._jobs))
         return {"status": "ok", "cleared": cleared}
 
@@ -3861,7 +3988,13 @@ class Backend:
         return {"status": "ok"}
 
     def _start_rom_scan(self, path_str: str):
-        job = self._job_start("scan", f"Scan {Path(path_str).name or path_str}", "A ROMs folder", cancellable=True)
+        job = self._job_start(
+            "scan",
+            f"Scan {Path(path_str).name or path_str}",
+            "A ROMs folder",
+            cancellable=True,
+            retry=lambda: self._start_rom_scan(path_str),
+        )
         try:
             threading.Thread(target=self._scan_worker, args=(path_str, job, True), daemon=True).start()
         except RuntimeError:

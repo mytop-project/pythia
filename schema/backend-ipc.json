@@ -2441,6 +2441,16 @@
       "async": true
     },
     {
+      "name": "pause_job",
+      "params": [
+        {
+          "name": "job_id",
+          "type": "string"
+        }
+      ],
+      "returns": "answer"
+    },
+    {
       "name": "pick_computer",
       "params": [
         {
@@ -2726,6 +2736,26 @@
         },
         {
           "name": "title",
+          "type": "string"
+        }
+      ],
+      "returns": "answer"
+    },
+    {
+      "name": "resume_job",
+      "params": [
+        {
+          "name": "job_id",
+          "type": "string"
+        }
+      ],
+      "returns": "answer"
+    },
+    {
+      "name": "retry_job",
+      "params": [
+        {
+          "name": "job_id",
           "type": "string"
         }
       ],

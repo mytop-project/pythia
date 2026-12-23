@@ -6,6 +6,7 @@ import io
 import os
 import shutil
 import tempfile
+import threading
 import time
 from pathlib import Path
 from unittest import TestCase, mock, skipUnless
@@ -512,6 +513,89 @@ class BatchThreeSlotsTest(TestCase):
         self.backend._job_finish(job, "Stopped: 1 game found", cancelled=True)
         self.assertEqual((self.job(job)["state"], self.job(job)["cancelled"]), ("done", True))
         self.assertEqual(self.backend.cancel_job(job)["status"], "unavailable")
+
+    # ---- pause, resume and retry (tracker #1002, Downloads) ----
+    def test_a_paused_job_waits_between_items_until_resumed(self):
+        job = self.backend._job_start("scan", "A scan", cancellable=True)
+        self.assertEqual((self.job(job)["pausable"], self.job(job)["paused"]), (True, False))
+        asked = self.backend._cancel_flag(job)
+        answer = self.backend.pause_job(job)
+        self.assertEqual((answer["status"], answer["paused"]), ("ok", True))
+        self.assertTrue(self.job(job)["paused"])
+        said: list = []
+        worker = threading.Thread(target=lambda: said.append(asked()), daemon=True)
+        worker.start()
+        time.sleep(0.6)
+        self.assertEqual(said, [], "a paused job must wait at its next item")
+        self.assertEqual(self.backend.resume_job(job)["status"], "ok")
+        worker.join(5)
+        self.assertEqual(said, [False])
+        self.assertFalse(self.job(job)["paused"])
+        self.backend._job_finish(job, "Done")
+        self.assertEqual(self.backend.pause_job(job)["status"], "unavailable")
+
+    def test_stopping_a_paused_job_ends_its_wait(self):
+        job = self.backend._job_start("scan", "A scan", cancellable=True)
+        asked = self.backend._cancel_flag(job)
+        self.backend.pause_job(job)
+        said: list = []
+        worker = threading.Thread(target=lambda: said.append(asked()), daemon=True)
+        worker.start()
+        self.assertEqual(self.backend.cancel_job(job)["status"], "ok")
+        worker.join(5)
+        self.assertEqual(said, [True])
+        self.assertEqual(self.backend.resume_job(job)["status"], "unavailable")
+
+    def test_jobs_that_cannot_wait_between_items_cannot_pause(self):
+        wine = self.backend._job_start("wine", "Set up Windows games")
+        watch = self.backend._job_start("watch", "Watching a folder", cancellable=True)
+        self.assertFalse(self.job(wine)["pausable"])
+        self.assertFalse(self.job(watch)["pausable"])
+        self.assertEqual(self.backend.pause_job(wine)["status"], "unavailable")
+        self.assertEqual(self.backend.pause_job(watch)["status"], "unavailable")
+        self.assertEqual(self.backend.pause_job("gone")["status"], "error")
+
+    def test_a_failed_or_stopped_job_starts_again_in_its_place(self):
+        starts: list = []
+
+        def start():
+            starts.append(True)
+            return {"status": "ok", "job": self.backend._job_start("scan", "A scan again", cancellable=True)}
+
+        failed = self.backend._job_start("scan", "A scan", cancellable=True, retry=start)
+        self.assertTrue(self.job(failed)["retryable"])
+        self.assertEqual(self.backend.retry_job(failed)["status"], "unavailable")  # still running
+        self.backend._job_finish(failed, "Could not read the folder", ok=False)
+        answer = self.backend.retry_job(failed)
+        self.assertEqual(answer["status"], "ok")
+        self.assertEqual(len(starts), 1)
+        self.assertNotIn(failed, [j["id"] for j in self.backend._jobs])
+        self.assertIn(answer["job"], [j["id"] for j in self.backend._jobs])
+        self.assertEqual(self.backend.retry_job(failed)["status"], "error")
+
+        stopped = self.backend._job_start("scan", "A scan", cancellable=True, retry=start)
+        self.backend._job_finish(stopped, "Stopped", cancelled=True)
+        self.assertEqual(self.backend.retry_job(stopped)["status"], "ok")
+
+        finished = self.backend._job_start("scan", "A scan", cancellable=True, retry=start)
+        self.backend._job_finish(finished, "Done")
+        self.assertEqual(self.backend.retry_job(finished)["status"], "unavailable")
+
+        once = self.backend._job_start("wine", "Set up Windows games")
+        self.backend._job_finish(once, "Failed", ok=False)
+        self.assertFalse(self.job(once)["retryable"])
+        self.assertEqual(self.backend.retry_job(once)["status"], "unavailable")
+
+    def test_a_scan_is_retried_with_the_folder_it_had(self):
+        with tempfile.TemporaryDirectory(dir=self.data.name) as folder:
+            with mock.patch.object(self.backend, "_scan_worker"):
+                first = self.backend.start_scan(folder)["job"]
+            self.backend._job_finish(first, "Failed", ok=False)
+            title = self.job(first)["title"]
+            with mock.patch.object(self.backend, "start_scan", return_value={"status": "ok"}) as again:
+                self.assertEqual(self.backend.retry_job(first)["status"], "ok")
+            again.assert_called_once()
+            self.assertEqual(title, f"Scan {again.call_args.args[0]}")
 
     def test_a_job_that_cannot_stop_between_items_says_so(self):
         job = self.backend._job_start("wine", "Set up Windows games")
