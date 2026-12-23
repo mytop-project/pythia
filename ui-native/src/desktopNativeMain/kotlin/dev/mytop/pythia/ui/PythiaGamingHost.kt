@@ -47,6 +47,7 @@ internal fun pythiaGamingHost(
     downloads = PythiaGamingDownloads(connection, moreDownloads),
     device = PythiaGamingDevice(),
     systems = PythiaGamingSystems(connection, scope),
+    homeFeed = PythiaGamingFeed(connection, scope),
 )
 
 private const val COVER_PREFIX = "cover:"
