@@ -185,6 +185,16 @@ def check() -> dict:
             "info": info,
             "channel": current,
         }
+    kind = asset_kind()
+    assets = info.get("assets")
+    if kind and not (isinstance(assets, dict) and isinstance(assets.get(kind), dict)):
+        # Windows and Linux publish a build without waiting for macOS ("macOS later, never blocking"): until this
+        # system's installer is added, there is nothing to update to here.
+        return {
+            "state": "current",
+            "line": f"Pythia {info.get('versionName')} has no installer for this system yet",
+            "channel": current,
+        }
     return {
         "state": "newer",
         "line": f"Pythia {info.get('versionName')} is available",

@@ -6,8 +6,9 @@ from unittest import TestCase, mock
 from pythia import updater
 
 
-def info(code):
-    return {"versionCode": code, "versionName": f"0.5.23-dev.{code}", "assets": {}}
+def info(code, kinds=("windows-installer", "linux-deb", "linux-rpm", "macos-dmg-arm64", "macos-dmg-x86_64")):
+    assets = {kind: {"name": updater.INSTALLER_NAMES[kind], "sha256": "0" * 64, "size": 1} for kind in kinds}
+    return {"versionCode": code, "versionName": f"0.5.23-dev.{code}", "assets": assets}
 
 
 class UpdaterTest(TestCase):
@@ -49,6 +50,7 @@ class UpdaterTest(TestCase):
             mock.patch.object(updater, "updatable", return_value=None),
             mock.patch.object(updater, "lane", return_value="unstable"),
             mock.patch.object(updater, "installed_build", return_value=170),
+            mock.patch.object(updater, "asset_kind", return_value="linux-deb"),
         ):
             with mock.patch.object(updater, "release_info", return_value=info(181)):
                 self.assertEqual("newer", updater.check()["state"])
@@ -60,3 +62,20 @@ class UpdaterTest(TestCase):
     def test_a_copy_from_the_repository_does_not_update_itself(self):
         with mock.patch.object(updater, "installed_build", return_value=0):
             self.assertEqual("unavailable", updater.check()["state"])
+
+    def test_a_build_without_this_systems_installer_is_no_update_yet(self):
+        # Windows and Linux publish without waiting for macOS; the disk images are added later, or not at all.
+        without_macos = info(181, kinds=("windows-installer", "linux-deb", "linux-rpm"))
+        with (
+            mock.patch.object(updater, "updatable", return_value=None),
+            mock.patch.object(updater, "lane", return_value="unstable"),
+            mock.patch.object(updater, "installed_build", return_value=170),
+            mock.patch.object(updater, "release_info", return_value=without_macos),
+        ):
+            with mock.patch.object(updater, "asset_kind", return_value="macos-dmg-arm64"):
+                result = updater.check()
+                self.assertEqual("current", result["state"])
+                self.assertNotIn("info", result)
+                self.assertIn("no installer for this system yet", result["line"])
+            with mock.patch.object(updater, "asset_kind", return_value="linux-deb"):
+                self.assertEqual("newer", updater.check()["state"])

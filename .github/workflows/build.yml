@@ -2,7 +2,9 @@
 # Windows installer, the Linux deb and rpm, and a macOS disk image for Apple silicon and one for Intel. Each
 # carries Python and pythia._native, built with cargo. Windows and Linux bundle the shared native UI. A green build of unstable is published as
 # an Unstable pre-release (packaging/release_channel.py, docs/SPEC.md, decision 13); Testing and Stable are promoted
-# from those by release-promote.yml. No wheels are built here: Pythia's core is moving away from Python
+# from those by release-promote.yml. macOS never holds anything up (Mech, Dec 11: "macOS later, never blocking"):
+# its native UI is a call of its own, the pre-release is published from Windows and Linux alone, and the disk
+# images are added to it when, and if, they are built. No wheels are built here: Pythia's core is moving away from Python
 # (mytop-project/tracker#958), and a wheel can still be built from the repository by hand (python -m build).
 # Static Analysis (static.yml) checks the code.
 name: Build
@@ -25,12 +27,23 @@ permissions:
   contents: read
 
 jobs:
+  # The shared native UI for Windows and Linux (and its linuxArm64 and integration checks): the gate for their packages.
   native-preview:
     if: github.ref_name != 'develop' && (github.ref == 'refs/heads/ci/native-preview' || contains(fromJSON('["unstable","testing","stable"]'), github.ref_name) || inputs.qt_free || inputs.native_macos)
     uses: ./.github/workflows/ui-native.yml
     with:
       qt_free: ${{ contains(fromJSON('["unstable","testing","stable"]'), github.ref_name) || inputs.qt_free || false }}
       require_macos_window: ${{ inputs.native_macos || false }}
+      platforms: no-macos
+
+  # The shared native UI for macOS, apart, so that a macOS runner that never comes holds up only the disk images.
+  native-macos:
+    if: github.ref_name != 'develop' && (github.ref == 'refs/heads/ci/native-preview' || contains(fromJSON('["unstable","testing","stable"]'), github.ref_name) || inputs.qt_free || inputs.native_macos)
+    uses: ./.github/workflows/ui-native.yml
+    with:
+      qt_free: ${{ contains(fromJSON('["unstable","testing","stable"]'), github.ref_name) || inputs.qt_free || false }}
+      require_macos_window: ${{ inputs.native_macos || false }}
+      platforms: macos
 
   windows:
     name: Windows installer
@@ -266,8 +279,8 @@ jobs:
 
   macos:
     name: macOS disk image (${{ matrix.arch }})
-    needs: native-preview
-    if: github.ref_name != 'develop' && (!inputs.qt_free || inputs.native_macos) && (always() && (needs.native-preview.result == 'success' || needs.native-preview.result == 'skipped'))
+    needs: native-macos
+    if: github.ref_name != 'develop' && (!inputs.qt_free || inputs.native_macos) && (always() && (needs.native-macos.result == 'success' || needs.native-macos.result == 'skipped'))
     strategy:
       matrix:
         include:
@@ -283,7 +296,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        if: needs.native-preview.result == 'success'
+        if: needs.native-macos.result == 'success'
         with:
           pattern: pythia-native-distribution-macos*
           path: ${{ runner.temp }}/macos-frontends
@@ -360,10 +373,11 @@ jobs:
           path: dist/Pythia-*.dmg
 
   # A green build of unstable is the Unstable lane: a permanent pre-release of its own (docs/SPEC.md, decision 13).
+  # Windows and Linux make it; macOS does not wait here (publish-macos adds the disk images afterwards).
   publish:
     name: Publish (Unstable)
-    if: github.ref_name != 'develop' && (github.event_name == 'push' && github.ref == 'refs/heads/unstable')
-    needs: [windows, linux, macos]
+    if: github.ref_name != 'develop' && (github.event_name == 'push' && github.ref == 'refs/heads/unstable') && (always() && needs.windows.result == 'success' && needs.linux.result == 'success')
+    needs: [windows, linux]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -373,10 +387,38 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          path: artifacts
+          name: pythia-windows-installer
+          path: artifacts/pythia-windows-installer
+      - uses: actions/download-artifact@v4
+        with:
+          name: pythia-linux-packages
+          path: artifacts/pythia-linux-packages
       - name: Gather the installers and write release-info.json
         run: |
           python3 packaging/release_channel.py stamp "$GITHUB_SHA"
           python3 packaging/release_channel.py info artifacts out
       - name: Publish the pre-release
         run: python3 packaging/release_channel.py publish-build out
+
+  # The macOS disk images, added to the pre-release Publish made, each once it is built (one chip's image failing does
+  # not keep the other's out). When macOS runners never come, the build stays published without them, and macOS
+  # installs read it as no update for their system yet (pythia.updater).
+  publish-macos:
+    name: Publish (Unstable, macOS disk images)
+    if: github.ref_name != 'develop' && (github.event_name == 'push' && github.ref == 'refs/heads/unstable') && (always() && needs.publish.result == 'success' && (needs.macos.result == 'success' || needs.macos.result == 'failure'))
+    needs: [publish, macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: pythia-macos-*
+          path: artifacts
+      - name: Add the disk images and their entries in release-info.json
+        run: |
+          python3 packaging/release_channel.py stamp "$GITHUB_SHA"
+          python3 packaging/release_channel.py attach-build artifacts out

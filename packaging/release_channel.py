@@ -11,7 +11,13 @@ Testing and Stable are fixed tags a person moves to a build already published. R
   info ARTIFACTS OUT
       Gathers the installers the platform jobs uploaded (ARTIFACTS, as actions/download-artifact lays
       them out) into OUT under their lane names, and writes OUT/release-info.json: the updater's one
-      probe. Its field names and the asset names are a contract with every installed Pythia.
+      probe. Its field names and the asset names are a contract with every installed Pythia. The
+      Windows and Linux installers are required; the macOS disk images are listed when they are there
+      ("macOS later, never blocking"), and a Pythia whose installer is not listed has no update yet.
+
+  attach-build ARTIFACTS OUT
+      Adds the optional installers found under ARTIFACTS (the macOS disk images, built after the
+      pre-release went out) to this build's published pre-release, release-info.json last.
 
   publish-build OUT
       Publishes OUT to a new pre-release tagged v<version>-dev.<build>: the Unstable lane. A rebuild of
@@ -47,6 +53,8 @@ ASSETS = [
     ("pythia-linux-amd64.deb", "linux-deb", "*/pythia_*_amd64.deb"),
     ("pythia-linux-x86_64.rpm", "linux-rpm", "*/pythia-*.x86_64.rpm"),
 ]
+# Every build carries these; the others (macOS) are added when they are built and never hold a build back.
+REQUIRED = frozenset({"windows-installer", "linux-deb", "linux-rpm"})
 
 BUILD_TAG_RE = re.compile(r"^v[0-9][0-9.]*-dev\.(\d+)$")
 
@@ -103,22 +111,8 @@ def stamp(commit):
 
 def info(artifacts, out, code_and_commit=None):
     os.makedirs(out, exist_ok=True)
-    text = open(os.path.join(ROOT, "pythia", "_build.py"), encoding="utf-8").read()
-    code = int(re.search(r"^CODE = (\d+)$", text, re.M).group(1))
-    commit = re.search(r'^COMMIT = "([0-9a-f]*)"$', text, re.M).group(1)
-    if not code or not commit:
-        sys.exit("pythia/_build.py is not stamped; run stamp first")
-    assets = {}
-    for name, kind, pattern in ASSETS:
-        found = glob.glob(os.path.join(artifacts, pattern))
-        if len(found) != 1:
-            sys.exit(f"Expected one {pattern} under {artifacts}, found {found}")
-        source = found[0]
-        if not os.path.isfile(source) or os.path.getsize(source) == 0:
-            sys.exit(f"Installer is missing or empty: {source}")
-        destination = os.path.join(out, name)
-        shutil.copyfile(source, destination)
-        assets[kind] = {"name": name, "sha256": sha256(destination), "size": os.path.getsize(destination)}
+    code, commit = stamped()
+    assets = gather(artifacts, out, required=REQUIRED)
     version = base_version()
     document = {
         "formatVersion": 1,
@@ -133,13 +127,35 @@ def info(artifacts, out, code_and_commit=None):
     print(json.dumps(document, indent=2))
 
 
+def gather(artifacts, out, required):
+    """Copies each installer found under ARTIFACTS into OUT under its lane name; the kinds in [required]
+    must be there, the others are skipped when absent. Returns release-info.json's assets for them."""
+    assets = {}
+    for name, kind, pattern in ASSETS:
+        found = glob.glob(os.path.join(artifacts, pattern))
+        if not found and kind not in required:
+            continue
+        if len(found) != 1:
+            sys.exit(f"Expected one {pattern} under {artifacts}, found {found}")
+        source = found[0]
+        if not os.path.isfile(source) or os.path.getsize(source) == 0:
+            sys.exit(f"Installer is missing or empty: {source}")
+        destination = os.path.join(out, name)
+        shutil.copyfile(source, destination)
+        assets[kind] = {"name": name, "sha256": sha256(destination), "size": os.path.getsize(destination)}
+    return assets
+
+
 def read_info(out):
     with open(os.path.join(out, INFO), encoding="utf-8") as f:
         document = json.load(f)
     assets = document.get("assets")
-    if not isinstance(assets, dict) or set(assets) != {kind for _, kind, _ in ASSETS}:
-        sys.exit(f"{INFO} must list every supported installer; refusing to publish")
+    known = {kind for _, kind, _ in ASSETS}
+    if not isinstance(assets, dict) or not REQUIRED <= set(assets) or not set(assets) <= known:
+        sys.exit(f"{INFO} must list the Windows and Linux installers and no unknown one; refusing to publish")
     for name, kind, _ in ASSETS:
+        if kind not in assets:
+            continue
         asset = assets[kind]
         path = os.path.join(out, name)
         if not isinstance(asset, dict) or asset.get("name") != name:
@@ -158,11 +174,21 @@ def files_of(document):
 
 
 def notes_for(document, lane):
+    assets = document["assets"]
+    macs = [
+        f"{name} ({chip})"
+        for name, kind, chip in (
+            ("pythia-macos-arm64.dmg", "macos-dmg-arm64", "Apple silicon"),
+            ("pythia-macos-x86_64.dmg", "macos-dmg-x86_64", "Intel"),
+        )
+        if kind in assets
+    ]
+    macos = f"- macOS: {' or '.join(macs)}\n" if macs else "- macOS: not built for this build yet\n"
     return (
         f"Pythia {document['versionName']} ({lane}), built from commit {document['commit']}. "
         "Standalone installers, each with its own Python runtime and desktop frontend:\n\n"
         "- Windows: pythia-windows-setup.exe\n"
-        "- macOS: pythia-macos-arm64.dmg (Apple silicon) or pythia-macos-x86_64.dmg (Intel)\n"
+        f"{macos}"
         "- Linux: pythia-linux-amd64.deb (Debian, Ubuntu) or pythia-linux-x86_64.rpm (Fedora and others)\n\n"
         "An installed Pythia updates itself on the lane chosen in its settings."
     )
@@ -197,6 +223,50 @@ def publish_build(out):
         notes_for(document, "unstable"),
     )
     print(f"Published {tag} at {document['commit']}")
+
+
+def stamped():
+    text = open(os.path.join(ROOT, "pythia", "_build.py"), encoding="utf-8").read()
+    code = int(re.search(r"^CODE = (\d+)$", text, re.M).group(1))
+    commit = re.search(r'^COMMIT = "([0-9a-f]*)"$', text, re.M).group(1)
+    if not code or not commit:
+        sys.exit("pythia/_build.py is not stamped; run stamp first")
+    return code, commit
+
+
+def attach_build(artifacts, out):
+    code, commit = stamped()
+    tag = f"v{base_version()}-dev.{code}"
+    release = release_or_none(tag)
+    if release is None:
+        sys.exit(f"No {tag} pre-release to add to")
+    os.makedirs(out, exist_ok=True)
+    gh("release", "download", tag, "--pattern", INFO, "--dir", out, "--clobber")
+    with open(os.path.join(out, INFO), encoding="utf-8") as f:
+        document = json.load(f)
+    if document.get("commit") != commit or document.get("versionCode") != code:
+        sys.exit(f"The {tag} pre-release is another build ({document.get('commit')}), not {commit}; leaving it")
+    added = gather(artifacts, out, required=frozenset())
+    added = {kind: asset for kind, asset in added.items() if kind not in REQUIRED}
+    if not added:
+        print(f"No optional installers under {artifacts}; {tag} is left as it is")
+        return
+    document["assets"] = {**document["assets"], **added}
+    with open(os.path.join(out, INFO), "w", encoding="utf-8") as f:
+        json.dump(document, f, indent=2)
+    gh("release", "upload", tag, *[os.path.join(out, a["name"]) for a in added.values()], "--clobber")
+    # release-info.json last, staged and swapped in, so the pre-release never goes without one.
+    staged = os.path.join(out, STAGED_PREFIX + INFO)
+    shutil.copyfile(os.path.join(out, INFO), staged)
+    gh("release", "upload", tag, staged, "--clobber")
+    assets = {a["name"]: a["id"] for a in gh_json(f"repos/{REPO}/releases/{release['id']}/assets?per_page=100")}
+    if STAGED_PREFIX + INFO not in assets:
+        sys.exit(f"Staged {INFO} is missing from {tag}")
+    if INFO in assets:
+        gh("api", "-X", "DELETE", f"repos/{REPO}/releases/assets/{assets[INFO]}")
+    gh("api", "-X", "PATCH", f"repos/{REPO}/releases/assets/{assets[STAGED_PREFIX + INFO]}", "-f", f"name={INFO}")
+    gh("api", "-X", "PATCH", f"repos/{REPO}/releases/{release['id']}", "-f", f"body={notes_for(document, 'unstable')}")
+    print(f"Added {', '.join(sorted(added))} to {tag}")
 
 
 def point_tag(channel, commit):
@@ -265,6 +335,8 @@ def main(argv):
         stamp(argv[1])
     elif len(argv) == 3 and argv[0] == "info":
         info(argv[1], argv[2])
+    elif len(argv) == 3 and argv[0] == "attach-build":
+        attach_build(argv[1], argv[2])
     elif len(argv) == 2 and argv[0] == "publish-build":
         publish_build(argv[1])
     elif len(argv) == 3 and argv[0] == "publish":
