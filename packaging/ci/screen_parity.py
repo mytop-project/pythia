@@ -9,9 +9,10 @@ ONIIDROID_INVENTORY.json is OniiDroid's own screen list, written by its Gaming M
 
 Pythia's list is read from its source, from the same declarations the window uses:
 - the Gaming Mode sections Pythia hands the shared frame (`sections = listOf(...)` in PythiaGamingHost.kt);
-- its Settings categories: none while Settings is Pythia's own flat page (PythiaGamingSettings), because the shared
-  host contract carries one page of rows and no categories (tracker #1002, O3). If Pythia starts drawing the shared
-  Settings catalog, this script stops and says so, because then only the running window can list the categories.
+- its Settings categories: the rows of the Settings root catalog (`pythiaSettingsCatalog` in PythiaSettingsCatalog.kt,
+  each a `NestedScreenItem("<id>", ...)`), which the shared renderer draws as Settings' categories (tracker #1002,
+  Design A step A5). Their ids are OniiDroid's category ids where the meaning is the same, so each reads as
+  `settings/<id>`.
 Reading source is the interim. The design's end state is `pythia-ui --list-screens`, which belongs with the screens.
 
 Quick Menu and Search are listed but not compared yet: both exist in Pythia in some form (#1002, section 3), and
@@ -29,7 +30,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 UI = ROOT / "ui-native" / "src"
 HOST = UI / "desktopNativeMain" / "kotlin" / "dev" / "mytop" / "pythia" / "ui" / "PythiaGamingHost.kt"
-SETTINGS = UI / "desktopNativeMain" / "kotlin" / "dev" / "mytop" / "pythia" / "ui" / "PythiaGamingSettings.kt"
+SETTINGS = UI / "desktopNativeMain" / "kotlin" / "dev" / "mytop" / "pythia" / "ui" / "PythiaSettingsCatalog.kt"
 ALLOWED = Path(__file__).resolve().parent / "screen-parity-allowed.json"
 NOT_COMPARED = {"quick-menu", "search"}
 # The ids OniiDroid's walk gives each shared section (GamingScreenWalkTest: GAMES is "retro-games", the rest are
@@ -53,18 +54,16 @@ def pythia_screens() -> tuple[dict[str, str], list[str]]:
         raise SystemExit(f"The sections list in {HOST.relative_to(ROOT)} names no GamingSection")
     screens = {section_id(name): f"PythiaGamingHost.kt sections ({name})" for name in names}
 
-    sources = "\n".join(path.read_text(encoding="utf-8") for path in UI.rglob("*.kt"))
-    if re.search(r"\bSettingsCatalogView\s*\(|\bCatalogNavigator\s*\(", sources):
-        raise SystemExit(
-            "Pythia now draws the shared Settings catalog, so its categories can only be listed by the running "
-            "window. Add `pythia-ui --list-screens` and read that here instead of the source."
-        )
     if "settings" in screens:
-        pages = len(re.findall(r"\bGamingSettingsPage\(", SETTINGS.read_text(encoding="utf-8")))
-        notes.append(
-            f"Settings is Pythia's own page (PythiaGamingSettings, {pages} page), with no categories, so it offers "
-            "none of OniiDroid's Settings categories."
-        )
+        catalog = SETTINGS.read_text(encoding="utf-8")
+        root = re.search(r"fun pythiaSettingsCatalog\(.*?\n\)\n", catalog, re.S)
+        if root is None:
+            raise SystemExit(f"No pythiaSettingsCatalog (the Settings root) in {SETTINGS.relative_to(ROOT)}")
+        categories = re.findall(r'\bNestedScreenItem\(\s*"([^"]+)"', root.group(0))
+        if not categories:
+            raise SystemExit(f"Pythia's Settings root in {SETTINGS.relative_to(ROOT)} opens no category")
+        for category in categories:
+            screens[f"settings/{category}"] = f"PythiaSettingsCatalog.kt Settings root ({category})"
     for screen in NOT_COMPARED:
         screens.setdefault(screen, "not compared yet")
     return screens, notes
