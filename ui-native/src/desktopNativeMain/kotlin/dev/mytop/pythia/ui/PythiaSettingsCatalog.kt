@@ -40,7 +40,7 @@ internal fun pythiaSettingsCatalog(state: PythiaSettingsState): CatalogScreen = 
                 "games", "Games",
                 listOf(
                     NestedScreenItem("modes", "Modes", "Managing games, starting at sign-in", inline = modesScreen(state), icon = CatalogIcon.MODES),
-                    NestedScreenItem("library", "Library", "Folders, plugins and save backups", inline = foldersScreen(state), icon = CatalogIcon.LIBRARY),
+                    NestedScreenItem("library", "Library", "Folders, console systems, plugins and save backups", inline = foldersScreen(state), icon = CatalogIcon.LIBRARY),
                     NestedScreenItem("pref-gaming-accounts-and-sources", "Accounts", "Store accounts and the games they own", inline = sourcesScreen(state), icon = CatalogIcon.INTEGRATIONS),
                 ),
             ),
