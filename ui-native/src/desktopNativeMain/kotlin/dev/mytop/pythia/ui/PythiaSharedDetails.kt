@@ -244,6 +244,48 @@ internal class PythiaSharedDetails(
             ).takeIf { primary?.fix == "wine" },
             GamingGameAction("Open in game manager", menu = suspend { managerMenu(id) }),
             GamingGameAction("Engine compatibility", menu = suspend { engineMenu(id) }),
+            GamingGameAction("Merge another record into this game", menu = suspend { mergeMenu(id) }),
+        )
+    }
+
+    /**
+     * The library's records that look like this same game (get_merge_candidates: one name, part folders of one game, or
+     * only a similar name); picking one folds its versions, folders and store links into this game (merge_games).
+     */
+    private suspend fun mergeMenu(id: String): GamingGameActionMenu {
+        val found = connection.call { getMergeCandidates() }
+        val others = found.rows("groups")
+            .filter { group -> (group["members"] as? JsonArray).orEmpty().any { (it as? JsonObject)?.get("game_id")?.text() == id } }
+            .flatMap { group ->
+                val strong = group["reason"]?.text() == "strong"
+                (group["members"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+                    .filter { it["game_id"]?.text().let { other -> !other.isNullOrBlank() && other != id } }
+                    .map { it to strong }
+            }
+            .distinctBy { it.first["game_id"]?.text() }
+        return GamingGameActionMenu(
+            title = "Merge another record into this game",
+            summary = when {
+                found !is Answer.Ok -> found.message()
+                others.isEmpty() -> "No other record in the library looks like this game."
+                else -> "The record picked is folded into this one: its versions, folders and store links move here."
+            },
+            actions = others.map { (other, strong) ->
+                val otherId = other.getValue("game_id").text()
+                val name = other["name"]?.text().orEmpty().ifBlank { otherId }
+                val folders = other["folders"]?.text()?.toIntOrNull() ?: 0
+                GamingGameAction(
+                    name,
+                    detail = listOfNotNull(
+                        if (strong) "Same game" else "Similar name",
+                        other["path"]?.text()?.takeIf(String::isNotBlank),
+                        "$folders folder${if (folders == 1) "" else "s"}".takeIf { folders > 0 },
+                    ).joinToString(" · "),
+                    confirm = "Merge $name into this game? Its versions, folders and store links move here and its own " +
+                        "record is removed.",
+                    run = suspend { connection.call { mergeGames(survivingId = id, retiredId = otherId) } },
+                )
+            },
         )
     }
 
