@@ -62,7 +62,7 @@ internal val Answer.okFields: JsonObject? get() = (this as? Answer.Ok)?.fields
 /** A row saying why a screen has nothing to show (the backend's own words). */
 internal fun reasonRow(id: String, answer: Answer): CatalogItem = TextBlockItem(id, answer.failure() ?: "Nothing to show yet.")
 
-/** Manager mode and starting at sign-in (two of the rows Pythia's Settings page had). */
+/** Manager mode and starting at sign-in (two of the rows Pythia's Settings page had), where Pythia starts, service mode. */
 private fun modesScreen(state: PythiaSettingsState) = CatalogScreen("pythia.modes", "Modes", live = state.changes, groups = { _ ->
     val connection = state.connection
     val modes = connection.call { getModes() }
@@ -88,8 +88,42 @@ private fun modesScreen(state: PythiaSettingsState) = CatalogScreen("pythia.mode
             onToggle = { _, next -> connection.call { setStartAtSignIn(next) }.orThrow() },
         )
     }
+    val start = connection.call { getStart() }.okFields
+    start?.get("start_in")?.text()?.takeIf(String::isNotBlank)?.let { startIn ->
+        items += ChoiceItem(
+            "start-in", "Start in", state.failureOf("start-in"),
+            options = startInOptions, current = state.shown("start-in", startIn),
+            onSelect = { _, value -> state.change("start-in", value) { connection.call { setStartIn(value) } } },
+        )
+    }
+    (modes.okFields?.get("service") as? JsonObject)?.takeIf { it["available"].flag() == true }?.let { service ->
+        items += serviceModeRow(state, service)
+    }
     listOf(CatalogGroup("modes", null, items))
 })
+
+private val startInOptions = listOf(
+    ChoiceOption("auto", "Chosen for this computer"),
+    ChoiceOption("desktop", "Desktop"),
+    ChoiceOption("handheld", "Gaming Mode"),
+    ChoiceOption("last", "Where I left off"),
+)
+
+/** Service mode (docs/SPEC.md 1.10, Windows only): the secure-screen helper, with its consent shown before it is on. */
+private fun serviceModeRow(state: PythiaSettingsState, service: JsonObject): CatalogItem {
+    val connection = state.connection
+    val on = service["on"].flag() == true
+    val words = service["state"]?.text()?.takeIf(String::isNotBlank)
+    val consent = service["consent"]?.text()?.takeIf(String::isNotBlank)
+    return AsyncActionItem(
+        "service-mode", if (on) "Turn off service mode" else "Turn on service mode",
+        if (on) words else listOfNotNull(words, consent).joinToString(" ").ifBlank { null },
+        confirmTitle = if (on) "Turn off service mode?" else "Turn on service mode?",
+        run = { _, _ ->
+            connection.call { setServiceMode(if (on) "disable" else "enable", timeoutMs = 300_000L) }.line("Done.").also { state.changed() }
+        },
+    )
+}
 
 /** Updates and diagnostics, rebuilding the index and quitting (the rest of the rows Pythia's Settings page had). */
 private fun systemScreen(state: PythiaSettingsState) = CatalogScreen("pythia.system", "System", groups = { _ ->
