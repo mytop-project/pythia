@@ -44,10 +44,7 @@ Second Base/1264710 for list_dlc, which found 5 real DLC IDs with real names).
 """
 
 import json
-import os
 import re
-import subprocess
-import sys
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -55,6 +52,8 @@ from pathlib import Path
 
 from pythia.plugins import LibraryPlugin, ManagerPlugin, MetadataPlugin
 from pythia.plugins.registry import register_builtin
+from pythia.util import desktop_open
+from pythia.util.steam.appid import normalize_appid
 
 _KV_RE = re.compile(r'"([^"]+)"\s+"([^"]*)"')
 _APPDETAILS_URL = "https://store.steampowered.com/api/appdetails?appids={appid}"
@@ -115,7 +114,9 @@ class SteamPlugin(LibraryPlugin, ManagerPlugin, MetadataPlugin):
         """Real account-level ownership via the Steam Web API (see module docstring).
         Returns match()-shaped dicts, or None if no API key is configured yet
         (LibraryPlugin.list_owned()'s documented "path-based detection only"
-        sentinel) -- same not-connected-yet contract ItchLibraryPlugin uses."""
+        sentinel) -- same not-connected-yet contract ItchLibraryPlugin uses. A
+        refused or unreadable library raises a safe job error, rather than
+        reporting a successful empty sync."""
         api_key = get_api_key()
         steamid = get_steamid64()
         if not api_key or not steamid:
@@ -127,15 +128,29 @@ class SteamPlugin(LibraryPlugin, ManagerPlugin, MetadataPlugin):
         try:
             with urllib.request.urlopen(url, timeout=15) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
-        except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, json.JSONDecodeError):
-            return []
+        except (OSError, ValueError):
+            # The request URL contains the API key. Do not hand the original
+            # exception (including its URL) to the job error or diagnostic log.
+            raise RuntimeError(
+                "Could not read your Steam library. Check the connection and API key, then retry."
+            ) from None
 
-        games = (data.get("response") or {}).get("games") or []
+        response = data.get("response") if isinstance(data, dict) else None
+        if not isinstance(response, dict):
+            raise RuntimeError("Steam did not return an owned-game library. Check your account access and retry.")
+        games = response.get("games")
+        # Steam may omit the games list for an explicitly empty account. An
+        # empty response object, however, also means Steam did not disclose
+        # the library (for example, a private game-details setting).
+        if games is None and response.get("game_count") == 0:
+            games = []
+        if not isinstance(games, list) or (not games and response.get("game_count", 0) != 0):
+            raise RuntimeError("Steam did not return an owned-game library. Check your account access and retry.")
         results = []
         for game in games:
-            appid = game.get("appid")
+            appid = normalize_appid(game.get("appid")) if isinstance(game, dict) else None
             if appid is None:
-                continue
+                raise RuntimeError("Steam returned an invalid game in your library. Retry the sync.")
             results.append(
                 {
                     "kind": "steam",
@@ -222,21 +237,8 @@ class SteamPlugin(LibraryPlugin, ManagerPlugin, MetadataPlugin):
 
     def open(self, detection: dict, ctx) -> bool:
         """No-op (returns False) if `detection` has no Steam AppID to hand off to."""
-        appid = (detection.get("extra") or {}).get("steam_appid")
-        if not appid:
-            return False
-
-        uri = f"steam://rungameid/{appid}"
-        try:
-            if sys.platform == "win32":
-                os.startfile(uri)
-            elif sys.platform == "darwin":
-                subprocess.Popen(["open", uri])
-            else:
-                subprocess.Popen(["xdg-open", uri])
-        except OSError:
-            return False
-        return True
+        appid = normalize_appid((detection.get("extra") or {}).get("steam_appid"))
+        return bool(appid and desktop_open.open_store_uri(f"steam://rungameid/{appid}"))
 
     # ---- Metadata: public appdetails API ---------------------------------------
     def _appdetails(self, appid) -> dict | None:
