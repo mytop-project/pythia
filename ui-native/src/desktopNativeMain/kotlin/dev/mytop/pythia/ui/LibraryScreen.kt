@@ -1284,6 +1284,7 @@ internal fun LibraryScreen(
                                                     launchGame = { launchFromPage(gameId, card.title) },
                                                     playNow = pendingPlayId == gameId && !detailTransition.leaving,
                                                     optionsNow = pendingOptionsId == gameId && !detailTransition.leaving,
+                                                    active = !menus.leftOpen && !menus.quickOpen && !screensaverShowing,
                                                 )
                                             }
                                         }
