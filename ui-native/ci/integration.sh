@@ -416,15 +416,20 @@ if [ "$WINDOW" = "--window" ]; then
                   drive_keyboard Page_Down
                   if wait_for_ui "^ui: rendered game detail id=launch-fixture tab=VERSIONS$"; then
                     drive_keyboard F2
+                    next_menu_line=$(( $(wc -l <"$OUT/ui.log") + 1 ))
                     if wait_for_ui "^ui: opened Quick Menu over game detail id=launch-fixture$"; then
                       drive_keyboard F1
                       if wait_for_ui "^ui: opened Main Menu over game detail id=launch-fixture$"; then
+                        next_menu_line=$(( $(wc -l <"$OUT/ui.log") + 1 ))
                         drive_keyboard Escape
                       fi
                     fi
-                    # The Main Menu opened over the Quick Menu: the first Escape closed the Main Menu, the second the Quick Menu.
+                    # Back from the Main Menu opened from the Quick Menu returns to the page (it may first show the Quick
+                    # Menu again, which a second Back closes).
                     sleep 2
-                    drive_keyboard Escape
+                    if ! WAIT_TENTHS=40 wait_for_ui "^ui: focused game detail Play id=launch-fixture$" "$next_menu_line"; then
+                      drive_keyboard Escape
+                    fi
                     sleep 2
                     # Options on the shared game page: a held Back closes it and must not leave the page.
                     next_options_line=$(( $(wc -l <"$OUT/ui.log") + 1 ))
