@@ -160,6 +160,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "ambient-authority"
+version = "0.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e9d4ee0d472d1cd2e28c97dfa124b3d8d992e10eb0a035f33f5d12e3a177ba3b"
+
+[[package]]
 name = "anyhow"
 version = "1.0.105"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -576,6 +582,48 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
+name = "cap-fs-ext"
+version = "4.0.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "56ff379b70af8e08307a8f65e7040c7301cb4a572538ade16b4984f0da77847f"
+dependencies = [
+ "cap-primitives",
+ "cap-std",
+ "io-lifetimes 3.0.2",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "cap-primitives"
+version = "4.0.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8b5f74729fd2f44701d1a8eb47e906cdb3ccd9ec0f02baad85a744b791940b18"
+dependencies = [
+ "ambient-authority",
+ "fs-set-times",
+ "io-extras",
+ "io-lifetimes 3.0.2",
+ "ipnet",
+ "maybe-owned",
+ "rustix 1.1.6",
+ "rustix-linux-procfs",
+ "windows-sys 0.61.2",
+ "winx",
+]
+
+[[package]]
+name = "cap-std"
+version = "4.0.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c1ec78e242cfa2cfe276807ac2ecc00315a6c97786977414bcd1c3963b6c91b8"
+dependencies = [
+ "cap-primitives",
+ "io-extras",
+ "io-lifetimes 3.0.2",
+ "rustix 1.1.6",
+]
+
+[[package]]
 name = "cbc"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -731,6 +779,15 @@ name = "const-oid"
 version = "0.10.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
+
+[[package]]
+name = "constant_time_eq"
+version = "0.6.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "144e7f1de087984240b7816d47f698b414979faa6f40839c5b86d6bd47db57b7"
+dependencies = [
+ "rustversion",
+]
 
 [[package]]
 name = "cookie-factory"
@@ -1191,7 +1248,7 @@ checksum = "75b325c5dbd37f80359721ad39aca5a29fb04c89279657cffdda8736d0c0b9d2"
 [[package]]
 name = "droidtop-agent-python"
 version = "0.1.0"
-source = "git+https://github.com/mytop-project/droidtop-agent?rev=57a5551a873e2e263cda722ed511c99b42404b09#57a5551a873e2e263cda722ed511c99b42404b09"
+source = "git+https://github.com/mytop-project/droidtop-agent?rev=ad605342e96154a00266a5cf2e6e9ae97e9bef1d#ad605342e96154a00266a5cf2e6e9ae97e9bef1d"
 dependencies = [
  "droidtop-agent-service",
  "games-scan",
@@ -1207,7 +1264,7 @@ dependencies = [
 [[package]]
 name = "droidtop-agent-relay"
 version = "0.1.0"
-source = "git+https://github.com/mytop-project/droidtop-agent?rev=57a5551a873e2e263cda722ed511c99b42404b09#57a5551a873e2e263cda722ed511c99b42404b09"
+source = "git+https://github.com/mytop-project/droidtop-agent?rev=ad605342e96154a00266a5cf2e6e9ae97e9bef1d#ad605342e96154a00266a5cf2e6e9ae97e9bef1d"
 dependencies = [
  "ed25519-dalek 2.2.0",
  "rand_core 0.6.4",
@@ -1217,7 +1274,7 @@ dependencies = [
 [[package]]
 name = "droidtop-agent-service"
 version = "0.1.0"
-source = "git+https://github.com/mytop-project/droidtop-agent?rev=57a5551a873e2e263cda722ed511c99b42404b09#57a5551a873e2e263cda722ed511c99b42404b09"
+source = "git+https://github.com/mytop-project/droidtop-agent?rev=ad605342e96154a00266a5cf2e6e9ae97e9bef1d#ad605342e96154a00266a5cf2e6e9ae97e9bef1d"
 dependencies = [
  "dirs",
  "droidtop-agent-relay",
@@ -1231,6 +1288,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "sync-apps",
  "sync-core",
  "sync-store",
  "ureq",
@@ -1242,13 +1300,13 @@ dependencies = [
 [[package]]
 name = "droidtop-agent-stream"
 version = "0.1.0"
-source = "git+https://github.com/mytop-project/droidtop-agent?rev=57a5551a873e2e263cda722ed511c99b42404b09#57a5551a873e2e263cda722ed511c99b42404b09"
+source = "git+https://github.com/mytop-project/droidtop-agent?rev=ad605342e96154a00266a5cf2e6e9ae97e9bef1d#ad605342e96154a00266a5cf2e6e9ae97e9bef1d"
 dependencies = [
  "bytes",
  "tokio",
  "windowcast-agent-windows",
  "windowcast-host",
- "windowcast-identity 0.38.0",
+ "windowcast-identity 0.40.0",
  "windowcast-transport",
  "windows-sys 0.59.0",
 ]
@@ -1485,6 +1543,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "filetime"
+version = "0.2.30"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e1255e7a9f1902190d4c10a75f2f7f495d3d3ce13e9ba26e6c48683a0f4dbed7"
+dependencies = [
+ "cfg-if",
+ "libc",
+]
+
+[[package]]
 name = "find-crate"
 version = "0.6.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1584,6 +1652,27 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e"
 dependencies = [
  "percent-encoding",
+]
+
+[[package]]
+name = "fs-set-times"
+version = "0.20.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7faf4684e58845f735514afb09ff7404ab7c26faf9f4d84dbc783a691256ee07"
+dependencies = [
+ "io-lifetimes 2.0.4",
+ "rustix 1.1.6",
+ "windows-sys 0.52.0",
+]
+
+[[package]]
+name = "fs2"
+version = "0.4.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9564fc758e15025b46aa6643b1b77d047d1a56a1aea6e01002ac0c7026876213"
+dependencies = [
+ "libc",
+ "winapi",
 ]
 
 [[package]]
@@ -1688,8 +1777,8 @@ dependencies = [
 
 [[package]]
 name = "games-scan"
-version = "0.4.2"
-source = "git+https://github.com/mytop-project/mytop-games?tag=v0.4.2#0eeca91843c1587c51c473a4aff9a8bd371d1818"
+version = "0.6.0"
+source = "git+https://github.com/mytop-project/mytop-games?rev=5b4881bb20326d31d32eb66ea2970c9dbba4ce35#5b4881bb20326d31d32eb66ea2970c9dbba4ce35"
 dependencies = [
  "dirs",
  "engines-detect",
@@ -1724,7 +1813,7 @@ version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dc3655aa6818d65bc620d6911f05aa7b6aeb596291e1e9f79e52df85583d1e30"
 dependencies = [
- "rustix",
+ "rustix 0.38.44",
  "windows-targets 0.52.6",
 ]
 
@@ -2401,6 +2490,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "io-extras"
+version = "0.19.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "174362052ac8354d7e0c8be593872c476f204f83e6c4987d9ba760a3d801de26"
+dependencies = [
+ "io-lifetimes 3.0.2",
+ "windows-sys 0.52.0",
+]
+
+[[package]]
+name = "io-lifetimes"
+version = "2.0.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "06432fb54d3be7964ecd3649233cddf80db2832f47fec34c01f65b3d9d774983"
+
+[[package]]
+name = "io-lifetimes"
+version = "3.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b28156deaa5fb6c0f06c23351eefb194a4bc8e3a0e934c3cb13ff8496aa30481"
+
+[[package]]
 name = "io_tee"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3049,6 +3160,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d26c52dbd32dccf2d10cac7725f8eae5296885fb5703b261f7d0a0739ec807ab"
 
 [[package]]
+name = "linux-raw-sys"
+version = "0.12.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
+
+[[package]]
 name = "litemap"
 version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3074,6 +3191,12 @@ name = "managed"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0ca88d725a0a943b096803bd34e73a4437208b6077654cc4ecb2947a5f91618d"
+
+[[package]]
+name = "maybe-owned"
+version = "0.3.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4facc753ae494aeb6e3c22f839b158aebd4f9270f55cd3c79906c45476c47ab4"
 
 [[package]]
 name = "md-5"
@@ -3858,8 +3981,8 @@ dependencies = [
 
 [[package]]
 name = "plugins-contexts"
-version = "0.3.4"
-source = "git+https://github.com/mytop-project/mytop-plugins?tag=v0.3.4#eb4ce461c47f392b22ade67307e4e46d5e202472"
+version = "0.6.0"
+source = "git+https://github.com/mytop-project/mytop-plugins?rev=27a450d0e0d9c56421b824485056b475af0b0db2#27a450d0e0d9c56421b824485056b475af0b0db2"
 dependencies = [
  "serde_json",
  "sha2 0.10.9",
@@ -4131,7 +4254,7 @@ dependencies = [
  "sync-core",
  "sync-store",
  "sysinfo",
- "windowcast-identity 0.38.0",
+ "windowcast-identity 0.40.0",
  "winreg 0.52.0",
 ]
 
@@ -4856,8 +4979,31 @@ dependencies = [
  "bitflags 2.13.2",
  "errno",
  "libc",
- "linux-raw-sys",
+ "linux-raw-sys 0.4.15",
  "windows-sys 0.59.0",
+]
+
+[[package]]
+name = "rustix"
+version = "1.1.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e5e76742e5294153d4dde1207dbec5bdd81eef6fabdc0d2118babadabfd858aa"
+dependencies = [
+ "bitflags 2.13.2",
+ "errno",
+ "libc",
+ "linux-raw-sys 0.12.1",
+ "windows-sys 0.52.0",
+]
+
+[[package]]
+name = "rustix-linux-procfs"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2fc84bf7e9aa16c4f2c758f27412dc9841341e16aa682d9c7ac308fe3ee12056"
+dependencies = [
+ "once_cell",
+ "rustix 1.1.6",
 ]
 
 [[package]]
@@ -4966,8 +5112,8 @@ checksum = "c62751faa8bc286982334a082fe125184a29fc89d17775766e4f891b7d726980"
 
 [[package]]
 name = "saves-locate"
-version = "0.3.2"
-source = "git+https://github.com/mytop-project/mytop-saves?tag=v0.3.2#1783e0d0550c6664530582a527d63db4cee309ae"
+version = "0.5.0"
+source = "git+https://github.com/mytop-project/mytop-saves?rev=c880202ef82efd2cb8204065658948cb4a0b5f2a#c880202ef82efd2cb8204065658948cb4a0b5f2a"
 dependencies = [
  "dirs",
  "flate2",
@@ -5595,17 +5741,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "sync-apps"
+version = "0.5.0"
+source = "git+https://github.com/mytop-project/mytop-sync?rev=19463470dfb1756e9b829c6981806fe14db0a312#19463470dfb1756e9b829c6981806fe14db0a312"
+dependencies = [
+ "dirs",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sync-core",
+ "tar",
+ "thiserror 1.0.69",
+ "zip",
+]
+
+[[package]]
 name = "sync-core"
-version = "0.2.3"
-source = "git+https://github.com/mytop-project/mytop-sync?tag=v0.2.3#0234775933faf02049acfe1eea4267bddb5ca2f1"
+version = "0.5.0"
+source = "git+https://github.com/mytop-project/mytop-sync?rev=19463470dfb1756e9b829c6981806fe14db0a312#19463470dfb1756e9b829c6981806fe14db0a312"
 dependencies = [
  "age",
  "boringtun",
+ "cap-fs-ext",
+ "cap-std",
  "chacha20poly1305 0.10.1",
  "ed25519-dalek 2.2.0",
+ "fs2",
  "hkdf 0.12.4",
  "rand_core 0.6.4",
  "rcgen 0.13.2",
+ "rustix 1.1.6",
  "rustls",
  "rustls-webpki",
  "serde",
@@ -5621,8 +5786,8 @@ dependencies = [
 
 [[package]]
 name = "sync-pair"
-version = "0.2.3"
-source = "git+https://github.com/mytop-project/mytop-sync?tag=v0.2.3#0234775933faf02049acfe1eea4267bddb5ca2f1"
+version = "0.5.0"
+source = "git+https://github.com/mytop-project/mytop-sync?rev=19463470dfb1756e9b829c6981806fe14db0a312#19463470dfb1756e9b829c6981806fe14db0a312"
 dependencies = [
  "if-addrs 0.13.4",
  "sync-core",
@@ -5631,8 +5796,8 @@ dependencies = [
 
 [[package]]
 name = "sync-store"
-version = "0.2.3"
-source = "git+https://github.com/mytop-project/mytop-sync?tag=v0.2.3#0234775933faf02049acfe1eea4267bddb5ca2f1"
+version = "0.5.0"
+source = "git+https://github.com/mytop-project/mytop-sync?rev=19463470dfb1756e9b829c6981806fe14db0a312#19463470dfb1756e9b829c6981806fe14db0a312"
 dependencies = [
  "dirs",
  "gethostname",
@@ -5713,6 +5878,16 @@ name = "tap"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "55937e1799185b12863d447f42597ed69d9928686b8d88a1df17376a097d8369"
+
+[[package]]
+name = "tar"
+version = "0.4.47"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "371538b942cd836601a670383ddda29bd103594ebfeec5b0aa66e3de8365287c"
+dependencies = [
+ "filetime",
+ "libc",
+]
 
 [[package]]
 name = "target-lexicon"
@@ -6001,6 +6176,12 @@ checksum = "cb30dbbd9036155e74adad6812e9898d03ec374946234fbcebd5dfc7b9187b90"
 dependencies = [
  "rustc-hash",
 ]
+
+[[package]]
+name = "typed-path"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9ce898823d8cd0f028662d2f349694b1af0a5cc9be83f1d213a00d3147445e1e"
 
 [[package]]
 name = "typenum"
@@ -6375,8 +6556,8 @@ checksum = "712e227841d057c1ee1cd2fb22fa7e5a5461ae8e48fa2ca79ec42cfc1931183f"
 
 [[package]]
 name = "windowcast-accounts"
-version = "0.38.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=37e2e432d565e94a83e49ea064283fbc661c2ef0#37e2e432d565e94a83e49ea064283fbc661c2ef0"
+version = "0.40.0"
+source = "git+https://github.com/mytop-project/windowcast?rev=9d1e9024757f40d402ad3657742d71292e9c297e#9d1e9024757f40d402ad3657742d71292e9c297e"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -6393,15 +6574,15 @@ dependencies = [
  "thiserror 1.0.69",
  "ureq",
  "url",
- "windowcast-identity 0.38.0",
+ "windowcast-identity 0.40.0",
  "windowcast-protocol",
  "windows 0.62.2",
 ]
 
 [[package]]
 name = "windowcast-agent-windows"
-version = "0.38.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=37e2e432d565e94a83e49ea064283fbc661c2ef0#37e2e432d565e94a83e49ea064283fbc661c2ef0"
+version = "0.40.0"
+source = "git+https://github.com/mytop-project/windowcast?rev=9d1e9024757f40d402ad3657742d71292e9c297e#9d1e9024757f40d402ad3657742d71292e9c297e"
 dependencies = [
  "tokio",
  "vigem-client",
@@ -6416,16 +6597,16 @@ dependencies = [
 
 [[package]]
 name = "windowcast-discovery"
-version = "0.38.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=37e2e432d565e94a83e49ea064283fbc661c2ef0#37e2e432d565e94a83e49ea064283fbc661c2ef0"
+version = "0.40.0"
+source = "git+https://github.com/mytop-project/windowcast?rev=9d1e9024757f40d402ad3657742d71292e9c297e#9d1e9024757f40d402ad3657742d71292e9c297e"
 dependencies = [
  "thiserror 1.0.69",
 ]
 
 [[package]]
 name = "windowcast-host"
-version = "0.38.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=37e2e432d565e94a83e49ea064283fbc661c2ef0#37e2e432d565e94a83e49ea064283fbc661c2ef0"
+version = "0.40.0"
+source = "git+https://github.com/mytop-project/windowcast?rev=9d1e9024757f40d402ad3657742d71292e9c297e#9d1e9024757f40d402ad3657742d71292e9c297e"
 dependencies = [
  "async-trait",
  "audiopus_sys",
@@ -6438,11 +6619,11 @@ dependencies = [
  "tracing",
  "windowcast-accounts",
  "windowcast-discovery",
- "windowcast-identity 0.38.0",
- "windowcast-pairing 0.38.0",
+ "windowcast-identity 0.40.0",
+ "windowcast-pairing 0.40.0",
  "windowcast-protocol",
  "windowcast-pty",
- "windowcast-rendezvous 0.38.0",
+ "windowcast-rendezvous 0.40.0",
  "windowcast-transport",
 ]
 
@@ -6458,8 +6639,8 @@ dependencies = [
 
 [[package]]
 name = "windowcast-identity"
-version = "0.38.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=37e2e432d565e94a83e49ea064283fbc661c2ef0#37e2e432d565e94a83e49ea064283fbc661c2ef0"
+version = "0.40.0"
+source = "git+https://github.com/mytop-project/windowcast?rev=9d1e9024757f40d402ad3657742d71292e9c297e#9d1e9024757f40d402ad3657742d71292e9c297e"
 dependencies = [
  "ed25519-dalek 2.2.0",
  "rand_core 0.6.4",
@@ -6483,8 +6664,8 @@ dependencies = [
 
 [[package]]
 name = "windowcast-pairing"
-version = "0.38.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=37e2e432d565e94a83e49ea064283fbc661c2ef0#37e2e432d565e94a83e49ea064283fbc661c2ef0"
+version = "0.40.0"
+source = "git+https://github.com/mytop-project/windowcast?rev=9d1e9024757f40d402ad3657742d71292e9c297e#9d1e9024757f40d402ad3657742d71292e9c297e"
 dependencies = [
  "hkdf 0.12.4",
  "hmac 0.12.1",
@@ -6492,14 +6673,14 @@ dependencies = [
  "sha2 0.10.9",
  "spake2",
  "thiserror 1.0.69",
- "windowcast-identity 0.38.0",
+ "windowcast-identity 0.40.0",
  "zeroize",
 ]
 
 [[package]]
 name = "windowcast-protocol"
-version = "0.38.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=37e2e432d565e94a83e49ea064283fbc661c2ef0#37e2e432d565e94a83e49ea064283fbc661c2ef0"
+version = "0.40.0"
+source = "git+https://github.com/mytop-project/windowcast?rev=9d1e9024757f40d402ad3657742d71292e9c297e#9d1e9024757f40d402ad3657742d71292e9c297e"
 dependencies = [
  "bincode",
  "serde",
@@ -6508,16 +6689,16 @@ dependencies = [
 
 [[package]]
 name = "windowcast-pty"
-version = "0.38.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=37e2e432d565e94a83e49ea064283fbc661c2ef0#37e2e432d565e94a83e49ea064283fbc661c2ef0"
+version = "0.40.0"
+source = "git+https://github.com/mytop-project/windowcast?rev=9d1e9024757f40d402ad3657742d71292e9c297e#9d1e9024757f40d402ad3657742d71292e9c297e"
 dependencies = [
  "portable-pty",
 ]
 
 [[package]]
 name = "windowcast-rdp"
-version = "0.38.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=37e2e432d565e94a83e49ea064283fbc661c2ef0#37e2e432d565e94a83e49ea064283fbc661c2ef0"
+version = "0.40.0"
+source = "git+https://github.com/mytop-project/windowcast?rev=9d1e9024757f40d402ad3657742d71292e9c297e#9d1e9024757f40d402ad3657742d71292e9c297e"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6562,8 +6743,8 @@ dependencies = [
 
 [[package]]
 name = "windowcast-rendezvous"
-version = "0.38.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=37e2e432d565e94a83e49ea064283fbc661c2ef0#37e2e432d565e94a83e49ea064283fbc661c2ef0"
+version = "0.40.0"
+source = "git+https://github.com/mytop-project/windowcast?rev=9d1e9024757f40d402ad3657742d71292e9c297e#9d1e9024757f40d402ad3657742d71292e9c297e"
 dependencies = [
  "ed25519-dalek 2.2.0",
  "rand_core 0.6.4",
@@ -6578,8 +6759,8 @@ dependencies = [
 
 [[package]]
 name = "windowcast-secure-helper"
-version = "0.38.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=37e2e432d565e94a83e49ea064283fbc661c2ef0#37e2e432d565e94a83e49ea064283fbc661c2ef0"
+version = "0.40.0"
+source = "git+https://github.com/mytop-project/windowcast?rev=9d1e9024757f40d402ad3657742d71292e9c297e#9d1e9024757f40d402ad3657742d71292e9c297e"
 dependencies = [
  "bincode",
  "serde",
@@ -6589,8 +6770,8 @@ dependencies = [
 
 [[package]]
 name = "windowcast-transport"
-version = "0.38.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=37e2e432d565e94a83e49ea064283fbc661c2ef0#37e2e432d565e94a83e49ea064283fbc661c2ef0"
+version = "0.40.0"
+source = "git+https://github.com/mytop-project/windowcast?rev=9d1e9024757f40d402ad3657742d71292e9c297e#9d1e9024757f40d402ad3657742d71292e9c297e"
 dependencies = [
  "async-trait",
  "bytes",
@@ -6603,10 +6784,10 @@ dependencies = [
  "tracing",
  "webrtc",
  "windowcast-accounts",
- "windowcast-identity 0.38.0",
- "windowcast-pairing 0.38.0",
+ "windowcast-identity 0.40.0",
+ "windowcast-pairing 0.40.0",
  "windowcast-protocol",
- "windowcast-rendezvous 0.38.0",
+ "windowcast-rendezvous 0.40.0",
 ]
 
 [[package]]
@@ -6983,6 +7164,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "winx"
+version = "0.36.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "18e241e21bf0690cf99541caedf959c02c24f36f0bafec8f142ed4e6505ba774"
+dependencies = [
+ "bitflags 2.13.2",
+ "windows-sys 0.52.0",
+]
+
+[[package]]
 name = "wit-bindgen"
 version = "0.57.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7246,6 +7437,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "zip"
+version = "9.10.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2818a6b0a5ec71ca380f55ac6af397b26bfdb8e3764115e2e628245e096a6611"
+dependencies = [
+ "constant_time_eq",
+ "crc32fast",
+ "flate2",
+ "getrandom 0.4.3",
+ "indexmap",
+ "libc",
+ "memchr",
+ "nix 0.31.4",
+ "typed-path",
+ "windows-sys 0.61.2",
+ "zeroize",
+ "zopfli",
+]
+
+[[package]]
 name = "zlib-rs"
 version = "0.6.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7256,3 +7467,15 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
+
+[[package]]
+name = "zopfli"
+version = "0.8.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aaf7fc5d30c28483d93805c4a5e12b05bbb52407fa67c5f8bd552374cd01fb11"
+dependencies = [
+ "bumpalo",
+ "crc32fast",
+ "log",
+ "simd-adler32",
+]
