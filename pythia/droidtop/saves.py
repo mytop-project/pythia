@@ -64,3 +64,41 @@ def back_up_all(games: list[dict]) -> dict:
         else:
             out["no_saves"] += 1
     return out
+
+def configure_gba_profile(key: str, config: str, approved_root: str, confirmed: bool) -> dict:
+    """Opt in to one exact native Linux GBA/mGBA battery save.
+
+    The person must select the config and its save directory and confirm
+    RetroArch is closed. No automatic emulator or directory guessing.
+    The service rechecks the exact same profile and process gate each request.
+    """
+    from pathlib import Path
+    import shutil
+    import sys
+
+    from pythia.retro import emulators
+
+    if not confirmed:
+        raise ValueError("Approve the exact save directory and close RetroArch before syncing.")
+    if sys.platform != "linux" or not key.startswith("rom:gba/"):
+        raise ValueError("The initial battery save profile supports native Linux GBA only.")
+    state = emulators.system_state("gba")
+    native = shutil.which("retroarch")
+    command = emulators.retroarch_command()
+    if not state or state.get("chosen") != "libretro:mgba" or not state.get("ready"):
+        raise ValueError("Choose the installed mGBA core in RetroArch first.")
+    if not native or command != [native]:
+        raise ValueError("Use native RetroArch; managed and Flatpak config paths are not qualified yet.")
+    selected = Path(config)
+    actual = emulators.retroarch_configs()[0] / "retroarch.cfg"
+    if not selected.is_absolute() or selected != actual or selected.resolve(strict=True) != selected:
+        raise ValueError("Select the actual real native RetroArch configuration.")
+    root = Path(approved_root)
+    if not root.is_absolute() or root.resolve(strict=True) != root or not root.is_dir():
+        raise ValueError("Select the exact real RetroArch save directory.")
+    return submodule("saves").configure_gba_profile(key, str(selected), str(root), confirmed)
+
+
+def clear_console_profile(key: str) -> dict:
+    """Withdraw the in-memory console save permission immediately."""
+    return submodule("saves").clear_console_profile(key)
