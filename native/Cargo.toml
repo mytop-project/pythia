@@ -17,10 +17,10 @@ crate-type = ["cdylib"]
 # crates/python: Embedder, configure, register; mytop-project/tracker#867), and what Pythia's own submodules use
 # directly: the shared libraries at the exact source revisions droidtop-agent pins, and droidtop-agent's service. Every pin
 # here must be droidtop-agent's at the same commit, so one copy of each crate is linked.
-droidtop-agent-python = { git = "https://github.com/mytop-project/droidtop-agent", rev = "ad605342e96154a00266a5cf2e6e9ae97e9bef1d" }
-droidtop-agent-service = { git = "https://github.com/mytop-project/droidtop-agent", rev = "ad605342e96154a00266a5cf2e6e9ae97e9bef1d" }
-droidtop-agent-core = { package = "sync-core", git = "https://github.com/mytop-project/mytop-sync", rev = "19463470dfb1756e9b829c6981806fe14db0a312" }
-droidtop-agent-store = { package = "sync-store", git = "https://github.com/mytop-project/mytop-sync", rev = "19463470dfb1756e9b829c6981806fe14db0a312" }
+droidtop-agent-python = { git = "https://github.com/mytop-project/droidtop-agent", rev = "e840357494a5d3f4b98fe7dba2bfb8a114ae7a96" }
+droidtop-agent-service = { git = "https://github.com/mytop-project/droidtop-agent", rev = "e840357494a5d3f4b98fe7dba2bfb8a114ae7a96" }
+droidtop-agent-core = { package = "sync-core", git = "https://github.com/mytop-project/mytop-sync", rev = "1a32588fb5ece83c1d7b43766820b7297377395b" }
+droidtop-agent-store = { package = "sync-store", git = "https://github.com/mytop-project/mytop-sync", rev = "1a32588fb5ece83c1d7b43766820b7297377395b" }
 # windowcast's host identity folder, the one droidtop-agent and windowcast share,
 # at the commit droidtop-agent pins.
 windowcast-identity = { git = "https://github.com/mytop-project/windowcast", rev = "9d1e9024757f40d402ad3657742d71292e9c297e" }
