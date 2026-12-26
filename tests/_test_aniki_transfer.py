@@ -5,7 +5,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from pythia.util.aniki_transfer import ANIKI_SOURCE, AnikiExecutable, AnikiTransfer, LaunchRequest, TransferError
+from pythia.util.aniki_transfer import (
+    ANIKI_SOURCE, FIBREWALL_SOURCE_MANIFEST, AnikiExecutable, AnikiTransfer,
+    LaunchRequest, PackageArtifact, TransferError,
+)
 
 BODY = b"synthetic download content"
 DIGEST = hashlib.sha256(BODY).hexdigest()
@@ -98,10 +101,37 @@ class AnikiTransferTests(unittest.TestCase):
         with self.transfer() as slot:
             with self.assertRaisesRegex(TransferError, "qualified Aniki-DL"):
                 slot.launch_request(candidate, self.root / "absent-ca")
-        request = LaunchRequest(("aniki", "--input-file=-"), URI, self.root, ("example.invalid", 443), self.root, 1024)
+        request = LaunchRequest(("aniki", "--input-file=-"), URI, self.root, ("example.invalid", 443), self.root, 1024, candidate)
         self.assertNotIn(URI, repr(request))
         self.assertNotIn(URI, request.argv)
         self.assertEqual((URI + "\n  out=payload\n").encode(), request.input_bytes)
+
+    def test_package_requires_matching_library_launcher_and_guard_helpers(self):
+        # Synthetic files test hash admission only, never native execution or signatures.
+        def artifact(role):
+            path = self.root / role
+            path.write_bytes(role.encode())
+            path.chmod(0o700)
+            return PackageArtifact(role, path, hashlib.sha256(role.encode()).hexdigest())
+        exe = artifact("engine")
+        files = tuple(artifact(role) for role in ("libaria2", "launcher", "sbx_exec", "sbx_child"))
+        package = AnikiExecutable(exe.path, exe.sha256, ANIKI_SOURCE, files, FIBREWALL_SOURCE_MANIFEST)
+        package.verify()
+        missing = AnikiExecutable(
+            exe.path, exe.sha256, ANIKI_SOURCE, files[:-1], FIBREWALL_SOURCE_MANIFEST,
+        )
+        with self.assertRaises(TransferError):
+            missing.verify()
+        with self.transfer() as slot:
+            ca = self.root / "ca.pem"
+            ca.write_bytes(b"synthetic CA fixture")
+            request = slot.launch_request(package, ca)
+            self.assertIn("--http-no-redirect=true", request.argv)
+            self.assertIs(request.package, package)
+        # The thin CLI itself is unchanged, but the library has been replaced.
+        files[0].path.write_bytes(b"modified libaria2")
+        with self.assertRaises(TransferError):
+            package.verify()
 
     def test_refuse_non_https_embedded_credentials_and_stdin_option_injection(self):
         for uri in ("http://example.invalid/file", "https://user:secret@example.invalid/file",

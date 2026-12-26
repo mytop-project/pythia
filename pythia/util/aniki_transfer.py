@@ -28,7 +28,9 @@ try:
 except ImportError:  # This seam is Linux-only; other hosts keep their existing transport.
     fcntl = None
 
-ANIKI_SOURCE = "f0db00683c69ed56ac5fc0a95501ad41c5181c52"
+ANIKI_SOURCE = "98a6f99d86a29b7365631e5473bb7c2834316b4f"
+FIBREWALL_SOURCE_MANIFEST = "5a993517223c8c0112eaa43d09f5cbfc16ec5a4ed8573a5cdbc6e7b3ee5d5491"
+_REQUIRED_ARTIFACTS = {"libaria2", "launcher", "sbx_exec", "sbx_child"}
 _SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 
 
@@ -55,19 +57,43 @@ def _private_directory(path: Path) -> None:
 
 
 @dataclass(frozen=True)
+class PackageArtifact:
+    role: str
+    path: Path
+    sha256: str
+
+    def verify(self, *, executable: bool) -> bool:
+        return (_SHA256.fullmatch(self.sha256) is not None and self.path.is_absolute()
+                and _regular(self.path) and self.path.resolve() == self.path
+                and (not executable or os.access(self.path, os.X_OK))
+                and hmac.compare_digest(_sha256(self.path), self.sha256))
+
+
+@dataclass(frozen=True)
 class AnikiExecutable:
-    """Exact native artifact supplied by a verified package manifest."""
+    """Identities from a trusted package manifest, not a signed-release verifier.
+
+    The inspected CLI is a thin executable: a different libaria2 can have the
+    same executable hash. All runtime guard components must be checked too.
+    The eventual package loader must provide immutable paths and trusted hashes.
+    """
 
     path: Path
     sha256: str
     source_commit: str
+    artifacts: tuple[PackageArtifact, ...] = ()
+    fibrewall_source_manifest: str = ""
 
     def verify(self) -> None:
-        if (self.source_commit != ANIKI_SOURCE or not _SHA256.fullmatch(self.sha256)
-                or not self.path.is_absolute() or not _regular(self.path)
-                or not os.access(self.path, os.X_OK)
-                or not hmac.compare_digest(_sha256(self.path), self.sha256)):
-            raise TransferError("The qualified Aniki-DL executable is missing or does not match its manifest.")
+        roles = {artifact.role for artifact in self.artifacts}
+        valid = (self.source_commit == ANIKI_SOURCE
+                 and self.fibrewall_source_manifest == FIBREWALL_SOURCE_MANIFEST
+                 and roles == _REQUIRED_ARTIFACTS and len(self.artifacts) == len(roles)
+                 and PackageArtifact("engine", self.path, self.sha256).verify(executable=True)
+                 and all(artifact.verify(executable=artifact.role in {"launcher", "sbx_exec"})
+                         for artifact in self.artifacts))
+        if not valid:
+            raise TransferError("The qualified Aniki-DL package is missing or does not match its manifest.")
 
 
 @dataclass(frozen=True)
@@ -80,6 +106,7 @@ class LaunchRequest:
     origin: tuple[str, int]
     ca_bundle: Path
     max_bytes: int
+    package: AnikiExecutable
 
     @property
     def input_bytes(self) -> bytes:
@@ -194,7 +221,7 @@ class AnikiTransfer:
             raise TransferError("A trusted CA bundle is required.")
         # Nothing user/plugin-supplied is parsed as an option. A URI on stdin
         # avoids leaking signed query strings in the process command line.
-        argv = (str(executable.path), "--no-conf=true", "--no-netrc=true", "--input-file=-",
+        argv = (str(executable.path), "--no-conf=true", "--no-netrc=true", "--http-no-redirect=true", "--input-file=-",
                 f"--dir={self.directory}", "--continue=true",
                 "--auto-save-interval=1", "--file-allocation=none", "--auto-file-renaming=false",
                 "--allow-overwrite=false", "--split=1", "--max-connection-per-server=1",
@@ -203,7 +230,7 @@ class AnikiTransfer:
                 "--enable-peer-exchange=false", "--bt-enable-lpd=false",
                 "--follow-torrent=false", "--follow-metalink=false", "--check-certificate=true",
                 f"--ca-certificate={ca_bundle}", "--check-integrity=true", f"--checksum=sha-256={self.sha256}")
-        return LaunchRequest(argv, self.uri, self.directory, self.origin, ca_bundle, self.max_bytes)
+        return LaunchRequest(argv, self.uri, self.directory, self.origin, ca_bundle, self.max_bytes, executable)
 
     def run(self, executable: AnikiExecutable, ca_bundle: Path, launch: GuardedLauncher,
             should_stop: Callable[[], bool]) -> bool:

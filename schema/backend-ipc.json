@@ -1745,6 +1745,16 @@
       "async": true
     },
     {
+      "name": "discard_job",
+      "params": [
+        {
+          "name": "job_id",
+          "type": "string"
+        }
+      ],
+      "returns": "answer"
+    },
+    {
       "name": "discard_look",
       "params": [],
       "returns": "none"

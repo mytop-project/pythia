@@ -246,6 +246,8 @@ class Backend:
         on_quit: Callable[[], None] | None = None,
         choose_path: Callable[[str, bool], str] | None = None,
         pad_reader: Callable[[Callable[[str], None]], Any] | None = None,
+        aniki_jobs=None,
+        aniki_driver=None,
     ):
         super().__init__()
         self._on_quit = on_quit
@@ -281,7 +283,13 @@ class Backend:
         self._pairing_offers = PairingOffers()
         self._pair_start_lock = threading.Lock()
         self._ui_log: list[dict] = []
-        self._jobs: list[dict] = []
+        # Opt-in only: the qualified production launcher/driver must be supplied by the host.
+        # The durable records are rows of this one jobs list, not a second scheduler.
+        if (aniki_jobs is None) != (aniki_driver is None):
+            raise ValueError("Aniki requires both its host rows and a qualified driver.")
+        self._aniki_jobs = aniki_jobs
+        self._aniki_driver = aniki_driver
+        self._jobs: list[dict] = [record.ui_row() for record in aniki_jobs.records()] if aniki_jobs else []
         self._cancels: dict[str, threading.Event] = {}  # a job's cancel flag, set by cancel_job
         self._resumes: dict[str, threading.Event] = {}  # set while a pausable job may go on; pause_job clears it
         self._retries: dict[str, Callable[[], dict]] = {}  # how retry_job starts a failed or stopped job again
@@ -545,6 +553,54 @@ class Backend:
                     changed = entry.pop("progress_percent", None) is not None or changed
         if changed:
             self.jobsChanged.emit(self.get_jobs()["jobs"])
+    def _admit_aniki_job(self, request):
+        """Internal host-only admission. No plugin or IPC route admits raw URLs."""
+        from pythia.aniki_jobs import AnikiJobError
+
+        if self._aniki_jobs is None or self._aniki_driver is None:
+            raise AnikiJobError("Aniki downloads are not enabled on this host.")
+        job_id, created = self._aniki_jobs.admit(request)
+        if created:
+            self._start_aniki_job(job_id)
+        return job_id
+
+    def _start_aniki_job(self, job_id: str):
+        from pythia.aniki_jobs import AnikiJobError
+
+        if self._aniki_jobs is None or self._aniki_driver is None:
+            raise AnikiJobError("Aniki downloads are not enabled on this host.")
+        with self._lock:
+            record = self._aniki_jobs.begin(job_id)
+            self._jobs[:] = [record.ui_row(), *(j for j in self._jobs if j["id"] != job_id)]
+            cancel = threading.Event()
+            self._cancels[job_id] = cancel
+        self.jobsChanged.emit(_jsonable(self._jobs))
+
+        def work():
+            # Native GIDs and URL/credential resolution live in this attempt's driver, never in the UI row.
+            try:
+                complete = self._aniki_driver.run(record.request, job_id, record.attempt_id, cancel.is_set)
+                outcome = "done" if complete is True else "stopped" if cancel.is_set() else "failed"
+            except Exception:  # The driver may hold sensitive source addresses; do not log its exception.
+                outcome = "failed"
+            with self._lock:
+                if not self._aniki_jobs.finish(job_id, record.attempt_id, outcome):
+                    return  # a stale attempt cannot finish a restarted job
+                result = self._aniki_jobs.get(job_id).ui_row()
+                self._jobs[:] = [result if j["id"] == job_id else j for j in self._jobs]
+                self._cancels.pop(job_id, None)
+            self.jobsChanged.emit(_jsonable(self._jobs))
+
+        try:
+            threading.Thread(target=work, name="pythia-aniki-job", daemon=True).start()
+        except RuntimeError:
+            with self._lock:
+                self._aniki_jobs.finish(job_id, record.attempt_id, "failed")
+                result = self._aniki_jobs.get(job_id).ui_row()
+                self._jobs[:] = [result if j["id"] == job_id else j for j in self._jobs]
+                self._cancels.pop(job_id, None)
+            self.jobsChanged.emit(_jsonable(self._jobs))
+            raise AnikiJobError("The guarded download worker could not start.") from None
 
     def _job_log(self, job_id: str, line: str):
         with self._lock:
@@ -590,7 +646,7 @@ class Backend:
                 job_transfer.set_transfer_report(job, False)
                 # Keep every running job addressable until its worker reports an outcome.
                 finished = sorted(
-                    (entry for entry in self._jobs if entry["state"] != "running"),
+                    (entry for entry in self._jobs if entry["state"] != "running" and not entry.get("durable_aniki")),
                     # Keep recovery shortcuts ahead of routine history within the same limit.
                     key=lambda entry: (
                         entry["state"] == "failed"
@@ -3123,6 +3179,11 @@ class Backend:
             return self._unavailable("retry_job", "This job is still running.")
         if job["state"] == "done" and not job.get("cancelled"):
             return self._unavailable("retry_job", "This job finished; there is nothing to retry.")
+        if job.get("durable_aniki"):
+            if not job.get("retryable") or getattr(self, "_aniki_driver", None) is None:
+                return self._unavailable("retry_job", "This Aniki transfer cannot be retried now.")
+            self._start_aniki_job(job_id)
+            return ui_contract.ok("retry_job", job=job_id)
         if retry is None:
             return self._unavailable("retry_job", f"Pythia cannot start a {job['kind']} job again from here.")
         # A start that returns nothing has started (import_f95), as the channel's own wrapping says.
@@ -3131,12 +3192,41 @@ class Backend:
             self._clear_finished_jobs({job_id})
         return answer
 
+    @method("string", returns="answer")
+    @_guarded
+    def discard_job(self, job_id: str):
+        """Explicitly discard a stopped/failed Aniki job's partial, never a finished game."""
+        from pythia.ipc import ui_contract
+
+        with self._lock:
+            job = next((j for j in self._jobs if j["id"] == job_id), None)
+            if job is None or not job.get("durable_aniki") or getattr(self, "_aniki_driver", None) is None:
+                return {"status": "unavailable", "slot": "discard_job", "message": "No Aniki partial to discard."}
+            record = self._aniki_jobs.get(job_id)
+            if not job.get("discardable"):
+                return {"status": "unavailable", "slot": "discard_job", "message": "Stop the transfer before discarding."}
+            try:
+                self._aniki_driver.discard(record.request, job_id)
+            except Exception:
+                return {"status": "error", "slot": "discard_job", "message": "The staged transfer could not be discarded."}
+            if not self._aniki_jobs.discarded(job_id):
+                return {"status": "error", "slot": "discard_job", "message": "The transfer changed while discarding."}
+            result = self._aniki_jobs.get(job_id).ui_row()
+            self._jobs[:] = [result if j["id"] == job_id else j for j in self._jobs]
+        self.jobsChanged.emit(_jsonable(self._jobs))
+        return ui_contract.ok("discard_job", job=job_id)
+
     def _clear_finished_jobs(self, job_ids: set[str] | None = None):
         with self._lock:
             previous_count = len(self._jobs)
-            self._jobs = [
-                j for j in self._jobs if j["state"] == "running" or (job_ids is not None and j["id"] not in job_ids)
-            ]
+            remaining = []
+            for j in self._jobs:
+                if j["state"] == "running" or (job_ids is not None and j["id"] not in job_ids):
+                    remaining.append(j)
+                elif j.get("durable_aniki") and not self._aniki_jobs.clear(j["id"]):
+                    # Clearing history must not erase the only handle to retained partial bytes.
+                    remaining.append(j)
+            self._jobs = remaining
             cleared = previous_count - len(self._jobs)
             kept = {j["id"] for j in self._jobs}
             for gone in [job_id for job_id in self._retries if job_id not in kept]:
