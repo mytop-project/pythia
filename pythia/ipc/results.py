@@ -186,6 +186,7 @@ def answer_problems(answer: dict, tp: type) -> list[str]:
 
 class OptionalCardFields(TypedDict, total=False):
     unidentified: bool
+    available_update: str  # one unambiguous source-reported version, not inferred
     retro: bool  # a console or old computer's game, not a PC game (pythia.retro.systems)
 
 

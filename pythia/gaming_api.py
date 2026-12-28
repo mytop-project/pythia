@@ -170,6 +170,14 @@ def card(game: dict, system_uuid: str) -> dict:
     )
     platforms = _platforms(entries)
     systems = list(dict.fromkeys(platform_systems.system_of(name)["id"] for name in platforms))
+    updates = [u for e in entries for u in e.get("available_updates") or []]
+    # Do not choose a version across incompatible sources or missing version records.
+    update_versions = [u.get("version") if isinstance(u, dict) else None for u in updates]
+    known_update = None
+    if update_versions and all(isinstance(v, str) and v.strip() for v in update_versions):
+        versions = {v.strip() for v in update_versions}
+        if len(versions) == 1:
+            known_update = versions.pop()
     return {
         "id": game["game_id"],
         "title": title,
@@ -192,7 +200,8 @@ def card(game: dict, system_uuid: str) -> dict:
         "added": added[0] if added else None,
         "stores": stores,
         "sources": sources,
-        "has_update": any(e.get("available_updates") for e in entries),
+        "has_update": bool(updates),
+        **({"available_update": known_update} if known_update is not None else {}),
         "unidentified": _unidentified_here(entries, system_uuid),
         # A console or old computer's game (a ROM, or a known non-PC system): OniiDroid's rule, pythia.retro.
         "retro": any(v.get("kind") == "rom" for v in variants) or retro_systems.is_retro(systems),

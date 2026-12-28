@@ -74,6 +74,7 @@ internal fun Card.toLibraryEntry(): LibraryEntry = LibraryEntry(
     releaseDate = year?.let { "${it}0101T000000" },
     // A date Pythia wrote in a form not read here still counts as "added", only as the oldest.
     firstSeenEpochMs = added?.let { text -> runCatching { Instant.parse(text).toEpochMilliseconds() }.getOrNull() ?: 1L } ?: 1L,
+    availableUpdate = availableUpdate?.takeIf { hasUpdate && it.isNotBlank() },
     pcInfo = PcInfo(installed = installed),
 )
 

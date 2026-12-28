@@ -170,6 +170,10 @@
             "array": "string"
           }
         },
+        "available_update": {
+          "type": "string",
+          "optional": true
+        },
         "favourite": {
           "type": "boolean"
         },

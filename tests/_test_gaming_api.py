@@ -154,6 +154,22 @@ class CardsTest(LibraryCase):
         card = gaming_api.card(self.game("g4"), self.me)
         self.assertTrue(card["favourite"])
         self.assertTrue(card["has_update"])
+        self.assertEqual(card["available_update"], "2")
+
+    def test_update_version_requires_unambiguous_source_evidence(self):
+        for index, (updates, expected) in enumerate((
+            ([{"version": "2"}, {"version": "2"}], "2"),
+            ([{"version": "2"}, {"version": "3"}], None),
+            ([{"version": "2"}, {}], None),
+            ([{"version": 2}], None),
+            ([], None),
+        )):
+            with self.subTest(updates=updates):
+                gid = f"update-fixture-{index}"
+                self.save(record(self.me, gid, "Update fixture", [variant("v", "/g/u")], available_updates=updates))
+                card = gaming_api.card(self.game(gid), self.me)
+                self.assertEqual(card.get("available_update"), expected)
+                self.assertEqual(card["has_update"], bool(updates))
 
     def test_making_the_cards_reads_no_file_and_asks_no_art_lookup(self):
         self.save(record(self.me, "g5", "Quiet", [variant("v", "/g/q", platform="Linux")]))
