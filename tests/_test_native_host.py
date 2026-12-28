@@ -1,6 +1,8 @@
 """Native host activation reuses the frontend belonging to the backend."""
 
+import os
 import socket
+import subprocess
 from configparser import ConfigParser
 from pathlib import Path
 from queue import Queue
@@ -153,3 +155,121 @@ class NativeHostTest(TestCase):
 
         server.stop.assert_called_once()
         instance.stop.assert_called_once()
+
+    @skipUnless(os.name == "posix", "the executable fixture uses a POSIX shebang")
+    def test_closing_window_keeps_authenticated_backend_until_explicit_quit(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            executable = root / "pythia-ui"
+            executable.write_text(
+                "#!/usr/bin/env python3\n"
+                "from pathlib import Path\n"
+                "import time\n"
+                "starts = Path(__file__).with_name('starts')\n"
+                "number = len(starts.read_text().splitlines()) + 1 if starts.exists() else 1\n"
+                "with starts.open('a') as stream:\n"
+                "    stream.write('window\\n')\n"
+                "while True:\n"
+                "    if number == 1 and Path(__file__).with_name('close').exists():\n"
+                "        break\n"
+                "    if number == 2 and Path(__file__).with_name('fail').exists():\n"
+                "        raise SystemExit(7)\n"
+                "    time.sleep(0.02)\n",
+                encoding="utf-8",
+            )
+            executable.chmod(0o700)
+            backend = mock.Mock()
+            server = mock.Mock()
+            result = Queue()
+            launched = Event()
+            children = []
+            real_spawn = subprocess.Popen
+
+            def spawn(*args, **kwargs):
+                child = real_spawn(*args, **kwargs)
+                children.append(child)
+                launched.set()
+                return child
+
+            with (
+                mock.patch.object(native_host, "Backend", return_value=backend) as backend_factory,
+                mock.patch.object(native_host.host, "start", return_value=server) as host_factory,
+                mock.patch.object(native_host.instance, "address", return_value=str(root / "instance.sock")),
+                mock.patch.object(native_host.instance, "key_path", return_value=root / "instance.key"),
+                mock.patch.object(native_host.subprocess, "Popen", side_effect=spawn),
+                mock.patch.object(native_host, "_frontend_environment", return_value={"PATH": os.environ["PATH"]}),
+                mock.patch.object(native_host, "display_problem", return_value=None),
+                mock.patch.object(native_host, "report_startup_error") as report,
+            ):
+                thread = Thread(target=lambda: result.put(native_host.run(executable)), daemon=True)
+                thread.start()
+                try:
+                    self.assertTrue(launched.wait(5))
+                    original_key = (root / "instance.key").read_bytes()
+                    # Real sign-in check, arriving after the foreground
+                    # Gaming Mode window is already open.
+                    self.assertEqual(native_host.request_existing_window(native_only=True, background=True), 0)
+                    (root / "close").touch()
+                    self.assertEqual(children[0].wait(5), 0)
+                    # The monitor polls at 0.2 seconds. A normal window exit
+                    # must not finish the already authenticated backend.
+                    thread.join(timeout=1)
+                    self.assertTrue(thread.is_alive())
+                    self.assertEqual(native_host.instance.request("check_native_frontend"), 0)
+                    server.stop.assert_not_called()
+                    launched.clear()
+                    self.assertEqual(native_host.instance.request("show_native"), 0)
+                    self.assertTrue(launched.wait(5))
+                    self.assertEqual(len(children), 2)
+                    self.assertNotEqual(children[0].pid, children[1].pid)
+                    self.assertIsNone(children[1].poll())
+                    self.assertEqual((root / "instance.key").read_bytes(), original_key)
+                    backend_factory.assert_called_once()
+                    host_factory.assert_called_once()
+                    (root / "fail").touch()
+                    self.assertEqual(children[1].wait(5), 7)
+                    thread.join(timeout=1)
+                    self.assertTrue(thread.is_alive())
+                    report.assert_called_once()
+                    self.assertIn("status 7", report.call_args.args[0])
+                    server.stop.assert_not_called()
+                    launched.clear()
+                    self.assertEqual(native_host.instance.request("show_native"), 0)
+                    self.assertTrue(launched.wait(5))
+                    self.assertEqual(len(children), 3)
+                    self.assertEqual((root / "instance.key").read_bytes(), original_key)
+                    backend_factory.assert_called_once()
+                    host_factory.assert_called_once()
+                finally:
+                    native_host.instance.request("quit")
+                    thread.join(timeout=5)
+                    for child in children:
+                        if child.poll() is None:
+                            child.kill()
+                            child.wait(5)
+                self.assertFalse(thread.is_alive())
+                self.assertEqual(result.get(timeout=1), 0)
+                self.assertIsNotNone(children[2].poll())
+                server.stop.assert_called_once()
+
+    @skipUnless(os.name == "posix", "the executable fixture uses a POSIX shebang")
+    def test_foreground_child_failure_still_exits_with_original_error(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            executable = root / "pythia-ui"
+            executable.write_text("#!/bin/sh\nexit 7\n", encoding="utf-8")
+            executable.chmod(0o700)
+            server = mock.Mock()
+            with (
+                mock.patch.object(native_host, "Backend", return_value=mock.Mock()),
+                mock.patch.object(native_host.host, "start", return_value=server),
+                mock.patch.object(native_host.instance, "address", return_value=str(root / "instance.sock")),
+                mock.patch.object(native_host.instance, "key_path", return_value=root / "instance.key"),
+                mock.patch.object(native_host, "_frontend_environment", return_value={}),
+                mock.patch.object(native_host, "display_problem", return_value=None),
+                mock.patch.object(native_host, "report_startup_error") as report,
+            ):
+                self.assertEqual(native_host.run(executable), 7)
+                report.assert_called_once()
+                self.assertIn("status 7", report.call_args.args[0])
+                server.stop.assert_called_once()

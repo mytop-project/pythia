@@ -232,6 +232,7 @@ def run(
     native_only: bool = False,
     preview_path: str | None = None,
 ) -> int:
+    keep_resident = background
     stop = threading.Event()
     startup_finished = threading.Event()
     lock = threading.Lock()
@@ -255,7 +256,7 @@ def run(
         )
 
     def show(args, say):
-        nonlocal frontend, frontend_log
+        nonlocal frontend, frontend_log, keep_resident
         if not wait_for_backend(say):
             return 1
         previous_failure = None
@@ -268,7 +269,11 @@ def run(
                 if previous_status is None:
                     backend.frontendActivationRequested.emit()
                     return 0
-                if previous_status:
+                if previous_status == 0:
+                    # A new show request may arrive before the monitor sees
+                    # the preceding window close normally.
+                    keep_resident = True
+                else:
                     previous_failure = previous_status
             frontend = None
             frontend_log = None
@@ -393,7 +398,11 @@ def run(
                 if result is None:
                     continue
                 exited_log = frontend_log
-                if background:
+                # Closing the native window is not Quit Pythia: keep this
+                # person's backend and agent available for later requests.
+                # A first foreground crash still reports its failure and exits.
+                keep_resident = keep_resident or result == 0
+                if keep_resident:
                     frontend = None
                     frontend_log = None
                 else:
@@ -402,7 +411,7 @@ def run(
                 exited_log.join(timeout=0.5)
             if result != 0:
                 report_frontend_exit(result)
-            if not background:
+            if not keep_resident:
                 return 128 - result if result < 0 and os.name == "posix" else result
         return 0
     finally:
