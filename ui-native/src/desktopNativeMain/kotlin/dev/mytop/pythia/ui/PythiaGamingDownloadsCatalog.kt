@@ -47,7 +47,7 @@ internal class PythiaGamingDownloadsCatalog(
     }
     private fun row(job: DownloadJob) = NestedScreenItem(
         "job-${job.id}", job.record.pythiaJobTitle(), job.status(), inline = detail(job.id),
-        progress = job.bytes()?.fraction,
+        progress = job.bytes()?.fraction ?: (-1f).takeIf { job.transferActive },
         progressLook = if (job.transferActive) { if (job.bytes() != null) JobLook.ACTIVE else JobLook.CHECKING } else null,
         progressIcon = if (job.transferActive) JobIcon.DOWNLOAD else null,
         progressValue = job.bytes()?.let { "${(it.fraction * 100).toInt()}%" },
@@ -100,9 +100,14 @@ internal class PythiaGamingDownloadsCatalog(
         if (answer !is Answer.Ok) return@groups failure(answer)
         val job = downloadJobs(answer.rows("jobs")).singleOrNull { it.id == id }
             ?: return@groups listOf(CatalogGroup("missing", null, listOf(TextBlockItem("gone", "This job is no longer available."))))
-        val rows = mutableListOf<CatalogItem>(ActionItem("status", "Status", value = job.status()))
+        val status = when {
+            job.durableDownload && job.phase == DownloadJobPhase.ATTENTION && job.record["cancelled"].flag() == true && job.canDiscardPartial -> "Stopped"
+            job.durableDownload && job.phase == DownloadJobPhase.ATTENTION -> "Needs attention"
+            else -> job.status()
+        }
+        val rows = mutableListOf<CatalogItem>(ActionItem("status", "Status", value = status))
         job.record["detail"]?.text()?.takeIf(String::isNotBlank)?.let { rows += TextBlockItem("detail", it) }
-        job.record["summary"]?.text()?.takeIf(String::isNotBlank)?.let { rows += TextBlockItem("summary", it) }
+        job.record["summary"]?.text()?.takeIf { it.isNotBlank() && it != status && !(job.durableDownload && job.phase == DownloadJobPhase.FINISHED) }?.let { rows += TextBlockItem("summary", it) }
         job.bytes()?.let { rows += ActionItem("bytes", "Transferred", value = it.label()) }
         if (job.canPause) rows += AsyncActionItem("pause", "Pause after this step", run = { _, _ -> connection.call { pauseJob(id) }.line("Pause requested.") })
         if (job.canResume) rows += AsyncActionItem("resume", "Continue", run = { _, _ -> connection.call { resumeJob(id) }.line("Continue requested.") })
