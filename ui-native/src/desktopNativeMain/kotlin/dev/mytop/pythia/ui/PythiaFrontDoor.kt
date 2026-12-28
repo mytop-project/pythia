@@ -11,9 +11,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import dev.droidtop.lib.ui.contract.Answer
+import dev.droidtop.shell.gamepad.CatalogPopup
 import dev.droidtop.shell.gamepad.GamingSection
 import dev.droidtop.shell.gamepad.GamingShellContent
 import dev.droidtop.shell.gamepad.LocalCatalogRendererHost
+import dev.droidtop.shell.gamepad.LocalSheetNamesPage
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
@@ -25,6 +27,7 @@ internal data class PythiaScreenRequest(
     val section: GamingSection = GamingSection.HOME,
     val page: String? = null,
     val gameId: String? = null,
+    val returnSection: GamingSection? = null,
 )
 
 /**
@@ -40,9 +43,8 @@ internal class PythiaSharedReturn(private val back: (GamingSection, String?, Boo
 
 /**
  * Home, the left menu, PC Games and a game's page (versions, saves and files included) are the shared Gaming Mode's.
- * Adding games, Downloads and Settings are still Pythia's own [screens], which come back here, at that section, when
- * they would show their Home or Retro Games. With no games yet (or no backend)
- * Pythia's own screens show, since they are where games are added.
+ * Local acquisition is a shared Catalog modal over the current PC page, using Pythia's existing backend.
+ * Pythia's own [screens] still provide Activity and the empty-library bootstrap.
  */
 @Composable
 internal fun PythiaFrontDoor(
@@ -60,6 +62,12 @@ internal fun PythiaFrontDoor(
     var request by remember(connection) { mutableStateOf<PythiaScreenRequest?>(null) }
     var returnTo by remember(connection) { mutableStateOf(startSection) }
     var gameOnReturn by remember(connection) { mutableStateOf(openGame) }
+    var acquisition by remember(connection) { mutableStateOf(false) }
+    val acquisitionState = remember(connection) { PythiaSettingsState(connection, scope) }
+    fun openAcquisitionActivity() {
+        acquisition = false
+        request = PythiaScreenRequest(page = "Activity", returnSection = GamingSection.PC_GAMES)
+    }
     val host = remember(connection) {
         pythiaGamingHost(
             connection, scope,
@@ -87,7 +95,7 @@ internal fun PythiaFrontDoor(
                 GamingShellContent(
                     host,
                     openGameAtStart = gameOnReturn,
-                    onManageLibrary = { request = PythiaScreenRequest(GamingSection.PC_GAMES) },
+                    onManageLibrary = { acquisition = true },
                     sectionAtStart = returnTo,
                     page = { section ->
                         LaunchedEffect(section) {
@@ -99,6 +107,16 @@ internal fun PythiaFrontDoor(
                         }
                     },
                 )
+                // Keep the shared PC page composed while the real shared Catalog modal owns input.
+                // It has no clock/battery cluster of its own; don't reserve that space inside the popup.
+                if (acquisition) {
+                    val root = remember(acquisitionState) {
+                        pythiaAcquisitionCatalog(acquisitionState, activity = ::openAcquisitionActivity)
+                    }
+                    CompositionLocalProvider(LocalSheetNamesPage provides true) {
+                        CatalogPopup(root, onExit = { acquisition = false })
+                    }
+                }
             }
         }
     }

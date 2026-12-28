@@ -616,6 +616,12 @@ internal fun LibraryScreen(
     }
     fun goBackFromLibrary(): Boolean {
         if (auxiliaryPage != null) {
+            // Acquisition opened the existing Activity page from the shared PC overview.
+            // Its Back returns directly to that shared section, not this legacy library.
+            if (auxiliaryPage == "Activity" && request?.returnSection != null && onSharedHome != null) {
+                onSharedHome(request.returnSection)
+                return true
+            }
             val closingActivity = auxiliaryPage == "Activity"
             val closingEmptyImport = auxiliaryPage == "Folders" && importFromEmptyLibrary
             importFromEmptyLibrary = false
