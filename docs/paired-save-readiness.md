@@ -53,11 +53,100 @@ existing baseline state, and call Sync v0.5 `sync_expected` with those literal
 names and no automatic conflict choice. It must report a fresh result separately
 and preserve the existing blocked launch until one is verified.
 
-At inspected OniiDroid revision `ed1108fbe`, its native `HandheldHost` in
-`native/src/api.rs` offers `Offer::NONE` and returns no save specification.
-That is the actual missing peer producer: an outbound Pythia request cannot
-negotiate an authorized save set from that implementation. OniiDroid must first
-supply a permission-scoped, stopped-game save host with exact local game key,
-approved roots and literal names. Existing handheld-to-computer sync is not
-proof of the reverse path. No outgoing sync or production launch enablement
-is added by this approval contract.
+## Current production boundary (2026-12-28)
+
+Audited the actual private Pythia `develop` at
+`bd9f2b37b9199732a56a3e889f4f6e029acd24ae` and OniiDroid `develop` at
+`dfd942552317e9c16acaf6d86aa03b906de57f11`. No new permission was enabled.
+
+- Pythia's `save_approval.register_local`, `prepare_local` and `revoke_local`
+  have no production callers. These are local metadata preparations, not an
+  incoming offer, a native transfer lease or a launch-readiness result. Their
+  existing up-to-32-literal-name contract predates the single-file managed
+  transport; it must not be used as authority for a broader transfer.
+- `native/src/lib.rs` embeds the agent's existing `store`, `pair`, `scan`,
+  `saves`, `remote` and `service` bindings. The pinned `saves` module exposes
+  lookup, restore, backup and the separate native Linux GBA profile; it does
+  not expose an outgoing managed PC prelaunch sync operation. The GBA profile
+  is not a generic PC save grant.
+- The existing Devices `set_device_offer` action delegates to the agent's
+  `set_offer` (`library` / `saves`) per peer. That is a broader sharing
+  setting, not an exact game/root/file grant or stopped-game lease. Do not
+  toggle it to try to make this path work.
+- OniiDroid's current `serve_start` calls `start_handheld_listener` with
+  `ManagedOffers::default()`, which has no pending grant. The native listener
+  has the authenticated claim/expiry/cancellation machinery, but `stage`,
+  `LaunchGate` admission and launch/transfer constructors are compiled only
+  with `#[cfg(test)]`. No production owner UI or managed engine attaches
+  the required receipt/lease. The native tests can stage a synthetic grant;
+  ordinary startup cannot.
+- Pythia's opted-in launch preflight still refuses a managed copy until a
+  fresh verified native result exists. An earlier copy or approval, a UI
+  "not running" flag, or an empty offer cannot satisfy it. Unmanaged legacy
+  launch behavior remains unchanged.
+
+### Dependency closure, not just the version number
+
+Both trees call their family "Sync 0.5", but the exact sources differ:
+
+| Component | Pythia currently links | OniiDroid currently links |
+| --- | --- | --- |
+| droidtop-agent Python/service family | `e840357494a5d3f4b98fe7dba2bfb8a114ae7a96` | `874b696c53dd57de2e9ceff9c0d1fa4bb3c4027f` |
+| shared Sync core/store/pair/apps | `1a32588fb5ece83c1d7b43766820b7297377395b` | `c7b12ac2c79bd91fb87ec264ce72278ff7213197` |
+| games-scan | `be1bfb0cd3e8aa97de83cac5a317201df48b2f75` | `900971aa7aeb7eb508b68a94af180650a6b8a6f4` |
+| saves-locate | `9f70675c268c0836d76ca4ec47a3140154b02815` | `35b1592a868cd748b4b3f6f89fbf26566d6d71a6` |
+| plugins-contexts | `f5ecf8d83fb98a012fec614a830069e8c5ad8d91` | `f0279b0b9ae96b8e1b6b7900fa80b0330f4acf01` |
+| net-remote | `v0.2.6` | `v0.2.7` |
+
+The old Sync revision has `sync_expected_file`, but lacks the newer managed
+file/root-identity authority module (`managed_save.rs`). A matching wire
+operation alone is not the required local filesystem or peer authorization.
+Any native repin must change Pythia's directly linked Python/service and
+core/store together, resolve their complete dependency closure, and check
+that no duplicate incompatible Rust crate is linked. Maintain the actual
+Windowcast identity and coordinate its separate streaming qualification;
+this audit does not change native pins or select a release.
+
+### Required implementation and verification
+
+1. A local owner-confirmed UI must select the exact authenticated peer and
+   current copied-game key/version/receipt, the existing real local root,
+   and **one** literal save file. Never accept a peer-provided path or a
+   wildcard. The approval must be separately revocable, scoped to existing
+   root/parent/mount identities and a fresh baseline. Existing preparation
+   metadata alone must not allow a transfer.
+2. Supply the actual native managed-engine launch/stop authority on both
+   sides. Lease admission requires an authoritative stopped-game receipt
+   and excludes launches until the session is completed, revoked, expires
+   or aborts; an unconfirmed process stop does not qualify. Never reuse the
+   test injection or peer-wide Saves toggle to enable production incoming
+   access.
+3. Wire the checked Pythia outbound client using the coherent native family
+   and exact peer/game/version/scope. Revalidate native no-follow handles,
+   mount/root/parent identity and baseline before and during the session;
+   preserve atomic file verification and fail closed on mismatch, conflict,
+   cancellation or unavailable storage. A ready result is a separate fresh
+   receipt, not a UI flag or the registration itself.
+4. Qualify through a real synthetic disposable Pythia/OniiDroid pair **using
+   the production owner-consent entry points**, not a test-only offer. Verify
+   the no-grant default, wrong peer/key/version, revocation, mount loss and
+   path replacement, launch exclusion, interruption and exact one-file final
+   hash; no implicit sibling/descriptor transfer or internal storage fallback.
+   Only then separately qualify physical devices and a normal release.
+
+### Verified existing coverage (not end-to-end production sync)
+
+- Current Pythia offline fixture: 13 approval tests, 11 launch-preflight
+  tests and 2 scoped GBA-profile tests passed. They cover explicit
+  confirmation, wrong peer/game/root, invalid literal paths, root replacement,
+  revocation/unpair and retained blocked launch. The preparation tests are
+  local synthetic metadata/filesystem tests, not a native peer transaction.
+- OniiDroid's full `native/` tree at the audited revision is byte-identical to
+  `dcd5f4d70a20e04513d0f158e02c849e20966dd5`, which passed original Rust
+  formatter, strict all-target Clippy, and 30 native tests. Seven real
+  encrypted/loopback managed-save tests exercise exact peer and approved file,
+  wrong peer/missing mount, exclusive launch/transfer lease, one-shot claim,
+  expiry, interruption and deadline. These use the expressly test-only
+  admission path; they do not evidence an enabled production grant.
+
+No Pythia↔OniiDroid production paired-save transfer has been qualified.
