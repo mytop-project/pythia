@@ -178,8 +178,12 @@ the droidtop coordinator for this lane. Later sections follow them.
     - A bare `pythia` shows the running one's window; `--droidtop-serve`,
       `--droidtop-pair`, `--droidtop-pair-show`, `--droidtop-devices` and
       `--droidtop-unpair` are requests to it, which start the app first
-      (with its tray icon) when none runs. `--droidtop-serve` no longer
-      blocks: it makes sure the running Pythia serves, and returns.
+      (with its tray icon) when none runs. `--droidtop-serve` does not run
+      a foreground listener: it waits a bounded time for service startup.
+      The command follows the current Sync with droidtop setting, joins an
+      ongoing takeover/start rather than starting another listener, and only
+      reports success after the service reports it is serving. An explicitly
+      disabled setting must be enabled through the existing consent flow.
     - The tray icon is always there while Pythia runs (where the desktop has
       a tray). Closing the window leaves Pythia serving from the tray; the
       tray's menu has Open Pythia, what the agent is doing, Start at

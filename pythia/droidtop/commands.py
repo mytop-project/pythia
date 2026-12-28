@@ -8,7 +8,7 @@ handhelds for as long as it runs, window open or in the tray. Each handler takes
 import time
 from collections.abc import Callable
 
-from pythia.droidtop import AgentError, pair, service, store
+from pythia.droidtop import AgentError, pair, service, store, takeover
 
 Say = Callable[[str], None]
 
@@ -18,14 +18,23 @@ PAIR_WAIT = 600.0
 
 def serve(_args: dict, say: Say) -> int:
     """Makes sure the running Pythia serves paired handhelds, and says so; it keeps serving after this."""
-    me = store.identity()
-    if service.serving().get("state") != "serving":
-        service.serve()
     state = service.serving()
     if state.get("state") != "serving":
-        say(state.get("reason", "The agent did not start."))
+        if not takeover.serves():
+            say("Sync with droidtop is off. Turn it on in Pythia before starting handheld sync.")
+            return 1
+        service.start_in_background()
+        state = service.wait_for_start()
+    if state.get("state") != "serving":
+        fallback = (
+            "Handheld sync is still starting. Try again."
+            if state.get("state") == "starting"
+            else "Handheld sync did not start."
+        )
+        say(state.get("reason") or fallback)
         return 1
-    say(f"{me['name']} ({me['id'][:16]}) serves paired droidtop handhelds while Pythia runs (see its tray icon).")
+    me = store.identity()
+    say(f"{me['name']} ({me['id'][:16]}) serves paired droidtop handhelds while Pythia runs.")
     return 0
 
 

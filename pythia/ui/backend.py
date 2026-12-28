@@ -324,6 +324,9 @@ class Backend:
         self._save_archive_lock = threading.Lock()
         threading.Thread(target=self._scan_library_folders_loop, daemon=True, name="pythia-library-scan").start()
         self._follow_agent_events()
+        from pythia.droidtop import service
+
+        service.when_start_finished(self.modesChanged.emit)
         # The handhelds' state changed (a pairing, a session): droidtop-agent's
         # folder gets it too while the agent is off (pythia.droidtop.takeover).
         self.handheldsChanged.connect(self._sync_with_agent)
@@ -3440,7 +3443,7 @@ class Backend:
         from pythia.droidtop import service, takeover
 
         takeover.serve_from_pythia_again()
-        service.start_in_background()
+        service.start_in_background(on_finished=self.modesChanged.emit)
         self.modesChanged.emit()
         return {"status": "ok"}
 

@@ -641,8 +641,11 @@ const modeInfo = (title, details) => { const b = el('<button class="btn small gh
 // Sync with droidtop (UX review A9): agent mode, named by its outcome; "agent" is said only in Info. Its place is Devices.
 function syncModeRow(r, redraw) {
   const sync = r.sync || {};
-  const syncState = !sync.available ? 'Not available' : sync.on ? (sync.serving ? 'On' : 'Starting') : sync.serving ? 'Off when Pythia quits' : 'Off';
-  const row = el(`<div class="form-row"><div class="form-label"><strong>Sync with droidtop</strong><small>Your paired devices get this library, its saves and its launches from Pythia. ${esc(syncState)}.</small>${sync.available ? '' : `<small class="locked-reason">${esc(sync.reason || '')}</small>`}</div><span class="mode-controls"><button class="toggle" data-sync-mode aria-label="Sync with droidtop"><span></span></button></span></div>`);
+  const syncState = !sync.available ? 'Not available'
+    : sync.serving ? (sync.on ? 'On' : 'Off when Pythia quits')
+    : sync.state === 'starting' ? 'Starting' : sync.state === 'failed' ? 'Could not start'
+    : sync.state === 'stopped' ? 'Stopped' : sync.on ? 'Not running' : 'Off';
+  const row = el(`<div class="form-row"><div class="form-label"><strong>Sync with droidtop</strong><small>Your paired devices get this library, its saves and its launches from Pythia. ${esc(syncState)}.</small>${sync.reason ? `<small class="locked-reason">${esc(sync.reason)}</small>` : ''}</div><span class="mode-controls"><button class="toggle" data-sync-mode aria-label="Sync with droidtop"><span></span></button></span></div>`);
   $('.mode-controls', row).prepend(modeInfo('Sync with droidtop', sync.info || ''));
   const sw = $('[data-sync-mode]', row);
   bindSwitch(sw, !!sync.on, async (on) => {
@@ -876,10 +879,11 @@ function renderHandhelds() {
     });
     if (!(st.agent || {}).pythia_serves) { renderAgentTakeover(h, st.agent || {}); return modes; }
     const line = s.state === 'serving' ? `${routineStatus('Serving')} Handhelds reach this computer as ${esc(st.identity?.name || '')}.`
-      : s.state === 'stopped' ? visibleStatus(s.reason || 'Not serving handhelds', 'pending')
+      : s.state === 'stopped' || s.state === 'failed' ? visibleStatus(s.reason || 'Not serving handhelds', 'pending')
+      : s.state === 'starting' ? visibleStatus('Starting handheld sync', 'pending')
       : visibleStatus('Not serving handhelds yet', 'neutral', '–');
     h.appendChild(el(`<p>${line}</p>`));
-    if ((st.places || []).length) h.appendChild(el(`<p><small>Addresses: ${(st.places || []).map((p) => `<span class="mono">${esc(p.address)}</span> (${esc(p.label)})`).join(' · ')}</small></p>`));
+    if (s.state === 'serving' && (st.places || []).length) h.appendChild(el(`<p><small>Addresses: ${(st.places || []).map((p) => `<span class="mono">${esc(p.address)}</span> (${esc(p.label)})`).join(' · ')}</small></p>`));
     renderAgentTakeover(h, st.agent || {});
   }, { what: 'This computer as a droidtop agent' });
   const startGamesText = () => (hostLaunch ? "Start games: it may start a game on this computer and play it there: the game runs here and only its windows are streamed to it through windowcast (the games Pythia tracks), or through Steam Link for Steam games (Steam must be running here)." : "Start games: it may start this computer's Steam games and play them through Steam Link; the game runs here, and Steam must be running here.");

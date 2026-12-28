@@ -74,13 +74,26 @@ def sync_with_droidtop() -> dict:
         return {
             "on": False,
             "serving": False,
+            "state": "unavailable",
             "available": False,
             "reason": droidtop.why_unavailable(),
             "info": SYNC_INFO,
         }
-    from pythia.droidtop import takeover  # noqa: PLC0415
+    from pythia.droidtop import service, takeover  # noqa: PLC0415
 
-    return {"on": takeover.serves(), "serving": agent_mode(), "available": True, "reason": None, "info": SYNC_INFO}
+    try:
+        status = service.serving()
+    except droidtop.AgentError as ex:
+        status = {"state": "failed", "reason": str(ex)}
+    state = status.get("state", "off")
+    return {
+        "on": takeover.serves(),
+        "serving": state == "serving",
+        "state": state,
+        "available": True,
+        "reason": status.get("reason") if state in ("stopped", "failed") else None,
+        "info": SYNC_INFO,
+    }
 
 
 def manager_mode() -> dict:

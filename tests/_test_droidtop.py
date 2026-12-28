@@ -7,7 +7,8 @@ import threading
 from pathlib import Path
 from unittest import TestCase, mock
 
-from pythia.droidtop import launch, library, native, scan, service, store, takeover
+from pythia import instance
+from pythia.droidtop import commands, launch, library, native, scan, service, store, takeover
 
 
 class TitleKeyTest(TestCase):
@@ -400,7 +401,7 @@ class TakeoverTest(TestCase):
             mock.patch.object(service, "available", return_value=True),
             mock.patch.object(takeover, "serves", return_value=True),
             mock.patch.object(launch, "register", side_effect=lambda: order.append("register")),
-            mock.patch.object(service, "serve", side_effect=lambda: order.append("serve")),
+            mock.patch.object(service, "serve", side_effect=lambda: order.append("serve") or {"state": "serving"}),
             mock.patch.object(store, "identity", return_value={"name": "PC"}),
             mock.patch.object(
                 service.threading, "Thread", side_effect=lambda target, **kw: threads.append(target) or mock.Mock()
@@ -410,6 +411,146 @@ class TakeoverTest(TestCase):
             threads[0]()
         self.assertEqual(order, ["turn_off", "sync", "register", "serve"])
         fake.agent.sync.assert_called_once_with(write_back=True)
+
+
+class AgentStartupTest(TestCase):
+    def test_overlapping_starts_do_not_repeat_takeover_and_can_retry_after_failure(self):
+        entered, release = threading.Event(), threading.Event()
+        finished, joined = threading.Event(), threading.Event()
+        workers = []
+        real_thread = threading.Thread
+        state = {"state": "off"}
+        fake = mock.Mock()
+        fake.service.serving.side_effect = lambda: dict(state)
+
+        def spawn(*args, **kwargs):
+            worker = real_thread(*args, **kwargs)
+            workers.append(worker)
+            return worker
+
+        def takeover_attempt():
+            entered.set()
+            release.wait(5)
+            return {"turned_off": [], "still_running": [{"pid": 7}]}
+
+        def serve_native():
+            state["state"] = "serving"
+            return dict(state)
+
+        fake.service.serve.side_effect = serve_native
+        with (
+            mock.patch.object(native, "_module", fake),
+            mock.patch.object(service, "available", return_value=True),
+            mock.patch.object(takeover, "serves", return_value=True),
+            mock.patch.object(takeover, "take_over", side_effect=takeover_attempt) as takeover_call,
+            mock.patch.object(launch, "register") as register,
+            mock.patch.object(library, "export") as export,
+            mock.patch.object(store, "identity", return_value={"name": "Synthetic"}),
+            mock.patch.object(service.threading, "Thread", side_effect=spawn),
+        ):
+            try:
+                service.start_in_background(on_finished=finished.set)
+                self.assertTrue(entered.wait(5))
+                service.when_start_finished(joined.set)
+                service.start_in_background(on_finished=joined.set)
+                self.assertEqual(len(workers), 1)
+                self.assertEqual(service.serving()["state"], "starting")
+                self.assertEqual(service.wait_for_start(timeout=0)["state"], "starting")
+                self.assertFalse(finished.is_set())
+            finally:
+                release.set()
+                for worker in workers:
+                    worker.join(5)
+            self.assertEqual(takeover_call.call_count, 1)
+            self.assertTrue(finished.is_set())
+            self.assertTrue(joined.is_set())
+            register.assert_not_called()
+            export.assert_not_called()
+            fake.service.serve.assert_not_called()
+            self.assertEqual(service.serving()["state"], "failed")
+            self.assertIn("still running", service.serving()["reason"])
+            takeover_call.side_effect = None
+            takeover_call.return_value = {"turned_off": [], "still_running": []}
+            service.start_in_background()
+            workers[-1].join(5)
+            self.assertEqual(service.serving()["state"], "serving")
+            register.assert_called_once()
+            export.assert_called_once()
+            fake.service.serve.assert_called_once()
+
+    def test_authenticated_start_request_joins_the_existing_worker(self):
+        entered, release, waiting, completed = (threading.Event() for _ in range(4))
+        state = {"state": "off"}
+        fake = mock.Mock()
+        fake.service.serving.side_effect = lambda: dict(state)
+        real_wait = service.wait_for_start
+        messages, answers = [], []
+
+        def takeover_attempt():
+            entered.set()
+            release.wait(5)
+            return {"turned_off": [], "still_running": []}
+
+        def serve_native():
+            state["state"] = "serving"
+            return dict(state)
+
+        def wait_for_start():
+            waiting.set()
+            return real_wait()
+
+        fake.service.serve.side_effect = serve_native
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with (
+                mock.patch.object(native, "_module", fake),
+                mock.patch.object(service, "available", return_value=True),
+                mock.patch.object(takeover, "serves", return_value=True),
+                mock.patch.object(takeover, "take_over", side_effect=takeover_attempt) as takeover_call,
+                mock.patch.object(launch, "register") as register,
+                mock.patch.object(library, "export") as export,
+                mock.patch.object(store, "identity", return_value={"name": "Synthetic", "id": "fixture"}),
+                mock.patch.object(service, "wait_for_start", side_effect=wait_for_start),
+                mock.patch.object(instance, "address", return_value=str(root / "instance.sock")),
+                mock.patch.object(instance, "key_path", return_value=root / "instance.key"),
+            ):
+                running = instance.Instance(commands.HANDLERS)
+                self.assertTrue(running.start())
+                client = threading.Thread(
+                    target=lambda: answers.append(instance.request("droidtop-serve", on_line=messages.append)),
+                    daemon=True,
+                )
+                try:
+                    service.start_in_background(on_finished=completed.set)
+                    self.assertTrue(entered.wait(5))
+                    client.start()
+                    self.assertTrue(waiting.wait(5))
+                    self.assertEqual(takeover_call.call_count, 1)
+                    self.assertFalse(answers)
+                finally:
+                    release.set()
+                    if client.ident is not None:
+                        client.join(5)
+                    self.assertTrue(completed.wait(5))
+                    running.stop()
+                self.assertEqual(answers, [0])
+                self.assertIn("serves paired", messages[0])
+                takeover_call.assert_called_once()
+                register.assert_called_once()
+                export.assert_called_once()
+                fake.service.serve.assert_called_once()
+
+    def test_explicit_cli_does_not_bypass_the_disabled_setting(self):
+        messages = []
+        with (
+            mock.patch.object(service, "serving", return_value={"state": "off"}),
+            mock.patch.object(service, "serve") as direct,
+            mock.patch.object(takeover, "serves", return_value=False),
+            mock.patch.object(store, "identity", return_value={"name": "Synthetic", "id": "fixture"}),
+        ):
+            self.assertEqual(commands.HANDLERS["droidtop-serve"]({}, messages.append), 1)
+            self.assertIn("Sync with droidtop", messages[0])
+            direct.assert_not_called()
 
 
 class HandheldLaunchTest(TestCase):

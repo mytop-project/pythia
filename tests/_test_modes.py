@@ -95,18 +95,35 @@ class SyncWithDroidtopTest(TestCase):
             state = modes.sync_with_droidtop()
         self.assertEqual((state["on"], state["available"], state["reason"]), (False, False, "not built"))
 
-    def test_on_follows_the_serve_setting_and_serving_follows_agent_mode(self):
+    def test_configured_sync_is_not_a_claim_of_live_serving(self):
         from pythia import droidtop
-        from pythia.droidtop import takeover
+        from pythia.droidtop import service, takeover
 
         with (
             mock.patch.object(droidtop, "available", return_value=True),
             mock.patch.object(takeover, "serves", return_value=True),
-            mock.patch.object(modes, "agent_mode", return_value=False),
+            mock.patch.object(service, "serving", return_value={"state": "off"}),
         ):
             state = modes.sync_with_droidtop()
         self.assertEqual((state["on"], state["serving"], state["available"]), (True, False, True))
         self.assertIn("agent", state["info"])
+
+    def test_actual_service_states_and_failures_remain_distinct(self):
+        from pythia import droidtop
+        from pythia.droidtop import service, takeover
+
+        with (
+            mock.patch.object(droidtop, "available", return_value=True),
+            mock.patch.object(takeover, "serves", return_value=True),
+            mock.patch.object(service, "serving") as reported,
+        ):
+            for name in ("off", "starting", "serving", "stopped", "failed"):
+                reason = "Listener unavailable" if name in ("stopped", "failed") else None
+                reported.return_value = {"state": name, "reason": reason}
+                state = modes.sync_with_droidtop()
+                self.assertEqual(state["state"], name)
+                self.assertEqual(state["serving"], name == "serving")
+                self.assertEqual(state["reason"], reason)
 
     def test_no_label_in_the_page_says_agent_mode(self):
         from pathlib import Path
