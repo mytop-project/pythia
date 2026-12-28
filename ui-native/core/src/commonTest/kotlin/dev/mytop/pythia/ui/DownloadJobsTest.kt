@@ -48,4 +48,37 @@ class DownloadJobsTest {
         assertFalse(job.canStop)
         assertNull(job.bytesTotal)
     }
+    @Test fun durableStoppedPartialRemainsAttentionAndCannotBeCleared() {
+        val stopped = downloadJobs(listOf(record("""{"id":"download-a","kind":"download","durable_aniki":true,"state":"done","cancelled":true,"retryable":true,"discardable":true,"summary":"Stopped. Partial data kept."}"""))).single()
+        assertEquals(DownloadJobPhase.ATTENTION, stopped.phase)
+        assertTrue(stopped.durableDownload)
+        assertTrue(stopped.canRetry)
+        assertTrue(stopped.canDiscardPartial)
+        assertFalse(stopped.canClear)
+        assertFalse(stopped.canPause)
+        val discarded = downloadJobs(listOf(record("""{"id":"download-a","kind":"download","durable_aniki":true,"state":"done","cancelled":true,"retryable":false,"discardable":false}"""))).single()
+        assertEquals(DownloadJobPhase.FINISHED, discarded.phase)
+        assertTrue(discarded.canClear)
+        assertFalse(discarded.canRetry)
+        assertFalse(discarded.canDiscardPartial)
+    }
+    @Test fun durableUnknownPartialDoesNotAuthorizeClearOrDiscard() {
+        val unknown = downloadJobs(listOf(record("""{"id":"download-b","kind":"download","durable_aniki":true,"state":"done","discardable":"false"}"""))).single()
+        assertEquals(DownloadJobPhase.ATTENTION, unknown.phase)
+        assertFalse(unknown.canClear)
+        assertFalse(unknown.canDiscardPartial)
+        assertTrue(downloadJobs(listOf(record("""{"id":"generic","kind":"download","state":"running"}"""))).isEmpty())
+    }
+    @Test fun anikiActiveBytesAndStopUseOnlyActualTelemetryAndCapability() {
+        val active = downloadJobs(listOf(record("""{"id":"download-c","kind":"download","durable_aniki":true,"state":"running","transfer_active":true,"transfer_bytes_done":10,"transfer_bytes_total":40,"cancellable":true,"pausable":false,"discardable":false}"""))).single()
+        assertEquals(10L, active.bytesDone)
+        assertEquals(40L, active.bytesTotal)
+        assertTrue(active.canStop)
+        assertFalse(active.canPause)
+        assertFalse(active.canClear)
+        assertFalse(active.canDiscardPartial)
+        val measuring = downloadJobs(listOf(record("""{"id":"download-c","kind":"download","durable_aniki":true,"state":"running","transfer_active":true,"progress_percent":70,"cancellable":true}"""))).single()
+        assertTrue(measuring.transferActive)
+        assertNull(measuring.bytesTotal)
+    }
 }

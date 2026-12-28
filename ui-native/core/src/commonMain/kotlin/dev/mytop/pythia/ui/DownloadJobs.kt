@@ -21,12 +21,15 @@ data class DownloadJob(
     val canRetry: Boolean,
     val canClear: Boolean,
     val needsImportRecovery: Boolean,
+    val durableDownload: Boolean,
+    val canDiscardPartial: Boolean,
 )
 
 private fun JsonObject.string(name: String): String? =
     (get(name) as? JsonPrimitive)?.takeIf { it.isString }?.content
-private fun JsonObject.flag(name: String): Boolean =
-    (get(name) as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull == true
+private fun JsonObject.boolean(name: String): Boolean? =
+    (get(name) as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
+private fun JsonObject.flag(name: String): Boolean = boolean(name) == true
 private fun JsonObject.number(name: String): Long? =
     (get(name) as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull
 
@@ -36,7 +39,8 @@ fun downloadJobs(records: List<JsonObject>): List<DownloadJob> {
         val id = job.string("id")?.takeIf(String::isNotBlank) ?: return@mapNotNull null
         if (duplicateIds[id] != 1) return@mapNotNull null
         val kind = job.string("kind")
-        if (kind !in setOf("watch", "accept", "wine", "app-update")) return@mapNotNull null
+        val durable = kind == "download" && job.flag("durable_aniki")
+        if (!durable && kind !in setOf("watch", "accept", "wine", "app-update")) return@mapNotNull null
         val state = job.string("state")
         val running = state == "running"
         val terminal = state == "done" || state == "failed"
@@ -47,8 +51,11 @@ fun downloadJobs(records: List<JsonObject>): List<DownloadJob> {
         val total = job.number("transfer_bytes_total")
         val known = transfer && done != null && total != null && total > 0 && done in 0..total
         val recovery = job.string("copied_folder")?.isNotBlank() == true && !job.flag("copied_imported")
+        // A durable partial remains a recovery handle. Unknown authority cannot authorize clearing.
+        val discardable = job.boolean("discardable")
+        val unresolvedDurable = durable && !running && discardable != false
         val phase = when {
-            recovery && !running -> DownloadJobPhase.ATTENTION
+            (recovery || unresolvedDurable) && !running -> DownloadJobPhase.ATTENTION
             state == "failed" || (!running && !terminal) -> DownloadJobPhase.ATTENTION
             terminal -> DownloadJobPhase.FINISHED
             stopping || transfer -> DownloadJobPhase.ACTIVE
@@ -60,12 +67,14 @@ fun downloadJobs(records: List<JsonObject>): List<DownloadJob> {
         DownloadJob(
             id, job, phase, transfer,
             if (known) done else null, if (known) total else null,
-            canControl && job.flag("pausable") && !pauseRequested,
-            canControl && job.flag("pausable") && pauseRequested,
+            canControl && !durable && job.flag("pausable") && !pauseRequested,
+            canControl && !durable && job.flag("pausable") && pauseRequested,
             canControl,
             terminal && (state == "failed" || job.flag("cancelled")) && job.flag("retryable") && !recovery,
-            terminal && !recovery,
+            terminal && !recovery && (!durable || discardable == false),
             recovery,
+            durable,
+            durable && terminal && discardable == true,
         )
     }
 }

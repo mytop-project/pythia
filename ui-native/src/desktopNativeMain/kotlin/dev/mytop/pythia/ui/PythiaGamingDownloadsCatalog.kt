@@ -6,6 +6,7 @@ import dev.droidtop.library.settings.*
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.longOrNull
 
 /** The host's existing jobs, through the same dashboard and navigator as Android. */
 internal class PythiaGamingDownloadsCatalog(
@@ -34,6 +35,9 @@ internal class PythiaGamingDownloadsCatalog(
         record["stopping"].flag() == true -> "Stopping…"
         record["paused"].flag() == true -> "Pause requested"
         needsImportRecovery && phase == DownloadJobPhase.ATTENTION -> "Import needs attention"
+        durableDownload && phase == DownloadJobPhase.ATTENTION -> record["summary"]?.text()?.takeIf(String::isNotBlank) ?: "Needs attention"
+        durableDownload && phase == DownloadJobPhase.FINISHED && record["cancelled"].flag() == true -> "Discarded"
+        durableDownload && phase == DownloadJobPhase.FINISHED -> "Verified"
         phase == DownloadJobPhase.FINISHED && record["cancelled"].flag() == true -> "Stopped"
         phase == DownloadJobPhase.FINISHED -> "Done"
         phase == DownloadJobPhase.ATTENTION -> "Needs attention"
@@ -104,7 +108,17 @@ internal class PythiaGamingDownloadsCatalog(
         if (job.canResume) rows += AsyncActionItem("resume", "Continue", run = { _, _ -> connection.call { resumeJob(id) }.line("Continue requested.") })
         if (job.canStop) rows += AsyncActionItem("stop", "Stop", confirmTitle = "Stop this job? Existing work stays.", run = { _, _ -> connection.call { cancelJob(id).asAnswer() }.line("Stop requested.") })
         if (job.canRetry) rows += AsyncActionItem("retry", "Try again", run = { _, _ -> connection.call { retryJob(id) }.line("Restart requested.") })
-        if (job.canClear) rows += AsyncActionItem("clear", "Remove from list", confirmTitle = "Remove this job from the list?", run = { _, _ -> connection.call { clearSelectedFinishedJobs(JsonArray(listOf(JsonPrimitive(id)))) }.line("Removed from the list.") })
+        if (job.canDiscardPartial) rows += AsyncActionItem(
+            "discard", "Discard incomplete download", confirmTitle = "Discard the retained download data? This cannot be undone.",
+            run = { _, _ -> connection.call { discardJob(id) }.line("Incomplete download discarded.") },
+        )
+        if (job.canClear) rows += AsyncActionItem("clear", "Remove from list", confirmTitle = "Remove this job from the list?", run = { _, _ ->
+            val answer = connection.call { clearSelectedFinishedJobs(JsonArray(listOf(JsonPrimitive(id)))) }
+            if (answer is Answer.Ok) {
+                val count = (answer.fields["cleared"] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull
+                if (count == 1L) "Removed from the list." else "This job remains in the list."
+            } else answer.line("This job remains in the list.")
+        })
         if (job.needsImportRecovery) rows += ActionItem("recovery", "Open Activity to recover the copy", run = { activity() })
         CatalogPage(header = PageHeader(job.record.pythiaJobTitle()), groups = listOf(CatalogGroup("job", null, rows))).asGroups()
     })
