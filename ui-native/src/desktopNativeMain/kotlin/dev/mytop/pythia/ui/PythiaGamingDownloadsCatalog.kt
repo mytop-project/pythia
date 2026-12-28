@@ -104,7 +104,7 @@ internal class PythiaGamingDownloadsCatalog(
         if (job.canResume) rows += AsyncActionItem("resume", "Continue", run = { _, _ -> connection.call { resumeJob(id) }.line("Continue requested.") })
         if (job.canStop) rows += AsyncActionItem("stop", "Stop", confirmTitle = "Stop this job? Existing work stays.", run = { _, _ -> connection.call { cancelJob(id).asAnswer() }.line("Stop requested.") })
         if (job.canRetry) rows += AsyncActionItem("retry", "Try again", run = { _, _ -> connection.call { retryJob(id) }.line("Restart requested.") })
-        if (job.canClear) rows += AsyncActionItem("clear", "Remove from history", confirmTitle = "Remove this job from the list?", run = { _, _ -> connection.call { clearSelectedFinishedJobs(JsonArray(listOf(JsonPrimitive(id)))) }.line("Removed from the list.") })
+        if (job.canClear) rows += AsyncActionItem("clear", "Remove from list", confirmTitle = "Remove this job from the list?", run = { _, _ -> connection.call { clearSelectedFinishedJobs(JsonArray(listOf(JsonPrimitive(id)))) }.line("Removed from the list.") })
         if (job.needsImportRecovery) rows += ActionItem("recovery", "Open Activity to recover the copy", run = { activity() })
         CatalogPage(header = PageHeader(job.record.pythiaJobTitle()), groups = listOf(CatalogGroup("job", null, rows))).asGroups()
     })
