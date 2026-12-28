@@ -76,3 +76,9 @@ jobs:
           else
             echo "The selected historical source predates the ROM-copy regression suite; only its native build was qualified."
           fi
+          if test -f tests/_test_paired_preflight.py; then
+            PYTHIA_DATA_DIR="$fixture/pythia" PYTHONPYCACHEPREFIX="$fixture/pycache" \
+              python3.12 -m unittest tests._test_paired_preflight -v
+          else
+            echo "The selected historical source predates paired prelaunch admission."
+          fi

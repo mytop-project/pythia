@@ -35,15 +35,22 @@ from pythia.util.log import logger
 def launch_for_handheld(key: str, title: str = "") -> dict | None:
     """The agent's launcher: None when ``key`` is not one of this computer's
     tracked games, else the outcome as the protocol has it."""
-    from pythia.plugins import manager as manager_plugins  # noqa: PLC0415 (the plugins import the UI-less core)
-    from pythia.plugins.context import PluginContext  # noqa: PLC0415
-
     if key.startswith("steam:"):
         return None
     uuid = get_system_uuid()
     entries = [e for e in datadir.list_all_entries() if e.get("system_uuid") == uuid and key in keys_of(e)]
+    from pythia import play
+    from pythia.droidtop import paired_preflight
+
+    variant = play.folder_variant(entries[0]) if entries else None
+    refused = paired_preflight.check(entries, (variant or {}).get("path"), requested_key=key)
+    if refused:
+        return {"result": "failed", "message": refused}
     if not entries:
         return None
+    from pythia.plugins import manager as manager_plugins  # noqa: PLC0415
+    from pythia.plugins.context import PluginContext  # noqa: PLC0415
+
     name = title or entries[0].get("canonical_name") or key
     with_runner = next((e for e in entries if any(v.get("runner") for v in _variants(e))), None)
     if with_runner is not None:
@@ -53,8 +60,6 @@ def launch_for_handheld(key: str, title: str = "") -> dict | None:
     if not usable:
         # A folder game's own program (mytop-project/tracker#629), as Play on this computer starts it; a
         # store game goes through its launcher first, which keeps its sign-in and DRM.
-        from pythia import play  # noqa: PLC0415
-
         for entry in entries:
             _, launch = play.launch_of(entry)
             if launch:

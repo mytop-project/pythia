@@ -563,6 +563,12 @@ class Game:
         if not self.has_runner:
             raise GameConfigError(_("Invalid game configuration: Missing runner"))
 
+        from pythia.droidtop import paired_preflight
+
+        refused = paired_preflight.check_game_id(self.id, self.directory or None)
+        if refused:
+            raise GameConfigError(refused)
+
         return True
 
     def restrict_to_display(self, display: str) -> bool:
@@ -820,6 +826,11 @@ class Game:
         @watch_game_errors(game_stop_result=False, game=self)
         def proceed() -> None:
             self.reload_config()  # Reload the config before launching it.
+            from pythia.droidtop import paired_preflight
+
+            refused = paired_preflight.check_game_id(self.id, self.directory or None)
+            if refused:
+                raise GameConfigError(refused)
 
             if self.id in LOG_BUFFERS:  # Reset game logs on each launch
                 log_buffer = LOG_BUFFERS[self.id]

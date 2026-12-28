@@ -268,6 +268,13 @@ def state(game_id: str, entries: list[dict] | None = None) -> dict:
                 for group in (own or {}).get("versions") or []
             ):
                 primary["fallback_from_version"] = preferred
+    if primary["action"] == "play" and primary["enabled"] and primary["via"] != "emulator":
+        from pythia.droidtop import paired_preflight
+
+        selected = primary.get("folder") or (folder_variant(own) or {}).get("path")
+        refused = paired_preflight.check(entries, selected)
+        if refused:
+            primary.update(enabled=False, reason=refused)
     return {"status": "ok", "primary": primary, "update": update, "store_url": store_page(entries)}
 
 
@@ -314,6 +321,15 @@ def play(
         return {"status": "ok", "via": primary["via"], "url": primary["url"], "install": True}
     if primary["action"] != "play" or not primary["enabled"]:
         return {"status": "error", "message": primary.get("reason") or "It cannot start here"}
+    if primary["via"] != "emulator":
+        from pythia.droidtop import paired_preflight
+
+        own = next((e for e in entries if e.get("system_uuid") == get_system_uuid()), None)
+        variant = folder_variant(own)
+        selected = primary.get("folder") or (variant or {}).get("path")
+        refused = paired_preflight.check(entries, selected)
+        if refused:
+            return {"status": "error", "code": paired_preflight.BLOCKED_CODE, "message": refused}
     name = entries[0].get("canonical_name") or game_id
     if primary["via"] == "steam":
         logger.info("Starting %s through Steam", name)
@@ -371,6 +387,10 @@ def _play_folder(game_id: str, name: str, expected_folder: str, expected_program
         launch.get(field) != expected_program.get(field) for field in ("exe", "via")
     ):
         return _launch_target_changed()
+    from pythia.droidtop import paired_preflight
+    refused = paired_preflight.check([own], variant["path"])
+    if refused:
+        return {"status": "error", "code": paired_preflight.BLOCKED_CODE, "message": refused}
     try:
         proc = folder_launch.start(variant["path"], launch, game_id)
     except (OSError, RuntimeError) as ex:
