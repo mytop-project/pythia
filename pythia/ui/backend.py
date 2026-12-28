@@ -275,6 +275,7 @@ class Backend:
         self._steam_launch_until: dict[str, tuple[str, float]] = {}
         self._app_update_running = False
         self._syncing_accounts: set[str] = set()
+        self._plugin_enable_lock = threading.Lock()
         from pythia.pairing_offers import PairingOffers
 
         self._pairing_offers = PairingOffers()
@@ -1819,13 +1820,17 @@ class Backend:
         )
 
         allowed = get_enabled_plugin_ids()
-        external_ids = {p.id for p in discover_external()}
-        folder_ids = {p.id for p in discover_folder_plugins()}
+        external_instances = {id(p) for p in discover_external()}
+        folder_instances = {id(p) for p in discover_folder_plugins()}
+        registered = all_plugins()
+        counts = {}
+        for plugin in registered:
+            counts[plugin.id] = counts.get(plugin.id, 0) + 1
 
-        def origin(pid: str) -> str:
-            if pid in folder_ids:
+        def origin(plugin) -> str:
+            if id(plugin) in folder_instances:
                 return "Drop-in folder"
-            if pid in external_ids:
+            if id(plugin) in external_instances:
                 return "Python package"
             return "Built-in"
 
@@ -1838,9 +1843,10 @@ class Backend:
                     "version": p.version,
                     "author": p.author,
                     "enabled": allowed is None or p.id in allowed,
-                    "origin": origin(p.id),
+                    "origin": origin(p),
+                    "identity_conflict": counts[p.id] != 1,
                 }
-                for p in sorted(all_plugins(), key=lambda p: p.display_name)
+                for p in sorted(registered, key=lambda p: p.display_name)
             ]
         )
 
@@ -1899,13 +1905,25 @@ class Backend:
     def set_plugin_enabled(self, plugin_id: str, enabled: bool):
         from pythia.plugins.registry import all_plugins, get_enabled_plugin_ids, set_enabled_plugin_ids
 
-        allowed = get_enabled_plugin_ids()
-        current = set(allowed) if allowed is not None else {p.id for p in all_plugins()}
-        if enabled:
-            current.add(plugin_id)
-        else:
-            current.discard(plugin_id)
-        set_enabled_plugin_ids(list(current))
+        # This is an application feature setting, not a sandbox grant. A duplicate
+        # registered ID cannot authorize a change to either installed instance.
+        registered = [p.id for p in all_plugins()]
+        if not plugin_id or registered.count(plugin_id) != 1:
+            return {"status": "unavailable", "message": "This plugin identity is missing or ambiguous."}
+        if type(enabled) is not bool:
+            return {"status": "error", "message": "Expected a plugin enablement choice."}
+        with self._plugin_enable_lock:
+            allowed = get_enabled_plugin_ids()
+            current = set(allowed) if allowed is not None else set(registered)
+            if enabled:
+                current.add(plugin_id)
+            else:
+                current.discard(plugin_id)
+                # The historical registry interprets an empty list as unrestricted.
+                # Do not report a disable that would actually turn everything on.
+                if not current.intersection(registered):
+                    return {"status": "unavailable", "message": "This build cannot disable its last enabled plugin."}
+            set_enabled_plugin_ids(sorted(current))
         return {"status": "ok"}
 
     @method(returns="answer")
