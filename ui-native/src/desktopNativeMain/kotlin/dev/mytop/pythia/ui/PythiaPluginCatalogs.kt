@@ -58,7 +58,7 @@ private fun pluginDetail(state: PythiaSettingsState, id: String, previousName: S
             )
             if (facts.isNotEmpty()) rows += TextBlockItem("plugin-metadata", facts.joinToString("\n"))
             if (plugin.canChangeEnablement) rows += ToggleItem(
-                "feature-enabled", "Use plugin features", "This changes enablement, not access permissions.",
+                "feature-enabled", "Use plugin",
                 current = plugin.enabled == true,
                 onToggle = { _, on -> connection.call { setPluginEnabled(id, on) }.orThrow().also { state.changed() } },
             )
