@@ -632,11 +632,14 @@ class Backend:
             }
             for gid, entries in sorted(games.items())
         ]
+        # Card conversion may log, for example when platform data is missing.
+        # The UI log uses this same lock; compute before entering publication.
+        # The sequence check still prevents a slower refresh replacing a newer one.
+        cards = gaming_api.cards(records, get_system_uuid())
+        version = gaming_api.version(cards)
         with self._lock:
             if sequence < self._games_published_sequence:
                 return
-            cards = gaming_api.cards(records, get_system_uuid())
-            version = gaming_api.version(cards)
             self._games = records
             self._games_by_id = {record["game_id"]: record for record in records}
             self._cards = cards

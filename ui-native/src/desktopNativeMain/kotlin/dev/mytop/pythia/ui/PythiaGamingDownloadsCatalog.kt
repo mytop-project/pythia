@@ -1,6 +1,7 @@
 package dev.mytop.pythia.ui
 
 import dev.droidtop.lib.ui.contract.Answer
+import dev.droidtop.lib.ui.format.ValueFormat
 import dev.droidtop.library.settings.*
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.JsonArray
@@ -28,6 +29,7 @@ internal class PythiaGamingDownloadsCatalog(
         DownloadPhase.FINISHED -> "History"
     }
     private fun DownloadJob.bytes() = DownloadTransferBytes.knownOrNull(bytesDone, bytesTotal)
+    private fun DownloadTransferBytes.label() = "${ValueFormat.size(done)} / ${ValueFormat.size(total)}"
     private fun DownloadJob.status() = when {
         record["stopping"].flag() == true -> "Stopping…"
         record["paused"].flag() == true -> "Pause requested"
@@ -76,7 +78,7 @@ internal class PythiaGamingDownloadsCatalog(
             val aggregate = dashboard.activeTransferBytes.takeUnless { ambiguous }
             CatalogPage(
                 header = PageHeader("Downloads", downloads = DownloadsHeader(aggregate,
-                    transferLabel = aggregate?.let { "${it.done} / ${it.total} bytes" },
+                    transferLabel = aggregate?.label(),
                     counts = DownloadPhase.entries.filter { it != DownloadPhase.FINISHED }.map {
                         DownloadSummaryCount(it, label(it), dashboard.inPhase(it).size)
                     })),
@@ -97,7 +99,7 @@ internal class PythiaGamingDownloadsCatalog(
         val rows = mutableListOf<CatalogItem>(ActionItem("status", "Status", value = job.status()))
         job.record["detail"]?.text()?.takeIf(String::isNotBlank)?.let { rows += TextBlockItem("detail", it) }
         job.record["summary"]?.text()?.takeIf(String::isNotBlank)?.let { rows += TextBlockItem("summary", it) }
-        job.bytes()?.let { rows += ActionItem("bytes", "Transferred", value = "${it.done} / ${it.total} bytes") }
+        job.bytes()?.let { rows += ActionItem("bytes", "Transferred", value = it.label()) }
         if (job.canPause) rows += AsyncActionItem("pause", "Pause after this step", run = { _, _ -> connection.call { pauseJob(id) }.line("Pause requested.") })
         if (job.canResume) rows += AsyncActionItem("resume", "Continue", run = { _, _ -> connection.call { resumeJob(id) }.line("Continue requested.") })
         if (job.canStop) rows += AsyncActionItem("stop", "Stop", confirmTitle = "Stop this job? Existing work stays.", run = { _, _ -> connection.call { cancelJob(id).asAnswer() }.line("Stop requested.") })
