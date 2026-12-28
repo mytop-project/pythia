@@ -39,20 +39,23 @@ internal fun pythiaGamingHost(
     scope: CoroutineScope,
     moreDownloads: () -> Unit = {},
     activity: () -> Unit = {},
-): GamingHost = GamingHost(
-    library = PythiaSharedLibrary(connection, scope),
-    launcher = PythiaSharedLauncher(connection, scope),
-    artwork = PythiaSharedArtwork(connection),
-    sections = PythiaGamingSections.sections,
-    collections = PythiaSharedCollections(connection, scope),
-    details = PythiaSharedDetails(connection, activity),
-    settingsCatalog = pythiaSettingsCatalog(PythiaSettingsState(connection, scope)),
-    downloadsCatalog = PythiaGamingDownloadsCatalog(connection, moreDownloads, activity).root(),
-    device = PythiaGamingDevice(connection),
-    systems = PythiaGamingSystems(connection, scope),
-    homeFeed = PythiaGamingFeed(connection, scope),
-    quickPanels = PythiaQuickPanels(connection),
-)
+): GamingHost {
+    val settingsState = PythiaSettingsState(connection, scope)
+    return GamingHost(
+        library = PythiaSharedLibrary(connection, scope),
+        launcher = PythiaSharedLauncher(connection, scope),
+        artwork = PythiaSharedArtwork(connection),
+        sections = PythiaGamingSections.sections,
+        collections = PythiaSharedCollections(connection, scope),
+        details = PythiaSharedDetails(connection, activity),
+        settingsCatalog = pythiaSettingsCatalog(settingsState),
+        downloadsCatalog = PythiaGamingDownloadsCatalog(connection, moreDownloads, activity).root(),
+        device = PythiaGamingDevice(connection),
+        systems = PythiaGamingSystems(connection, scope),
+        homeFeed = PythiaGamingFeed(connection, scope),
+        quickPanels = PythiaQuickPanels(connection, settingsState),
+    )
+}
 
 private const val COVER_PREFIX = "cover:"
 

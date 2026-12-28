@@ -10,7 +10,6 @@ import dev.droidtop.library.settings.FolderPickItem
 import dev.droidtop.library.settings.NestedScreenItem
 import dev.droidtop.library.settings.TextBlockItem
 import dev.droidtop.library.settings.TextInputItem
-import dev.droidtop.library.settings.ToggleItem
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 
@@ -19,7 +18,7 @@ import kotlinx.serialization.json.JsonObject
  * Save backups, over the backend ops the old pages used. See PythiaSettingsCatalog.kt for the root.
  */
 
-/** Library: the games and ROMs folders Pythia scans and adding one, then Console systems, Plugins and Save backups. */
+/** Library: the games and ROMs folders Pythia scans and adding one, then Console systems and Save backups. */
 internal fun foldersScreen(state: PythiaSettingsState) = CatalogScreen("pythia.library", "Library", live = state.changes, groups = { _ ->
     val connection = state.connection
     val read = connection.call { getLibraryFolders() }
@@ -55,7 +54,6 @@ internal fun foldersScreen(state: PythiaSettingsState) = CatalogScreen("pythia.l
             "library-pages", "More",
             listOf(
                 NestedScreenItem("console-systems", "Console systems", "Emulators, BIOS files and ROM folders", inline = consoleSystemsScreen(state), icon = CatalogIcon.CONSOLE_SYSTEMS),
-                NestedScreenItem("plugins", "Plugins", "What Pythia can read, run and download", inline = pluginsScreen(state), icon = CatalogIcon.INTEGRATIONS),
                 NestedScreenItem("saves", "Save backups", "Copies of saves kept on this computer", inline = saveBackupsScreen(state), icon = CatalogIcon.DATA),
             ),
         ),
@@ -87,10 +85,10 @@ private fun folderScreen(state: PythiaSettingsState, path: String, kind: String,
     })
 
 /** Store accounts (the game sources that sign in) and syncing the games they own. */
-internal fun sourcesScreen(state: PythiaSettingsState) = CatalogScreen("pythia.sources", "Accounts", live = state.changes, groups = { _ ->
+internal fun sourcesScreen(state: PythiaSettingsState) = CatalogScreen("pythia.sources", "Accounts & Credentials", live = state.changes, groups = { _ ->
     val connection = state.connection
     val read = connection.call { getAccountPlugins() }
-    val records = read.rows("value")
+    val records = read.rows("value").filter { !it["id"]?.text().isNullOrBlank() }
     val sources = records.map { source ->
         val id = source["id"]?.text().orEmpty()
         val name = source["display_name"]?.text()?.takeIf(String::isNotBlank) ?: id
@@ -112,7 +110,7 @@ internal fun sourcesScreen(state: PythiaSettingsState) = CatalogScreen("pythia.s
             listOf(
                 AsyncActionItem(
                     "sync-all", "Sync every connected source", "Adds the games each account owns.",
-                    run = { _, _ -> connection.call { syncAllAccounts(timeoutMs = 600_000L) }.line("Syncing. Progress shows on Downloads.") },
+                    run = { _, _ -> connection.call { syncAllAccounts(timeoutMs = 600_000L) }.line("Syncing. Progress shows in Activity.") },
                 ),
             ),
         ) else null,
@@ -123,7 +121,7 @@ internal fun sourcesScreen(state: PythiaSettingsState) = CatalogScreen("pythia.s
     )
 })
 
-private fun sourceScreen(state: PythiaSettingsState, id: String, name: String) =
+internal fun sourceScreen(state: PythiaSettingsState, id: String, name: String) =
     CatalogScreen("pythia.source.$id", name, live = state.changes, groups = groups@{ _ ->
         val connection = state.connection
         // Resolve the current host record again after a save, removal or registry change.
@@ -165,7 +163,7 @@ private fun sourceScreen(state: PythiaSettingsState, id: String, name: String) =
         if (source["connected"].flag() == true && source["bulk_sync"].flag() == true) {
             items += AsyncActionItem(
                 "sync", "Sync owned games",
-                run = { _, _ -> connection.call { syncAccount(id) }.line("Syncing. Progress shows on Downloads.") },
+                run = { _, _ -> connection.call { syncAccount(id) }.line("Syncing. Progress shows in Activity.") },
             )
         }
         if (copies.canRemoveLocalCopy) {
@@ -181,32 +179,6 @@ private fun sourceScreen(state: PythiaSettingsState, id: String, name: String) =
         }
         listOf(CatalogGroup("source", null, items))
     })
-
-/** Every plugin, on or off, by category. */
-internal fun pluginsScreen(state: PythiaSettingsState) = CatalogScreen("pythia.plugins", "Plugins", live = state.changes, groups = groups@{ _ ->
-    val connection = state.connection
-    val read = connection.call { getAllPlugins() }
-    val plugins = read.rows("value")
-    if (plugins.isEmpty()) return@groups listOf(CatalogGroup("plugins", null, listOf(reasonRow("plugins-missing", read))))
-    plugins.groupBy { plugin -> (plugin["categories"] as? JsonArray)?.firstOrNull()?.text()?.takeIf(String::isNotBlank) ?: "other" }
-        .entries.sortedBy { it.key }
-        .map { (category, members) ->
-            CatalogGroup(
-                "plugins-$category", category.replaceFirstChar { it.uppercase() },
-                members.map { plugin ->
-                    val id = plugin["id"]?.text().orEmpty()
-                    ToggleItem(
-                        "plugin-$id",
-                        plugin["display_name"]?.text()?.takeIf(String::isNotBlank) ?: id,
-                        listOf(plugin["version"]?.text().orEmpty(), plugin["author"]?.text().orEmpty(), plugin["origin"]?.text().orEmpty())
-                            .filter(String::isNotBlank).joinToString(" · ").ifBlank { null },
-                        current = plugin["enabled"].flag() != false,
-                        onToggle = { _, on -> connection.call { setPluginEnabled(id, on) }.orThrow() },
-                    )
-                },
-            )
-        }
-})
 
 /** The copies of saves kept on this computer, restoring one, and backing up now. */
 internal fun saveBackupsScreen(state: PythiaSettingsState) = CatalogScreen("pythia.saves", "Save backups", live = state.changes, groups = { _ ->

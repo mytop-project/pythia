@@ -41,8 +41,15 @@ internal fun pythiaSettingsCatalog(state: PythiaSettingsState): CatalogScreen = 
                 "games", "Games",
                 listOf(
                     NestedScreenItem("modes", "Modes", "Managing games, starting at sign-in", inline = modesScreen(state), icon = CatalogIcon.MODES),
-                    NestedScreenItem("library", "Library", "Folders, console systems, plugins and save backups", inline = foldersScreen(state), icon = CatalogIcon.LIBRARY),
-                    NestedScreenItem("pref-gaming-accounts-and-sources", "Accounts", "Store accounts and the games they own", inline = sourcesScreen(state), icon = CatalogIcon.INTEGRATIONS),
+                    NestedScreenItem("library", "Library", "Folders, console systems and save backups", inline = foldersScreen(state), icon = CatalogIcon.LIBRARY),
+                ),
+            ),
+            CatalogGroup(
+                "apps-services", "Apps and services",
+                listOf(
+                    NestedScreenItem("pref-gaming-accounts-and-sources", "Accounts & Credentials", "Store sign-in and saved account copies", inline = sourcesScreen(state), icon = CatalogIcon.INTEGRATIONS),
+                    NestedScreenItem("plugins", "Plugins", "Installed plugin information and features", inline = pluginsScreen(state), icon = CatalogIcon.INTEGRATIONS),
+                    NestedScreenItem("permissions", "Permissions", "What this build can enforce", inline = pluginPermissionsScreen(), icon = CatalogIcon.GLOBAL),
                 ),
             ),
             CatalogGroup(
