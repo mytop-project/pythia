@@ -3006,6 +3006,21 @@
       "returns": "answer"
     },
     {
+      "name": "set_handheld_desktop_watch",
+      "params": [
+        {
+          "name": "device_id",
+          "type": "string"
+        },
+        {
+          "name": "allowed",
+          "type": "boolean"
+        }
+      ],
+      "returns": "answer",
+      "async": true
+    },
+    {
       "name": "set_handheld_launch",
       "params": [
         {

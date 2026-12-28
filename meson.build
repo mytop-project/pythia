@@ -59,11 +59,19 @@ install_data(
 
 # Pythia's droidtop side, pythia._native (native/), built with cargo.
 cargo = find_program('cargo', required: get_option('native'))
+linux_host = get_option('native_linux_host')
+if linux_host and (host_machine.system() != 'linux' or not cargo.found() or get_option('native').disabled())
+  error('The Linux Windowcast host profile requires Linux and the native Rust module.')
+endif
 if cargo.found()
+  native_command = [python, files('utils/build_native.py'), meson.current_source_dir(), '@OUTPUT@']
+  if linux_host
+    native_command += ['--linux-host']
+  endif
   custom_target(
     'pythia-native',
     output: '_native.abi3.so',
-    command: [python, files('utils/build_native.py'), meson.current_source_dir(), '@OUTPUT@'],
+    command: native_command,
     build_by_default: true,
     build_always_stale: true,
     install: true,

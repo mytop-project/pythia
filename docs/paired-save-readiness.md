@@ -87,9 +87,9 @@ Audited the actual private Pythia `develop` at
 
 ### Dependency closure, not just the version number
 
-Both trees call their family "Sync 0.5", but the exact sources differ:
+The earlier audit found both trees called their family "Sync 0.5", but the exact sources differed:
 
-| Component | Pythia currently links | OniiDroid currently links |
+| Component | Pythia at earlier audit | OniiDroid at earlier audit |
 | --- | --- | --- |
 | droidtop-agent Python/service family | `e840357494a5d3f4b98fe7dba2bfb8a114ae7a96` | `874b696c53dd57de2e9ceff9c0d1fa4bb3c4027f` |
 | shared Sync core/store/pair/apps | `1a32588fb5ece83c1d7b43766820b7297377395b` | `c7b12ac2c79bd91fb87ec264ce72278ff7213197` |
@@ -105,7 +105,15 @@ Any native repin must change Pythia's directly linked Python/service and
 core/store together, resolve their complete dependency closure, and check
 that no duplicate incompatible Rust crate is linked. Maintain the actual
 Windowcast identity and coordinate its separate streaming qualification;
-this audit does not change native pins or select a release.
+this audit did not change native pins or select a release.
+
+The subsequent Windowcast integration aligns the agent family to
+`ac0d6d1afc7a32a77c5ef5f7ea162702c7f7c201` and Sync to
+`c7b12ac2c79bd91fb87ec264ce72278ff7213197`, including the corresponding
+games, saves and plugin crates. The direct Windowcast identity pin matches
+the agent at `bb77a93ecef49d50a333482ca961d6294b59d554`. This is a dependency
+alignment, not an outgoing managed prelaunch operation or a production
+peer-save qualification. The existing fail-closed launch gate remains required.
 
 ### Required implementation and verification
 

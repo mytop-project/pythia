@@ -39,6 +39,7 @@ pub fn fill(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(sync, m)?)?;
     m.add_function(wrap_pyfunction!(status, m)?)?;
     m.add_function(wrap_pyfunction!(supports_remote_play, m)?)?;
+    m.add_function(wrap_pyfunction!(supports_desktop_watch, m)?)?;
     m.add_function(wrap_pyfunction!(turn_off, m)?)?;
     m.add_function(wrap_pyfunction!(turn_on, m)?)?;
     Ok(())
@@ -333,6 +334,13 @@ fn status(py: Python<'_>) -> PyResult<PyObject> {
 #[pyfunction]
 fn supports_remote_play(py: Python<'_>) -> PyResult<bool> {
     py.allow_threads(|| agent().map(|agent| agent.extra_features().iter().any(|feature| feature == "stream")))
+        .map_err(crate::AgentError::new_err)
+}
+
+/// Whole-desktop watch is a separate protocol feature and permission.
+#[pyfunction]
+fn supports_desktop_watch(py: Python<'_>) -> PyResult<bool> {
+    py.allow_threads(|| agent().map(|agent| agent.extra_features().iter().any(|feature| feature == "watch")))
         .map_err(crate::AgentError::new_err)
 }
 

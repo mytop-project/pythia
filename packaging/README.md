@@ -27,6 +27,23 @@ For development, `pip install .` installs the backend without Qt. Set `PYTHIA_NA
 path of an existing shared UI executable and run `pythia --ui native`. The legacy frontend needs the
 optional dependency from `pip install ".[legacy-qt]"` in the checkout.
 
+### Optional Linux streaming host
+
+The default native module retains the lightweight library and Sync profile.
+To build the Linux Windowcast host explicitly, use Meson
+`-Dnative=enabled -Dnative_linux_host=true` or Cargo
+`build --manifest-path native/Cargo.toml --locked --features linux-host`.
+The opt-in requires Rust 1.94 or newer and the native PipeWire, PulseAudio,
+Wayland, udev and PAM development libraries. This does not start a capture
+session or change any sharing preferences.
+
+Native capability and current service state are separate. Launch streaming
+uses mapped game windows; whole-desktop watch additionally requires explicit
+approval for the current individual pairing. A legacy broad window
+preference is not that approval. Packages must qualify the selected profile,
+desktop compositor, per-peer consent and revocation before advertising the
+feature; this source option does not change the normal release defaults.
+
 The `ci/native-preview` Windows installer bundles the shared Compose frontend
 in the `native-ui` directory. Launch Pythia from Start to open the frontend and
 its local Python backend. Closing the window ends that foreground session.

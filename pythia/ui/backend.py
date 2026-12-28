@@ -3388,10 +3388,14 @@ class Backend:
 
         serving = service.serving()
         remote_play = None
+        desktop_watch = None
         if serving.get("state") == "serving":
             supports_remote_play = getattr(submodule("agent"), "supports_remote_play", None)
             if supports_remote_play is not None:
                 remote_play = supports_remote_play()
+            supports_desktop_watch = getattr(submodule("agent"), "supports_desktop_watch", None)
+            if supports_desktop_watch is not None:
+                desktop_watch = supports_desktop_watch()
         return _jsonable(
             {
                 "status": "ok",
@@ -3401,6 +3405,7 @@ class Backend:
                 "agent": takeover.status(),
                 "host_launch": launch.supported(),
                 "remote_play": remote_play,
+                "desktop_watch": desktop_watch,
             }
         )
 
@@ -3747,6 +3752,21 @@ class Backend:
         from pythia.droidtop import store
 
         store.set_launch(device_id, allowed)
+        self.handheldsChanged.emit()
+        return {"status": "ok"}
+
+    @method("string", "boolean", returns="answer")
+    @_guarded
+    @_off_the_main_thread
+    def set_handheld_desktop_watch(self, device_id: str, allowed: bool):
+        """Explicitly permits or revokes whole-desktop sharing for this pairing."""
+        from pythia import droidtop
+
+        if not droidtop.available():
+            return self._agent_unavailable("set_handheld_desktop_watch")
+        from pythia.droidtop import store
+
+        store.set_desktop_watch(device_id, allowed)
         self.handheldsChanged.emit()
         return {"status": "ok"}
 

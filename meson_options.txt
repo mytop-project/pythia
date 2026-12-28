@@ -1,3 +1,6 @@
-# Pythia's droidtop side (native/, pythia._native) needs cargo and Rust 1.85
+# Pythia's droidtop side (native/, pythia._native) needs cargo and Rust 1.91
 # or newer; without it Pythia runs but cannot pair with or serve handhelds.
 option('native', type: 'feature', value: 'enabled', description: 'Build pythia._native, Pythia\'s droidtop side, with cargo')
+
+# A separate opt-in build profile, not a default dependency on non-Linux or older Rust.
+option('native_linux_host', type: 'boolean', value: false, description: 'Build the Linux Windowcast streaming host (Rust 1.94+ and native libraries)')

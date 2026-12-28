@@ -13,7 +13,7 @@ from types import ModuleType
 
 from pythia import settings
 
-BUILD_HINT = "build it with `pip install -e .` (it needs a Rust toolchain, 1.85 or newer)"
+BUILD_HINT = "build it with `pip install -e .` (it needs a Rust toolchain, 1.91 or newer)"
 FOLDER = os.path.join(settings.DATA_DIR, "droidtop")
 
 try:  # built with Pythia; missing only in a source tree that was never built

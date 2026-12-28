@@ -46,7 +46,9 @@ def scan_minutes() -> int:
 
 def devices() -> list[dict]:
     """The paired handhelds: ``id``, ``name``, ``last_seen_ms``,
-    ``last_address``, ``trusted``, ``launch`` (it may start games here) and ``offered`` (what this computer
+    ``last_address``, ``trusted``, ``launch`` (it may start games here),
+    ``desktop_watch`` (explicit current-pairing consent, not effective capability)
+    and ``offered`` (what this computer
     offers it: ``library``, ``saves``)."""
     return submodule("store").devices()
 
@@ -59,6 +61,11 @@ def unpair(device_id: str) -> None:
 def set_launch(device_id: str, allowed: bool) -> None:
     """Whether a handheld may start games here (to stream them with Steam Link)."""
     submodule("store").set_launch(device_id, allowed)
+
+
+def set_desktop_watch(device_id: str, allowed: bool) -> None:
+    """Explicit whole-desktop consent for the current pairing."""
+    submodule("store").set_desktop_watch(device_id, allowed)
 
 
 def set_offer(device_id: str, library: bool | None = None, saves: bool | None = None) -> None:
