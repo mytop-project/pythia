@@ -59,6 +59,7 @@ internal fun pythiaSettingsCatalog(state: PythiaSettingsState): CatalogScreen = 
                     NestedScreenItem("displays", "Displays", "Brightness, sound and power profile", inline = displaysScreen(state), icon = CatalogIcon.DISPLAY),
                     NestedScreenItem("controls", "Controls", "Controllers, button labels and the stick", inline = controlsScreen(state), icon = CatalogIcon.CONTROLLER),
                     NestedScreenItem("pref-gaming-internet", "Network", "Connection, downloaders and other computers", inline = networkScreen(state), icon = CatalogIcon.DOWNLOADS),
+                    NestedScreenItem("devices", "Devices", "Paired devices and desktop streaming access", inline = PythiaDevicesCatalog(state).root(), icon = CatalogIcon.CONTROLLER),
                     NestedScreenItem("system", "System", "Updates, diagnostics, quitting", inline = systemScreen(state), icon = CatalogIcon.GLOBAL),
                 ),
             ),
