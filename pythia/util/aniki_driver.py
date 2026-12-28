@@ -1,8 +1,8 @@
 """Opt-in adapter from the host's authorized job to the guarded native engine.
 
 No generic URL admission, provider fallback, or production authority is created here.
-The host must inject an authoritative resolver and qualified launcher. The present
-CLI has no structured native byte status channel, so only activity is reported.
+The host must inject an authoritative resolver and qualified launcher. The CLI reports activity only. An explicitly qualified native libaria2 worker
+can supply a separate bounded numeric status pipe.
 """
 from collections.abc import Callable
 from dataclasses import dataclass, field

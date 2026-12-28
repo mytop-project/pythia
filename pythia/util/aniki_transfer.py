@@ -113,8 +113,65 @@ class LaunchRequest:
         return (self.uri + "\n  out=payload\n").encode("utf-8")
 
 
+@dataclass(frozen=True)
+class NativeStatus:
+    completed: int
+    total: int
+    speed: int
+
+
+class NativeStatusPipe:
+    """Bounded nonblocking numeric-only status from a qualified libaria2 worker.
+
+    No URLs, engine console output, or stderr are emitted. A malformed stream
+    or EOF invalidates measured status instead of preserving stale progress.
+    """
+
+    def __init__(self, fd: int):
+        self._fd = fd
+        self._pending = b""
+        self._last = None
+        self._closed = False
+        os.set_blocking(fd, False)
+
+    def read(self) -> NativeStatus | None:
+        if self._closed:
+            return None
+        try:
+            data = os.read(self._fd, 4096)
+        except BlockingIOError:
+            return self._last
+        except OSError:
+            data = b""
+        if not data:
+            self._closed = True
+            return None
+        records = (self._pending + data).split(b"\n")
+        self._pending = records.pop()
+        if len(self._pending) > 85:
+            self._closed = True
+            return None
+        for record in records:
+            match = re.fullmatch(rb"P ([0-9]{1,19}) ([0-9]{1,19}) ([0-9]{1,19})", record)
+            if not match:
+                self._closed = True
+                return None
+            done, total, speed = map(int, match.groups())
+            if not 0 <= done <= total <= 2**63-1 or not 0 <= speed <= 2**63-1 or total == 0:
+                self._last = None
+            else:
+                self._last = NativeStatus(done, total, speed)
+        return self._last
+
+
+@dataclass(frozen=True)
+class GuardedProcess:
+    process: subprocess.Popen[bytes]
+    status: NativeStatusPipe
+
+
 class GuardedLauncher(Protocol):
-    def __call__(self, request: LaunchRequest) -> subprocess.Popen[bytes]:
+    def __call__(self, request: LaunchRequest) -> subprocess.Popen[bytes] | GuardedProcess:
         """Start the verified executable, with URI from stdin, no shell.
 
         Enforce this exact HTTPS origin (including redirect/DNS policy), the
@@ -252,7 +309,9 @@ class AnikiTransfer:
             return True
         request = self.launch_request(executable, ca_bundle)
         try:
-            process = launch(request)
+            launched = launch(request)
+            status = launched.status if isinstance(launched, GuardedProcess) else None
+            process = launched.process if isinstance(launched, GuardedProcess) else launched
         except Exception:
             raise TransferError("The guarded Aniki launch failed; partial data was retained.") from None
         try:
@@ -268,6 +327,12 @@ class AnikiTransfer:
                         process.wait()
                         raise TransferError("Aniki did not stop cleanly; partial data was retained.") from None
                     return False
+                if status is not None:
+                    measured = status.read()
+                    if measured is not None:
+                        report_transfer(True, measured.completed, measured.total)
+                    else:
+                        report_transfer(True)
                 time.sleep(0.1)
             if process.returncode != 0:
                 raise TransferError("Aniki transfer failed; partial data was retained.")
@@ -283,6 +348,8 @@ class AnikiTransfer:
                 except subprocess.TimeoutExpired:
                     process.kill()
                     process.wait()
+            if status is not None and process.stdout is not None:
+                process.stdout.close()
             report_transfer(False)
 
     def _verified(self, path: Path) -> bool:

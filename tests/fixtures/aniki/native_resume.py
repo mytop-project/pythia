@@ -3,7 +3,9 @@ import hashlib
 import http.server
 import os
 from pathlib import Path
+from dataclasses import replace
 import ssl
+import sys
 import subprocess
 import tempfile
 import threading
@@ -11,7 +13,7 @@ import time
 
 from pythia.aniki_jobs import AnikiJobRequest
 from pythia.util.aniki_driver import GuardedAnikiDriver, ResolvedTransfer
-from pythia.util.aniki_transfer import ANIKI_SOURCE, FIBREWALL_SOURCE_MANIFEST, AnikiExecutable, PackageArtifact
+from pythia.util.aniki_transfer import ANIKI_SOURCE, FIBREWALL_SOURCE_MANIFEST, AnikiExecutable, PackageArtifact, GuardedProcess, NativeStatusPipe, TransferError
 
 assert set(os.listdir('/sys/class/net')) == {'lo'}
 root = Path(tempfile.mkdtemp(prefix='guard-fixture-'))
@@ -25,10 +27,13 @@ tls('req','-newkey','rsa:2048','-nodes','-subj','/CN=127.0.0.1','-keyout',str(ke
 (root/'leaf.ext').write_text('subjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth\nkeyUsage=digitalSignature,keyEncipherment\n')
 tls('x509','-req','-in',str(root/'leaf.csr'),'-CA',str(ca),'-CAkey',str(root/'ca.key'),'-CAcreateserial','-days','1','-extfile',str(root/'leaf.ext'),'-out',str(leaf))
 body = bytes(range(256))*32768
-sent = threading.Event(); ranges = []
+sent = threading.Event(); ranges = []; hits=[]
 class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self,*args): pass
     def do_GET(self):
+        hits.append(self.path)
+        if self.path == "/redirect":
+            self.send_response(302); self.send_header("Location",f"https://127.0.0.1:{port}/file"); self.send_header("Content-Length","0"); self.end_headers(); return
         start = 0; end = len(body)-1
         rang = self.headers.get('Range')
         if rang:
@@ -52,8 +57,10 @@ threading.Thread(target=server.serve_forever,daemon=True).start()
 port=server.server_address[1]
 def digest(p): return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 def artifact(role,path):return PackageArtifact(role,Path(path),digest(path))
+status_mode="--native-status" in sys.argv
 paths={'engine':'/lab/installed/bin/aria2c','libaria2':'/lab/installed/lib/libaria2.so.0.0.0','launcher':'/tmp/loopback-launcher','sbx_exec':'/lab/sbx-build/sbx-exec','sbx_child':'/lab/sbx-build/libsbx_child.so'}
 assert digest(paths['engine'])=='b78cf6c382b2b6dcc7aa34d9e1c1fda3173efd67d28977a1f986cc9bbc39cc34'
+if status_mode: paths['engine']='/tmp/aniki-status-worker'
 assert digest(paths['libaria2'])=='bd7f0fb241e78a923bd0502f4cf2d06094351b90d85c5de58d3476b5baf421d8'
 assert digest(paths['sbx_exec'])=='c20250c9eb89093545a937a2e612e24bdfa2c6266e0ae90bd0a69bd1776d5f52'
 assert digest(paths['sbx_child'])=='2dcc1580cc3fbbba15db8a6ed61d2f4a1ce65db4bfd3610943283e2e50faaeb9'
@@ -67,8 +74,8 @@ def resolve(r): resolutions.append(r); return resolved
 def launch(r):
     assert r.origin==('127.0.0.1',port)
     assert r.package==package
-    p=subprocess.Popen([paths['launcher'],str(r.staging),str(r.ca_bundle),str(port),str(r.max_bytes),'aniki',*r.argv[1:]],stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-    p.stdin.write(r.input_bytes);p.stdin.close();children.append(p);return p
+    p=subprocess.Popen([paths['launcher'],str(r.staging),str(r.ca_bundle),str(port),str(r.max_bytes),'status' if status_mode else 'aniki',*r.argv[1:]],stdin=subprocess.PIPE,stdout=subprocess.PIPE if status_mode else subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    p.stdin.write(r.input_bytes);p.stdin.close();children.append(p);return GuardedProcess(p,NativeStatusPipe(p.stdout.fileno())) if status_mode else p
 
 driver=GuardedAnikiDriver(resolve,launch)
 assert driver.run(request,'same-job','attempt1',sent.is_set,lambda *a: reports.append(a)) is False
@@ -80,7 +87,25 @@ print('STOP_RETAINED',partial_size,'control',slot.control.stat().st_size,'launch
 assert driver.run(request,'same-job','attempt2',lambda:False,lambda *a:reports.append(a)) is True
 assert Path(request.target).read_bytes()==body and not slot.control.exists() and not slot.payload.exists()
 assert any(start>0 for start,end in ranges[1:]), ranges
-assert reports==[(True,), (False,), (True,), (False,)],reports
+if status_mode:
+    measured=[r for r in reports if len(r)==3]
+    assert len(measured)>=2 and all(0<=r[1]<=r[2]==len(body) for r in measured), reports
+    assert any(0<r[1]<len(body) for r in measured),reports
+    assert reports[-1]==(False,) and reports.count((False,))==2
+    print("NATIVE_BYTE_STATUS",measured,flush=True)
+else:
+    assert reports==[(True,), (False,), (True,), (False,)],reports
 assert resolutions==[request,request] and all(c.poll() is not None for c in children)
-print('RESUME_RANGE',ranges,'VERIFIED_SHA256', request.sha256,'ACTIVITY',reports,'BYTE_TELEMETRY=unavailable',flush=True)
+print('RESUME_RANGE',ranges,'VERIFIED_SHA256', request.sha256,'ACTIVITY',reports,'BYTE_TELEMETRY=measured' if status_mode else 'BYTE_TELEMETRY=unavailable',flush=True)
+if status_mode:
+    bad_request=replace(request,target=str(root/'rejected.bin'),authorization_ref='synthetic-redirect')
+    bad=replace(resolved,request=bad_request,uri=f'https://127.0.0.1:{port}/redirect')
+    before=len(hits)
+    try:
+        GuardedAnikiDriver(lambda _:bad,launch).run(bad_request,'redirect','attempt',lambda:False,lambda *_:None)
+        raise AssertionError('native strict redirect unexpectedly succeeded')
+    except TransferError: pass
+    assert hits[before:]==['/redirect'],hits
+    assert not Path(bad_request.target).exists()
+    print('NATIVE_STATUS_WORKER_REDIRECT_REFUSED',hits[before:],flush=True)
 server.shutdown();server.server_close()

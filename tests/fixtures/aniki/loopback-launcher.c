@@ -34,6 +34,7 @@ int main(int argc, char **argv) {
     unsigned long cap = strtoul(argv[4], &end, 10);
     if (*end || cap < 1 || cap > 32*1024*1024ul) return 120;
     const char *path = !strcmp(argv[5], "aniki") ? "/lab/installed/bin/aria2c" :
+                       !strcmp(argv[5], "status") ? "/tmp/aniki-status-worker" :
                        !strcmp(argv[5], "probe") ? "/lab/guard/probe" : NULL;
     if (!path || strncmp(stage,"/tmp/guard-fixture-",19) || strncmp(ca,"/tmp/guard-fixture-",19)) return 120;
     const char *helper = "/lab/sbx-build/sbx-exec", *child = "/lab/sbx-build/libsbx_child.so";
