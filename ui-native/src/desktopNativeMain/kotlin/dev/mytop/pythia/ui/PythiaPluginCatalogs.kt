@@ -1,7 +1,6 @@
 package dev.mytop.pythia.ui
 
 import dev.droidtop.lib.ui.contract.Answer
-import dev.droidtop.library.settings.ActionItem
 import dev.droidtop.library.settings.CatalogGroup
 import dev.droidtop.library.settings.CatalogItem
 import dev.droidtop.library.settings.CatalogPage
@@ -52,10 +51,12 @@ private fun pluginDetail(state: PythiaSettingsState, id: String, previousName: S
         if (plugin.identityConflict) {
             rows += TextBlockItem("identity-conflict", "More than one installed plugin uses this identity. Pythia cannot select one safely, so its actions are unavailable.")
         } else {
-            plugin.origin?.let { rows += ActionItem("origin", "Origin", value = it) }
-            plugin.version?.let { rows += ActionItem("version", "Version", value = it) }
-            plugin.author?.let { rows += ActionItem("author", "Author", value = it) }
-            if (plugin.categories.isNotEmpty()) rows += ActionItem("categories", "Plugin types", value = plugin.categories.joinToString(", ") { it.replaceFirstChar(Char::uppercase) })
+            val facts = listOfNotNull(
+                listOfNotNull(plugin.origin, plugin.version?.let { "v$it" }).joinToString(" · ").ifBlank { null },
+                plugin.author?.let { "Author: $it" },
+                plugin.categories.takeIf { it.isNotEmpty() }?.joinToString(", ") { it.replaceFirstChar(Char::uppercase) }?.let { "Types: $it" },
+            )
+            if (facts.isNotEmpty()) rows += TextBlockItem("plugin-metadata", facts.joinToString("\n"))
             if (plugin.canChangeEnablement) rows += ToggleItem(
                 "feature-enabled", "Use plugin features", "This changes enablement, not access permissions.",
                 current = plugin.enabled == true,

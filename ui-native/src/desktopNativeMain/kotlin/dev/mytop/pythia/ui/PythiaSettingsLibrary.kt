@@ -104,6 +104,7 @@ internal fun sourcesScreen(state: PythiaSettingsState) = CatalogScreen("pythia.s
                 else -> "Sign-in status unavailable"
             },
             inline = sourceScreen(state, id, name),
+            summaryShown = true,
         )
     }
     listOfNotNull(
