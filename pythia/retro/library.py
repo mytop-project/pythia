@@ -129,6 +129,14 @@ def record_rom(
     }
 
 
+def import_copied_rom(rom: Path, system: dict[str, Any], console: Path) -> dict[str, Any]:
+    """Record only the native-verified copied file, keeping ES-DE metadata and hidden flags."""
+    meta = gamelist.read_for_system(console, system["id"]).get(str(rom.resolve()), {})
+    if meta.get("hidden"):
+        return {"status": "skipped", "game_path": str(rom), "message": f"{rom.name} is hidden in ES-DE."}
+    return record_rom(rom, system, meta, gamelist.downloaded_media(console, system["id"], rom), _own_by_rom())
+
+
 def import_system_folder(
     folder: dict[str, Any],
     own: dict[str, dict[str, Any]] | None = None,

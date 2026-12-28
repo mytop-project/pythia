@@ -3586,7 +3586,21 @@ class Backend:
             return {"status": "error", "message": "Choose a game shared by a paired device."}
         from pythia.droidtop import store
 
-        if not store.library_folders()["games"]:
+        from pythia.droidtop import rom_copy
+
+        if key.startswith("rom:"):
+            from pythia.retro import systems as retro_systems
+
+            try:
+                if retro_systems.retro_system(rom_copy.system_id(key)) is None:
+                    raise ValueError("This console is not supported by Pythia.")
+                # The UI identifies a paired device by its full key, not a title or prefix.
+                if not any(d.get("id") == device_id and d.get("trusted") for d in store.devices()):
+                    raise ValueError("Choose a trusted paired device.")
+                rom_copy.destination(key, store.library_folders())
+            except (OSError, ValueError) as exc:
+                return {"status": "error", "message": str(exc)}
+        elif not store.library_folders()["games"]:
             return {
                 "status": "error",
                 "message": "Add a game folder under Library folders before copying a shared game.",
@@ -3621,7 +3635,16 @@ class Backend:
         import json
         import tempfile
 
-        from pythia.droidtop import AgentError, remote
+        from pythia.droidtop import AgentError, remote, rom_copy, store
+
+        console = None
+        if key.startswith("rom:"):
+            try:
+                console = rom_copy.destination(key, store.library_folders())
+            except (AgentError, OSError, ValueError) as exc:
+                self._job_finish(job, str(exc), ok=False)
+                return
+
 
         progress = Path(tempfile.gettempdir()) / f"pythia-accept-{job}.json"
         done = threading.Event()
@@ -3685,7 +3708,39 @@ class Backend:
                 one["copied_folder"] = folder
         self.jobsChanged.emit(self.get_jobs()["jobs"])
         self._job_log(job, f"Copied {title} into {folder}")
-        self._onboard_worker(folder, job)
+        if console is not None:
+            self._import_copied_rom(accepted, device_id, key, console, job)
+        else:
+            self._onboard_worker(folder, job)
+
+    def _import_copied_rom(self, accepted: dict, device_id: str, key: str, console: Path, job: str):
+        from pythia.droidtop import rom_copy, store
+        from pythia.retro import library as retro_library
+        from pythia.retro import systems as retro_systems
+
+        try:
+            if rom_copy.destination(key, store.library_folders()) != console:
+                raise ValueError("The selected ROM library changed. Review the copied file before importing.")
+            system = retro_systems.retro_system(rom_copy.system_id(key))
+            if system is None:
+                raise ValueError("This console is not supported by Pythia.")
+            rom = rom_copy.received_file(accepted, device_id, key, console, system["extensions"])
+            result = retro_library.import_copied_rom(rom, system, console)
+        except Exception as exc:  # noqa: BLE001 -- a copied file is kept for recovery
+            logger.exception("Could not add the copied ROM")
+            self._job_finish(job, f"ROM copied but not added: {exc}", ok=False)
+            return
+        ok = result.get("status") == "ok"
+        summary = f"Added {result['name']}" if ok else result.get("message", "The ROM was not added.")
+        try:
+            self.refresh_games()
+        except Exception:  # noqa: BLE001 -- the persisted import still succeeded
+            logger.exception("Could not refresh the library after importing a copied ROM")
+            warning = "Could not refresh the library. See the Pythia log."
+            result = {**result, "warning": warning}
+            summary += f". {warning}"
+        self._job_finish(job, summary, ok=ok)
+        self.onboardComplete.emit(_jsonable(result))
 
     @method("string", "string", "string", returns="answer")
     @_guarded

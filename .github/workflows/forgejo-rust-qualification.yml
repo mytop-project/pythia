@@ -1,6 +1,16 @@
 name: Forgejo - pythia-native qualification
 on:
   workflow_dispatch:
+    inputs:
+      source_ref:
+        description: Branch, tag, or commit to qualify
+        required: true
+        default: refs/heads/develop
+        type: string
+      source_sha:
+        description: Expected full immutable source commit
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -14,24 +24,31 @@ jobs:
         shell: bash
         env:
           FORGEJO_JOB_TOKEN: ${{ github.token }}
+          SOURCE_REF: ${{ inputs.source_ref }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
         run: |
           set -euo pipefail
           test "$(id -u)" = 1000
           test "$(id -un)" = rust-ci
           test -n "$FORGEJO_JOB_TOKEN"
           test "$GITHUB_SERVER_URL" != 'https://github.com'
+          test -n "$SOURCE_REF"
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
           git init --quiet .
           git remote add origin "${GITHUB_SERVER_URL%/}/$GITHUB_REPOSITORY.git"
           header="$(printf 'x-access-token:%s' "$FORGEJO_JOB_TOKEN" | base64 -w0)"
-          git -c credential.helper= -c "http.extraHeader=Authorization: Basic $header" fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git -c credential.helper= -c "http.extraHeader=Authorization: Basic $header" fetch --no-tags --depth=1 -- origin "$SOURCE_REF"
           git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
       - name: Verify admitted lock closure and run Linux regressions
         shell: bash
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha }}
         run: |
           set -euo pipefail
           test "$(id -u)" = 1000
           test "$(id -un)" = rust-ci
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           git log -1 --format='Qualification revision: %H'
           rustc -vV
           cargo --version
@@ -52,3 +69,10 @@ jobs:
           export PYO3_PYTHON=python3.12
           cargo --config "$cache/config.toml" check --locked --offline --all-targets
           cargo --config "$cache/config.toml" build --locked --offline
+          cd ..
+          if test -f tests/_test_rom_copy.py; then
+            PYTHIA_DATA_DIR="$fixture/pythia" PYTHONPYCACHEPREFIX="$fixture/pycache" \
+              python3.12 -m unittest tests._test_rom_copy -v
+          else
+            echo "The selected historical source predates the ROM-copy regression suite; only its native build was qualified."
+          fi
