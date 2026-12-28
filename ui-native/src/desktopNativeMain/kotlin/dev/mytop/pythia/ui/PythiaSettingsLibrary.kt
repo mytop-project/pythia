@@ -90,22 +90,24 @@ private fun folderScreen(state: PythiaSettingsState, path: String, kind: String,
 internal fun sourcesScreen(state: PythiaSettingsState) = CatalogScreen("pythia.sources", "Accounts", live = state.changes, groups = { _ ->
     val connection = state.connection
     val read = connection.call { getAccountPlugins() }
-    val sources = read.rows("value").map { source ->
+    val records = read.rows("value")
+    val sources = records.map { source ->
         val id = source["id"]?.text().orEmpty()
         val name = source["display_name"]?.text()?.takeIf(String::isNotBlank) ?: id
         val connected = source["connected"].flag()
         NestedScreenItem(
             "source-$id", name,
-            when (connected) {
-                true -> "Connected"
-                false -> "Not connected"
-                null -> "Its state could not be read"
+            when {
+                source["identity_conflict"].flag() == true -> "Provider identity conflict"
+                connected == true -> "Sign-in available"
+                connected == false -> "No sign-in reported"
+                else -> "Its state could not be read"
             },
-            inline = sourceScreen(state, source, id, name),
+            inline = sourceScreen(state, id, name),
         )
     }
-    listOf(
-        CatalogGroup(
+    listOfNotNull(
+        if (records.any { it["connected"].flag() == true && it["bulk_sync"].flag() == true && it["identity_conflict"].flag() != true }) CatalogGroup(
             "sync", null,
             listOf(
                 AsyncActionItem(
@@ -113,7 +115,7 @@ internal fun sourcesScreen(state: PythiaSettingsState) = CatalogScreen("pythia.s
                     run = { _, _ -> connection.call { syncAllAccounts(timeoutMs = 600_000L) }.line("Syncing. Progress shows on Downloads.") },
                 ),
             ),
-        ),
+        ) else null,
         CatalogGroup(
             "sources", "Accounts",
             sources.ifEmpty { listOf(if (read.failure() != null) reasonRow("sources-missing", read) else TextBlockItem("sources-none", "No game source signs in.")) },
@@ -121,11 +123,22 @@ internal fun sourcesScreen(state: PythiaSettingsState) = CatalogScreen("pythia.s
     )
 })
 
-private fun sourceScreen(state: PythiaSettingsState, source: JsonObject, id: String, name: String) =
-    CatalogScreen("pythia.source", name, live = state.changes, groups = { _ ->
+private fun sourceScreen(state: PythiaSettingsState, id: String, name: String) =
+    CatalogScreen("pythia.source.$id", name, live = state.changes, groups = groups@{ _ ->
         val connection = state.connection
+        // Resolve the current host record again after a save, removal or registry change.
+        val read = connection.call { getAccountPlugins() }
+        val source = read.rows("value").singleOrNull { it["id"]?.text() == id }
+            ?: return@groups listOf(CatalogGroup("account-unavailable", null, listOf(
+                if (read.failure() != null) reasonRow("account-missing", read)
+                else TextBlockItem("account-gone", "This account is no longer available."),
+            )))
+        val copies = accountCopyPresentation(source)
+        if (copies.identityConflict) return@groups listOf(CatalogGroup("account-conflict", null, listOf(
+            TextBlockItem("account-conflict-details", copies.description),
+        )))
         val browser = source["browser"] as? JsonObject
-        val items = mutableListOf<CatalogItem>()
+        val items = mutableListOf<CatalogItem>(TextBlockItem("credential-copies", copies.description))
         if (browser != null) {
             items += AsyncActionItem(
                 "browser-sign-in", "Sign in in the browser", "$name's own page opens; sign in there.",
@@ -149,15 +162,21 @@ private fun sourceScreen(state: PythiaSettingsState, source: JsonObject, id: Str
                 )
             }
         }
-        items += AsyncActionItem(
-            "sync", "Sync owned games",
-            run = { _, _ -> connection.call { syncAccount(id) }.line("Syncing. Progress shows on Downloads.") },
-        )
-        if (source["has_local_credentials"].flag() == true) {
+        if (source["connected"].flag() == true && source["bulk_sync"].flag() == true) {
             items += AsyncActionItem(
-                "forget", "Forget this computer's sign-in", "The games already added stay.",
-                confirmTitle = "Forget the $name sign-in on this computer?",
-                run = { _, _ -> connection.call { clearLocalAccountCredentials(id) }.line("Forgotten.").also { state.changed() } },
+                "sync", "Sync owned games",
+                run = { _, _ -> connection.call { syncAccount(id) }.line("Syncing. Progress shows on Downloads.") },
+            )
+        }
+        if (copies.canRemoveLocalCopy) {
+            items += AsyncActionItem(
+                "forget", "Remove this computer's saved copy", "Other synced copies or provider sessions may remain.",
+                confirmTitle = "Remove only the local saved copy for $name?",
+                run = { _, _ ->
+                    connection.call { clearLocalAccountCredentials(id) }
+                        .line("No local saved copy remains. This does not revoke the account with the provider.")
+                        .also { state.changed() }
+                },
             )
         }
         listOf(CatalogGroup("source", null, items))

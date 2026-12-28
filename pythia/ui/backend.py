@@ -38,6 +38,7 @@ from time import monotonic
 from typing import Any
 
 from pythia import (
+    account_metadata,
     datadir,
     downloads,
     game_collections,
@@ -65,7 +66,13 @@ _STEAM_START_TIMEOUT = 60
 _GAME_ALREADY_RUNNING = "This game is already running."
 _LAUNCH_IN_PROGRESS = "A launch or install request is already in progress for this game."
 # Slot arguments that are secrets: never written to the log, shown as "***".
-_SECRET_ARG_SLOTS = {"set_account_credential": {2}}
+_SECRET_ARG_SLOTS = account_metadata.SECRET_ARGUMENTS
+# Provider exceptions may contain credentials in their own text/traceback.
+_SENSITIVE_ACCOUNT_SLOTS = account_metadata.SENSITIVE_SLOTS
+
+
+def _account_slot_failure(slot: str):
+    return account_metadata.safe_failure(slot, logger)
 
 
 def _jsonable(obj):
@@ -131,6 +138,8 @@ def _guarded(fn):
         try:
             return fn(self, *args)
         except Exception as exc:  # noqa: BLE001 -- the page needs the reason, whatever it was
+            if fn.__name__ in _SENSITIVE_ACCOUNT_SLOTS:
+                return _account_slot_failure(fn.__name__)
             logger.exception(
                 "%s(%s) failed: %s", fn.__name__, _redact(fn.__name__, args), exc, extra={"ui_slot": fn.__name__}
             )
@@ -464,11 +473,17 @@ class Backend:
             try:
                 result = work()
             except AgentError as exc:  # the agent refused, in words a page can show: no traceback
-                self._record("warn", "python", f"{slot}: {exc}", slot)
-                result = {"status": "error", "slot": slot, "message": str(exc)}
+                if slot in _SENSITIVE_ACCOUNT_SLOTS:
+                    result = _account_slot_failure(slot)
+                else:
+                    self._record("warn", "python", f"{slot}: {exc}", slot)
+                    result = {"status": "error", "slot": slot, "message": str(exc)}
             except Exception as exc:  # noqa: BLE001 -- the page needs the reason, whatever it was
-                logger.exception("%s failed: %s", slot, exc, extra={"ui_slot": slot})
-                result = {"status": "error", "slot": slot, "message": str(exc) or exc.__class__.__name__}
+                if slot in _SENSITIVE_ACCOUNT_SLOTS:
+                    result = _account_slot_failure(slot)
+                else:
+                    logger.exception("%s failed: %s", slot, exc, extra={"ui_slot": slot})
+                    result = {"status": "error", "slot": slot, "message": str(exc) or exc.__class__.__name__}
             self.asyncResult.emit(_jsonable({**result, "request": request}))
 
         threading.Thread(target=run, name=slot, daemon=True).start()
@@ -1884,32 +1899,37 @@ class Backend:
         from pythia import credentials
         from pythia.plugins import library as library_plugins
 
-        bulk_sync_ids = {p.id for p in library_plugins.enabled_plugins() if p.credential_fields or p.browser_connect}
+        bulk_sync_ids = {p.id for p in library_plugins.enabled_plugins() if account_metadata.has_account(p)}
+        registrations = account_metadata.account_registrations(library_plugins.all_plugins())
+        copies = credentials.describe_credential_copies(
+            {
+                pid: tuple(field["key"] for field in account_metadata.credential_fields(plugin))
+                for pid, plugin in registrations
+                if plugin is not None
+            }
+        )
         rows = []
-        for plugin in library_plugins.all_plugins():
-            if not (plugin.credential_fields or plugin.browser_connect):
-                continue
+        for pid, plugin in registrations:
             connected = None
-            has_local_credentials = None
-            try:
-                has_local_credentials = credentials.has_local_credentials(plugin.id)
-                connected = plugin.is_connected()
-            except Exception:  # noqa: BLE001 -- keep the rest of the accounts visible
-                logger.exception("Could not check account status for %s", plugin.id)
+            if plugin is not None:
+                try:
+                    connected = plugin.is_connected()
+                except Exception:  # noqa: BLE001 -- provider errors may contain credentials
+                    logger.warning("Could not check account status for %s", pid)
             rows.append(
-                {
-                    "id": plugin.id,
-                    "display_name": plugin.display_name,
-                    "connected": connected,
-                    "has_local_credentials": has_local_credentials,
-                    "bulk_sync": plugin.id in bulk_sync_ids,
-                    "fields": [
-                        {"key": field["key"], "label": field["label"], "secret": bool(field.get("secret"))}
-                        for field in plugin.credential_fields
-                        if not plugin.browser_connect
-                    ],
-                    "browser": plugin.browser_connect,
-                }
+                account_metadata.account_row(
+                    pid,
+                    plugin,
+                    copies.get(pid),
+                    connected,
+                    bulk_sync=pid in bulk_sync_ids,
+                    provider_managed=library_plugins.egs_plugin,
+                    pythia_synced=(
+                        library_plugins.steam_plugin,
+                        library_plugins.gog_plugin,
+                        library_plugins.itch_plugin,
+                    ),
+                )
             )
         return _jsonable(rows)
 
@@ -1920,8 +1940,8 @@ class Backend:
         mytop-project/tracker#630): they sign in there, then paste back what it shows."""
         from pythia.plugins import library as library_plugins
 
-        plugin = next((p for p in library_plugins.all_plugins() if p.id == plugin_id and p.browser_connect), None)
-        if plugin is None:
+        plugin = account_metadata.account_provider(library_plugins.all_plugins(), plugin_id)
+        if plugin is None or account_metadata.browser_prompt(plugin) is None:
             return {"status": "error", "message": f"{plugin_id} does not sign in through a browser."}
         if not desktop_open.open_web(plugin.browser_login_url()):
             return {"status": "error", "message": "The browser did not open.", "url": plugin.browser_login_url()}
@@ -1934,8 +1954,8 @@ class Backend:
         """Finishes a store's browser sign-in with what the person pasted."""
         from pythia.plugins import library as library_plugins
 
-        plugin = next((p for p in library_plugins.all_plugins() if p.id == plugin_id and p.browser_connect), None)
-        if plugin is None:
+        plugin = account_metadata.account_provider(library_plugins.all_plugins(), plugin_id)
+        if plugin is None or account_metadata.browser_prompt(plugin) is None:
             return {"status": "error", "message": f"{plugin_id} does not sign in through a browser."}
         if not plugin.connect_with(pasted):
             return {
@@ -1950,11 +1970,13 @@ class Backend:
     def set_account_credential(self, plugin_id: str, key: str, value: str):
         from pythia.plugins import library as library_plugins
 
-        for p in library_plugins.all_plugins():
-            if p.id == plugin_id:
-                p.set_credential(key, value)
-                return {"status": "ok"}
-        return {"status": "error", "message": f"No game source named '{plugin_id}'."}
+        plugin = account_metadata.account_provider(library_plugins.all_plugins(), plugin_id)
+        if plugin is None or plugin.browser_connect:
+            return {"status": "error", "message": "This account has no manual credential field available."}
+        if key not in {field["key"] for field in account_metadata.credential_fields(plugin)}:
+            return {"status": "error", "message": "This credential field is not declared."}
+        plugin.set_credential(key, value)
+        return {"status": "ok"}
 
     @method("string", returns="answer")
     @_guarded
@@ -1963,33 +1985,43 @@ class Backend:
         from pythia import credentials
         from pythia.plugins import library as library_plugins
 
-        if not any(
-            p.id == plugin_id and (p.credential_fields or p.browser_connect) for p in library_plugins.all_plugins()
-        ):
-            return {"status": "error", "message": "This game source has no account settings."}
+        plugin = account_metadata.account_provider(library_plugins.all_plugins(), plugin_id)
+        if plugin is None:
+            return {"status": "error", "message": "This game source has no unambiguous account settings."}
+        fields = {plugin_id: tuple(field["key"] for field in account_metadata.credential_fields(plugin))}
         with self._lock:
             if plugin_id in self._syncing_accounts:
                 return {
                     "status": "error",
                     "message": "Wait for the account sync to finish before clearing credentials.",
                 }
-            credentials.clear_local_credentials(plugin_id)
-        return {"status": "ok"}
+            before = credentials.describe_credential_copies(fields)[plugin_id]["local_copy"]
+            if before is None:
+                return {"status": "error", "message": "Could not read this computer's saved credential copy."}
+            if before:
+                credentials.clear_local_credentials(plugin_id)
+            after = credentials.describe_credential_copies(fields)[plugin_id]["local_copy"]
+            if after is not False:
+                return {"status": "error", "message": "Could not confirm the local copy is gone."}
+        return {
+            "status": "ok",
+            "message": "No local saved copy remains. Synced copies or provider sessions may still exist.",
+        }
 
     @method("string", returns="answer")
     @_guarded
     def sync_account(self, plugin_id: str):
         from pythia.plugins import library as library_plugins
 
-        plugin = next((p for p in library_plugins.all_plugins() if p.id == plugin_id), None)
+        plugin = account_metadata.unique_provider(library_plugins.all_plugins(), plugin_id)
         if plugin is None:
-            return {"status": "error", "message": "This game source is no longer available."}
+            return {"status": "error", "message": "This game source identity is unavailable or ambiguous."}
         if not plugin.is_connected():
             return {"status": "error", "message": f"Connect {plugin.display_name} before syncing its library."}
-        started = self._start_account_sync(plugin_id)
+        started = self._start_account_sync(plugin_id, plugin)
         return {"status": "ok", "already_syncing": not started}
 
-    def _start_account_sync(self, plugin_id: str) -> bool:
+    def _start_account_sync(self, plugin_id: str, expected_provider) -> bool:
         with self._lock:
             if plugin_id in self._syncing_accounts:
                 return False
@@ -1997,7 +2029,7 @@ class Backend:
 
         def work(job_id: str):
             try:
-                self._sync_account_worker(plugin_id, job_id)
+                self._sync_account_worker(plugin_id, job_id, expected_provider)
             finally:
                 with self._lock:
                     self._syncing_accounts.discard(plugin_id)
@@ -2021,19 +2053,18 @@ class Backend:
             raise RuntimeError(message) from exc
         return True
 
-    def _sync_account_worker(self, plugin_id: str, job: str):
+    def _sync_account_worker(self, plugin_id: str, job: str, expected_provider):
         try:
             from pythia.plugins import library as library_plugins
 
-            plugin = next((p for p in library_plugins.all_plugins() if p.id == plugin_id), None)
-            if plugin is None:
-                result = {"status": "error", "message": f"No game source named '{plugin_id}'."}
+            plugin = account_metadata.unique_provider(library_plugins.all_plugins(), plugin_id)
+            if plugin is None or plugin is not expected_provider:
+                result = {"status": "error", "message": "The game source changed before syncing. Try again."}
             else:
                 result = onboarding.sync_owned(plugin, should_cancel=self._cancel_flag(job))
-        except Exception as exc:  # noqa: BLE001 -- a store's failure is the job's result
-            self._record("error", "python", f"sync_account({plugin_id}) failed: {exc}", "sync_account")
-            logger.exception("sync_account(%s) failed", plugin_id)
-            result = {"status": "error", "message": str(exc)}
+        except Exception:  # noqa: BLE001 -- provider exceptions may contain credential-bearing URLs
+            logger.warning("sync_account(%s) failed", plugin_id)
+            result = {"status": "error", "message": "Could not sync this account. Check the connection and try again."}
         ok = result.get("status") == "ok"
         self._job_finish(
             job,
@@ -2058,19 +2089,23 @@ class Backend:
         started = []
         failed = []
         already_syncing = []
-        for plugin in library_plugins.enabled_plugins():
-            if not (plugin.credential_fields or plugin.browser_connect):
+        enabled_ids = {p.id for p in library_plugins.enabled_plugins()}
+        for pid, plugin in account_metadata.account_registrations(library_plugins.all_plugins()):
+            if pid not in enabled_ids:
+                continue
+            if plugin is None:
+                failed.append(pid)
                 continue
             try:
                 if not plugin.is_connected():
                     continue
-                if self._start_account_sync(plugin.id):
-                    started.append(plugin.id)
+                if self._start_account_sync(pid, plugin):
+                    started.append(pid)
                 else:
-                    already_syncing.append(plugin.id)
-            except Exception:  # noqa: BLE001 -- one source must not prevent the others from syncing
-                logger.exception("Could not start account sync for %s", plugin.id)
-                failed.append(plugin.id)
+                    already_syncing.append(pid)
+            except Exception:  # noqa: BLE001 -- one source must not prevent the others; exception can contain secrets
+                logger.warning("Could not start account sync for %s", pid)
+                failed.append(pid)
         return {"status": "ok", "started": started, "failed": failed, "already_syncing": already_syncing}
 
     @method("string")
@@ -3584,9 +3619,7 @@ class Backend:
             return self._agent_unavailable("accept_offered_game")
         if not device_id or not key:
             return {"status": "error", "message": "Choose a game shared by a paired device."}
-        from pythia.droidtop import store
-
-        from pythia.droidtop import rom_copy
+        from pythia.droidtop import rom_copy, store
 
         if key.startswith("rom:"):
             from pythia.retro import systems as retro_systems
@@ -3644,7 +3677,6 @@ class Backend:
             except (AgentError, OSError, ValueError) as exc:
                 self._job_finish(job, str(exc), ok=False)
                 return
-
 
         progress = Path(tempfile.gettempdir()) / f"pythia-accept-{job}.json"
         done = threading.Event()

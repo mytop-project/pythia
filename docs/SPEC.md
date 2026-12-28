@@ -378,7 +378,21 @@ the droidtop coordinator for this lane. Later sections follow them.
       CI's window smoke check exercises the library, not the diagnostics.
       Accounts keeps the backend's plugin-declared credential fields and browser
       sign-in flow; values are masked when secret and cleared after a successful
-      save. Plugins searches the real inventory and changes enabled state only
+      save. The account page re-resolves the real registered provider after each
+      change. Duplicate provider identities cannot select account actions, and
+      credential writes accept declared manual fields only. Existing explicit
+      account sync resolves one installed provider and rechecks the same instance
+      before starting work; ambiguous or replaced identities cannot sync. The backend returns
+      bounded observed local/inherited/mixed/unknown credential-copy provenance
+      without values or peer identities. An unreadable or malformed copy is not
+      treated as signed out. Pythia's existing synced credential storage remains
+      unchanged and is not encrypted by Pythia. Removing the local saved copy
+      explicitly does not revoke the provider session or remove peer copies.
+      Epic's existing provider-managed session is distinct from this store.
+      Underlying account availability is not a remote authentication proof.
+      The legacy registry does not establish Rainbow's required installation
+      generation, so no plugin Login facet admission or per-capability permission
+      grant is inferred from these records. Plugins searches the real inventory and changes enabled state only
       after the backend answers. `docs/native-ui-surfaces.md` records the remaining
       tasks; `utils/audit_native_ui.py` inventories source calls without claiming
       runtime usability. Live testing is paused at the owner's request.
