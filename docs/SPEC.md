@@ -166,6 +166,10 @@ the droidtop coordinator for this lane. Later sections follow them.
     - Pythia runs once per person (`pythia.instance`): a local channel (a
       named pipe on Windows, a Unix socket elsewhere) with a key in the
       person's own data folder, so another account cannot drive it.
+    - A direct Lavender login restores the host application's XDG roots
+      before importing Pythia's identity, instance, settings or logging.
+      A nested Lavender preview or missing absolute restore roots stops
+      before opening either profile. Other desktops keep their own environment.
     - A bare `pythia` shows the running one's window; `--droidtop-serve`,
       `--droidtop-pair`, `--droidtop-pair-show`, `--droidtop-devices` and
       `--droidtop-unpair` are requests to it, which start the app first

@@ -47,8 +47,37 @@ def _console_streams() -> None:
             setattr(sys, name, open(os.devnull, "w", encoding="utf-8"))  # noqa: SIM115 (for the process's life)
 
 
+def _lavender_profile() -> bool:
+    """Use the host's existing Pythia profile in a real Lavender session.
+
+    The session isolates its own desktop XDG roots and exports the original
+    application roots. Restore them for this process before importing Pythia's
+    identity, logging, settings or instance modules. A malformed or nested
+    session must not accidentally create another profile or reach its host.
+    """
+    if not sys.platform.startswith("linux") or os.environ.get("LAVENDER_SESSION") != "1":
+        return True
+    if os.environ.get("MYTOP_LAVENDER_NESTED") == "1":
+        sys.stderr.write("Pythia is not available in a nested Lavender preview.\n")
+        return False
+    roots = ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME")
+    restored = {name: os.environ.get("LAVENDER_RESTORE_" + name, "") for name in roots}
+    if not all(os.path.isabs(path) for path in restored.values()):
+        sys.stderr.write("Lavender could not find the original Pythia profile.\n")
+        return False
+    for name, default in (("XDG_DATA_DIRS", "/usr/local/share:/usr/share"), ("XDG_CONFIG_DIRS", "/etc/xdg")):
+        restored[name] = os.environ.get("LAVENDER_RESTORE_" + name) or default
+    os.environ.update(restored)
+    # Ordinary applications use the session's public Wayland display, not
+    # the shell's private compositor connection.
+    os.environ.pop("WAYLAND_SOCKET", None)
+    return True
+
+
 def main() -> None:
     _console_streams()
+    if not _lavender_profile():
+        sys.exit(1)
     # A standalone build is one program: the copies of itself it starts come back here (pythia.util.selfcmd).
     multiprocessing.freeze_support()
     from pythia.util import selfcmd  # noqa: PLC0415
