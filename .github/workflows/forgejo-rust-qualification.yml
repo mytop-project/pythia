@@ -82,3 +82,9 @@ jobs:
           else
             echo "The selected historical source predates paired prelaunch admission."
           fi
+          if test -f tests/_test_save_approval.py; then
+            PYTHIA_DATA_DIR="$fixture/pythia" PYTHONPYCACHEPREFIX="$fixture/pycache" \
+              python3.12 -m unittest tests._test_save_approval -v
+          else
+            echo "The selected historical source predates PC save-scope registration."
+          fi
