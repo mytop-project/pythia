@@ -233,7 +233,7 @@ class AnikiTransfer:
         return LaunchRequest(argv, self.uri, self.directory, self.origin, ca_bundle, self.max_bytes, executable)
 
     def run(self, executable: AnikiExecutable, ca_bundle: Path, launch: GuardedLauncher,
-            should_stop: Callable[[], bool]) -> bool:
+            should_stop: Callable[[], bool], report_transfer: Callable[..., None] = lambda _active: None) -> bool:
         """True only for verified publication; False for a graceful stop.
 
         The caller owns the job lifecycle and pauses/retries with the same ID.
@@ -256,6 +256,8 @@ class AnikiTransfer:
         except Exception:
             raise TransferError("The guarded Aniki launch failed; partial data was retained.") from None
         try:
+            if process.poll() is None:
+                report_transfer(True)
             while process.poll() is None:
                 if should_stop():
                     process.send_signal(signal.SIGINT)
@@ -281,6 +283,7 @@ class AnikiTransfer:
                 except subprocess.TimeoutExpired:
                     process.kill()
                     process.wait()
+            report_transfer(False)
 
     def _verified(self, path: Path) -> bool:
         return (_regular(path) and path.stat().st_size <= self.max_bytes

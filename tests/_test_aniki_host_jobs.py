@@ -37,15 +37,18 @@ class StagingDriverFixture:
         self.started = threading.Event()
         self.complete = threading.Event()
         self.attempts = []
+        self.reports = []
 
     def slot(self, request, job_id):
         return AnikiTransfer(self.root, job_id, URI, Path(request.target), request.sha256, max_bytes=request.max_bytes)
 
-    def run(self, request, job_id, attempt_id, should_stop):
+    def run(self, request, job_id, attempt_id, should_stop, report_transfer):
         self.attempts.append((job_id, attempt_id))
+        self.reports.append(report_transfer)
         with self.slot(request, job_id) as slot:
             slot.payload.write_bytes(BODY[:3])
             slot.control.write_bytes(b"synthetic control placeholder")
+            report_transfer(True)
             self.started.set()
             while not should_stop():
                 if self.complete.wait(0.01):
@@ -123,9 +126,18 @@ class DurableHostJobsTest(TestCase):
         running = self.row(client, job_id)
         self.assertEqual(running["state"], "running")
         self.assertNotIn("attempt_id", running)
+        self.assertTrue(running["transfer_active"])
+        self.assertNotIn("transfer_bytes_done", running)
+        driver.reports[0](True, 3, len(BODY))
+        self.assertEqual(self.row(client, job_id)["transfer_bytes_done"], 3)
+        driver.reports[0](True, len(BODY) + 1, len(BODY))
+        self.assertNotIn("transfer_bytes_done", self.row(client, job_id))
         self.assertEqual(client.call("discard_job", [job_id])["status"], "unavailable")
         self.assertEqual(client.call("cancel_job", [job_id])["status"], "ok")
-        self.wait_row(client, job_id, lambda j: j["cancelled"])
+        stopped = self.wait_row(client, job_id, lambda j: j["cancelled"])
+        self.assertFalse(stopped["transfer_active"])
+        driver.reports[0](True, 1, 2)
+        self.assertFalse(self.row(client, job_id)["transfer_active"])
         partial = driver.slot(self.request, job_id).payload
         self.assertTrue(partial.is_file())
         self.assertEqual(client.call("clear_selected_finished_jobs", [[job_id]])["cleared"], 0)

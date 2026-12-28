@@ -576,10 +576,25 @@ class Backend:
             self._cancels[job_id] = cancel
         self.jobsChanged.emit(_jsonable(self._jobs))
 
+        def report_transfer(active, done=None, total=None):
+            # A delayed report from an old attempt cannot rewrite another attempt's telemetry.
+            with self._lock:
+                current = self._aniki_jobs.get(job_id)
+                if current is None or current.attempt_id != record.attempt_id or current.state != "running":
+                    return
+                row = next((j for j in self._jobs if j["id"] == job_id), None)
+                if row is None:
+                    return
+                changed = job_transfer.set_transfer_report(row, active is True, done, total)
+            if changed:
+                self.jobsChanged.emit(self.get_jobs()["jobs"])
+
         def work():
             # Native GIDs and URL/credential resolution live in this attempt's driver, never in the UI row.
             try:
-                complete = self._aniki_driver.run(record.request, job_id, record.attempt_id, cancel.is_set)
+                complete = self._aniki_driver.run(
+                    record.request, job_id, record.attempt_id, cancel.is_set, report_transfer,
+                )
                 outcome = "done" if complete is True else "stopped" if cancel.is_set() else "failed"
             except Exception:  # The driver may hold sensitive source addresses; do not log its exception.
                 outcome = "failed"

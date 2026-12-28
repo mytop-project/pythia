@@ -61,11 +61,12 @@ class AnikiJobRequest:
 
 
 class AnikiJobDriver(Protocol):
-    def run(self, request: AnikiJobRequest, job_id: str, attempt_id: str, should_stop: Callable[[], bool]) -> bool:
+    def run(self, request: AnikiJobRequest, job_id: str, attempt_id: str, should_stop: Callable[[], bool], report_transfer: Callable[..., None]) -> bool:
         """Revalidate admission, run guarded Aniki, true only on verified publication.
 
         An engine GID is local to this invocation, never the durable host ID.
         False acknowledges a stopped transfer with its partial still retained.
+        Report active only during the real engine invocation; bytes only from native status.
         No stock downloader fallback. No implementation is enabled by default.
         """
         ...
@@ -94,7 +95,7 @@ class AnikiJobRecord:
                 "detail": "Aniki-DL", "state": "running" if self.state == "running" else
                 "done" if self.state in (*_FINISHED, "stopped") else "failed",
                 "started_at": self.started_at, "ended_at": self.ended_at, "summary": summary,
-                "log": [], "cancellable": self.state == "running", "cancelled": self.state in ("stopped", "discarded"),
+                "log": [], "transfer_active": False, "cancellable": self.state == "running", "cancelled": self.state in ("stopped", "discarded"),
                 "pausable": False, "paused": False, "retryable": self.state in _RETRY,
                 "durable_aniki": True, "discardable": self.state in _RETRY}
 
