@@ -1245,6 +1245,9 @@ function renderCapabilityList(host, category) {
     list.forEach((p) => h.appendChild(capabilityRow(category, p, () => renderCapabilityList(host, category))));
   }, { what: `${CATEGORY_NAMES[category]} plugins` });
 }
+// Account sign-in remains available while the library source feature is off.
+const canSyncSource = (account) => account?.connected === true && account.bulk_sync === true && account.identity_conflict !== true;
+
 async function accountDialog(pluginId) {
   const a = model.accounts.find((x) => x.id === pluginId);
   if (!a) { infoSheet({ title: 'No account for this source', details: 'This source has no account fields.' }); return; }
@@ -1258,12 +1261,24 @@ async function accountDialog(pluginId) {
       const v = await prompt({ title: `Finish connecting ${a.display_name}`, body: `Paste ${a.browser.paste}.`, hint: a.id.endsWith('egs') ? '{"authorizationCode": ...}' : 'https://embed.gog.com/on_login_success?...&code=...', save: 'Connect' });
       if (v === null || !v.trim()) return;
       const r = await act('finish_account_connect', [a.id, v.trim()], `${a.display_name} connected`, { what: `Connecting ${a.display_name}` });
-      if (ok(r)) { await refreshPlugins(); pythia.sync_account(a.id); flash(`Listing the games you own on ${a.display_name}`); $('.scrim')?.querySelector('[data-cancel],[data-proceed]')?.click(); }
+      if (ok(r)) {
+        await refreshPlugins();
+        const current = model.accounts.find((record) => record.id === a.id);
+        if (canSyncSource(current)) await act('sync_account', [a.id], `Listing the games you own on ${a.display_name}`, { what: 'Syncing the account' });
+        $('.scrim')?.querySelector('[data-cancel],[data-proceed]')?.click();
+      }
     };
     body.appendChild(steps);
   } else body.appendChild(el(`<p>${esc(a.connected ? 'Connected. Keys are kept in the library folder; every synced computer can read them.' : 'Enter each field to connect. Keys are kept in the library folder; every synced computer can read them.')}</p>`));
   a.fields.forEach((f) => { const row = el(`<div class="form-row" style="grid-template-columns:1fr auto"><div class="form-label"><strong>${esc(f.label)}</strong><small>${f.secret ? 'Secret' : ''}</small></div><button class="btn small">${a.connected ? 'Change' : 'Enter'}</button></div>`); $('button', row).onclick = async () => { const v = await prompt({ title: `${a.display_name}: ${f.label}`, hint: f.secret ? 'Paste the key' : f.label }); if (v !== null && v.trim()) { const r = await act('set_account_credential', [a.id, f.key, v.trim()], null, { what: 'Saving' }); if (ok(r)) { flash('Saved', 'info', { private: true }); refreshPlugins(); } } }; body.appendChild(row); });
-  if (a.connected) { const b = el('<button class="btn primary" style="margin-top:10px">Sync owned games now</button>'); b.onclick = () => { pythia.sync_account(a.id); flash('Syncing'); navigate('activity'); }; body.appendChild(b); }
+  if (canSyncSource(a)) {
+    const b = el('<button class="btn primary" style="margin-top:10px">Sync owned games now</button>');
+    b.onclick = async () => {
+      const r = await act('sync_account', [a.id], 'Syncing', { what: 'Syncing the account' });
+      if (ok(r)) navigate('activity');
+    };
+    body.appendChild(b);
+  }
   infoSheet({ title: `${a.display_name} account`, node: body });
 }
 // One Plugins page (UI round): every plugin once, by kind, with its kind's own state; a filter by kind and the
@@ -1449,10 +1464,13 @@ async function scanLibrary() {
   model.lookEdits = {}; if (state.shell === 'handheld') navigateHandheld('look'); else navigate('look');
 }
 async function importSource() {
-  const connected = model.accounts.filter((a) => a.connected);
-  if (!connected.length) { infoSheet({ title: 'No connected source', details: `Connect a game source first (Settings > Sources > Account). Sources with accounts: ${model.accounts.map((a) => a.display_name).join(', ') || 'none'}.` }); return; }
+  const connected = model.accounts.filter(canSyncSource);
+  if (!connected.length) { infoSheet({ title: 'No enabled connected source', details: 'Turn on a connected game source or connect an account in Settings.' }); return; }
   const id = await prompt({ title: 'Import from source', kind: 'select', options: connected.map((a) => ({ value: a.id, label: a.display_name })), value: connected[0].id, save: 'Import' });
-  if (id) { pythia.sync_account(id); flash('Importing'); navigate('activity'); }
+  if (id) {
+    const r = await act('sync_account', [id], 'Importing', { what: 'Importing from the source' });
+    if (ok(r)) navigate('activity');
+  }
 }
 async function watchFolder(pluginId = '') {
   const folder = await prompt({ title: 'Watch a download folder', hint: pathHint('C:\\Users\\you\\Downloads', '~/Downloads'), kind: 'path', check: checkPath('folder'), save: 'Next', pick: { label: 'Browse', run: pickFolder('Folder to watch') } });

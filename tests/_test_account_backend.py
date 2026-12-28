@@ -119,6 +119,65 @@ class AccountBackendTest(unittest.TestCase):
         self.assertFalse(self.backend._job_finish.call_args.args[2])
         self.assertIn("source changed", self.backend._job_finish.call_args.args[1])
 
+    def test_disabled_source_keeps_account_management_but_rejects_sync_ipc(self):
+        from pythia.plugins.registry import set_enabled_plugin_ids
+
+        steam = self.library.steam_plugin
+        gog = self.library.gog_plugin
+        self.credentials.set_credential(steam.id, "api_key", "SYNTHETIC_SECRET_LOCAL")
+        set_enabled_plugin_ids([gog.id])
+        self.assertFalse(self.account(steam)["bulk_sync"])
+        self.assertTrue(self.account(steam)["has_local_credentials"])
+        with mock.patch.object(self.backend, "_start_account_sync") as dispatch:
+            self.assertEqual(self.backend.sync_account(steam.id)["status"], "error")
+            dispatch.assert_not_called()
+        # Account management remains available independently of library sync enablement.
+        self.assertEqual(self.backend.clear_local_account_credentials(steam.id)["status"], "ok")
+        self.assertFalse(self.account(steam)["has_local_credentials"])
+
+    def test_queued_sync_rechecks_source_enablement_before_provider_work(self):
+        from pythia import onboarding
+        from pythia.plugins.registry import set_enabled_plugin_ids
+
+        steam = self.library.steam_plugin
+        gog = self.library.gog_plugin
+        self.credentials.set_credential(steam.id, "api_key", "SYNTHETIC_SECRET_LOCAL")
+        self.backend._job_start = mock.Mock(return_value="synthetic-job")
+        self.backend._job_finish = mock.Mock()
+        self.backend._cancel_flag = mock.Mock(return_value=lambda: False)
+        self.backend.refresh_games = mock.Mock()
+        set_enabled_plugin_ids([steam.id, gog.id])
+        self.assertTrue(self.account(steam)["bulk_sync"])
+        # Leave the actual worker queued while the source is turned off.
+        with mock.patch("pythia.ui.backend.threading.Thread") as thread:
+            accepted = self.backend.sync_account(steam.id)
+            self.assertEqual(accepted["status"], "ok")
+            self.assertFalse(accepted["already_syncing"])
+            self.assertIn(steam.id, self.backend._syncing_accounts)
+            work = thread.call_args.kwargs["target"]
+            args = thread.call_args.kwargs["args"]
+        set_enabled_plugin_ids([gog.id])
+        self.assertFalse(self.account(steam)["bulk_sync"])
+        with mock.patch.object(onboarding, "sync_owned", return_value={"status": "ok"}) as provider_work:
+            work(*args)
+            provider_work.assert_not_called()
+        self.assertNotIn(steam.id, self.backend._syncing_accounts)
+        self.assertFalse(self.backend._job_finish.call_args.args[2])
+        self.assertIn("disabled", self.backend._job_finish.call_args.args[1].lower())
+
+        # Re-enabling the source permits its same exact provider on a fresh request.
+        set_enabled_plugin_ids([steam.id, gog.id])
+        with mock.patch("pythia.ui.backend.threading.Thread") as thread:
+            self.assertEqual(self.backend.sync_account(steam.id)["status"], "ok")
+            work = thread.call_args.kwargs["target"]
+            args = thread.call_args.kwargs["args"]
+        with mock.patch.object(onboarding, "sync_owned", return_value={"status": "ok", "linked": 1}) as provider_work:
+            work(*args)
+            provider_work.assert_called_once()
+            self.assertIs(provider_work.call_args.args[0], steam)
+        self.assertNotIn(steam.id, self.backend._syncing_accounts)
+        self.assertTrue(self.backend._job_finish.call_args.args[2])
+
     def test_secret_error_is_not_written_to_sync_or_async_backend_reply(self):
         steam = self.library.steam_plugin
         gog = self.library.gog_plugin

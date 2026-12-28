@@ -46,6 +46,11 @@ def unique_provider(plugins, plugin_id):
     return matches[0] if len(matches) == 1 else None
 
 
+def provider_enabled(provider, enabled_plugins) -> bool:
+    """Same admitted instance, not just a matching ID; this is feature state, not isolation."""
+    return provider is not None and any(provider is candidate for candidate in enabled_plugins)
+
+
 def account_provider(plugins, plugin_id):
     plugin = unique_provider(plugins, plugin_id)
     return plugin if plugin is not None and has_account(plugin) else None

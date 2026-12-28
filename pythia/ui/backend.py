@@ -2009,7 +2009,7 @@ class Backend:
         from pythia import credentials
         from pythia.plugins import library as library_plugins
 
-        bulk_sync_ids = {p.id for p in library_plugins.enabled_plugins() if account_metadata.has_account(p)}
+        enabled = library_plugins.enabled_plugins()
         registrations = account_metadata.account_registrations(library_plugins.all_plugins())
         copies = credentials.describe_credential_copies(
             {
@@ -2032,7 +2032,7 @@ class Backend:
                     plugin,
                     copies.get(pid),
                     connected,
-                    bulk_sync=pid in bulk_sync_ids,
+                    bulk_sync=account_metadata.provider_enabled(plugin, enabled),
                     provider_managed=library_plugins.egs_plugin,
                     pythia_synced=(
                         library_plugins.steam_plugin,
@@ -2126,6 +2126,8 @@ class Backend:
         plugin = account_metadata.unique_provider(library_plugins.all_plugins(), plugin_id)
         if plugin is None:
             return {"status": "error", "message": "This game source identity is unavailable or ambiguous."}
+        if not account_metadata.provider_enabled(plugin, library_plugins.enabled_plugins()):
+            return {"status": "error", "message": "This game source is disabled. Turn it on before syncing."}
         if not plugin.is_connected():
             return {"status": "error", "message": f"Connect {plugin.display_name} before syncing its library."}
         started = self._start_account_sync(plugin_id, plugin)
@@ -2170,6 +2172,9 @@ class Backend:
             plugin = account_metadata.unique_provider(library_plugins.all_plugins(), plugin_id)
             if plugin is None or plugin is not expected_provider:
                 result = {"status": "error", "message": "The game source changed before syncing. Try again."}
+            elif not account_metadata.provider_enabled(plugin, library_plugins.enabled_plugins()):
+                # Recheck after queueing; a running sync still has its own cancellation action.
+                result = {"status": "error", "message": "The game source was disabled before syncing."}
             else:
                 result = onboarding.sync_owned(plugin, should_cancel=self._cancel_flag(job))
         except Exception:  # noqa: BLE001 -- provider exceptions may contain credential-bearing URLs
@@ -2199,11 +2204,12 @@ class Backend:
         started = []
         failed = []
         already_syncing = []
-        enabled_ids = {p.id for p in library_plugins.enabled_plugins()}
+        enabled = library_plugins.enabled_plugins()
+        enabled_ids = {p.id for p in enabled}
         for pid, plugin in account_metadata.account_registrations(library_plugins.all_plugins()):
             if pid not in enabled_ids:
                 continue
-            if plugin is None:
+            if plugin is None or not account_metadata.provider_enabled(plugin, enabled):
                 failed.append(pid)
                 continue
             try:
