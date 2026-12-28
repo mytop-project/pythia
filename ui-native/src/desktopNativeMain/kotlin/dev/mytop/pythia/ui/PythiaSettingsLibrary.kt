@@ -1,5 +1,6 @@
 package dev.mytop.pythia.ui
 
+import dev.droidtop.lib.ui.contract.Answer
 import dev.droidtop.library.settings.ActionItem
 import dev.droidtop.library.settings.AsyncActionItem
 import dev.droidtop.library.settings.CatalogGroup
@@ -85,9 +86,10 @@ private fun folderScreen(state: PythiaSettingsState, path: String, kind: String,
     })
 
 /** Store accounts (the game sources that sign in) and syncing the games they own. */
-internal fun sourcesScreen(state: PythiaSettingsState) = CatalogScreen("pythia.sources", "Accounts & Credentials", live = state.changes, groups = { _ ->
+internal fun sourcesScreen(state: PythiaSettingsState) = CatalogScreen("pythia.sources", "Accounts & Credentials", live = state.changes, groups = groups@{ _ ->
     val connection = state.connection
     val read = connection.call { getAccountPlugins() }
+    if (read !is Answer.Ok) return@groups listOf(CatalogGroup("unavailable", null, listOf(TextBlockItem("accounts-unavailable", read.failure() ?: "Reading account providers…"))))
     val records = read.rows("value").filter { !it["id"]?.text().isNullOrBlank() }
     val sources = records.map { source ->
         val id = source["id"]?.text().orEmpty()
@@ -97,9 +99,9 @@ internal fun sourcesScreen(state: PythiaSettingsState) = CatalogScreen("pythia.s
             "source-$id", name,
             when {
                 source["identity_conflict"].flag() == true -> "Provider identity conflict"
-                connected == true -> "Sign-in available"
+                connected == true -> "Sign-in reported"
                 connected == false -> "No sign-in reported"
-                else -> "Its state could not be read"
+                else -> "Sign-in status unavailable"
             },
             inline = sourceScreen(state, id, name),
         )
@@ -116,7 +118,7 @@ internal fun sourcesScreen(state: PythiaSettingsState) = CatalogScreen("pythia.s
         ) else null,
         CatalogGroup(
             "sources", "Accounts",
-            sources.ifEmpty { listOf(if (read.failure() != null) reasonRow("sources-missing", read) else TextBlockItem("sources-none", "No game source signs in.")) },
+            sources.ifEmpty { listOf(TextBlockItem("sources-none", "No account providers were reported.")) },
         ),
     )
 })
@@ -126,10 +128,10 @@ internal fun sourceScreen(state: PythiaSettingsState, id: String, name: String) 
         val connection = state.connection
         // Resolve the current host record again after a save, removal or registry change.
         val read = connection.call { getAccountPlugins() }
+        if (read !is Answer.Ok) return@groups listOf(CatalogGroup("account-unavailable", null, listOf(TextBlockItem("account-missing", read.failure() ?: "Reading account information…"))))
         val source = read.rows("value").singleOrNull { it["id"]?.text() == id }
             ?: return@groups listOf(CatalogGroup("account-unavailable", null, listOf(
-                if (read.failure() != null) reasonRow("account-missing", read)
-                else TextBlockItem("account-gone", "This account is no longer available."),
+                TextBlockItem("account-gone", "This account is no longer available."),
             )))
         val copies = accountCopyPresentation(source)
         if (copies.identityConflict) return@groups listOf(CatalogGroup("account-conflict", null, listOf(
@@ -139,7 +141,7 @@ internal fun sourceScreen(state: PythiaSettingsState, id: String, name: String) 
         val items = mutableListOf<CatalogItem>(TextBlockItem("credential-copies", copies.description))
         if (browser != null) {
             items += AsyncActionItem(
-                "browser-sign-in", "Sign in in the browser", "$name's own page opens; sign in there.",
+                "browser-sign-in", "Open sign-in page", "Sign in on $name's website.",
                 run = { _, _ -> connection.call { openAccountLogin(id) }.line("Signed in? Paste what the page shows below.") },
             )
             items += TextInputItem(
