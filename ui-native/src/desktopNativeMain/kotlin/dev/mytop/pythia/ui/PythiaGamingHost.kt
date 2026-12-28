@@ -47,7 +47,7 @@ internal fun pythiaGamingHost(
     collections = PythiaSharedCollections(connection, scope),
     details = PythiaSharedDetails(connection, activity),
     settingsCatalog = pythiaSettingsCatalog(PythiaSettingsState(connection, scope)),
-    downloads = PythiaGamingDownloads(connection, moreDownloads),
+    downloadsCatalog = PythiaGamingDownloadsCatalog(connection, moreDownloads, activity).root(),
     device = PythiaGamingDevice(connection),
     systems = PythiaGamingSystems(connection, scope),
     homeFeed = PythiaGamingFeed(connection, scope),

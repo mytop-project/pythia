@@ -1,0 +1,109 @@
+package dev.mytop.pythia.ui
+
+import dev.droidtop.lib.ui.contract.Answer
+import dev.droidtop.library.settings.*
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+
+/** The host's existing jobs, through the same dashboard and navigator as Android. */
+internal class PythiaGamingDownloadsCatalog(
+    private val connection: PythiaConnection,
+    private val moreDownloads: () -> Unit,
+    private val activity: () -> Unit,
+) {
+    private val live = connection.viewRevisions.map { it["jobsChanged"] }
+    private fun DownloadJob.phase() = when (phase) {
+        DownloadJobPhase.ACTIVE -> DownloadPhase.ACTIVE
+        DownloadJobPhase.WAITING -> DownloadPhase.WAITING
+        DownloadJobPhase.PAUSE_REQUESTED -> DownloadPhase.PAUSED
+        DownloadJobPhase.ATTENTION -> DownloadPhase.NEEDS_ATTENTION
+        DownloadJobPhase.FINISHED -> DownloadPhase.FINISHED
+    }
+    private fun label(phase: DownloadPhase) = when (phase) {
+        DownloadPhase.ACTIVE -> "Active"
+        DownloadPhase.WAITING -> "Waiting"
+        DownloadPhase.PAUSED -> "Pause requested"
+        DownloadPhase.NEEDS_ATTENTION -> "Needs attention"
+        DownloadPhase.FINISHED -> "History"
+    }
+    private fun DownloadJob.bytes() = DownloadTransferBytes.knownOrNull(bytesDone, bytesTotal)
+    private fun DownloadJob.status() = when {
+        record["stopping"].flag() == true -> "Stopping…"
+        record["paused"].flag() == true -> "Pause requested"
+        needsImportRecovery && phase == DownloadJobPhase.ATTENTION -> "Import needs attention"
+        phase == DownloadJobPhase.FINISHED && record["cancelled"].flag() == true -> "Stopped"
+        phase == DownloadJobPhase.FINISHED -> "Done"
+        phase == DownloadJobPhase.ATTENTION -> "Needs attention"
+        phase == DownloadJobPhase.WAITING -> "Waiting for files"
+        transferActive -> "Transferring"
+        else -> "Working…"
+    }
+    private fun row(job: DownloadJob) = NestedScreenItem(
+        "job-${job.id}", job.record.pythiaJobTitle(), job.status(), inline = detail(job.id),
+        progress = job.bytes()?.fraction,
+        progressLook = if (job.transferActive) { if (job.bytes() != null) JobLook.ACTIVE else JobLook.CHECKING } else null,
+        progressIcon = if (job.transferActive) JobIcon.DOWNLOAD else null,
+        progressValue = job.bytes()?.let { "${(it.fraction * 100).toInt()}%" },
+        summaryShown = true,
+    )
+    private fun controls() = CatalogGroup("manage", "Manage", listOf(
+        ActionItem("intake", "Watched folders and pending imports", run = { moreDownloads() }),
+        ActionItem("activity", "All activity", run = { activity() }),
+    ))
+    private fun failure(answer: Answer) = listOf(CatalogGroup("unavailable", null, listOf(
+        reasonRow("error", answer),
+        ActionItem("activity", "All activity", run = { activity() }),
+    )))
+    fun root() = CatalogScreen("pythia.downloads", "Downloads", live = live,
+        layout = CatalogLayout.DOWNLOADS_DASHBOARD, groups = groups@{ _ ->
+            val answer = connection.call { getJobs() }
+            if (answer !is Answer.Ok) return@groups failure(answer)
+            val records = answer.rows("jobs")
+            val jobs = downloadJobs(records)
+            // A missing/duplicated identity is not a safe row or aggregate. Keep Activity reachable.
+            val ids = records.map { (it["id"] as? JsonPrimitive)?.takeIf { id -> id.isString }?.content }
+            val ambiguous = ids.any { it.isNullOrBlank() } || ids.distinct().size != ids.size
+            val dashboard = DownloadsDashboard(jobs.map {
+                DownloadDashboardEntry(it.id, it.phase(), it, it.transferActive, it.bytes())
+            })
+            val sections = dashboard.groups(null, { phase, _ -> label(phase) }, ::row,
+                history = NestedScreenItem("history", "History", inline = history()))
+            val notes = when {
+                ambiguous -> listOf(CatalogGroup("unknown", null, listOf(TextBlockItem("unknown", "Some job records could not be identified. Open All activity for details."))))
+                else -> emptyList()
+            }
+            val aggregate = dashboard.activeTransferBytes.takeUnless { ambiguous }
+            CatalogPage(
+                header = PageHeader("Downloads", downloads = DownloadsHeader(aggregate,
+                    transferLabel = aggregate?.let { "${it.done} / ${it.total} bytes" },
+                    counts = DownloadPhase.entries.filter { it != DownloadPhase.FINISHED }.map {
+                        DownloadSummaryCount(it, label(it), dashboard.inPhase(it).size)
+                    })),
+                groups = notes + sections + controls(),
+            ).asGroups()
+        })
+    private fun history() = CatalogScreen("pythia.downloads.history", "History", live = live, groups = groups@{ _ ->
+        val answer = connection.call { getJobs() }
+        if (answer !is Answer.Ok) return@groups failure(answer)
+        val finished = downloadJobs(answer.rows("jobs")).filter { it.phase == DownloadJobPhase.FINISHED }
+        listOf(CatalogGroup("finished", null, finished.map<DownloadJob, CatalogItem>(::row).ifEmpty { listOf(TextBlockItem("empty", "No completed or stopped downloads.")) }))
+    })
+    private fun detail(id: String) = CatalogScreen("pythia.downloads.job.$id", "Download details", live = live, groups = groups@{ _ ->
+        val answer = connection.call { getJobs() }
+        if (answer !is Answer.Ok) return@groups failure(answer)
+        val job = downloadJobs(answer.rows("jobs")).singleOrNull { it.id == id }
+            ?: return@groups listOf(CatalogGroup("missing", null, listOf(TextBlockItem("gone", "This job is no longer available."))))
+        val rows = mutableListOf<CatalogItem>(ActionItem("status", "Status", value = job.status()))
+        job.record["detail"]?.text()?.takeIf(String::isNotBlank)?.let { rows += TextBlockItem("detail", it) }
+        job.record["summary"]?.text()?.takeIf(String::isNotBlank)?.let { rows += TextBlockItem("summary", it) }
+        job.bytes()?.let { rows += ActionItem("bytes", "Transferred", value = "${it.done} / ${it.total} bytes") }
+        if (job.canPause) rows += AsyncActionItem("pause", "Pause after this step", run = { _, _ -> connection.call { pauseJob(id) }.line("Pause requested.") })
+        if (job.canResume) rows += AsyncActionItem("resume", "Continue", run = { _, _ -> connection.call { resumeJob(id) }.line("Continue requested.") })
+        if (job.canStop) rows += AsyncActionItem("stop", "Stop", confirmTitle = "Stop this job? Existing work stays.", run = { _, _ -> connection.call { cancelJob(id).asAnswer() }.line("Stop requested.") })
+        if (job.canRetry) rows += AsyncActionItem("retry", "Try again", run = { _, _ -> connection.call { retryJob(id) }.line("Restart requested.") })
+        if (job.canClear) rows += AsyncActionItem("clear", "Remove from history", confirmTitle = "Remove this job from the list?", run = { _, _ -> connection.call { clearSelectedFinishedJobs(JsonArray(listOf(JsonPrimitive(id)))) }.line("Removed from the list.") })
+        if (job.needsImportRecovery) rows += ActionItem("recovery", "Open Activity to recover the copy", run = { activity() })
+        CatalogPage(header = PageHeader(job.record.pythiaJobTitle()), groups = listOf(CatalogGroup("job", null, rows))).asGroups()
+    })
+}
