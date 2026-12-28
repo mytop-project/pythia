@@ -3,6 +3,8 @@
 import os
 import socket
 import subprocess
+import sys
+import time
 from configparser import ConfigParser
 from pathlib import Path
 from queue import Queue
@@ -273,3 +275,120 @@ class NativeHostTest(TestCase):
                 report.assert_called_once()
                 self.assertIn("status 7", report.call_args.args[0])
                 server.stop.assert_called_once()
+
+
+    @skipUnless(sys.platform.startswith("linux"), "Lavender uses a Wayland session socket")
+    def test_lavender_native_command_does_not_activate_another_compositor(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            runtime = root / "runtime"
+            runtime.mkdir()
+            home = root / "host"
+            profile = home / "DATA" / "pythia"
+            source = Path(__file__).resolve().parents[1]
+            executable = root / "pythia-ui"
+            executable.write_text("#!/bin/sh\nexec sleep 60\n", encoding="utf-8")
+            executable.chmod(0o700)
+            backend, server = mock.Mock(), mock.Mock()
+            result = Queue()
+            with socket.socket(socket.AF_UNIX) as one, socket.socket(socket.AF_UNIX) as two:
+                one.bind(str(runtime / "wayland-1"))
+                one.listen(1)
+                two.bind(str(runtime / "wayland-2"))
+                two.listen(1)
+                environment = {
+                    "HOME": str(root),
+                    "LAVENDER_SESSION": "1",
+                    "MYTOP_LAVENDER_NESTED": "0",
+                    "XDG_RUNTIME_DIR": str(runtime),
+                    "WAYLAND_DISPLAY": "wayland-1",
+                    "PYTHONDONTWRITEBYTECODE": "1",
+                }
+                for kind in ("CONFIG", "DATA", "STATE", "CACHE"):
+                    environment[f"LAVENDER_RESTORE_XDG_{kind}_HOME"] = str(home / kind)
+                    environment[f"XDG_{kind}_HOME"] = str(root / "lavender" / kind)
+
+                def invoke(display, *args):
+                    child_env = dict(os.environ, **environment)
+                    child_env["WAYLAND_DISPLAY"] = display
+                    for name in ("PYTHIA_DATA_DIR", "PYTHIA_NATIVE_UI", "PYTHIA_DATADIR_OVERRIDE", "PYTHONPATH"):
+                        child_env.pop(name, None)
+                    return subprocess.run(
+                        [sys.executable, str(source / "bin/pythia"), "--ui", "native", *args],
+                        cwd=source,
+                        env=child_env,
+                        capture_output=True,
+                        text=True,
+                        timeout=15,
+                        check=False,
+                    )
+
+                with (
+                    mock.patch.dict(os.environ, environment),
+                    mock.patch.object(native_host, "Backend", return_value=backend),
+                    mock.patch.object(native_host.host, "start", return_value=server),
+                    mock.patch.object(native_host.instance, "address", return_value=str(profile / "instance.sock")),
+                    mock.patch.object(native_host.instance, "key_path", return_value=profile / "instance.key"),
+                ):
+                    thread = Thread(
+                        target=lambda: result.put(native_host.run(executable, background=True)), daemon=True
+                    )
+                    thread.start()
+                    try:
+                        deadline = time.monotonic() + 5
+                        while native_host.instance.request("ping") is None and time.monotonic() < deadline:
+                            time.sleep(0.02)
+                        self.assertEqual(native_host.instance.request("ping"), 0)
+                        # Same named socket, absolute and relative spellings.
+                        opened = invoke(str(runtime / "wayland-1"))
+                        self.assertEqual(opened.returncode, 0, opened.stderr)
+                        opened = invoke("wayland-1")
+                        self.assertEqual(opened.returncode, 0, opened.stderr)
+                        self.assertEqual(backend.frontendActivationRequested.emit.call_count, 1)
+                        for display in ("wayland-2", "missing"):
+                            for flags in ((), ("--tray",)):
+                                rejected = invoke(display, *flags)
+                                self.assertNotEqual(rejected.returncode, 0, rejected.stderr)
+                        self.assertEqual(backend.frontendActivationRequested.emit.call_count, 1)
+                        # A restarted compositor can reuse its display name,
+                        # but not the identity of the old still-open socket.
+                        (runtime / "wayland-1").unlink()
+                        with socket.socket(socket.AF_UNIX) as replacement:
+                            replacement.bind(str(runtime / "wayland-1"))
+                            replacement.listen(1)
+                            rejected = invoke("wayland-1")
+                            self.assertNotEqual(rejected.returncode, 0, rejected.stderr)
+                        self.assertEqual(backend.frontendActivationRequested.emit.call_count, 1)
+                        self.assertFalse((root / "lavender").exists())
+                        server.stop.assert_not_called()
+                    finally:
+                        native_host.instance.request("quit")
+                        thread.join(timeout=5)
+                    self.assertFalse(thread.is_alive())
+                    self.assertEqual(result.get(timeout=1), 0)
+
+
+    @skipUnless(sys.platform.startswith("linux"), "Lavender uses a Wayland session socket")
+    def test_missing_lavender_socket_never_searches_a_second_display(self):
+        with TemporaryDirectory() as directory, socket.socket(socket.AF_UNIX) as other:
+            root = Path(directory)
+            other.bind(str(root / "wayland-2"))
+            other.listen(1)
+            executable = root / "pythia-ui"
+            executable.touch()
+            environment = {
+                "LAVENDER_SESSION": "1",
+                "XDG_RUNTIME_DIR": str(root),
+                "WAYLAND_DISPLAY": "missing",
+                "DISPLAY": ":0",
+            }
+            with (
+                mock.patch.dict(os.environ, environment),
+                mock.patch.object(native_host, "find_host_display") as search,
+                mock.patch.object(native_host, "Backend") as backend,
+                mock.patch.object(native_host, "report_startup_error") as report,
+            ):
+                self.assertEqual(native_host.run(executable, background=True), 1)
+                search.assert_not_called()
+                backend.assert_not_called()
+                self.assertIn("Wayland display is not available", report.call_args.args[0])

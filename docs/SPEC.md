@@ -170,6 +170,11 @@ the droidtop coordinator for this lane. Later sections follow them.
       before importing Pythia's identity, instance, settings or logging.
       A nested Lavender preview or missing absolute restore roots stops
       before opening either profile. Other desktops keep their own environment.
+      A native Gaming Mode request from Lavender must match the resident's
+      present Wayland socket identity, not just its display name. A missing,
+      replaced or different display, or an older resident unable to check it,
+      requires explicit Quit and reopen instead of moving a window or
+      searching for another compositor.
     - A bare `pythia` shows the running one's window; `--droidtop-serve`,
       `--droidtop-pair`, `--droidtop-pair-show`, `--droidtop-devices` and
       `--droidtop-unpair` are requests to it, which start the app first

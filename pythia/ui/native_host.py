@@ -14,7 +14,7 @@ from pythia import instance
 from pythia.droidtop import commands
 from pythia.ipc import host
 from pythia.ui.backend import Backend
-from pythia.ui.startup_error import report_startup_error, request_existing_window
+from pythia.ui.startup_error import report_startup_error, request_existing_window, wayland_socket_identity
 from pythia.util.desktop_open import desktop_process_environment
 from pythia.util.log import LOG_FILENAME, logger
 
@@ -107,8 +107,14 @@ def _frontend_environment(executable: Path | None = None) -> dict[str, str]:
             # SDL's libdecor loads the system GTK3 plugin, which clashes with the libpng the window bundles and
             # crashes it on Wayland desktops with GTK3 installed. SDL then draws its own window decorations.
             environment.setdefault("SDL_VIDEO_WAYLAND_ALLOW_LIBDECOR", "0")
-            for setting in find_host_display(environment):
-                logger.info("Using the desktop's display: %s", setting)
+            if environment.get("LAVENDER_SESSION") == "1":
+                # This is a direct login, not an ordinary container with an
+                # incomplete desktop environment. Never search another display.
+                environment.pop("WAYLAND_SOCKET", None)
+                environment.pop("DISPLAY", None)
+            else:
+                for setting in find_host_display(environment):
+                    logger.info("Using the desktop's display: %s", setting)
         source_assets = Path(__file__).resolve().parents[2] / "ui-native/vendor/mytop-ui/gaming-ui/src/main/assets"
         directories = (executable.parent / "themes", source_assets / "themes")
         for variable, theme in (
@@ -233,6 +239,13 @@ def run(
     preview_path: str | None = None,
 ) -> int:
     keep_resident = background
+    lavender = sys.platform.startswith("linux") and os.environ.get("LAVENDER_SESSION") == "1"
+    resident_socket = (
+        wayland_socket_identity(_frontend_environment(executable)) if sys.platform.startswith("linux") else None
+    )
+    if lavender and resident_socket is None:
+        report_startup_error("Lavender's current Wayland display is not available.", background=background)
+        return 1
     stop = threading.Event()
     startup_finished = threading.Event()
     lock = threading.Lock()
@@ -255,6 +268,18 @@ def run(
             background=False,
         )
 
+    def same_display(args, environment, say):
+        if not lavender and "display_socket" not in args:
+            return True
+        if (
+            resident_socket is not None
+            and args.get("display_socket") == resident_socket
+            and wayland_socket_identity(environment) == resident_socket
+        ):
+            return True
+        say("Pythia is running in another desktop session, or its display has ended. Quit it before opening here.")
+        return False
+
     def show(args, say):
         nonlocal frontend, frontend_log, keep_resident
         if not wait_for_backend(say):
@@ -263,6 +288,9 @@ def run(
         with lock:
             if stop.is_set():
                 say(f"The shared Pythia UI backend is stopping or could not start. Log file: {LOG_FILENAME}")
+                return 1
+            frontend_environment = _frontend_environment(executable)
+            if not same_display(args, frontend_environment, say):
                 return 1
             if frontend is not None:
                 previous_status = frontend.poll()
@@ -277,7 +305,6 @@ def run(
                     previous_failure = previous_status
             frontend = None
             frontend_log = None
-            frontend_environment = _frontend_environment(executable)
             if sys.platform.startswith("linux") and (problem := display_problem(frontend_environment)):
                 say(f"{problem}\nLog file: {LOG_FILENAME}")
                 return 1
@@ -325,6 +352,8 @@ def run(
         return 0
 
     def check_frontend(args, say):
+        if not same_display(args, _frontend_environment(executable), say):
+            return 1
         if "path" not in args:
             return 0 if wait_for_backend(say) else 1
         requested = args["path"]
@@ -344,12 +373,20 @@ def run(
             return 1
         return check_frontend(args, say) or show(args, say)
 
+    def native_session(args, say):
+        if not isinstance(args.get("show"), bool) or not isinstance(args.get("display_socket"), str):
+            say("Specify the current desktop and whether to open its window.")
+            return 1
+        checked = check_frontend(args, say)
+        return checked or (show(args, say) if args["show"] else 0)
+
     running = instance.Instance(
         {
             "show": show,
             "show_native": show,
             "show_native_preview": show_preview,
             "check_native_frontend": check_frontend,
+            "native_session": native_session,
             "quit": quit_app,
             **commands.HANDLERS,
         }
@@ -387,7 +424,8 @@ def run(
             return 1
         startup_finished.set()
         startup_errors: list[str] = []
-        failed_to_show = not background and show({}, startup_errors.append) != 0
+        first_show = {"display_socket": resident_socket} if lavender else {}
+        failed_to_show = not background and show(first_show, startup_errors.append) != 0
         for message in startup_errors:
             report_startup_error(message, background=False)
         if failed_to_show:

@@ -1,6 +1,7 @@
 """The installed command must route Lavender to the person's existing Pythia."""
 
 import os
+import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -19,7 +20,7 @@ def request(operation):
         say("synthetic resident reached")
         return 0
     return handle
-host = instance.Instance({op: request(op) for op in ("quit", "show_native", "check_native_frontend")})
+host = instance.Instance({op: request(op) for op in ("quit", "show_native", "check_native_frontend", "native_session")})
 assert host.start()
 print("ready", flush=True)
 sys.stdin.read()
@@ -63,9 +64,14 @@ class LavenderProfileTest(TestCase):
         )
 
     def test_stock_and_lavender_command_reach_same_authenticated_resident(self):
-        with TemporaryDirectory(prefix="pythia-profile-") as directory:
+        with TemporaryDirectory(prefix="pythia-profile-") as directory, socket.socket(socket.AF_UNIX) as display:
             root = Path(directory)
             stock, lavender = self.environments(root)
+            runtime = Path(lavender["XDG_RUNTIME_DIR"])
+            runtime.mkdir()
+            display.bind(str(runtime / "wayland-1"))
+            display.listen(1)
+            lavender["WAYLAND_DISPLAY"] = "wayland-1"
             with subprocess.Popen(
                 [sys.executable, "-c", RESIDENT],
                 cwd=ROOT,
@@ -87,7 +93,7 @@ class LavenderProfileTest(TestCase):
                             self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertEqual(
                         (key.parent / "requests.txt").read_text().splitlines(),
-                        ["quit", "show_native", "check_native_frontend"] * 2,
+                        ["quit", "show_native", "check_native_frontend", "quit", "native_session", "native_session"],
                     )
                     self.assertEqual(key.read_bytes(), original_key)
                     self.assertFalse((root / "lavender").exists())
@@ -117,3 +123,34 @@ class LavenderProfileTest(TestCase):
                 self.assertIn("original Pythia profile", result.stderr)
                 self.assertFalse((root / "host").exists())
                 self.assertFalse((root / "lavender").exists())
+
+
+    def test_older_resident_cannot_silently_open_on_an_unconfirmed_display(self):
+        with TemporaryDirectory(prefix="pythia-profile-") as directory, socket.socket(socket.AF_UNIX) as display:
+            root = Path(directory)
+            stock, lavender = self.environments(root)
+            runtime = Path(lavender["XDG_RUNTIME_DIR"])
+            runtime.mkdir()
+            display.bind(str(runtime / "wayland-1"))
+            display.listen(1)
+            lavender["WAYLAND_DISPLAY"] = "wayland-1"
+            legacy = RESIDENT.replace(', "native_session"', "")
+            with subprocess.Popen(
+                [sys.executable, "-c", legacy],
+                cwd=ROOT,
+                env=stock,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                text=True,
+            ) as resident:
+                try:
+                    self.assertEqual(resident.stdout.readline().strip(), "ready")
+                    for args in (("--ui", "native"), ("--ui", "native", "--tray")):
+                        result = self.invoke(lavender, *args)
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertIn("cannot confirm it uses the current desktop", result.stderr)
+                    self.assertFalse((root / "host" / "DATA" / "pythia" / "requests.txt").exists())
+                    self.assertFalse((root / "lavender").exists())
+                finally:
+                    resident.stdin.close()
+                    resident.wait(timeout=5)

@@ -2,6 +2,7 @@
 
 import os
 import shutil
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -25,6 +26,25 @@ def bundled_frontend() -> Path:
     return flat
 
 
+def wayland_socket_identity(environment: dict[str, str]) -> str | None:
+    """Identify the socket actually named by this session, without searching other displays."""
+    display = environment.get("WAYLAND_DISPLAY", "")
+    if not display:
+        return None
+    if not os.path.isabs(display):
+        runtime = environment.get("XDG_RUNTIME_DIR", "")
+        if not os.path.isabs(runtime):
+            return None
+        display = os.path.join(runtime, display)
+    try:
+        info = os.stat(display)
+    except OSError:
+        return None
+    if not stat.S_ISSOCK(info.st_mode):
+        return None
+    return f"{info.st_dev}:{info.st_ino}"
+
+
 def request_existing_window(
     *,
     native_only: bool = False,
@@ -43,11 +63,25 @@ def request_existing_window(
         operation = "check_web_frontend" if background else "show_web"
     elif background:
         operation = "check_native_frontend" if native_only else "ping"
+    if sys.platform.startswith("linux") and os.environ.get("LAVENDER_SESSION") == "1" and native_only and not web_only:
+        display_socket = wayland_socket_identity(dict(os.environ))
+        if display_socket is None:
+            report_startup_error("Lavender's current Wayland display is not available.", background=background)
+            return 1
+        # Older residents may ignore extra fields on show_native. A distinct
+        # authenticated operation lets them refuse instead of silently opening
+        # Gaming Mode on the wrong compositor.
+        operation = "native_session"
+        args = {**(args or {}), "display_socket": display_socket, "show": not background}
     if error_console and not background:
         args = {**(args or {}), "error_console": True}
     result = instance.request(operation, args, on_line=messages.append)
     if native_only and result == 2 and messages == [f"This Pythia does not know '{operation}'."]:
-        messages = ["The running Pythia instance cannot confirm it uses the shared UI. Quit it and try again."]
+        messages = [
+            "The running Pythia instance cannot confirm it uses the current desktop. Quit it and try again."
+            if operation == "native_session"
+            else "The running Pythia instance cannot confirm it uses the shared UI. Quit it and try again."
+        ]
     if web_only and result == 2 and messages == [f"This Pythia does not know '{operation}'."]:
         messages = ["Quit the running Pythia instance before opening the HTML test UI with --ui web."]
     if result not in (None, 0):
