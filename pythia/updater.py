@@ -207,7 +207,7 @@ class UpdateCancelled(Exception):
     """The user stopped the download before installer handoff."""
 
 
-def download(info: dict, progress=None, *, cancelled=None) -> str:
+def download(info: dict, progress=None, *, cancelled=None, bytes_progress=None) -> str:
     """Downloads this system's installer from [info] and checks it; returns its path."""
     kind = asset_kind()
     assets = info.get("assets")
@@ -244,8 +244,10 @@ def download(info: dict, progress=None, *, cancelled=None) -> str:
                     raise ValueError("The download exceeds its release size; nothing was installed")
                 out.write(block)
                 digest.update(block)
-                if progress and total:
-                    progress(min(done / total, 1.0))
+                if bytes_progress:
+                    bytes_progress(done, total)
+                if progress and total > 0 and done <= total:
+                    progress(done / total)
         if cancelled is not None and cancelled():
             raise UpdateCancelled
         if (size is not None and done != size) or digest.hexdigest() != checksum.lower():

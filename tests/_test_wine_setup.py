@@ -75,7 +75,12 @@ class WineSetupTest(TestCase):
         build = {"name": "wine-10.17-staging-tkg-amd64", "url": "https://x/tkg", "size": len(data), "version": "10.17"}
         seen = []
         with mock.patch.object(wine_setup.urllib.request, "urlopen", return_value=Response(data)):
-            done = wine_setup.install(lambda d, t: seen.append((d, t)), build)
+            stages = []
+            done = wine_setup.install(lambda d, t: seen.append((d, t)), build, transfer_state=stages.append)
+            self.assertEqual(stages, [True, False])
+            cached = []
+            self.assertEqual(wine_setup.install(None, build, transfer_state=cached.append), done)
+            self.assertEqual(cached, [])
         wine = self.dir / "wine" / "wine-10.17-staging-tkg-amd64" / "bin" / "wine"
         self.assertEqual(done, {"name": "wine-10.17-staging-tkg-amd64", "wine": str(wine)})
         self.assertEqual(seen[-1], (len(data), len(data)))

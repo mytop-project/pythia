@@ -101,7 +101,12 @@ def _safe_members(archive: tarfile.TarFile, into: Path):
         yield member
 
 
-def install(progress: Callable[[int, int], None] | None = None, build: dict | None = None) -> dict:
+def install(
+    progress: Callable[[int, int], None] | None = None,
+    build: dict | None = None,
+    *,
+    transfer_state: Callable[[bool], None] | None = None,
+) -> dict:
     """Fetches and unpacks the latest build (or ``build``) into the runners
     folder; ``progress`` gets (done, total) bytes. Returns the build as
     builds() lists it. Raises SetupError."""
@@ -120,6 +125,8 @@ def install(progress: Callable[[int, int], None] | None = None, build: dict | No
         part = Path(work) / "wine.tar.xz"
         logger.info("Fetching %s", build["url"])
         try:
+            if transfer_state:
+                transfer_state(True)
             with urllib.request.urlopen(build["url"], timeout=TIMEOUT) as response, part.open("wb") as out:
                 total = int(response.headers.get("Content-Length") or build["size"] or 0)
                 done = 0
@@ -130,6 +137,9 @@ def install(progress: Callable[[int, int], None] | None = None, build: dict | No
                         progress(done, total)
         except OSError as ex:
             raise SetupError(f"The Wine build did not download: {ex}") from ex
+        finally:
+            if transfer_state:
+                transfer_state(False)
         if build["size"] and part.stat().st_size != build["size"]:
             raise SetupError("The Wine build arrived cut short; try again.")
         unpacked = Path(work) / "unpacked"

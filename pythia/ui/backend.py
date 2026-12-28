@@ -44,6 +44,7 @@ from pythia import (
     game_collections,
     gaming_api,
     gaming_query,
+    job_transfer,
     onboarding,
     reconciliation,
     running,
@@ -507,6 +508,7 @@ class Backend:
             "title": title,
             "detail": detail,
             "state": "running",
+            "transfer_active": False,
             "started_at": _now(),
             "ended_at": None,
             "summary": "",
@@ -530,6 +532,18 @@ class Backend:
                 self._retries[str(job["id"])] = retry
         self.jobsChanged.emit(_jsonable(self._jobs))
         return str(job["id"])
+
+    def _job_transfer(self, job_id: str, active: bool, done=None, total=None):
+        with self._lock:
+            entry = next((row for row in self._jobs if row["id"] == job_id), None)
+            changed = False
+            if entry is not None and entry["state"] == "running":
+                was_active = entry.get("transfer_active") is True
+                changed = job_transfer.set_transfer_report(entry, active, done, total)
+                if (not active and was_active) or (active and job_transfer.known_bytes(done, total) is None):
+                    changed = entry.pop("progress_percent", None) is not None or changed
+        if changed:
+            self.jobsChanged.emit(self.get_jobs()["jobs"])
 
     def _job_log(self, job_id: str, line: str):
         with self._lock:
@@ -572,6 +586,7 @@ class Backend:
                 job["cancelled"] = cancelled
                 job.pop("stopping", None)
                 job["paused"] = False
+                job_transfer.set_transfer_report(job, False)
                 # Keep every running job addressable until its worker reports an outcome.
                 finished = sorted(
                     (entry for entry in self._jobs if entry["state"] != "running"),
@@ -2344,26 +2359,41 @@ class Backend:
         last: list[int | None] = [None]
 
         def progress(done: int, total: int):
-            step = done * 10 // total if total else -1
+            measured = job_transfer.known_bytes(done, total)
+            step = done * 10 // total if measured is not None else -1
             if step != last[0]:
                 last[0] = step
                 with self._lock:
                     entry = next((row for row in self._jobs if row["id"] == job), None)
                     if entry is not None:
-                        entry["detail"] = "Downloading Wine" if step < 10 else "Preparing Wine"
-                        if total > 0 and done < total:
-                            entry["progress_percent"] = max(0, min(100, done * 100 // total))
+                        job_transfer.set_transfer_report(entry, True, done, total)
+                        entry["detail"] = "Downloading Wine"
+                        if measured is not None:
+                            entry["progress_percent"] = done * 100 // total
                         else:
                             entry.pop("progress_percent", None)
                 self._job_log(
-                    job, f"Downloaded {done // 2**20} of {total // 2**20} MB" if total else f"{done // 2**20} MB"
+                    job,
+                    f"Downloaded {done // 2**20} of {total // 2**20} MB"
+                    if measured is not None
+                    else "Downloading Wine",
                 )
                 self.jobsChanged.emit(self.get_jobs()["jobs"])
 
         try:
             build = wine_setup.latest()
             self._job_log(job, f"Wine {build['version']} ({build['name']}), {build['size'] // 2**20} MB")
-            done = wine_setup.install(progress, build)
+
+            def transfer_state(active):
+                self._job_transfer(job, active)
+                if not active:
+                    with self._lock:
+                        entry = next((row for row in self._jobs if row["id"] == job), None)
+                        if entry is not None and entry["state"] == "running":
+                            entry["detail"] = "Preparing Wine"
+                    self.jobsChanged.emit(self.get_jobs()["jobs"])
+
+            done = wine_setup.install(progress, build, transfer_state=transfer_state)
         except wine_setup.SetupError as ex:
             self._job_finish(job, str(ex), ok=False)
             return
@@ -3686,30 +3716,40 @@ class Backend:
                 try:
                     p = json.loads(progress.read_text())
                 except (OSError, ValueError):
-                    continue
+                    p = None
                 total = p.get("total") if isinstance(p, dict) else None
                 copied = p.get("done") if isinstance(p, dict) else None
-                if not isinstance(total, int) or total <= 0 or not isinstance(copied, int):
-                    continue
-                percent = min(100, max(0, copied * 100 // total))
-                detail = f"{percent}% of {total // (1024 * 1024)} MiB"
+                measured = job_transfer.known_bytes(copied, total)
                 with self._lock:
                     if done.is_set():
                         return
                     one = next((j for j in self._jobs if j["id"] == job), None)
                     if one is None or one.get("state") != "running":
                         return
-                    if one.get("progress_percent") == percent and one.get("detail") == detail:
-                        continue
-                    one["progress_percent"] = percent
-                    one["detail"] = detail
-                self.jobsChanged.emit(self.get_jobs()["jobs"])
+                    changed = job_transfer.set_transfer_report(one, True, copied, total)
+                    if measured is None:
+                        percent = None
+                        detail = "Copying shared game"
+                    else:
+                        received, expected = measured
+                        percent = received * 100 // expected
+                        detail = f"{percent}% of {expected // (1024 * 1024)} MiB"
+                    if one.get("progress_percent") != percent or one.get("detail") != detail:
+                        changed = True
+                        if percent is None:
+                            one.pop("progress_percent", None)
+                        else:
+                            one["progress_percent"] = percent
+                        one["detail"] = detail
+                if changed:
+                    self.jobsChanged.emit(self.get_jobs()["jobs"])
 
         try:
             threading.Thread(target=watch, daemon=True).start()
         except RuntimeError:
             logger.exception("Could not start the shared game copy progress watcher")
         try:
+            self._job_transfer(job, True)
             accepted = remote.accept(device_id, key, title, progress)
         except AgentError as exc:
             self._job_finish(job, f"{title} was not copied: {exc}", ok=False)
@@ -3736,6 +3776,7 @@ class Backend:
             one = next((j for j in self._jobs if j["id"] == job), None)
             if one is not None:
                 one.pop("progress_percent", None)
+                job_transfer.set_transfer_report(one, False)
                 one["detail"] = "Adding the copied game to the library"
                 one["copied_folder"] = folder
         self.jobsChanged.emit(self.get_jobs()["jobs"])
@@ -4418,6 +4459,16 @@ class Backend:
                 entry["progress_percent"] = percent
             self.jobsChanged.emit(self.get_jobs()["jobs"])
 
+        last_bytes_at = -1.0
+
+        def report_bytes(done: int, total: int):
+            nonlocal last_bytes_at
+            now = monotonic()
+            measured = job_transfer.known_bytes(done, total)
+            if measured is None or done == total or now - last_bytes_at >= 0.5:
+                last_bytes_at = now
+                self._job_transfer(job, True, done, total)
+
         installer = None
         try:
             result = updater.check()
@@ -4429,7 +4480,13 @@ class Backend:
             if result.get("state") != "newer" or result.get("channel") != channel or info.get("versionName") != version:
                 raise ValueError("The available update changed. Check for updates again.")
             self._job_log(job, f"Downloading Pythia {version}")
-            installer = updater.download(info, progress=report_progress, cancelled=cancelled)
+            self._job_transfer(job, True)
+            try:
+                installer = updater.download(
+                    info, progress=report_progress, cancelled=cancelled, bytes_progress=report_bytes
+                )
+            finally:
+                self._job_transfer(job, False)
             with self._lock:
                 if cancelled():
                     raise updater.UpdateCancelled
