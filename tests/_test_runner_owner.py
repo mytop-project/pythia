@@ -1,5 +1,6 @@
 """Real Linux processes, with synthetic programs and an isolated tracker."""
 
+import subprocess
 import sys
 import tempfile
 import threading
@@ -124,6 +125,29 @@ class RunnerTest(unittest.TestCase):
             self.assertEqual(launch._run_in_pythia("exact", "Test")["result"], "failed")
             with self.tracker.reserve_folder_start("exact") as admitted:
                 self.assertTrue(admitted)
+
+    def test_reservation_reaps_an_exited_process_before_the_next_background_poll(self):
+        # A real child remains alive until stdin closes. Disable only the background
+        # poll so the test proves reservation itself observes the completed process.
+        child = subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE)
+        try:
+            with mock.patch.object(self.tracker, "_watch", return_value=None):
+                self.tracker.track("exact", child, "folder")
+                with self.tracker.reserve_folder_start("exact") as admitted:
+                    self.assertFalse(admitted)
+                child.communicate(timeout=5)
+                self.assertEqual(child.returncode, 0)
+                self.assertFalse(self.stopped.is_set())
+                with self.tracker.reserve_folder_start("exact") as admitted:
+                    self.assertTrue(admitted)
+                    self.assertTrue(self.stopped.is_set())
+                    self.assertEqual(self.events[-1][1]["exit_code"], 0)
+                    with self.tracker.reserve_folder_start("exact") as duplicate:
+                        self.assertFalse(duplicate)
+        finally:
+            if child.poll() is None:
+                child.terminate()
+                child.wait(timeout=5)
 
     def test_known_external_game_cannot_start_again(self):
         self.tracker.set_external({

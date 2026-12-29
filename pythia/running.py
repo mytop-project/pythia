@@ -166,6 +166,9 @@ class Tracker:
         A pending start has no PID and must not appear in the running list.
         Keep the lock free during process creation and listener callbacks.
         """
+        # A just-ended child may still be present between background polls.
+        # Settle it before reserving; the same lock still checks starts and live/external runs.
+        self._sweep()
         with self._lock:
             admitted = (
                 game_id not in self._starting_games

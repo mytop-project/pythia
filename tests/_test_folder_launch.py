@@ -117,11 +117,13 @@ class PlayFolderTest(TestCase):
 
     def test_each_play_adds_one_to_the_play_count(self):
         with (
-            mock.patch.object(folder_launch.subprocess, "Popen"),
+            mock.patch.object(folder_launch.subprocess, "Popen") as popen,
             mock.patch("pythia.database.games.save_entry_and_sync_cache") as save,
         ):
-            play.play("g1")
-            play.play("g1")
+            popen.return_value.poll.return_value = 0  # both fixture processes exited before the next start
+            self.assertEqual(play.play("g1")["status"], "ok")
+            self.assertEqual(play.play("g1")["status"], "ok")
+        self.assertEqual(save.call_count, 2)
         self.assertEqual(save.call_args.args[0]["versions"][0]["variants"][0]["playcount"], 2)
 
     def test_an_epic_game_is_sent_to_its_launcher(self):
