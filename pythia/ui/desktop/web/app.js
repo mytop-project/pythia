@@ -175,7 +175,7 @@ const storeName = (platform) => (model.stores?.stores || {})[platform] || kindNa
 const shortId = (id) => String(id).replace(/^https?:\/\//, '');
 function storeLinksHtml(g, path, links) {
   const checks = model.stores?.update_checks || ['f95'];
-  const rows = (links || []).map((l) => `<span class="store-link"><span class="tag">${esc(storeName(l.platform))} ${esc(shortId(l.id))}</span>${checks.includes(l.platform) ? '' : ' <small>No update check for this store yet.</small>'}${g.mine ? ` <button class="row-action" type="button" data-remove-link="${esc(l.platform)}" data-link-path="${esc(path)}">Remove</button>` : ''}</span>`).join(' ');
+  const rows = (links || []).map((l) => `<span class="store-link"><span class="tag">${esc(storeName(l.platform))} ${esc(shortId(l.id))}</span>${checks.includes(l.platform) ? (l.platform === 'steam' ? ' <small>Pending updates from the local Steam installation.</small>' : '') : ' <small>No update check for this store yet.</small>'}${g.mine ? ` <button class="row-action" type="button" data-remove-link="${esc(l.platform)}" data-link-path="${esc(path)}">Remove</button>` : ''}</span>`).join(' ');
   return `${rows || '<span class="store-none">None</span>'}${g.mine ? ` <button class="btn small" type="button" data-add-link data-link-path="${esc(path)}">Add link…</button>` : ''}`;
 }
 async function addStoreLink(g, path) {
@@ -418,7 +418,7 @@ async function removeGame(g) {
 function updateBulkToolbar() { const n = state.bulk.size; document.body.classList.toggle('selection-mode', state.selectionMode); $('#bulkToolbar').classList.toggle('hidden', !state.selectionMode); $('#bulkCount').textContent = n ? `${n} selected` : 'Select games'; $('#selectionModeButton').classList.toggle('primary', state.selectionMode); $('#selectionModeButton').setAttribute('aria-pressed', String(state.selectionMode)); $$('[data-bulk-action]').forEach((b) => (b.disabled = n === 0)); }
 async function bulkAction(a) {
   const ids = [...state.bulk]; const names = ids.map((id) => games.find((g) => g.id === id)?.name).filter(Boolean);
-  if (a === 'updates') { if (await confirm({ title: 'Check for updates?', body: 'Pythia asks F95zone about every game with an F95zone id. Other stores have no update check yet.', proceed: 'Check' })) { pythia.check_updates(); flash('Checking for updates'); navigate('activity'); } }
+  if (a === 'updates') { if (await confirm({ title: 'Check for updates?', body: 'Pythia checks F95zone games and reads pending updates reported by Steam for games installed here. Steam’s local state is not an online latest-version check.', proceed: 'Check' })) { pythia.check_updates(); flash('Checking for updates'); navigate('activity'); } }
   if (a === 'reconcile') navigate('reconcile');
   if (a === 'backup') navigate('saves');
   if (a === 'export') { const dir = await prompt({ title: 'Export a library report', body: 'One JSON file with this computer\u2019s records.', hint: pathHint('C:\\Users\\you\\Documents', '~/Documents'), kind: 'path', check: checkPath('writable'), save: 'Export', pick: { label: 'Browse', run: pickFolder('Folder for the report') } }); if (dir) { const r = await act('export_library_report', [dir.trim()], null, { what: 'Export' }); if (ok(r)) flash(`Report written: ${fileName(r.path)}`); } }

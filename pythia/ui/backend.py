@@ -2260,15 +2260,13 @@ class Backend:
     @method(returns="answer")
     @_guarded
     def check_updates(self):
-        """Library > Check all updates: the real F95zone pass (plugins/library/
-        f95_updates.run_update_check) over every game with an F95zone id. Other
-        stores have no update check yet; the result says how many were checked."""
+        """Check source updates: F95zone remotely and Steam's local installed manifests."""
         if not self._update_check_lock.acquire(blocking=False):
             return {"status": "error", "message": "An update check is already running. See Activity for progress."}
         started = False
         try:
             job = self._job_start(
-                "updates", "Check for updates", "Games with an F95zone id", cancellable=True, retry=self.check_updates
+                "updates", "Check for updates", "F95zone and local Steam installations", cancellable=True, retry=self.check_updates
             )
             try:
                 threading.Thread(target=self._check_updates_worker, args=(job,), daemon=True).start()
@@ -2290,12 +2288,24 @@ class Backend:
             self._update_check_lock.release()
 
     def _run_update_check(self, job: str):
-        from pythia.plugins.library import f95_updates
+        from pythia.plugins.library import f95_updates, steam_updates
 
         try:
-            result = f95_updates.run_update_check(
-                log=lambda line: self._job_log(job, line), should_cancel=self._cancel_flag(job)
-            )
+            def log(line):
+                self._job_log(job, line)
+
+            should_cancel = self._cancel_flag(job)
+            result = f95_updates.run_update_check(log=log, should_cancel=should_cancel)
+            if not result.get("cancelled") and not should_cancel():
+                steam = steam_updates.run_update_check(log=log, should_cancel=should_cancel)
+                result = {
+                    "checked": result.get("checked", 0) + steam["checked"],
+                    "updated": result.get("updated", 0) + steam["updated"],
+                    "errors": [*(result.get("errors") or []), *steam["errors"]],
+                    "cancelled": steam["cancelled"],
+                }
+            elif should_cancel():
+                result["cancelled"] = True
         except Exception as exc:  # noqa: BLE001
             self._record("error", "python", f"check_updates failed: {exc}", "check_updates")
             logger.exception("check_updates failed")
@@ -2318,7 +2328,7 @@ class Backend:
             summary += ". Could not refresh the library. See the Pythia log."
             ok = False
         self._job_finish(job, summary, ok=ok, cancelled=bool(result.get("cancelled")))
-        self.updateCheckComplete.emit(_jsonable({"status": "ok", **result}))
+        self.updateCheckComplete.emit(_jsonable({"status": "ok" if ok else "error", "message": summary, **result}))
 
     @method(returns="string")
     def get_system_uuid(self) -> str:

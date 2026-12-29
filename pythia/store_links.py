@@ -7,14 +7,14 @@ variant's own ``platform_ids``). A folder's own link is what its update check
 uses, so a translation with its own thread is checked against that thread,
 not the base game's.
 
-Only F95zone has an update check today (pythia.plugins.library.f95_updates).
+F95zone checks its remote index and Steam observes matching local manifests.
 A link to any other store is kept and says so ("no update check for this
 store yet") rather than being refused.
 """
 
 import re
 
-UPDATE_CHECKS = {"f95"}
+UPDATE_CHECKS = {"f95", "steam"}
 STORE_NAMES = {"f95": "F95zone", "itch": "itch.io", "steam": "Steam", "gog": "GOG", "dlsite": "DLsite"}
 
 _F95 = re.compile(r"f95zone\.to/threads/(?:[^/]*\.)?(\d+)", re.IGNORECASE)
@@ -57,7 +57,10 @@ def describe(link: dict) -> dict:
         **link,
         "store": STORE_NAMES.get(platform, platform),
         "update_check": checked,
-        "note": None if checked else "No update check for this store yet.",
+        "note": (
+            "Steam reports pending updates for existing local installations only."
+            if platform == "steam" else None if checked else "No update check for this store yet."
+        ),
     }
 
 
