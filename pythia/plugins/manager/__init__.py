@@ -8,7 +8,7 @@ LibraryPlugin/ManagerPlugin's docstrings for why). Multiple managers can legitim
 apply to the same source (a GOG game playable via GOG Galaxy or Lutris or Heroic).
 """
 
-from pythia.plugins.registry import filter_enabled, for_category
+from pythia.plugins.registry import enabled_for_category, for_category
 
 # 2026-08-04, Lutris-base port: the old direct-launch manager plugin (a variant
 # flagged `direct` with no runner at all) isn't ported -- Lutris's own "linux"
@@ -28,7 +28,7 @@ def all_plugins() -> list:
 
 
 def enabled_plugins() -> list:
-    return filter_enabled(all_plugins())
+    return enabled_for_category("manager")
 
 
 def find_for_source(kind: str):

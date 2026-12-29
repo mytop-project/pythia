@@ -25,7 +25,7 @@ from pythia.plugins.engine.rpgmaker import vxace_plugin as rpgmaker_vxace_engine
 from pythia.plugins.engine.twine import plugin as twine_engine  # noqa: F401
 from pythia.plugins.engine.unity import plugin as unity_engine  # noqa: F401
 from pythia.plugins.engine.unreal import plugin as unreal_engine  # noqa: F401
-from pythia.plugins.registry import filter_enabled, for_category
+from pythia.plugins.registry import enabled_for_category, for_category
 
 
 def all_plugins() -> list:
@@ -33,7 +33,7 @@ def all_plugins() -> list:
 
 
 def enabled_plugins() -> list:
-    return filter_enabled(all_plugins())
+    return enabled_for_category("engine")
 
 
 def identify_all(game_root: Path, current_kind: str | None = None):

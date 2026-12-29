@@ -248,11 +248,34 @@ def set_enabled_plugin_ids(ids: list) -> None:
     set_setting("enabled_plugins", json.dumps(list(ids)))
 
 
-def filter_enabled(plugins: list) -> list:
-    """Apply the enabled_plugins allowlist to a list of plugin instances. No
-    allowlist set -> every plugin passed in is enabled."""
+def identity_counts(registered: list) -> dict:
+    """Plugin IDs are global, even when instances implement different categories."""
+    counts = {}
+    for plugin in registered:
+        counts[plugin.id] = counts.get(plugin.id, 0) + 1
+    return counts
+
+
+def filter_enabled(plugins: list, registered: list | None = None) -> list:
+    """Filter application features by configured ID and unambiguous global registration.
+
+    This is not a sandbox: Python plugins have already been imported. Conflicting
+    IDs stay in inventory, but no one instance can be picked to perform a feature.
+    """
+    registered = all_plugins() if registered is None else registered
+    counts = identity_counts(registered)
+    instances = {id(p) for p in registered}
     allowed = get_enabled_plugin_ids()
-    if allowed is None:
-        return list(plugins)
-    allowed = set(allowed)
-    return [p for p in plugins if p.id in allowed]
+    allowed = None if allowed is None else set(allowed)
+    return [
+        p for p in plugins
+        if p.id and id(p) in instances and counts.get(p.id) == 1
+        and (allowed is None or p.id in allowed)
+    ]
+
+
+def enabled_for_category(category: str) -> list:
+    """Use the same full registry snapshot for category and identity selection."""
+    registered = all_plugins()
+    cls = CATEGORY_CLASSES[category]
+    return filter_enabled([p for p in registered if isinstance(p, cls)], registered)

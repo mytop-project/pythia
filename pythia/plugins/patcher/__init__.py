@@ -11,7 +11,7 @@ researched yet.
 from pathlib import Path
 
 from pythia.plugins.patcher.bundled import plugin as bundled_patcher_plugin  # noqa: F401
-from pythia.plugins.registry import filter_enabled, for_category
+from pythia.plugins.registry import enabled_for_category, for_category
 
 
 def all_plugins() -> list:
@@ -19,7 +19,7 @@ def all_plugins() -> list:
 
 
 def enabled_plugins() -> list:
-    return filter_enabled(all_plugins())
+    return enabled_for_category("patcher")
 
 
 def identify_all(game_root: Path):

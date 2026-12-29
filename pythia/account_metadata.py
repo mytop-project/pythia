@@ -29,19 +29,27 @@ def has_account(plugin) -> bool:
     return bool(plugin.credential_fields or plugin.browser_connect)
 
 
-def account_registrations(plugins):
+def account_registrations(plugins, registered=None):
     """Keep exact IDs, refuse conflicting instances instead of choosing first."""
+    from pythia.plugins.registry import identity_counts
+
+    counts = identity_counts(plugins if registered is None else registered)
     by_id = {}
     for plugin in plugins:
         by_id.setdefault(plugin.id, []).append(plugin)
     return [
-        (pid, group[0] if len(group) == 1 else None)
+        (pid, group[0] if pid and len(group) == 1 and counts.get(pid) == 1 else None)
         for pid, group in by_id.items()
         if any(has_account(plugin) for plugin in group)
     ]
 
 
-def unique_provider(plugins, plugin_id):
+def unique_provider(plugins, plugin_id, registered=None):
+    from pythia.plugins.registry import identity_counts
+
+    counts = identity_counts(plugins if registered is None else registered)
+    if not plugin_id or counts.get(plugin_id) != 1:
+        return None
     matches = [plugin for plugin in plugins if plugin.id == plugin_id]
     return matches[0] if len(matches) == 1 else None
 
@@ -51,9 +59,28 @@ def provider_enabled(provider, enabled_plugins) -> bool:
     return provider is not None and any(provider is candidate for candidate in enabled_plugins)
 
 
-def account_provider(plugins, plugin_id):
-    plugin = unique_provider(plugins, plugin_id)
+def account_provider(plugins, plugin_id, registered=None):
+    plugin = unique_provider(plugins, plugin_id, registered)
     return plugin if plugin is not None and has_account(plugin) else None
+
+
+def registered_libraries():
+    """One host registry snapshot; a non-library identity can still collide."""
+    from pythia.plugins import LibraryPlugin
+    from pythia.plugins.registry import all_plugins
+
+    registered = all_plugins()
+    return [p for p in registered if isinstance(p, LibraryPlugin)], registered
+
+
+def registered_account_provider(plugin_id):
+    libraries, registered = registered_libraries()
+    return account_provider(libraries, plugin_id, registered)
+
+
+def registered_library_provider(plugin_id):
+    libraries, registered = registered_libraries()
+    return unique_provider(libraries, plugin_id, registered)
 
 
 def credential_fields(plugin) -> tuple[dict, ...]:

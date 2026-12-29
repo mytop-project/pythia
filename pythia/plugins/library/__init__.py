@@ -20,7 +20,7 @@ from pythia.plugins.library.generic import plugin as generic_plugin
 from pythia.plugins.library.gog import plugin as gog_plugin
 from pythia.plugins.library.itch import plugin as itch_plugin
 from pythia.plugins.library.steam import plugin as steam_plugin
-from pythia.plugins.registry import filter_enabled, for_category
+from pythia.plugins.registry import enabled_for_category, for_category
 
 # Built-in priority order, used only to pick a single winner in identify() when more
 # than one plugin matches the same path. Generic is the unconditional catch-all, so
@@ -44,7 +44,7 @@ def all_plugins() -> list:
 
 
 def enabled_plugins() -> list:
-    return filter_enabled(all_plugins())
+    return enabled_for_category("library")
 
 
 def identify_all(path: Path):

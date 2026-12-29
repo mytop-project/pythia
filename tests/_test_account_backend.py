@@ -78,7 +78,7 @@ class AccountBackendTest(unittest.TestCase):
         from types import SimpleNamespace
 
         duplicate = SimpleNamespace(id=steam.id, credential_fields=[], browser_connect=None)
-        with mock.patch.object(self.library, "all_plugins", return_value=[steam, duplicate]):
+        with mock.patch("pythia.plugins.registry.all_plugins", return_value=[steam, duplicate]):
             row = self.account(steam)
             self.assertTrue(row["identity_conflict"])
             self.assertEqual(self.backend.clear_local_account_credentials(steam.id)["status"], "error")
@@ -96,7 +96,7 @@ class AccountBackendTest(unittest.TestCase):
 
         steam = self.library.steam_plugin
         duplicate = SimpleNamespace(id=steam.id, credential_fields=[], browser_connect=None)
-        with mock.patch.object(self.library, "all_plugins", return_value=[steam, duplicate]):
+        with mock.patch("pythia.plugins.registry.all_plugins", return_value=[steam, duplicate]):
             self.assertEqual(self.backend.sync_account(steam.id)["status"], "error")
             self.backend._start_account_sync = mock.Mock()
             arrived = threading.Event()
@@ -111,13 +111,65 @@ class AccountBackendTest(unittest.TestCase):
         self.backend._job_finish = mock.Mock()
         self.backend.refresh_games = mock.Mock()
         with (
-            mock.patch.object(self.library, "all_plugins", return_value=[duplicate]),
+            mock.patch("pythia.plugins.registry.all_plugins", return_value=[duplicate]),
             mock.patch.object(onboarding, "sync_owned") as work,
         ):
             self.backend._sync_account_worker(steam.id, "synthetic-job", steam)
         work.assert_not_called()
         self.assertFalse(self.backend._job_finish.call_args.args[2])
         self.assertIn("source changed", self.backend._job_finish.call_args.args[1])
+
+    def test_cross_category_collision_blocks_account_and_feature_without_losing_unique_providers(self):
+        from pythia.plugins import EnginePlugin, engine
+        from pythia.plugins.registry import get_enabled_plugin_ids
+
+        steam = self.library.steam_plugin
+        gog = self.library.gog_plugin
+        conflicting_engine = EnginePlugin()
+        conflicting_engine.id = steam.id
+        conflicting_engine.display_name = "Synthetic conflicting engine"
+        registered = [steam, conflicting_engine, gog]
+        self.credentials.set_credential(steam.id, "api_key", "SYNTHETIC_SECRET")
+        with (
+            mock.patch("pythia.plugins.registry.all_plugins", return_value=registered),
+            mock.patch("pythia.plugins.registry.discover_external", return_value=[conflicting_engine]),
+            mock.patch("pythia.plugins.registry.discover_folder_plugins", return_value=[]),
+            mock.patch.object(steam, "is_connected") as connected,
+            mock.patch.object(steam, "set_credential") as write,
+            mock.patch.object(conflicting_engine, "detect") as detect,
+        ):
+            self.assertIsNone(get_enabled_plugin_ids())
+            inventory = self.backend.get_all_plugins()
+            conflict = [r for r in inventory if r["id"] == steam.id]
+            self.assertEqual(len(conflict), 2)
+            self.assertTrue(all(r["identity_conflict"] and not r["enabled"] for r in conflict))
+            self.assertTrue(next(r for r in inventory if r["id"] == gog.id)["enabled"])
+            self.assertEqual(self.library.enabled_plugins(), [gog])
+            self.assertEqual(engine.enabled_plugins(), [])
+            self.assertEqual(engine.identify_all(self.path), [])
+            arrived = threading.Event()
+            results = []
+            self.backend.asyncResult.connect(lambda result: (results.append(result), arrived.set()))
+            with mock.patch.object(conflicting_engine, "capabilities") as capabilities:
+                self.assertEqual(self.backend.get_capabilities("engine")["status"], "pending")
+                self.assertTrue(arrived.wait(3))
+                item = results[-1]["plugins"][0]
+                self.assertFalse(item["enabled"])
+                self.assertIn("ambiguous", item["state"]["unknown"])
+                capabilities.assert_not_called()
+            row = self.account(steam)
+            self.assertTrue(row["identity_conflict"])
+            self.assertIsNone(row["connected"])
+            self.assertIsNone(row["credential_copies"])
+            self.assertEqual(row["fields"], [])
+            self.assertEqual(self.backend.set_account_credential(steam.id, "api_key", "new")["status"], "error")
+            self.assertEqual(self.backend.clear_local_account_credentials(steam.id)["status"], "error")
+            self.assertEqual(self.backend.sync_account(steam.id)["status"], "error")
+            self.assertFalse(self.account(gog)["identity_conflict"])
+            connected.assert_not_called()
+            write.assert_not_called()
+            detect.assert_not_called()
+        self.assertEqual(self.credentials.get_credential(steam.id, "api_key"), "SYNTHETIC_SECRET")
 
     def test_disabled_source_keeps_account_management_but_rejects_sync_ipc(self):
         from pythia.plugins.registry import set_enabled_plugin_ids

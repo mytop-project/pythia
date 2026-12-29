@@ -93,3 +93,10 @@ Per-plugin permission review remains unavailable: Python plugins run under Pythi
 account/process and no individual runtime grant/revoke contract is available.
 The existing quick-menu plugin screen and connected-account detail are source-wired;
 rendered screen parity has not been established by source review alone.
+
+The same global registration identity now controls all eight category feature
+selections and the existing Accounts & Credentials actions. Conflicting IDs
+remain visible but their feature selection, account status, and credential
+mutations are unavailable; a separate uniquely registered provider is unaffected.
+This is application-level identity consistency, not import isolation, artifact
+generation admission, or Rainbow permission enforcement.

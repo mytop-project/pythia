@@ -1860,21 +1860,22 @@ class Backend:
     @_guarded
     def get_downloader_plugins(self):
         from pythia.plugins import DownloaderPlugin
-        from pythia.plugins import downloader as downloader_plugins
-        from pythia.plugins.registry import get_enabled_plugin_ids
+        from pythia.plugins.registry import all_plugins, filter_enabled
 
-        allowed = get_enabled_plugin_ids()
+        registered = all_plugins()
+        downloaders = [p for p in registered if isinstance(p, DownloaderPlugin)]
+        enabled = {id(p) for p in filter_enabled(downloaders, registered)}
         return _jsonable(
             [
                 {
                     "id": p.id,
                     "display_name": p.display_name,
-                    "enabled": allowed is None or p.id in allowed,
+                    "enabled": id(p) in enabled,
                     # Whether the plugin can fetch without opening its own window.
                     "headless": type(p).get_download_info is not DownloaderPlugin.get_download_info,
                     "platforms": list(p.platforms),
                 }
-                for p in downloader_plugins.all_plugins()
+                for p in downloaders
             ]
         )
 
@@ -1890,16 +1891,15 @@ class Backend:
             categories_of,
             discover_external,
             discover_folder_plugins,
-            get_enabled_plugin_ids,
+            filter_enabled,
+            identity_counts,
         )
 
-        allowed = get_enabled_plugin_ids()
         external_instances = {id(p) for p in discover_external()}
         folder_instances = {id(p) for p in discover_folder_plugins()}
         registered = all_plugins()
-        counts = {}
-        for plugin in registered:
-            counts[plugin.id] = counts.get(plugin.id, 0) + 1
+        counts = identity_counts(registered)
+        enabled = {id(p) for p in filter_enabled(registered, registered)}
 
         def origin(plugin) -> str:
             if id(plugin) in folder_instances:
@@ -1916,9 +1916,9 @@ class Backend:
                     "categories": categories_of(p),
                     "version": p.version,
                     "author": p.author,
-                    "enabled": allowed is None or p.id in allowed,
+                    "enabled": id(p) in enabled,
                     "origin": origin(p),
-                    "identity_conflict": counts[p.id] != 1,
+                    "identity_conflict": not p.id or counts[p.id] != 1,
                 }
                 for p in sorted(registered, key=lambda p: p.display_name)
             ]
@@ -1933,21 +1933,28 @@ class Backend:
         plugin's tooling. A plugin whose check raises is listed with the reason
         instead of taking the page down."""
         from pythia.plugins.context import PluginContext
-        from pythia.plugins.registry import CATEGORY_CLASSES, for_category, get_enabled_plugin_ids
+        from pythia.plugins.registry import CATEGORY_CLASSES, all_plugins, filter_enabled, identity_counts
 
         if category not in CATEGORY_CLASSES:
             return {"status": "error", "message": f"Unknown plugin category '{category}'."}
-        allowed = get_enabled_plugin_ids()
+        registered = all_plugins()
+        counts = identity_counts(registered)
+        category_plugins = [p for p in registered if isinstance(p, CATEGORY_CLASSES[category])]
+        enabled = {id(p) for p in filter_enabled(category_plugins, registered)}
         ctx = PluginContext(log=self._log)
         out = []
-        for p in sorted(for_category(category), key=lambda p: p.display_name):
+        for p in sorted(category_plugins, key=lambda p: p.display_name):
             item = {
                 "id": p.id,
                 "display_name": p.display_name,
                 "version": p.version,
-                "enabled": allowed is None or p.id in allowed,
+                "enabled": id(p) in enabled,
                 "state": {},
             }
+            if not p.id or counts.get(p.id) != 1:
+                item["state"] = {"unknown": "This plugin identity is missing or ambiguous."}
+                out.append(item)
+                continue
             try:
                 if category == "library":
                     item["state"] = {
@@ -1977,12 +1984,12 @@ class Backend:
     @method("string", "boolean", returns="answer")
     @_guarded
     def set_plugin_enabled(self, plugin_id: str, enabled: bool):
-        from pythia.plugins.registry import all_plugins, get_enabled_plugin_ids, set_enabled_plugin_ids
+        from pythia.plugins.registry import all_plugins, get_enabled_plugin_ids, identity_counts, set_enabled_plugin_ids
 
         # This is an application feature setting, not a sandbox grant. A duplicate
         # registered ID cannot authorize a change to either installed instance.
-        registered = [p.id for p in all_plugins()]
-        if not plugin_id or registered.count(plugin_id) != 1:
+        registered = identity_counts(all_plugins())
+        if not plugin_id or registered.get(plugin_id) != 1:
             return {"status": "unavailable", "message": "This plugin identity is missing or ambiguous."}
         if type(enabled) is not bool:
             return {"status": "error", "message": "Expected a plugin enablement choice."}
@@ -1995,7 +2002,7 @@ class Backend:
                 current.discard(plugin_id)
                 # The historical registry interprets an empty list as unrestricted.
                 # Do not report a disable that would actually turn everything on.
-                if not current.intersection(registered):
+                if not any(pid and registered.get(pid) == 1 for pid in current):
                     return {"status": "unavailable", "message": "This build cannot disable its last enabled plugin."}
             set_enabled_plugin_ids(sorted(current))
         return {"status": "ok"}
@@ -2008,9 +2015,11 @@ class Backend:
         Settings Accounts section uses."""
         from pythia import credentials
         from pythia.plugins import library as library_plugins
+        from pythia.plugins.registry import filter_enabled
 
-        enabled = library_plugins.enabled_plugins()
-        registrations = account_metadata.account_registrations(library_plugins.all_plugins())
+        libraries, registered = account_metadata.registered_libraries()
+        enabled = filter_enabled(libraries, registered)
+        registrations = account_metadata.account_registrations(libraries, registered)
         copies = credentials.describe_credential_copies(
             {
                 pid: tuple(field["key"] for field in account_metadata.credential_fields(plugin))
@@ -2048,9 +2057,8 @@ class Backend:
     def open_account_login(self, plugin_id: str):
         """Opens a store's own sign-in page in the person's browser (GOG, Epic;
         mytop-project/tracker#630): they sign in there, then paste back what it shows."""
-        from pythia.plugins import library as library_plugins
 
-        plugin = account_metadata.account_provider(library_plugins.all_plugins(), plugin_id)
+        plugin = account_metadata.registered_account_provider(plugin_id)
         if plugin is None or account_metadata.browser_prompt(plugin) is None:
             return {"status": "error", "message": f"{plugin_id} does not sign in through a browser."}
         if not desktop_open.open_web(plugin.browser_login_url()):
@@ -2062,9 +2070,8 @@ class Backend:
     @_off_the_main_thread
     def finish_account_connect(self, plugin_id: str, pasted: str):
         """Finishes a store's browser sign-in with what the person pasted."""
-        from pythia.plugins import library as library_plugins
 
-        plugin = account_metadata.account_provider(library_plugins.all_plugins(), plugin_id)
+        plugin = account_metadata.registered_account_provider(plugin_id)
         if plugin is None or account_metadata.browser_prompt(plugin) is None:
             return {"status": "error", "message": f"{plugin_id} does not sign in through a browser."}
         if not plugin.connect_with(pasted):
@@ -2078,9 +2085,8 @@ class Backend:
     @method("string", "string", "string", returns="answer")
     @_guarded
     def set_account_credential(self, plugin_id: str, key: str, value: str):
-        from pythia.plugins import library as library_plugins
 
-        plugin = account_metadata.account_provider(library_plugins.all_plugins(), plugin_id)
+        plugin = account_metadata.registered_account_provider(plugin_id)
         if plugin is None or plugin.browser_connect:
             return {"status": "error", "message": "This account has no manual credential field available."}
         if key not in {field["key"] for field in account_metadata.credential_fields(plugin)}:
@@ -2093,9 +2099,8 @@ class Backend:
     def clear_local_account_credentials(self, plugin_id: str):
         """Remove this system's stored values for the account."""
         from pythia import credentials
-        from pythia.plugins import library as library_plugins
 
-        plugin = account_metadata.account_provider(library_plugins.all_plugins(), plugin_id)
+        plugin = account_metadata.registered_account_provider(plugin_id)
         if plugin is None:
             return {"status": "error", "message": "This game source has no unambiguous account settings."}
         fields = {plugin_id: tuple(field["key"] for field in account_metadata.credential_fields(plugin))}
@@ -2123,7 +2128,7 @@ class Backend:
     def sync_account(self, plugin_id: str):
         from pythia.plugins import library as library_plugins
 
-        plugin = account_metadata.unique_provider(library_plugins.all_plugins(), plugin_id)
+        plugin = account_metadata.registered_library_provider(plugin_id)
         if plugin is None:
             return {"status": "error", "message": "This game source identity is unavailable or ambiguous."}
         if not account_metadata.provider_enabled(plugin, library_plugins.enabled_plugins()):
@@ -2169,7 +2174,7 @@ class Backend:
         try:
             from pythia.plugins import library as library_plugins
 
-            plugin = account_metadata.unique_provider(library_plugins.all_plugins(), plugin_id)
+            plugin = account_metadata.registered_library_provider(plugin_id)
             if plugin is None or plugin is not expected_provider:
                 result = {"status": "error", "message": "The game source changed before syncing. Try again."}
             elif not account_metadata.provider_enabled(plugin, library_plugins.enabled_plugins()):
@@ -2199,15 +2204,16 @@ class Backend:
     def sync_all_accounts(self):
         """Library > Refresh all sources: every connected game source, one job each.
         Zero connected sources is a real answer, not an error."""
-        from pythia.plugins import library as library_plugins
+        from pythia.plugins.registry import filter_enabled, get_enabled_plugin_ids
 
         started = []
         failed = []
         already_syncing = []
-        enabled = library_plugins.enabled_plugins()
-        enabled_ids = {p.id for p in enabled}
-        for pid, plugin in account_metadata.account_registrations(library_plugins.all_plugins()):
-            if pid not in enabled_ids:
+        libraries, registered = account_metadata.registered_libraries()
+        enabled = filter_enabled(libraries, registered)
+        allowed = get_enabled_plugin_ids()
+        for pid, plugin in account_metadata.account_registrations(libraries, registered):
+            if allowed is not None and pid not in allowed:
                 continue
             if plugin is None or not account_metadata.provider_enabled(plugin, enabled):
                 failed.append(pid)

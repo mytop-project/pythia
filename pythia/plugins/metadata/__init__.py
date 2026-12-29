@@ -6,7 +6,7 @@ completely separately," extended to detection too -- see MetadataPlugin's
 docstring).
 """
 
-from pythia.plugins.registry import filter_enabled, for_category
+from pythia.plugins.registry import enabled_for_category, for_category
 
 # GOG and Steam's metadata capability live on their single merged plugin classes
 # (pythia/plugins/library/gog.py, pythia/plugins/library/steam.py -- 2026-08-03,
@@ -19,7 +19,7 @@ def all_plugins() -> list:
 
 
 def enabled_plugins() -> list:
-    return filter_enabled(all_plugins())
+    return enabled_for_category("metadata")
 
 
 def find_for_platform(platform: str):

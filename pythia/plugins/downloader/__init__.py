@@ -9,7 +9,7 @@ this is what makes "multiple downloaders may work with multiple library sources"
 
 from pythia.plugins.downloader.f95checker import plugin as f95checker_plugin  # noqa: F401
 from pythia.plugins.downloader.steamcmd import plugin as steamcmd_plugin  # noqa: F401
-from pythia.plugins.registry import filter_enabled, for_category
+from pythia.plugins.registry import enabled_for_category, for_category
 
 
 def all_plugins() -> list:
@@ -17,7 +17,7 @@ def all_plugins() -> list:
 
 
 def enabled_plugins() -> list:
-    return filter_enabled(all_plugins())
+    return enabled_for_category("downloader")
 
 
 def find_for_kind(kind: str):

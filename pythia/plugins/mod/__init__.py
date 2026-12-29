@@ -7,7 +7,7 @@ haven't been inspected yet), but a downloader plugin that's *also* a ModPlugin
 here too, from the same instance registered in the downloader category.
 """
 
-from pythia.plugins.registry import filter_enabled, for_category
+from pythia.plugins.registry import enabled_for_category, for_category
 
 
 def all_plugins() -> list:
@@ -15,4 +15,4 @@ def all_plugins() -> list:
 
 
 def enabled_plugins() -> list:
-    return filter_enabled(all_plugins())
+    return enabled_for_category("mod")
