@@ -23,7 +23,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlin.time.Instant
 
 /**
  * The sections Pythia's Gaming Mode has, in left menu order; its own screens' left menu shows the same rows. CI's
@@ -72,8 +71,8 @@ internal fun Card.toLibraryEntry(): LibraryEntry = LibraryEntry(
     playCount = playcount.toInt(),
     favorite = favourite,
     releaseDate = year?.let { "${it}0101T000000" },
-    // A date Pythia wrote in a form not read here still counts as "added", only as the oldest.
-    firstSeenEpochMs = added?.let { text -> runCatching { Instant.parse(text).toEpochMilliseconds() }.getOrNull() ?: 1L } ?: 1L,
+    // The shared UI uses zero for legacy/unindexed entries, never an invented date.
+    firstSeenEpochMs = addedAtMillis() ?: 0L,
     availableUpdate = availableUpdate?.takeIf { hasUpdate && it.isNotBlank() },
     pcInfo = PcInfo(installed = installed),
 )
@@ -86,10 +85,8 @@ private class PythiaSharedLibrary(private val connection: PythiaConnection, scop
     private fun PythiaState.libraryEntries(): List<LibraryEntry>? =
         ((this as? PythiaState.Ready)?.games as? TypedAnswer.Ok)?.value?.games?.map { it.toLibraryEntry() }
 
-    override suspend fun rescan(): Answer {
-        connection.refreshGames()
-        return Answer.Ok()
-    }
+    override suspend fun rescan(): Answer =
+        connection.call { rescanLibrary(timeoutMs = 600_000L) }.also { connection.refreshGames() }
 
     override suspend fun setFavorite(id: String, favorite: Boolean): Answer =
         connection.call { setFavourite(id, favorite) }

@@ -225,6 +225,78 @@ class RecordTest(LibraryCase):
         self.assertEqual(variant["source"], {"kind": "rom", "extra": {"system": "snes"}})
         self.assertTrue(variant["media"]["cover"].endswith("chrono.png"))
 
+    def test_native_library_rescan_uses_real_folder_jobs_and_rom_import(self):
+        from pythia import droidtop, instance, scanning
+        from pythia.droidtop import store
+        from pythia.ipc import host
+        from pythia.ipc.client import Client
+        from pythia.ui.backend import Backend
+        from tests.ipc_support import Place
+
+        games = self.root / "Games"
+        games.mkdir()
+        folders = {"games": [str(games), str(self.root / "missing")], "roms": [str(self.roms)]}
+        backend = Backend()
+        place = Place()
+        self.addCleanup(place.cleanup)
+        server = host.start(backend, where=place.where)
+        self.assertIsNotNone(server)
+        try:
+            with (
+                mock.patch.object(droidtop, "available", return_value=True),
+                mock.patch.object(store, "library_folders", return_value=folders),
+                Client(instance.channel_key(), where=place.where) as client,
+            ):
+                self.assertEqual(client.call("get_games")["games"], [])
+                result = client.call("rescan_library")
+                self.assertEqual((result["status"], result["scanned"], result["failed"], result["missing"]),
+                                 ("ok", 2, 0, 1))
+                cards = client.call("get_games")["games"]
+                self.assertEqual({c["title"] for c in cards}, {"Chrono Trigger", "Plain Game"})
+                self.assertTrue(all(c["retro"] for c in cards))
+                self.assertEqual(len([j for j in client.call("get_jobs")["jobs"] if j["kind"] == "scan"]), 2)
+
+                backend._library_scan_running.acquire()
+                try:
+                    busy = client.call("rescan_library")
+                    self.assertEqual(busy["status"], "unavailable")
+                    self.assertIn("already running", busy["message"])
+                finally:
+                    backend._library_scan_running.release()
+                self.assertEqual(len([j for j in client.call("get_jobs")["jobs"] if j["kind"] == "scan"]), 2)
+
+                with mock.patch.object(scanning, "scan_library", side_effect=OSError("fixture failure")):
+                    failed = client.call("rescan_library")
+                self.assertEqual((failed["status"], failed["scanned"], failed["failed"], failed["missing"]),
+                                 ("error", 1, 1, 1))
+                self.assertEqual({c["title"] for c in client.call("get_games")["games"]},
+                                 {"Chrono Trigger", "Plain Game"})
+                self.assertTrue(any(j["state"] == "failed" for j in client.call("get_jobs")["jobs"]))
+
+                preview = {"path": str(games / "new fixture")}
+                scan_result = [{"status": "ok", "game_id": "synthetic", "candidates": {"suggested": [1]}}]
+                with (
+                    mock.patch.object(store, "library_folders", return_value={"games": [str(games)], "roms": []}),
+                    mock.patch.object(scanning, "scan_library", return_value=scan_result),
+                    mock.patch.object(scanning, "decision_for", return_value=preview),
+                    mock.patch.object(backend, "_queue_decision") as review,
+                    mock.patch.object(backend, "refresh_games", side_effect=OSError("refresh fixture failure")),
+                ):
+                    unrefreshed = client.call("rescan_library")
+                    self.assertEqual((unrefreshed["status"], unrefreshed["failed"]), ("error", 1))
+                    review.assert_called_once_with(preview)
+
+                with mock.patch.object(store, "library_folders", return_value={"games": [], "roms": []}):
+                    empty = client.call("rescan_library")
+                self.assertEqual(empty["status"], "unavailable")
+                self.assertEqual(empty["scanned"], 0)
+
+            with mock.patch.object(droidtop, "available", return_value=False):
+                with Client(instance.channel_key(), where=place.where) as client:
+                    self.assertEqual(client.call("rescan_library")["status"], "unavailable")
+        finally:
+            server.stop()
+
     def test_a_rescan_adds_nothing_twice_and_keeps_a_name_the_person_gave(self):
         library.import_root(self.roms)
         entry = next(e for e in self.own() if e["canonical_name"] == "Plain Game")

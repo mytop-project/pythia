@@ -100,3 +100,11 @@ remain visible but their feature selection, account status, and credential
 mutations are unavailable; a separate uniquely registered provider is unaffected.
 This is application-level identity consistency, not import isolation, artifact
 generation admission, or Rainbow permission enforcement.
+
+The native Settings Library screen exposes Scan tracked folders and the shared
+library rescan now uses the same backend operation. It scans the present
+registered PC and ROM/ES-DE roots using the existing jobs and the scheduled-pass
+lock. A busy scan, absent roots, unavailable native module or failed scan does
+not report a successful discovery; absent individual roots are counted and
+reported. Unknown discovery dates map to the shared unindexed sentinel (zero),
+rather than fabricating an "added" date for legacy imports.

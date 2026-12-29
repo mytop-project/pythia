@@ -1130,14 +1130,14 @@ class Backend:
         except OSError as exc:
             self._job_finish(job, f"Could not scan {path_str}: {exc}", ok=False)
             self.scanComplete.emit([])
-            return
+            return False
         except Exception:  # noqa: BLE001 -- a plugin error must also finish the visible scan job
             logger.exception("Library scan failed for %s", path_str)
             self._job_finish(
                 job, f"Could not finish scanning {path_str}. See the diagnostics log for details.", ok=False
             )
             self.scanComplete.emit([])
-            return
+            return False
         for r in results:
             game_path = r.get("game_path")
             if r["status"] == "ok":
@@ -1149,7 +1149,12 @@ class Backend:
                 message = r["message"]
                 source = f"{game_path}: " if game_path and game_path not in message else ""
                 self._job_log(job, f"  error: {source}{message}")
-        self.refresh_games()
+        refreshed = True
+        try:
+            self.refresh_games()
+        except Exception:  # noqa: BLE001 -- the scan may already have recorded games
+            logger.exception("Could not refresh the library after scanning %s", path_str)
+            refreshed = False
         ok = sum(1 for r in results if r["status"] == "ok")
         skipped = sum(1 for r in results if r["status"] == "skipped")
         bad = len(results) - ok - skipped
@@ -1159,8 +1164,9 @@ class Backend:
             ("Stopped: " if stopped else "")
             + f"{ok} game{'s' if ok != 1 else ''} found"
             + (f", {skipped} folder{'s' if skipped != 1 else ''} left out (ROMs or a launcher)" if skipped else "")
-            + (f", {bad} could not be added" if bad else ""),
-            ok=stopped or ok > 0 or bad == 0,
+            + (f", {bad} could not be added" if bad else "")
+            + (". Could not refresh the library. See the diagnostics log." if not refreshed else ""),
+            ok=refreshed and (stopped or ok > 0 or bad == 0),
             cancelled=stopped,
         )
         self.scanComplete.emit(_jsonable(results))
@@ -1168,6 +1174,7 @@ class Backend:
         for r in results:
             if r["status"] == "ok" and r["candidates"]["suggested"]:
                 self._queue_decision(_jsonable(scanning.decision_for(r)))
+        return refreshed and bad == 0 and not stopped
 
     def _queue_decision(self, preview: dict, *, live: bool = False):
         path = preview["path"]
@@ -4341,26 +4348,58 @@ class Backend:
                 logger.warning("Scanning the library folders failed: %s", ex)
                 wait = 30 * 60
 
-    def scan_library_folders_now(self):
-        """One pass over the games folders that exist here, in order (not a slot: the loop and add call it)."""
-        from pythia.droidtop import store
+    @method(returns="answer")
+    @_guarded
+    @_off_the_main_thread
+    def rescan_library(self):
+        """Runs the same registered-folder discovery used by the scheduled scan."""
+        from pythia import droidtop
 
-        if not self._library_scan_running.acquire(blocking=False):
-            return
+        if not droidtop.available():
+            return self._agent_unavailable("rescan_library")
+        return self.scan_library_folders_now()
+
+    def scan_library_folders_now(self):
+        """One pass over present registered games and ROM folders; both callers share one lock."""
+        from pythia.droidtop import store
         from pythia.retro import library as retro_library
 
+        if not self._library_scan_running.acquire(blocking=False):
+            return {"status": "unavailable", "message": "A library scan is already running. See Downloads."}
+        scanned = failed = missing = 0
         try:
             folders = store.library_folders()
             roms = [root["path"] for root in retro_library.rom_roots(list(folders["roms"]))]
             for path, roms_only in [*((p, False) for p in folders["games"]), *((p, True) for p in roms)]:
                 if not Path(path).is_dir():
+                    missing += 1
                     continue
                 job = self._job_start(
                     "scan", f"Scan {Path(path).name or path}", "A library folder: new games are added"
                 )
-                self._scan_worker(path, job, roms_only)
+                if self._scan_worker(path, job, roms_only):
+                    scanned += 1
+                else:
+                    failed += 1
         finally:
             self._library_scan_running.release()
+        summary = {"scanned": scanned, "failed": failed, "missing": missing}
+        if failed:
+            return {
+                "status": "error",
+                "message": f"{failed} library folder scan(s) did not finish successfully. See Downloads.",
+                **summary,
+            }
+        if not scanned:
+            return {
+                "status": "unavailable",
+                "message": "No tracked library folders are present. Add a folder in Settings.",
+                **summary,
+            }
+        message = f"Scanned {scanned} library folder{'s' if scanned != 1 else ''}."
+        if missing:
+            message += f" {missing} unavailable folder{'s' if missing != 1 else ''} skipped."
+        return {"status": "ok", "message": message, **summary}
 
     # ---- retro games (pythia.retro; tracker #1002, Design B) -------------------------------------------------
     def _rom_roots(self) -> list[str]:

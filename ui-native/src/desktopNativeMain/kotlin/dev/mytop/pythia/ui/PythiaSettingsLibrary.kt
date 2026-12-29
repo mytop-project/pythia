@@ -50,7 +50,16 @@ internal fun foldersScreen(state: PythiaSettingsState) = CatalogScreen("pythia.l
             "folders", "Folders",
             folders.ifEmpty { listOf(if (read.failure() != null) reasonRow("folders-missing", read) else TextBlockItem("folders-none", "No folders yet.")) },
         ),
-        minutes?.let { CatalogGroup("schedule", null, listOf(TextBlockItem("scan-minutes", "Folders are scanned again every $it minutes."))) },
+        CatalogGroup("schedule", "Scan library", listOfNotNull(
+            AsyncActionItem(
+                "rescan-library", "Scan tracked folders", "Find games and ROMs in the library folders. Progress shows in Downloads.",
+                run = { _, _ ->
+                    connection.call { rescanLibrary(timeoutMs = 600_000L) }
+                        .line("Library scan finished.").also { state.changed() }
+                },
+            ),
+            minutes?.let { TextBlockItem("scan-minutes", "Folders are scanned again every $it minutes.") },
+        )),
         CatalogGroup(
             "library-pages", "More",
             listOf(

@@ -2,7 +2,6 @@ package dev.mytop.pythia.ui
 
 import dev.mytop.gaming.GamingLibraryFeed
 import dev.mytop.pythia.ui.backend.Card
-import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -32,6 +31,3 @@ internal class PythiaGamingLibraryFeed(
 
 /** Card shortcuts are available before opening details; the detail page still checks Play with the backend. */
 internal fun Card.canPlayFromLibrary(runningIds: Set<String>): Boolean = installed && id !in runningIds
-
-internal fun Card.addedAtMillis(): Long? =
-    added?.let { date -> runCatching { Instant.parse(date).toEpochMilliseconds() }.getOrNull() }
