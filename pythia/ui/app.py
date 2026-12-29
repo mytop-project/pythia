@@ -64,8 +64,13 @@ def run(argv: list[str] | None = None) -> int:
                 )
                 return 1
             preview_path = str(candidate)
+    # In a real Lavender session Pythia is Gaming Mode, not the legacy
+    # desktop test window. Bare and old desktop shortcuts must use the
+    # same socket-aware native operation as its Gaming Mode shortcut.
+    lavender = sys.platform.startswith("linux") and os.environ.get("LAVENDER_SESSION") == "1"
     native_only = (
         ui_hint == "native"
+        or (lavender and ui_hint != "web")
         or preview_path is not None
         or (ui_hint is None and frozen and (bundled_expected or not legacy_available))
     )

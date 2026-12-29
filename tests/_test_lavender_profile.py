@@ -154,3 +154,38 @@ class LavenderProfileTest(TestCase):
                 finally:
                     resident.stdin.close()
                     resident.wait(timeout=5)
+
+    def test_default_and_legacy_shortcuts_use_same_native_session_in_lavender(self):
+        with TemporaryDirectory(prefix="pythia-profile-") as directory, socket.socket(socket.AF_UNIX) as display:
+            root = Path(directory)
+            stock, lavender = self.environments(root)
+            runtime = Path(lavender["XDG_RUNTIME_DIR"])
+            runtime.mkdir()
+            display.bind(str(runtime / "wayland-1"))
+            display.listen(1)
+            lavender["WAYLAND_DISPLAY"] = "wayland-1"
+            with subprocess.Popen(
+                [sys.executable, "-c", RESIDENT],
+                cwd=ROOT,
+                env=stock,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                text=True,
+            ) as resident:
+                try:
+                    self.assertEqual(resident.stdout.readline().strip(), "ready")
+                    for args in ((), ("--tray",), ("--ui", "desktop"), ("--ui=bigpicture",)):
+                        result = subprocess.run(
+                            [sys.executable, str(ROOT / "bin/pythia"), *args],
+                            cwd=ROOT, env=lavender, capture_output=True, text=True, timeout=15,
+                        )
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                    key = root / "host" / "DATA" / "pythia" / "instance.key"
+                    self.assertEqual(
+                        (key.parent / "requests.txt").read_text().splitlines(),
+                        ["native_session"] * 4,
+                    )
+                    self.assertFalse((root / "lavender").exists())
+                finally:
+                    resident.stdin.close()
+                    resident.wait(timeout=5)

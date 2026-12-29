@@ -174,7 +174,13 @@ the droidtop coordinator for this lane. Later sections follow them.
       present Wayland socket identity, not just its display name. A missing,
       replaced or different display, or an older resident unable to check it,
       requires explicit Quit and reopen instead of moving a window or
-      searching for another compositor.
+      searching for another compositor. Bare starts, tray starts and older
+      Desktop/Big Picture shortcuts in a direct Lavender login follow the
+      same native-session operation; only the explicit HTML test frontend
+      remains separate. The file picker uses that resident public Wayland
+      connection and refuses a replaced display rather than opening on
+      another compositor. Closing the Gaming Mode window returns to the
+      existing desktop while the resident Pythia backend stays running.
     - A bare `pythia` shows the running one's window; `--droidtop-serve`,
       `--droidtop-pair`, `--droidtop-pair-show`, `--droidtop-devices` and
       `--droidtop-unpair` are requests to it, which start the app first

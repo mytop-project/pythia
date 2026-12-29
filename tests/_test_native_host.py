@@ -325,7 +325,7 @@ class NativeHostTest(TestCase):
 
                 with (
                     mock.patch.dict(os.environ, environment),
-                    mock.patch.object(native_host, "Backend", return_value=backend),
+                    mock.patch.object(native_host, "Backend", return_value=backend) as backend_factory,
                     mock.patch.object(native_host.host, "start", return_value=server),
                     mock.patch.object(native_host.instance, "address", return_value=str(profile / "instance.sock")),
                     mock.patch.object(native_host.instance, "key_path", return_value=profile / "instance.key"),
@@ -358,6 +358,11 @@ class NativeHostTest(TestCase):
                             replacement.listen(1)
                             rejected = invoke("wayland-1")
                             self.assertNotEqual(rejected.returncode, 0, rejected.stderr)
+                            picker = backend_factory.call_args.kwargs["choose_path"]
+                            with mock.patch.object(native_host, "_run_picker") as run_picker:
+                                with self.assertRaisesRegex(RuntimeError, "current desktop"):
+                                    picker("Browse", True)
+                                run_picker.assert_not_called()
                         self.assertEqual(backend.frontendActivationRequested.emit.call_count, 1)
                         self.assertFalse((root / "lavender").exists())
                         server.stop.assert_not_called()
@@ -392,3 +397,40 @@ class NativeHostTest(TestCase):
                 search.assert_not_called()
                 backend.assert_not_called()
                 self.assertIn("Wayland display is not available", report.call_args.args[0])
+
+    @skipUnless(sys.platform.startswith("linux"), "Lavender uses a Wayland session socket")
+    def test_lavender_picker_uses_only_the_resident_public_wayland_socket(self):
+        with TemporaryDirectory() as directory, socket.socket(socket.AF_UNIX) as display:
+            root = Path(directory)
+            display.bind(str(root / "wayland-1"))
+            display.listen(1)
+            # A real disposable picker process; no UI or external program.
+            picker = root / "zenity"
+            picker.write_text(
+                '#!/bin/sh\n'
+                'if [ -n "${DISPLAY:-}${WAYLAND_SOCKET:-}" ]; then exit 7; fi\n'
+                'printf "%s/%s\\n" "$XDG_RUNTIME_DIR" "$WAYLAND_DISPLAY"\n',
+                encoding="utf-8",
+            )
+            picker.chmod(0o700)
+            environment = {
+                "LAVENDER_SESSION": "1", "XDG_RUNTIME_DIR": str(root),
+                "WAYLAND_DISPLAY": "wayland-1", "DISPLAY": ":42",
+                "WAYLAND_SOCKET": "3", "PATH": str(root),
+            }
+            identity = native_host.wayland_socket_identity(environment)
+            self.assertIsNotNone(identity)
+            with (
+                mock.patch.object(native_host, "desktop_process_environment", return_value=dict(environment)),
+                mock.patch.object(native_host, "find_host_display") as search,
+            ):
+                self.assertEqual(native_host._choose_path("Browse", True, session_socket=identity), str(root / "wayland-1"))
+                search.assert_not_called()
+                (root / "wayland-1").unlink()
+                with socket.socket(socket.AF_UNIX) as replacement:
+                    replacement.bind(str(root / "wayland-1"))
+                    replacement.listen(1)
+                    with mock.patch.object(native_host, "_run_picker") as run:
+                        with self.assertRaisesRegex(RuntimeError, "current desktop"):
+                            native_host._choose_path("Browse", True, session_socket=identity)
+                        run.assert_not_called()

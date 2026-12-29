@@ -100,6 +100,13 @@ def display_problem(environment: dict[str, str]) -> str | None:
 
 def _frontend_environment(executable: Path | None = None) -> dict[str, str]:
     environment = desktop_process_environment()
+    lavender = sys.platform.startswith("linux") and environment.get("LAVENDER_SESSION") == "1"
+    if lavender:
+        # The foreground and its picker are ordinary clients of the same
+        # Lavender compositor. Do not inherit the shell's private Wayland
+        # connection or fall back to an unrelated X display.
+        environment.pop("WAYLAND_SOCKET", None)
+        environment.pop("DISPLAY", None)
     if executable is not None:
         if sys.platform.startswith("linux"):
             # Plasma matches the native window to the installed desktop entry.
@@ -107,12 +114,7 @@ def _frontend_environment(executable: Path | None = None) -> dict[str, str]:
             # SDL's libdecor loads the system GTK3 plugin, which clashes with the libpng the window bundles and
             # crashes it on Wayland desktops with GTK3 installed. SDL then draws its own window decorations.
             environment.setdefault("SDL_VIDEO_WAYLAND_ALLOW_LIBDECOR", "0")
-            if environment.get("LAVENDER_SESSION") == "1":
-                # This is a direct login, not an ordinary container with an
-                # incomplete desktop environment. Never search another display.
-                environment.pop("WAYLAND_SOCKET", None)
-                environment.pop("DISPLAY", None)
-            else:
+            if not lavender:
                 for setting in find_host_display(environment):
                     logger.info("Using the desktop's display: %s", setting)
         source_assets = Path(__file__).resolve().parents[2] / "ui-native/vendor/mytop-ui/gaming-ui/src/main/assets"
@@ -146,8 +148,12 @@ def _log_frontend_errors(child: subprocess.Popen) -> None:
                 logger.warning("Shared UI: %s", message)
 
 
-def _choose_path(title: str, folder: bool) -> str:
+def _choose_path(title: str, folder: bool, *, session_socket: str | None = None) -> str:
     environment = _frontend_environment()
+    if sys.platform.startswith("linux") and environment.get("LAVENDER_SESSION") == "1":
+        current = wayland_socket_identity(environment)
+        if current is None or (session_socket is not None and current != session_socket):
+            raise RuntimeError("Pythia's current desktop has ended. Reopen it before choosing a file or folder.")
     if sys.platform == "win32":
         windows = Path(os.environ.get("SystemRoot", r"C:\Windows"))
         powershell = windows / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
@@ -405,7 +411,10 @@ def run(
         if stop.is_set():
             return 0
         try:
-            backend = Backend(error_console=error_console, on_quit=stop.set, choose_path=_choose_path)
+            def choose_path(title: str, folder: bool) -> str:
+                return _choose_path(title, folder, session_socket=resident_socket if lavender else None)
+
+            backend = Backend(error_console=error_console, on_quit=stop.set, choose_path=choose_path)
             server = host.start(backend)
         except Exception:
             logger.exception("Could not initialize the shared Pythia UI backend")
