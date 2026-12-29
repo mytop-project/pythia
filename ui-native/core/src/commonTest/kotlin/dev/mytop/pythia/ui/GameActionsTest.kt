@@ -17,6 +17,22 @@ class GameActionsTest {
 
     private fun playState(json: String) = answer(json).typed(GetPlayStateResult.serializer())
 
+    @Test fun repeatedLibraryChangedEventsKeepKnownControlsReadyButErrorsAndRetryBlock() {
+        val known = playState("""{"primary":{"action":"play","enabled":true,"via":"folder"}}""")
+        var blocking = false
+        repeat(20) {
+            blocking = blocksGameControlsDuringRefresh(blocking, known, known, runningReadFailed = false)
+            assertFalse(blocking)
+        }
+        assertTrue(blocksGameControlsDuringRefresh(true, known, known, runningReadFailed = false))
+        assertTrue(blocksGameControlsDuringRefresh(false, null, known, runningReadFailed = false))
+        assertTrue(blocksGameControlsDuringRefresh(false, known, null, runningReadFailed = false))
+        val failed = TypedAnswer.Other(Answer.Unavailable("Fixture read failed"))
+        assertTrue(blocksGameControlsDuringRefresh(false, failed, known, runningReadFailed = false))
+        assertTrue(blocksGameControlsDuringRefresh(false, known, failed, runningReadFailed = false))
+        assertTrue(blocksGameControlsDuringRefresh(false, known, known, runningReadFailed = true))
+    }
+
     @Test fun storeRetryCannotTurnFailedPlayIntoInstallOrSwitchTargets() {
         val failed = PythiaLaunchRequest("game", GameAction.PLAY, "steam", "620")
         assertTrue(failed.canRetryWith(failed.copy()))

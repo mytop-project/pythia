@@ -83,6 +83,16 @@ fun primaryAction(state: TypedAnswer<GetPlayStateResult>?, configuredRunners: Li
     )
 }
 
+/** A background library event refreshes an already known page without dropping its action focus.
+ * Initial load, explicit retry, and an unavailable authoritative snapshot still block game controls.
+ * A Play action always revalidates the expected action and target at the backend. */
+fun blocksGameControlsDuringRefresh(
+    alreadyBlocking: Boolean,
+    detail: TypedAnswer<*>?,
+    play: TypedAnswer<*>?,
+    runningReadFailed: Boolean,
+): Boolean = alreadyBlocking || detail !is TypedAnswer.Ok || play !is TypedAnswer.Ok || runningReadFailed
+
 data class LaunchOption(val exe: String, val via: String)
 
 /** Linux programs cannot be run through Wine; on Windows only Windows programs are native candidates. */

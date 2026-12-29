@@ -360,7 +360,11 @@ internal fun GamePage(
         }
     }
     suspend fun reload(): Unit = reloadLock.withLock {
-        refreshingControls = true
+        // Routine gamesChanged events must not repeatedly disable an already confirmed game page.
+        // Explicit retry and unavailable state still block controls; the backend admits every launch anew.
+        refreshingControls = blocksGameControlsDuringRefresh(
+            refreshingControls, detail, play, runningStatusError != null,
+        )
         try {
             // The backend handles requests in arrival order. Confirm a launch before asking for details.
             refreshRunningStatus()
@@ -721,8 +725,10 @@ internal fun GamePage(
         }
     }
     if (keyboardSmoke != null) {
-        LaunchedEffect(id, readyToFocusPlay, pageFocus.primaryFocused) {
-            if (readyToFocusPlay && pageFocus.primaryFocused) uiLog("ui: focused game detail Play id=$id")
+        LaunchedEffect(id, readyToFocusPlay, pageFocus.primaryFocused, menuOrDialogOpen) {
+            if (readyToFocusPlay && pageFocus.primaryFocused && !menuOrDialogOpen) {
+                uiLog("ui: focused game detail Play id=$id")
+            }
         }
         LaunchedEffect(id, alreadyRunning, playAvailable, pageFocus.primaryFocused) {
             if (alreadyRunning && !playAvailable && pageFocus.primaryFocused) {

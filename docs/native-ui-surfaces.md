@@ -108,3 +108,14 @@ lock. A busy scan, absent roots, unavailable native module or failed scan does
 not report a successful discovery; absent individual roots are counted and
 reported. Unknown discovery dates map to the shared unindexed sentinel (zero),
 rather than fabricating an "added" date for legacy imports.
+
+The native keyboard smoke uses the shared exclusive shell menu contract: opening
+Main Menu replaces Quick Menu, and one Back dismisses that active menu while
+remaining on the game detail. Startup-failure fixture restoration runs even if
+the keyboard driver fails; a failed startup check stops the smoke instead of
+carrying the exit-7 fixture into the normal launch. A held Back must still be
+consumed without closing the game detail; all launch/quit/activity checks remain.
+Routine gamesChanged notifications can refresh a confirmed game detail without
+temporarily removing its focused controls. Initial/failed reads and explicit
+retry keep controls blocked; every launch still revalidates the displayed action
+and target in the backend.

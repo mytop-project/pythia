@@ -398,19 +398,31 @@ if [ "$WINDOW" = "--window" ]; then
                   wait_for_ui "^ui: focused game detail Play id=launch-fixture$"; then
                   fixture="$PYTHIA_DATA_DIR/launch-fixture/Fixture.sh"
                   cp "$fixture" "$PYTHIA_DATA_DIR/original-fixture"
+                  restore_startup_fixture() {
+                    rm -f "$PYTHIA_DATA_DIR/wait-for-fixture-exit"
+                    cat "$PYTHIA_DATA_DIR/original-fixture" >"$fixture"
+                  }
+                  trap restore_startup_fixture EXIT
                   printf "#!/bin/sh\nexit 7\n" >"$fixture"
                   touch "$PYTHIA_DATA_DIR/wait-for-fixture-exit"
+                  next_startup_line=$(( $(wc -l <"$OUT/ui.log") + 1 ))
                   drive_keyboard F3
-                  if wait_for_ui "^ui: launch failure ready id=launch-fixture message=Game exited during startup (code 7).$"; then
-                    rm "$PYTHIA_DATA_DIR/wait-for-fixture-exit"
-                    cat "$PYTHIA_DATA_DIR/original-fixture" >"$fixture"
-                    next_play_line=$(( $(wc -l <"$OUT/ui.log") + 1 ))
-                    drive_keyboard --keep-focus Escape
-                    if wait_for_ui "^ui: focused game detail Play id=launch-fixture$" "$next_play_line"; then
-                      touch "$OUT/startup-failure-focus-ok"
-                    fi
+                  if ! wait_for_ui "^ui: launch failure ready id=launch-fixture message=Game exited during startup (code 7).$" "$next_startup_line"; then
+                    restore_startup_fixture
+                    trap - EXIT
+                    kill "$app" 2>/dev/null || true
+                    wait "$app" 2>/dev/null || true
+                    echo "Startup failure dialog did not appear" >"$OUT/ui.exit"
+                    exit 0
                   fi
-                  # The failure dialog is still closing, and the Play focus line repeats on every refresh; a key now is dropped.
+                  restore_startup_fixture
+                  trap - EXIT
+                  next_play_line=$(( $(wc -l <"$OUT/ui.log") + 1 ))
+                  drive_keyboard --keep-focus Escape
+                  if wait_for_ui "^ui: focused game detail Play id=launch-fixture$" "$next_play_line"; then
+                    touch "$OUT/startup-failure-focus-ok"
+                  fi
+                  # Allow the completed dialog exit motion before sending the next tab key.
                   sleep 2
                   drive_keyboard Page_Down
                   if wait_for_ui "^ui: rendered game detail id=launch-fixture tab=VERSIONS$"; then
@@ -418,20 +430,31 @@ if [ "$WINDOW" = "--window" ]; then
                     if wait_for_ui "^ui: opened Quick Menu over game detail id=launch-fixture$"; then
                       drive_keyboard F1
                       if wait_for_ui "^ui: opened Main Menu over game detail id=launch-fixture$"; then
+                        next_close_line=$(( $(wc -l <"$OUT/ui.log") + 1 ))
+                        # ShellMenuState replaces Quick Menu with Main Menu. One Back closes the active overlay.
                         drive_keyboard Escape
+                        if ! wait_for_ui "^ui: dismissed shell menu on game detail id=launch-fixture$" "$next_close_line"; then
+                          kill "$app" 2>/dev/null || true
+                          wait "$app" 2>/dev/null || true
+                          echo "Main Menu Back did not restore the game detail" >"$OUT/ui.exit"
+                          exit 0
+                        fi
                       fi
                     fi
-                    # The Main Menu opened over the Quick Menu: the first Escape closed the Main Menu, the second the Quick Menu.
-                    sleep 2
-                    drive_keyboard Escape
-                    sleep 2
                     drive_keyboard F5
                     if wait_for_ui "^ui: game options ready id=launch-fixture$"; then
                       next_options_line=$(( $(wc -l <"$OUT/ui.log") + 1 ))
                       drive_keyboard --keep-focus hold:Escape
                       if wait_for_ui "^ui: overlay blocked repeat action=B$" "$next_options_line"; then
+                        if sed -n "${next_options_line},\$p" "$OUT/ui.log" | grep -q "^ui: restored game focus id=launch-fixture$"; then
+                          kill "$app" 2>/dev/null || true
+                          wait "$app" 2>/dev/null || true
+                          echo "Held Back leaked through the game options overlay" >"$OUT/ui.exit"
+                          exit 0
+                        fi
+                        reopen_line=$(( $(wc -l <"$OUT/ui.log") + 1 ))
                         drive_keyboard F5
-                        if wait_for_ui "^ui: game options ready id=launch-fixture$" "$next_options_line"; then
+                        if wait_for_ui "^ui: game options ready id=launch-fixture$" "$reopen_line"; then
                           drive_keyboard --keep-focus Return
                         fi
                       fi
@@ -443,7 +466,7 @@ if [ "$WINDOW" = "--window" ]; then
                         # The sheet rebuilds on each running-status refresh; keys sent in that moment are dropped.
                         sleep 2
                         drive_keyboard --keep-focus Down
-                        # The Quit row is disabled while the controls refresh, which the fixture backend triggers every second; press until it takes.
+                        # Keep the existing bounded attempts while the running-game sheet settles and checks quit state.
                         for _ in 1 2 3 4 5 6 7 8; do
                           sleep 1
                           drive_keyboard --keep-focus Return
@@ -538,6 +561,7 @@ if [ "$WINDOW" = "--window" ]; then
   grep -q '^ui: rendered game detail id=launch-fixture tab=VERSIONS$' "$OUT/ui.log"
   grep -q '^ui: opened Quick Menu over game detail id=launch-fixture$' "$OUT/ui.log"
   grep -q '^ui: opened Main Menu over game detail id=launch-fixture$' "$OUT/ui.log"
+  grep -q '^ui: dismissed shell menu on game detail id=launch-fixture$' "$OUT/ui.log"
   grep -q '^ui: activated game options primary action id=launch-fixture$' "$OUT/ui.log"
   grep -q '^ui: launch failure ready id=launch-fixture message=Game exited during startup (code 7).$' "$OUT/ui.log"
   test -f "$OUT/startup-failure-focus-ok"

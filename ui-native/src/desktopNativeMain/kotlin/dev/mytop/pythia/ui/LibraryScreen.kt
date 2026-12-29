@@ -838,6 +838,18 @@ internal fun LibraryScreen(
             onConsumed = { menuReturn = null },
         )
     }
+    // The smoke driver waits for the real exclusive shell menu to close and its detail route to regain focus.
+    if (keyboardSmoke != null) {
+        var menuDetail by remember { mutableStateOf<String?>(null) }
+        LaunchedEffect(shellMenuOpen, selected, menuReturn) {
+            if (shellMenuOpen) {
+                menuDetail = selected
+            } else if (menuDetail != null && menuReturn == null) {
+                if (selected == menuDetail) uiLog("ui: dismissed shell menu on game detail id=$selected")
+                menuDetail = null
+            }
+        }
+    }
     val idleTimer = remember { GamingIdleTimer() }
     var screensaverShowing by remember { mutableStateOf(false) }
     var screensaverReturn by remember { mutableStateOf<GamingFocusReturn<PythiaShellRoute>?>(null) }
