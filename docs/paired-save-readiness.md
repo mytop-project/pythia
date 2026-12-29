@@ -37,12 +37,15 @@ before enabling that path.
 and revocation for a future confirmation UI. It is not registered as a remote
 operation. The exact currently trusted peer, managed receipt key/acceptance
 time/version and existing canonical copied game folder must match. The first
-supported scope is one to 32 literal `<base>/...` regular save files, with
-existing canonical parent directories on the same mount. It rejects wildcards,
+supported scope is one literal `<base>/...` regular save file, with
+an existing canonical parent directory on the same mount. It rejects wildcards,
 other root tokens, linked files, traversal and conflicting receipts. A missing
 file is allowed for a new save only if its parent already exists. Approval
-metadata binds the root device/inode and derives a unique scope-bound identity
-for its baseline; reapproval cannot reuse a previous baseline. Revocation
+metadata binds both the root and the selected file's parent device/inode and
+derives a unique scope-bound identity for its baseline. Reapproval cannot
+reuse a previous baseline. Schema-one metadata lacked the parent identity and
+may permit multiple files; it is retained and revocable, but must be explicitly
+reapproved before preparation. Revocation
 retains the old metadata and does not remove saves.
 
 The request is only a native-client input, not a successful sync or launch
@@ -61,9 +64,10 @@ Audited the actual private Pythia `develop` at
 
 - Pythia's `save_approval.register_local`, `prepare_local` and `revoke_local`
   have no production callers. These are local metadata preparations, not an
-  incoming offer, a native transfer lease or a launch-readiness result. Their
-  existing up-to-32-literal-name contract predates the single-file managed
-  transport; it must not be used as authority for a broader transfer.
+  incoming offer, a native transfer lease or a launch-readiness result. At that
+  audit their former up-to-32-literal-name contract predated the single-file
+  managed transport. Schema-two approval preparation now accepts one literal
+  filename and root/parent identity only, not a broader transfer.
 - `native/src/lib.rs` embeds the agent's existing `store`, `pair`, `scan`,
   `saves`, `remote` and `service` bindings. The pinned `saves` module exposes
   lookup, restore, backup and the separate native Linux GBA profile; it does
@@ -158,3 +162,34 @@ peer-save qualification. The existing fail-closed launch gate remains required.
   admission path; they do not evidence an enabled production grant.
 
 No Pythia↔OniiDroid production paired-save transfer has been qualified.
+
+### Local execution and scope verification (2026-12-29)
+
+Linux folder/runner launches now share one in-process exact game reservation
+until the owned child is recorded. A current external observation also
+refuses duplicate starts. This prevents a delegated handset runner from
+bypassing the desktop folder reservation. The existing supervised descendant
+termination result still distinguishes a confirmed local stop from loss of
+the process supervisor. No external process ownership or peer lease is
+inferred from absence of a tracked game.
+
+Schema-two scope preparation rejects multi-file grants and replaced parent
+directories even if the same root and mount are still present. Existing
+schema-one metadata can be revoked but cannot be prepared; a new explicit
+approval is necessary. There is no path that uses these records as permission
+to start a managed game.
+
+At the developing source revision based on `d9e92079edf40f162288a59b8e0745f436f00857`,
+74 native Python tests passed using synthetic data and real Linux child
+processes in an isolated headless workstation environment. The four new
+regressions reproduced duplicate runner admission, external start admission,
+multi-file approval and replaced-parent approval on the preceding revision.
+The focused suite also verifies runner/folder mutual exclusion while a start
+is pending, a failed spawn releases its reservation, old metadata cannot be
+prepared, an approved missing file has an exact existing parent, and managed
+preflight remains blocked.
+
+This is source-level and local lifecycle qualification only. Native
+authenticated peer stop/lease ownership, remote verified sync results,
+external-process exclusion, production UI and physical device testing remain
+outstanding.

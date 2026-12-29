@@ -105,19 +105,23 @@ def _run_in_pythia(game_id: str, name: str) -> dict:
     from pythia.exceptions import GameConfigError  # noqa: PLC0415
     from pythia.game import Game  # noqa: PLC0415
 
-    try:
-        Game(game_id).check_launchable()
-    except GameConfigError as ex:
-        return {"result": "failed", "message": f"{name} cannot start here: {ex}"}
-    command = selfcmd.module_command("pythia.launch", f"pythia:rungameid/{game_id}")
-    try:
-        if sys.platform == "linux" and not selfcmd.frozen():
-            proc = RunnerOwner(game_id, "runner", command, stdin=subprocess.DEVNULL, start_new_session=True)
-        else:
-            proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, start_new_session=True)  # noqa: S603 (no handheld text in it)
-    except (OSError, RuntimeError) as ex:
-        return {"result": "failed", "message": f"Pythia could not start {name}: {ex}"}
-    running.TRACKER.track(game_id, proc, "runner")
+    tracker = running.TRACKER
+    with tracker.reserve_folder_start(game_id) as admitted:
+        if not admitted:
+            return {"result": "failed", "message": f"{name} is already starting or running."}
+        try:
+            Game(game_id).check_launchable()
+        except GameConfigError as ex:
+            return {"result": "failed", "message": f"{name} cannot start here: {ex}"}
+        command = selfcmd.module_command("pythia.launch", f"pythia:rungameid/{game_id}")
+        try:
+            if sys.platform == "linux" and not selfcmd.frozen():
+                proc = RunnerOwner(game_id, "runner", command, stdin=subprocess.DEVNULL, start_new_session=True)
+            else:
+                proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, start_new_session=True)  # noqa: S603 (no handheld text in it)
+        except (OSError, RuntimeError) as ex:
+            return {"result": "failed", "message": f"Pythia could not start {name}: {ex}"}
+        tracker.track(game_id, proc, "runner")
     logger.info("Starting %s for a handheld (%s)", name, " ".join(command))
     return {"result": "started"}
 

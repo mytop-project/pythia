@@ -93,7 +93,7 @@ class Tracker:
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self._starting_folders: set[str] = set()
+        self._starting_games: set[str] = set()
         self._runs: dict[str, list[_Run]] = {}
         self._external: dict[str, dict] = {}  # games running that Pythia did not start (running_external)
         self._listeners: list[Callable[[str, dict], None]] = []
@@ -161,21 +161,25 @@ class Tracker:
 
     @contextmanager
     def reserve_folder_start(self, game_id: str) -> Iterator[bool]:
-        """Serialize desktop and handheld folder starts until track() records the child.
+        """Serialize desktop and handheld folder/runner starts until track() records the child.
 
         A pending start has no PID and must not appear in the running list.
         Keep the lock free during process creation and listener callbacks.
         """
         with self._lock:
-            admitted = game_id not in self._starting_folders and game_id not in self._runs
+            admitted = (
+                game_id not in self._starting_games
+                and game_id not in self._runs
+                and game_id not in self._external
+            )
             if admitted:
-                self._starting_folders.add(game_id)
+                self._starting_games.add(game_id)
         try:
             yield admitted
         finally:
             if admitted:
                 with self._lock:
-                    self._starting_folders.remove(game_id)
+                    self._starting_games.remove(game_id)
 
     def track(self, game_id: str, proc: Any, via: str) -> None:
         """Records a game just started as ``proc`` (a subprocess.Popen)."""

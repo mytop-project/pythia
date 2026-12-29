@@ -5,6 +5,7 @@ import tempfile
 import threading
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
 
@@ -93,5 +94,75 @@ class RunnerTest(unittest.TestCase):
             self.assertEqual(launch.launch_for_handheld("key")["result"], "started")
             cmd.assert_called_once_with("pythia.launch", "pythia:rungameid/exact")
             self.assertFalse(self.stopped.wait(0.1))
+            self.assertTrue(self.stopped.wait(4))
+            self.assertEqual(self.events[-1][1]["exit_code"], 9)
+
+    def test_delegated_runner_respects_pending_folder_and_running_game(self):
+        # A paired handset must not bypass the same game admission used by
+        # the desktop folder path while its launch has no process yet.
+        with (
+            mock.patch("pythia.game.Game"),
+            mock.patch.object(running, "TRACKER", self.tracker),
+            mock.patch.object(launch, "RunnerOwner") as owner,
+        ):
+            with self.tracker.reserve_folder_start("exact") as admitted:
+                self.assertTrue(admitted)
+                self.assertEqual(launch._run_in_pythia("exact", "Test")["result"], "failed")
+                owner.assert_not_called()
+            child = self.start("sleep .5")
+            self.tracker.track("exact", child, "folder")
+            self.assertEqual(launch._run_in_pythia("exact", "Test")["result"], "failed")
+            owner.assert_not_called()
+            self.assertTrue(self.stopped.wait(4))
+
+    def test_runner_spawn_failure_releases_admission(self):
+        with (
+            mock.patch("pythia.game.Game"),
+            mock.patch.object(running, "TRACKER", self.tracker),
+            mock.patch.object(launch, "RunnerOwner", side_effect=RuntimeError("failed")),
+        ):
+            self.assertEqual(launch._run_in_pythia("exact", "Test")["result"], "failed")
+            with self.tracker.reserve_folder_start("exact") as admitted:
+                self.assertTrue(admitted)
+
+    def test_known_external_game_cannot_start_again(self):
+        self.tracker.set_external({
+            "exact": {"via": "steam", "pid": None, "quittable": False},
+        })
+        with self.tracker.reserve_folder_start("exact") as admitted:
+            self.assertFalse(admitted)
+        self.tracker.set_external({})
+        with self.tracker.reserve_folder_start("exact") as admitted:
+            self.assertTrue(admitted)
+
+    def test_pending_runner_excludes_folder_and_second_runner_until_tracked(self):
+        started, release = threading.Event(), threading.Event()
+        real_owner = launch.RunnerOwner
+
+        def spawn(*args, **kwargs):
+            started.set()
+            self.assertTrue(release.wait(5))
+            return real_owner(*args, **kwargs)
+
+        with (
+            mock.patch("pythia.game.Game"),
+            mock.patch.object(running, "TRACKER", self.tracker),
+            mock.patch.object(launch, "RunnerOwner", side_effect=spawn) as owner,
+            mock.patch.object(
+                launch.selfcmd, "module_command", return_value=["/bin/sh", "-c", "sleep .5 & exit 9"]
+            ),
+            ThreadPoolExecutor(max_workers=1) as pool,
+        ):
+            launch_request = pool.submit(launch._run_in_pythia, "exact", "Test")
+            try:
+                self.assertTrue(started.wait(5))
+                self.assertFalse(self.tracker.is_running("exact"))
+                with self.tracker.reserve_folder_start("exact") as admitted:
+                    self.assertFalse(admitted)
+                self.assertEqual(launch._run_in_pythia("exact", "Test")["result"], "failed")
+                self.assertEqual(owner.call_count, 1)
+            finally:
+                release.set()
+            self.assertEqual(launch_request.result(timeout=5)["result"], "started")
             self.assertTrue(self.stopped.wait(4))
             self.assertEqual(self.events[-1][1]["exit_code"], 9)

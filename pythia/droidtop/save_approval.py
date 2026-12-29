@@ -20,7 +20,7 @@ from pythia.droidtop import paired_preflight
 _ID = re.compile(r"[a-f0-9]{64}")
 _NONCE = re.compile(r"[a-f0-9]{32}")
 _PEER = re.compile(r"[a-f0-9]{64}")
-_MAX_NAMES = 32
+_SCHEMA = 2
 
 
 @dataclass(frozen=True)
@@ -30,6 +30,8 @@ class Scope:
     root: str
     root_device: int
     root_inode: int
+    parent_device: int
+    parent_inode: int
     version: str | None
     accepted_at_ms: int
     names: tuple[str, ...]
@@ -45,6 +47,8 @@ class CheckedRequest:
     root: str
     root_device: int
     root_inode: int
+    parent_device: int
+    parent_inode: int
     version: str | None
     accepted_at_ms: int
     expected_names: tuple[str, ...]
@@ -64,7 +68,7 @@ def _real_directory(root: str) -> tuple[Path, os.stat_result]:
     return path, info
 
 
-def _literal_name(root: Path, root_device: int, name: str) -> str:
+def _literal_name(root: Path, root_device: int, name: str) -> tuple[int, int]:
     # Match Sync's literal canonical names, never a directory template.
     if not isinstance(name, str) or not name.startswith("<base>/") or len(name) > 1024:
         raise ValueError("Choose literal save files under the copied game folder.")
@@ -77,18 +81,18 @@ def _literal_name(root: Path, root_device: int, name: str) -> str:
     ):
         raise ValueError("A save name must be a safe, literal file path.")
     file = root.joinpath(*parts)
-    parent, info = _real_directory(str(file.parent))
-    if info.st_dev != root_device:
+    parent, parent_info = _real_directory(str(file.parent))
+    if parent_info.st_dev != root_device:
         raise ValueError("The selected save file is on a different mount.")
     # Missing file is valid for a new save, but its approved parent must
     # already exist. Links, directories, devices, FIFOs are not save files.
     try:
         info = file.lstat()
     except FileNotFoundError:
-        return name
+        return parent_info.st_dev, parent_info.st_ino
     if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_dev != root_device or parent != file.parent:
         raise ValueError("Select a regular save file in the approved game folder.")
-    return name
+    return parent_info.st_dev, parent_info.st_ino
 
 
 def scope_for(receipts: list[dict], trusted_peers: set[str], peer: str, key: str,
@@ -109,18 +113,17 @@ def scope_for(receipts: list[dict], trusted_peers: set[str], peer: str, key: str
         or (receipt.get("version") is not None and not isinstance(receipt["version"], str))
     ):
         raise ValueError("The selected peer, game and folder must match one current managed copy.")
-    if not isinstance(names, tuple) or not (1 <= len(names) <= _MAX_NAMES):
-        raise ValueError("Select one or more exact save files (at most 32).")
-    approved = tuple(_literal_name(path, info.st_dev, name) for name in names)
-    if len({name.casefold() for name in approved}) != len(approved):
-        raise ValueError("Repeated save names are not supported.")
-    return Scope(peer, key, root, info.st_dev, info.st_ino, receipt.get("version"), receipt["at_ms"], approved)
+    if not isinstance(names, tuple) or len(names) != 1:
+        raise ValueError("Select one exact save file.")
+    parent_device, parent_inode = _literal_name(path, info.st_dev, names[0])
+    return Scope(peer, key, root, info.st_dev, info.st_ino, parent_device, parent_inode,
+                 receipt.get("version"), receipt["at_ms"], names)
 
 
 def _approval_id(scope: dict, nonce: str) -> str:
     if not isinstance(nonce, str) or _NONCE.fullmatch(nonce) is None:
         raise ValueError("Invalid paired save approval nonce.")
-    payload = json.dumps({"schema": 1, "nonce": nonce, "scope": scope},
+    payload = json.dumps({"schema": _SCHEMA, "nonce": nonce, "scope": scope},
                          sort_keys=True, separators=(",", ":")).encode()
     return hashlib.sha256(payload).hexdigest()
 
@@ -189,14 +192,16 @@ class ApprovalStore:
         data = asdict(scope)
         approval_id = _approval_id(data, nonce)
         self._write(directory / f"{approval_id}.json",
-                    {"schema": 1, "active": True, "approval_id": approval_id, "nonce": nonce, "scope": data},
+                    {"schema": _SCHEMA, "active": True, "approval_id": approval_id, "nonce": nonce, "scope": data},
                     create=True)
         return approval_id
 
     def prepare(self, approval_id: str, receipts: list[dict], trusted_peers: set[str]) -> CheckedRequest:
         path = self._path(approval_id)
         data = self._read(path)
-        if data.get("schema") != 1 or data.get("approval_id") != approval_id or data.get("active") is not True:
+        if data.get("schema") == 1:
+            raise ValueError("Review and approve one exact save file again.")
+        if data.get("schema") != _SCHEMA or data.get("approval_id") != approval_id or data.get("active") is not True:
             raise ValueError("That save scope is not currently approved.")
         saved = data.get("scope")
         if not isinstance(saved, dict) or not isinstance(saved.get("names"), list):
@@ -221,13 +226,14 @@ class ApprovalStore:
         # saves, revalidate the root, and call sync_expected against these
         # literal names. A prepared request never authorizes a launch.
         return CheckedRequest(approval_id, current.peer, current.key, current.root,
-                              current.root_device, current.root_inode, current.version, current.accepted_at_ms,
+                              current.root_device, current.root_inode, current.parent_device, current.parent_inode,
+                              current.version, current.accepted_at_ms,
                               current.names, baseline, archive)
 
     def revoke(self, approval_id: str) -> None:
         path = self._path(approval_id)
         data = self._read(path)
-        if data.get("schema") != 1 or data.get("approval_id") != approval_id:
+        if data.get("schema") not in (1, _SCHEMA) or data.get("approval_id") != approval_id:
             raise ValueError("Invalid paired save approval.")
         self._write(path, {**data, "active": False})
 

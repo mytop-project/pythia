@@ -1,4 +1,5 @@
 """The local-only PC checked-sync approval contract, on disposable files."""
+import hashlib
 import json
 import os
 import tempfile
@@ -24,7 +25,7 @@ class ScopeTest(TestCase):
         self.receipt = {"key": self.key, "from": self.peer, "folder": str(self.root),
                         "version": "1", "at_ms": 123, "keep_in_step": True}
         self.trust = {self.peer}
-        self.names = ("<base>/saves/slot.dat", "<base>/saves/empty.dat")
+        self.names = ("<base>/saves/slot.dat",)
         self.store = approved.ApprovalStore(self.fixture / "approvals")
 
     def register(self, *, confirmed=True, receipts=None, trusted=None, peer=None, key=None, root=None, names=None):
@@ -189,3 +190,55 @@ class ScopeTest(TestCase):
         with mock.patch.object(approved, "_local_inputs", return_value=(self.store, [self.receipt], set())):
             with self.assertRaises(ValueError):
                 approved.prepare_local(one)
+
+    def test_multi_file_scope_is_not_authority_for_single_file_wire(self):
+        with self.assertRaises(ValueError):
+            self.register(names=(self.names[0], "<base>/saves/empty.dat"))
+        self.assertFalse(self.store.directory.exists())
+
+    def test_replaced_existing_parent_invalidates_scope_even_when_path_and_mount_match(self):
+        one = self.register()
+        root_inode = self.root.stat().st_ino
+        previous_parent = self.root / "saves-before"
+        (self.root / "saves").rename(previous_parent)
+        (self.root / "saves").mkdir()
+        self.save.write_bytes(b"unrelated new file")
+        self.assertEqual(self.root.stat().st_ino, root_inode)
+        self.assertNotEqual(self.save.parent.stat().st_ino, previous_parent.stat().st_ino)
+        with self.assertRaises(ValueError):
+            self.prepare(one)
+        self.assertEqual(self.save.read_bytes(), b"unrelated new file")
+        self.assertEqual((previous_parent / "slot.dat").read_bytes(), b"synthetic save")
+
+    def test_missing_file_is_allowed_under_exact_approved_parent(self):
+        request = self.prepare(self.register(names=("<base>/saves/new.dat",)))
+        self.assertEqual(request.expected_names, ("<base>/saves/new.dat",))
+        self.assertEqual(request.parent_inode, (self.root / "saves").stat().st_ino)
+        self.assertEqual(request.parent_device, (self.root / "saves").stat().st_dev)
+        self.assertFalse((self.root / "saves/new.dat").exists())
+
+
+    def test_older_approval_requires_reapproval_not_readiness(self):
+        # Actual schema-one persisted form had no parent identity and
+        # permitted multiple filenames. Its old baseline must remain idle.
+        current = self.prepare(self.register())
+        scope = {
+            "peer": current.peer,
+            "key": current.key,
+            "root": current.root,
+            "root_device": current.root_device,
+            "root_inode": current.root_inode,
+            "version": current.version,
+            "accepted_at_ms": current.accepted_at_ms,
+            "names": [current.expected_names[0], "<base>/saves/empty.dat"],
+        }
+        nonce = "a" * 32
+        old_id = hashlib.sha256(json.dumps({"schema": 1, "nonce": nonce, "scope": scope},
+                                          sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        path = self.store.directory / f"{old_id}.json"
+        self.store._write(path, {"schema": 1, "active": True, "approval_id": old_id,
+                                 "nonce": nonce, "scope": scope}, create=True)
+        with self.assertRaisesRegex(ValueError, "approve one exact save file again"):
+            self.prepare(old_id)
+        self.store.revoke(old_id)
+        self.assertFalse(json.loads(path.read_text())["active"])
