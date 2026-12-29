@@ -248,6 +248,10 @@ class SteamUpdatesTest(TestCase):
             self.assertIsNotNone(server)
             try:
                 with Client(instance.channel_key(), where=place.where) as client:
+                    cards = client.call("get_games")
+                    self.assertEqual(cards["status"], "ok")
+                    card = next(card for card in cards["games"] if card["id"] == "fixture")
+                    self.assertEqual(card["steam_pending_update"], {"appid": "620", "version": "101"})
                     result = client.call("apply_update", ["fixture", "101"])
                     self.assertEqual((result["status"], result["via"], result["appid"]), ("ok", "steam", "620"))
                     self.assertIn("not started or verified", result["message"])

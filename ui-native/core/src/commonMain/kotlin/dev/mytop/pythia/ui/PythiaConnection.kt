@@ -40,6 +40,18 @@ sealed interface PythiaState {
     data class Unavailable(val reason: String) : PythiaState
 }
 
+/**
+ * The current library's evidence, or null while it is not a settled snapshot: not connected, still refreshing,
+ * or the last refresh failed. Stale local evidence is not claimed in those states.
+ */
+fun PythiaState.steamUpdateEvidence(): List<SteamUpdateEvidence>? {
+    val ready = this as? PythiaState.Ready ?: return null
+    val games = (ready.games as? TypedAnswer.Ok)?.value
+    return currentSteamEvidence(games?.games?.map {
+        SteamUpdateEvidence(it.id, it.title, it.installed, it.steamPendingUpdate?.appid, it.steamPendingUpdate?.version)
+    }, ready.refreshingGames, ready.gamesRefreshError != null)
+}
+
 /** One line of the live event stream. */
 data class LoggedEvent(
     val number: Long,

@@ -68,3 +68,23 @@ manifest evidence and failed desktop handlers are reported without a
 handoff. Synthetic IPC/native manifest tests verify the exact URI and that
 no download job or completion is created. The Steam desktop process was
 never launched during qualification.
+
+Native Gaming Mode Downloads
+----------------------------
+
+The native Compose Downloads catalog consumes the existing typed library
+card snapshot, with optional `steam_pending_update` evidence only for one
+unambiguous local installed game and its exact Steam AppID. A version which
+Steam has not reported stays null. Remote-only rows and other source or
+ambiguous updates remain ordinary library review evidence, not actionable
+local Steam rows. While the library reconnects, refreshes or fails, stale
+actions are not presented. The Steam rows are ordinary catalog actions,
+outside the transfer header, active counts, progress and history. The action
+calls the existing asynchronous `apply_update` operation; the backend checks
+the manifest again.
+
+Verified by real synthetic backend IPC and typed schema generation, 20 Python
+tests, and six actual Kotlin 2.4.20 model tests compiled and run with JRE21.
+The production Compose catalog wiring uses the existing shared renderer for
+plain catalog groups; a full Compose Native build or rendered device session
+has not yet been qualified.

@@ -61,3 +61,51 @@ class UpdateEvidenceTest(TestCase):
                         self.assertEqual(card.get("available_update"), expected)
         finally:
             server.stop()
+
+
+class SteamCardEvidenceTest(TestCase):
+    def setUp(self):
+        self.entry = {
+            "system_uuid": "local", "canonical_name": "Fixture",
+            "platform_ids": [{"platform": "steam", "id": 620}],
+            "versions": [{"version": "100", "variants": [{"path": "/fixture/game"}]}],
+            "available_updates": [
+                {"source": "steam", "platform": "steam", "appid": "620", "version": None, "evidence": "local_manifest"}
+            ],
+        }
+
+    def card(self, *others):
+        from pythia.gaming_api import card
+
+        return card({"game_id": "fixture", "entries": [self.entry, *others]}, "local")
+
+    def test_unknown_target_is_explicit_local_steam_evidence(self):
+        remote = {**self.entry, "system_uuid": "remote"}
+        self.assertEqual(self.card(remote)["steam_pending_update"], {"appid": "620", "version": None})
+
+    def test_other_sources_do_not_omit_native_exact_unique_version(self):
+        self.entry["available_updates"][0]["version"] = "101"
+        self.entry["available_updates"].append({"source": "f95checker", "version": "2"})
+        self.assertEqual(self.card()["steam_pending_update"], {"appid": "620", "version": "101"})
+
+    def test_ambiguous_source_or_invalid_native_evidence_is_not_actionable(self):
+        self.entry["available_updates"].append({"source": "f95checker", "version": None})
+        self.assertNotIn("steam_pending_update", self.card())
+        self.entry["available_updates"].pop()
+        self.entry["available_updates"][0]["evidence"] = "remote_guess"
+        self.assertNotIn("steam_pending_update", self.card())
+        self.assertTrue(self.card()["has_update"])
+
+    def test_remote_only_duplicate_local_or_missing_install_is_not_actionable(self):
+        self.assertNotIn("steam_pending_update", self.card(dict(self.entry)))
+        self.entry["versions"] = []
+        self.assertNotIn("steam_pending_update", self.card())
+        self.entry["system_uuid"] = "remote"
+        self.assertNotIn("steam_pending_update", self.card())
+
+    def test_wrong_app_identity_and_non_build_target_are_not_actionable(self):
+        self.entry["available_updates"][0]["appid"] = "621"
+        self.assertNotIn("steam_pending_update", self.card())
+        self.entry["available_updates"][0]["appid"] = "620"
+        self.entry["available_updates"][0]["version"] = "not a build"
+        self.assertNotIn("steam_pending_update", self.card())

@@ -3,6 +3,8 @@ package dev.mytop.pythia.ui
 import dev.droidtop.lib.ui.contract.Answer
 import dev.droidtop.lib.ui.format.ValueFormat
 import dev.droidtop.library.settings.*
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
@@ -14,7 +16,11 @@ internal class PythiaGamingDownloadsCatalog(
     private val moreDownloads: () -> Unit,
     private val activity: () -> Unit,
 ) {
-    private val live = connection.viewRevisions.map { it["jobsChanged"] }
+    // Jobs and the library snapshot (including refresh/error/reconnect) each re-render the page.
+    private val live = combine(
+        connection.viewRevisions.map { it["jobsChanged"] },
+        connection.state.map { it.steamUpdateEvidence() },
+    ) { jobs, evidence -> jobs to evidence }.distinctUntilChanged()
     private fun DownloadJob.phase() = when (phase) {
         DownloadJobPhase.ACTIVE -> DownloadPhase.ACTIVE
         DownloadJobPhase.WAITING -> DownloadPhase.WAITING
@@ -61,10 +67,27 @@ internal class PythiaGamingDownloadsCatalog(
         reasonRow("error", answer),
         ActionItem("activity", "All activity", run = { activity() }),
     )))
+    private fun steamUpdates(): List<CatalogGroup> {
+        val evidence = connection.state.value.steamUpdateEvidence() ?: return emptyList()
+        val updates = steamUpdateCandidates(evidence)
+        if (updates.isEmpty()) return emptyList()
+        // Plain actions: a hand-off to Steam is not a Pythia download, so no job, progress or history is created.
+        return listOf(CatalogGroup("steam-updates", "Steam updates", updates.map { update ->
+            val target = update.version?.let { "update to $it" } ?: "update pending, version unknown"
+            AsyncActionItem("steam-update-${update.gameId}", "Open ${update.title} in Steam", target, run = { _, _ -> reviewSteamUpdate(update) })
+        }))
+    }
+    private suspend fun reviewSteamUpdate(update: SteamUpdate): String {
+        // Do not act on a row the library no longer supports.
+        val current = connection.state.value.steamUpdateEvidence()?.let(::steamUpdateCandidates).orEmpty()
+        if (update !in current) return "Pythia's library changed. Check for updates again."
+        return connection.call { applyUpdate(update.gameId, update.version.orEmpty()) }
+            .line("Steam was asked to show this game. Pythia has not started or verified an update.")
+    }
     fun root() = CatalogScreen("pythia.downloads", "Downloads", live = live,
         layout = CatalogLayout.DOWNLOADS_DASHBOARD, groups = groups@{ _ ->
             val answer = connection.call { getJobs() }
-            if (answer !is Answer.Ok) return@groups failure(answer)
+            if (answer !is Answer.Ok) return@groups steamUpdates() + failure(answer)
             val records = answer.rows("jobs")
             val jobs = downloadJobs(records)
             // A missing/duplicated identity is not a safe row or aggregate. Keep Activity reachable.
@@ -86,7 +109,7 @@ internal class PythiaGamingDownloadsCatalog(
                     counts = DownloadPhase.entries.filter { it != DownloadPhase.FINISHED }.map {
                         DownloadSummaryCount(it, label(it), dashboard.inPhase(it).size)
                     })),
-                groups = notes + sections + controls(),
+                groups = notes + steamUpdates() + sections + controls(),
             ).asGroups()
         })
     private fun history() = CatalogScreen("pythia.downloads.history", "History", live = live, groups = groups@{ _ ->

@@ -184,9 +184,15 @@ def answer_problems(answer: dict, tp: type) -> list[str]:
 # ---- the fields of each answer -------------------------------------------------------------------------------------
 
 
+class SteamPendingUpdate(TypedDict):
+    appid: str  # the exact Steam AppID of the one local record
+    version: str | None  # Steam's target build; None when the local manifest does not name one
+
+
 class OptionalCardFields(TypedDict, total=False):
     unidentified: bool
     available_update: str  # one unambiguous source-reported version, not inferred
+    steam_pending_update: SteamPendingUpdate  # one native local-manifest Steam update apply_update can address
     retro: bool  # a console or old computer's game, not a PC game (pythia.retro.systems)
 
 

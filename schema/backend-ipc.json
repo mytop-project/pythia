@@ -230,6 +230,12 @@
             "array": "string"
           }
         },
+        "steam_pending_update": {
+          "type": {
+            "object": "SteamPendingUpdate"
+          },
+          "optional": true
+        },
         "stores": {
           "type": {
             "array": "string"
@@ -1404,6 +1410,21 @@
         }
       }
     },
+    "SteamPendingUpdate": {
+      "fields": {
+        "appid": {
+          "type": "string"
+        },
+        "version": {
+          "type": {
+            "oneOf": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
     "StoreId": {
       "fields": {
         "id": {
@@ -1590,7 +1611,8 @@
           "type": "string"
         }
       ],
-      "returns": "answer"
+      "returns": "answer",
+      "async": true
     },
     {
       "name": "back_up_game_saves",

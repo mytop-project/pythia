@@ -19,6 +19,7 @@ from typing import Any
 from pythia import platform_systems
 from pythia.droidtop.library import keys_of
 from pythia.retro import systems as retro_systems
+from pythia.util.steam.appid import normalize_appid
 from pythia.util.strings import slugify
 
 # What a game page reads that Pythia's records do not carry (docs: the entry shape in pythia.datadir has the name,
@@ -151,6 +152,40 @@ def _unidentified_here(entries: list[dict], system_uuid: str) -> bool:
     )
 
 
+def _steam_pending_update(entries: list[dict], system_uuid: str, installed: bool) -> dict | None:
+    """The one native local-manifest Steam update this computer's record can hand to apply_update, else None."""
+    if not installed:
+        return None
+    local = [e for e in entries if e.get("system_uuid") == system_uuid]
+    if len(local) != 1:
+        return None
+    if not any(
+        isinstance(v.get("path"), str) and v["path"] and v.get("kind") not in ("rom", "mod", "patch", "translation")
+        for v in _variants(local[0])
+    ):
+        return None
+    links = {
+        normalize_appid(p.get("id"))
+        for p in local[0].get("platform_ids") or [] if isinstance(p, dict) and p.get("platform") == "steam"
+    }
+    appid = next(iter(links)) if len(links) == 1 else None
+    native = [
+        u for u in local[0].get("available_updates") or []
+        if isinstance(u, dict) and u.get("source") == "steam" and u.get("evidence") == "local_manifest"
+    ]
+    if appid is None or len(native) != 1 or native[0].get("platform") != "steam" or native[0].get("appid") != appid:
+        return None
+    version = native[0].get("version")  # None stays None: an unknown target is never invented
+    if version is not None and not (isinstance(version, str) and normalize_appid(version) == version):
+        return None
+    # The existing action selects by version: exactly one row of any source in the local record may match.
+    same = [
+        u for u in local[0].get("available_updates") or []
+        if isinstance(u, dict) and (u.get("version") or "") == (version or "")
+    ]
+    return {"appid": appid, "version": version} if len(same) == 1 else None
+
+
 def card(game: dict, system_uuid: str) -> dict:
     """One game's card, from one record of Backend._games (``game_id``, ``entries``, ``cover``, ``favourite``)."""
     entries = game.get("entries") or []
@@ -178,6 +213,8 @@ def card(game: dict, system_uuid: str) -> dict:
         versions = {v.strip() for v in update_versions}
         if len(versions) == 1:
             known_update = versions.pop()
+    installed = _installed_here(entries, system_uuid)
+    pending = _steam_pending_update(entries, system_uuid, installed)
     return {
         "id": game["game_id"],
         "title": title,
@@ -187,7 +224,7 @@ def card(game: dict, system_uuid: str) -> dict:
         "systems": systems or ["unknown"],
         "runner": runners[0] if runners else None,
         "runners": runners,
-        "installed": _installed_here(entries, system_uuid),
+        "installed": installed,
         "last_played": max(played) if played else None,
         "playtime_hours": round(sum(_hours(v.get("playtime")) for v in variants), 4),
         # How many times it was played, recorded with each play (a game never played here has none).
@@ -202,6 +239,7 @@ def card(game: dict, system_uuid: str) -> dict:
         "sources": sources,
         "has_update": bool(updates),
         **({"available_update": known_update} if known_update is not None else {}),
+        **({"steam_pending_update": pending} if pending is not None else {}),
         "unidentified": _unidentified_here(entries, system_uuid),
         # A console or old computer's game (a ROM, or a known non-PC system): OniiDroid's rule, pythia.retro.
         "retro": any(v.get("kind") == "rom" for v in variants) or retro_systems.is_retro(systems),
