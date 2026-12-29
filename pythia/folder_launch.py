@@ -206,7 +206,12 @@ def start(folder: str, launch: dict, game_id: str) -> "subprocess.Popen":
         )
     else:
         kwargs["start_new_session"] = True
-    proc = subprocess.Popen(args, **kwargs)  # noqa: S603 (the person's own game, chosen in its folder)
+    if not on_windows() and sys.platform == "linux" and not getattr(sys, "frozen", False):
+        from pythia.runner_owner import RunnerOwner  # noqa: PLC0415
+
+        proc = RunnerOwner(game_id, "folder", args, **kwargs)
+    else:
+        proc = subprocess.Popen(args, **kwargs)  # noqa: S603 (the person's own game, chosen in its folder)
     logger.info("Started %s (%s)", exe, launch.get("via"))
     return proc
 

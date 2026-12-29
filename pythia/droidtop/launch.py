@@ -23,11 +23,13 @@ and the host is ready to provide it.
 """
 
 import subprocess
+import sys
 
 from pythia import datadir, running
 from pythia.droidtop.library import keys_of
 from pythia.droidtop.native import submodule
 from pythia.identity import get_system_uuid
+from pythia.runner_owner import RunnerOwner
 from pythia.util import selfcmd
 from pythia.util.log import logger
 
@@ -48,9 +50,10 @@ def launch_for_handheld(key: str, title: str = "") -> dict | None:
         return {"result": "failed", "message": refused}
     if not entries:
         return None
+    if len({entry.get("game_id") for entry in entries}) != 1 or not entries[0].get("game_id"):
+        return {"result": "failed", "message": "Choose a game that identifies one local library entry."}
     from pythia.plugins import manager as manager_plugins  # noqa: PLC0415
     from pythia.plugins.context import PluginContext  # noqa: PLC0415
-
     name = title or entries[0].get("canonical_name") or key
     with_runner = next((e for e in entries if any(v.get("runner") for v in _variants(e))), None)
     if with_runner is not None:
@@ -108,8 +111,11 @@ def _run_in_pythia(game_id: str, name: str) -> dict:
         return {"result": "failed", "message": f"{name} cannot start here: {ex}"}
     command = selfcmd.module_command("pythia.launch", f"pythia:rungameid/{game_id}")
     try:
-        proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, start_new_session=True)  # noqa: S603 (no handheld text in it)
-    except OSError as ex:
+        if sys.platform == "linux" and not selfcmd.frozen():
+            proc = RunnerOwner(game_id, "runner", command, stdin=subprocess.DEVNULL, start_new_session=True)
+        else:
+            proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, start_new_session=True)  # noqa: S603 (no handheld text in it)
+    except (OSError, RuntimeError) as ex:
         return {"result": "failed", "message": f"Pythia could not start {name}: {ex}"}
     running.TRACKER.track(game_id, proc, "runner")
     logger.info("Starting %s for a handheld (%s)", name, " ".join(command))

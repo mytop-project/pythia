@@ -580,6 +580,7 @@ class HandheldLaunchTest(TestCase):
     def test_a_game_with_a_runner_starts_in_a_pythia_process_of_its_own(self):
         with (
             mock.patch("pythia.game.Game") as game,
+            mock.patch.object(launch.sys, "platform", "darwin"),
             mock.patch.object(launch.subprocess, "Popen") as popen,
         ):
             result = self.run_with([self.entry("linux")])
@@ -593,6 +594,7 @@ class HandheldLaunchTest(TestCase):
 
         with (
             mock.patch("pythia.game.Game") as game,
+            mock.patch.object(launch.sys, "platform", "darwin"),
             mock.patch.object(launch.subprocess, "Popen") as popen,
         ):
             game.return_value.check_launchable.side_effect = GameConfigError("Missing runner")

@@ -17,6 +17,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any
 
+from pythia.runner_owner import RunnerOwner
 from pythia.util.log import logger
 
 POLL_SECONDS = 1.0
@@ -42,6 +43,8 @@ class _Run:
         self.announced = False
 
     def alive(self) -> bool:
+        if isinstance(self.proc, RunnerOwner):
+            return self.proc.running_or_unknown()
         return self.proc.poll() is None
 
 
@@ -122,7 +125,7 @@ class Tracker:
             "via": run.via,
             "started_at": run.started_at,
             "pid": getattr(run.proc, "pid", None),
-            "quittable": True,
+            "quittable": not isinstance(run.proc, RunnerOwner) or run.proc.returncode is None,
         }
 
     @staticmethod
@@ -176,6 +179,8 @@ class Tracker:
 
     def track(self, game_id: str, proc: Any, via: str) -> None:
         """Records a game just started as ``proc`` (a subprocess.Popen)."""
+        if isinstance(proc, RunnerOwner) and (proc.game_id != game_id or via != proc.via):
+            raise ValueError("Runner process belongs to another game or launch method")
         run = _Run(proc, via, _now())
         with self._lock:
             first = game_id not in self._runs
@@ -213,7 +218,7 @@ class Tracker:
             if gone and game_id not in told:
                 told.add(game_id)
                 info = self._info(game_id, run)
-                code = run.proc.poll()
+                code = run.proc.leader_code if isinstance(run.proc, RunnerOwner) else run.proc.poll()
                 info["exit_code"] = code if isinstance(code, int) else None
                 self._tell("stopped", info)
 
@@ -274,6 +279,8 @@ class Tracker:
         asked = False
         for run in runs:
             try:
+                if isinstance(run.proc, RunnerOwner) and run.proc.poll() is not None:
+                    continue
                 _terminate(run.proc)
                 asked = True
             except OSError as ex:

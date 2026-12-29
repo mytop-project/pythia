@@ -133,8 +133,27 @@ def main():
         del os.environ["PYTHONPATH"]
     watcher = ProcessWatcher(include_procs, exclude_procs)
 
+    # Some Linux kernels omit CONFIG_PROC_CHILDREN. Give the game its
+    # own group there, so Quit can reach it without signalling the UI.
+    # This is only signal delivery. The outer supervisor still waits for
+    # descendants that left the group, including unmonitored Wine helpers.
+    isolated = not os.path.exists(f"/proc/self/task/{os.getpid()}/children")
+    process_pid = None
+    returncode = None
+
+    def signal_group(sig):
+        if process_pid is None or returncode is not None:
+            return
+        try:
+            os.killpg(process_pid, sig)
+        except ProcessLookupError:
+            pass
+
     def hard_sig_handler(signum, _frame):
         log("Caught another signal, sending SIGKILL.")
+        if isolated:
+            signal_group(signal.SIGKILL)
+            return
         for _ in range(3):  # just in case we race a new process.
             for child in watcher.iterate_children():
                 kill_pid(child.pid, sigkill=True)
@@ -143,16 +162,18 @@ def main():
         log("Caught signal %s" % signum)
         signal.signal(signal.SIGTERM, hard_sig_handler)
         signal.signal(signal.SIGINT, hard_sig_handler)
-        for child in watcher.iterate_children():
-            kill_pid(child.pid, signum == signal.SIGKILL)
+        if isolated:
+            signal_group(signal.SIGTERM)
+        else:
+            for child in watcher.iterate_children():
+                kill_pid(child.pid, signum == signal.SIGKILL)
         log("--terminated processes--")
 
     signal.signal(signal.SIGTERM, sig_handler)
     signal.signal(signal.SIGINT, sig_handler)
 
-    returncode = None
     try:
-        process_pid = subprocess.Popen(args).pid
+        process_pid = subprocess.Popen(args, start_new_session=isolated).pid
     except FileNotFoundError:
         log("Failed to execute process '%s'. Check that the file exists" % " ".join(args))
         return
