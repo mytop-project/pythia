@@ -193,3 +193,22 @@ This is source-level and local lifecycle qualification only. Native
 authenticated peer stop/lease ownership, remote verified sync results,
 external-process exclusion, production UI and physical device testing remain
 outstanding.
+
+### PC library copy receipt validation (2026-12-29)
+
+The pinned native agent's existing `remote.accept` result includes the exact
+peer, game key, local new folder and version. The existing adapter now checks
+the full currently trusted peer and first configured game folder before the
+call, and validates the returned identity and actual child directory against
+the same selected filesystem root after it. A changed root or settings,
+disconnected drive, mismatch or a linked child no longer goes to the PC
+importer. Existing configured library aliases are supported when unchanged.
+A rejected returned receipt is reported as not added, not retried or deleted.
+
+This is local receipt/import validation, not a guarantee that a changed
+destination could not have received bytes inside the native transfer. No
+managed-save lease or ready result is introduced. Nine adapter tests with
+real disposable directories and synthetic native receipts, plus existing
+ROM, agent and transfer-job tests, ran on the host (67 tests: 66 passed,
+one existing environment-gated skip). The native peer transport itself and
+the rendered UI were not exercised.

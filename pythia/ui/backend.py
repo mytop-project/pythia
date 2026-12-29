@@ -3906,6 +3906,9 @@ class Backend:
         try:
             self._job_transfer(job, True)
             accepted = remote.accept(device_id, key, title, progress)
+        except remote.CopyReceiptError as exc:
+            self._job_finish(job, f"Copy returned but was not added: {exc}", ok=False)
+            return
         except AgentError as exc:
             self._job_finish(job, f"{title} was not copied: {exc}", ok=False)
             return
