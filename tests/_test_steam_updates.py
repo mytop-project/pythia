@@ -149,3 +149,110 @@ class SteamUpdatesTest(TestCase):
             row = next(row for row in backend.get_jobs()["jobs"] if row["id"] == failed_job)
             self.assertEqual(row["state"], "failed")
             self.assertEqual(datadir.list_all_entries()[0]["available_updates"], entry["available_updates"])
+
+    def review(self, version="101", opened=True):
+        from pythia.util import desktop_open
+
+        with (
+            mock.patch("pythia.datadir.list_all_entries", return_value=self.entries),
+            mock.patch("pythia.identity.get_system_uuid", return_value="me"),
+            mock.patch.object(steam_updates, "get_steamapps_dirs", return_value=self.folders),
+            mock.patch.object(desktop_open, "_open_desktop_target", return_value=opened) as opener,
+        ):
+            result = steam_updates.review_update("fixture", version)
+        return result, opener
+
+    def test_review_hands_exact_app_to_steam_without_changing_rows(self):
+        self.manifest()
+        self.run_check()
+        previous = list(self.entry["available_updates"])
+        result, opener = self.review()
+        opener.assert_called_once_with("steam://nav/games/details/620")
+        self.assertEqual((result["status"], result["via"], result["appid"]), ("ok", "steam", "620"))
+        self.assertIn("not started or verified", result["message"])
+        self.assertEqual(self.entry["available_updates"], previous)
+        result, opener = self.review(opened=False)
+        opener.assert_called_once()
+        self.assertEqual(result["status"], "error")
+
+    def test_review_rejects_current_state_change_before_handoff(self):
+        self.manifest()
+        self.run_check()
+        for flags, target in (("4", "0"), ("6", "102")):
+            self.manifest(flags=flags, target=target)
+            result, opener = self.review()
+            self.assertEqual(result["status"], "error")
+            opener.assert_not_called()
+        self.acf.unlink()
+        result, opener = self.review()
+        self.assertEqual(result["status"], "error")
+        opener.assert_not_called()
+
+    def test_review_unknown_target_still_opens_only_exact_app(self):
+        self.manifest(target="0")
+        self.run_check()
+        result, opener = self.review(version="")
+        self.assertEqual(result["status"], "ok")
+        opener.assert_called_once_with("steam://nav/games/details/620")
+
+    def test_review_refuses_wrong_source_same_version_or_identity(self):
+        self.manifest()
+        self.run_check()
+        result, opener = self.review(version="2")
+        self.assertIsNone(result)
+        opener.assert_not_called()
+        self.entry["available_updates"][0]["version"] = "101"
+        result, opener = self.review()
+        self.assertEqual(result["status"], "error")
+        opener.assert_not_called()
+        self.entry["available_updates"][-1]["appid"] = "620/../../"
+        self.entry["available_updates"].pop(0)
+        result, opener = self.review()
+        self.assertEqual(result["status"], "error")
+        opener.assert_not_called()
+        self.entry["system_uuid"] = "another-system"
+        result, opener = self.review()
+        self.assertEqual(result["status"], "error")
+        opener.assert_not_called()
+
+    def test_existing_ipc_action_returns_handoff_not_a_download(self):
+        from pythia import datadir, instance, settings
+        from pythia.database.games import save_entry_and_sync_cache
+        from pythia.database.schema import syncdb
+        from pythia.identity import get_system_uuid
+        from pythia.ipc import host
+        from pythia.ipc.client import Client
+        from pythia.ui.backend import Backend
+        from pythia.util import desktop_open
+        from tests.ipc_support import Place
+
+        self.manifest()
+        with (
+            mock.patch.dict("os.environ", {"PYTHIA_DATA_DIR": str(self.root / "data"),
+                                          "PYTHIA_DATADIR_OVERRIDE": str(self.root / "records")}),
+            mock.patch.object(settings, "DB_PATH", str(self.root / "cache.db")),
+            mock.patch.object(steam_updates, "get_steamapps_dirs", return_value=self.folders),
+            mock.patch.object(desktop_open, "_open_desktop_target", return_value=True) as opener,
+        ):
+            syncdb()
+            self.entry["system_uuid"] = get_system_uuid()
+            self.entry["versions"][0]["variants"][0]["id"] = "fixture-install"
+            save_entry_and_sync_cache(self.entry)
+            backend = Backend()
+            job = backend._job_start("updates", "Check for updates", cancellable=True)
+            backend._run_update_check(job)
+            before = datadir.list_all_entries()[0]["available_updates"]
+            place = Place()
+            self.addCleanup(place.cleanup)
+            server = host.start(backend, where=place.where)
+            self.assertIsNotNone(server)
+            try:
+                with Client(instance.channel_key(), where=place.where) as client:
+                    result = client.call("apply_update", ["fixture", "101"])
+                    self.assertEqual((result["status"], result["via"], result["appid"]), ("ok", "steam", "620"))
+                    self.assertIn("not started or verified", result["message"])
+                opener.assert_called_once_with("steam://nav/games/details/620")
+                self.assertEqual(datadir.list_all_entries()[0]["available_updates"], before)
+                self.assertEqual([row["kind"] for row in backend.get_jobs()["jobs"]], ["updates"])
+            finally:
+                server.stop()

@@ -32,3 +32,16 @@ test('an empty queue counts nothing', () => {
   assert.equal(q.affected, 0);
   assert.deepEqual(q.conflicts, []);
 });
+
+test('only local observed Steam manifest updates appear in Downloads', () => {
+  const native = { source: 'steam', evidence: 'local_manifest', appid: '620', version: null };
+  const mine = game('here', ['/games/here'], { mine: true, updates: [native] });
+  const remote = game('remote', ['/games/remote'], { mine: false, updates: [native] });
+  const other = game('other', ['/games/other'], { mine: true, updates: [{ source: 'f95checker', version: '2' }] });
+  const unverified = game('unverified', ['/games/unverified'], { mine: true, updates: [{ source: 'steam', version: '2' }] });
+  assert.deepEqual(R.steamUpdates([mine, remote, other, unverified]), [mine]);
+  assert.equal(R.steamUpdate(mine), native);
+  assert.equal(R.steamUpdate(remote), undefined);
+  assert.equal(R.steamUpdate(unverified), undefined);
+  assert.equal(R.queue({ games: [mine, remote, other, unverified] }).updates.length, 4);
+});

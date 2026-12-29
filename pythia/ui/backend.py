@@ -4523,8 +4523,14 @@ class Backend:
 
     @method("string", "string", returns="answer")
     @_guarded
+    @_off_the_main_thread
     def apply_update(self, game_id: str, version: str):
-        return self._unavailable("apply_update", "Pythia records updates but does not download or apply them yet.")
+        from pythia.plugins.library import steam_updates
+
+        reviewed = steam_updates.review_update(game_id, version)
+        if reviewed is not None:
+            return reviewed
+        return self._unavailable("apply_update", "Pythia records this source's updates but does not download or apply them yet.")
 
     @method(returns="answer")
     @_guarded

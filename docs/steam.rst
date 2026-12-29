@@ -45,3 +45,26 @@ state, missing/ambiguous manifest, unknown build, cancellation and failed
 job outcome retaining the existing row. Broader update/card/running-state
 suite ran 57 tests (42 passed, 15 existing Qt-dependent skips). No actual
 Steam launch, online check, or game download was performed.
+
+Review in Steam
+---------------
+
+A pending Steam row on the existing Downloads and game update surfaces
+can be opened in Steam. The existing update action verifies the selected
+local record and exact AppID/version against a current matching manifest.
+It then requests the installed Steam client's own View in Library
+navigation (steam://nav/games/details/<AppID>). The installed client
+program code uses that URI for its own action. Valve's Steam Support
+"Managing Steam Downloads & Updates" describes managing updates from the
+Steam Download Manager:
+
+https://help.steampowered.com/en/faqs/view/71AB-698D-57EB-178C
+
+The desktop handler's success means handoff only, not a download start,
+progress, verified update or completed job. Pythia does not launch the
+game, install, validate, or clear the pending evidence. The next ordinary
+update check checks the manifest again. Ambiguous version/identity, stale
+manifest evidence and failed desktop handlers are reported without a
+handoff. Synthetic IPC/native manifest tests verify the exact URI and that
+no download job or completion is created. The Steam desktop process was
+never launched during qualification.
