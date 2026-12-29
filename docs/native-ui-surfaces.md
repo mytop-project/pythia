@@ -84,3 +84,12 @@ successful result if it wins the cancellation race. While a pick is reserved but
 has not begun, status reports finishing; its subsequent native network phase can
 report idle until the comparison arrives. These source contracts still require
 the coherent shared-family pins and full native CI before landing.
+
+The shared game-details action menu reads ROM emulator candidates from the existing
+`get_launch_choices` result. Installed choices can be selected or reset to the system
+default using `set_launch` with the ROM path guard. Missing emulator options retain
+the backend's installation hints without representing a download or launch.
+Per-plugin permission review remains unavailable: Python plugins run under Pythia's
+account/process and no individual runtime grant/revoke contract is available.
+The existing quick-menu plugin screen and connected-account detail are source-wired;
+rendered screen parity has not been established by source review alone.

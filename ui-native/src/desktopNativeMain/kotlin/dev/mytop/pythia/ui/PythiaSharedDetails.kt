@@ -18,6 +18,7 @@ import dev.droidtop.shell.gamepad.host.GamingSaveCopy
 import dev.droidtop.shell.gamepad.host.GamingStoreLink
 import dev.droidtop.shell.gamepad.pc.GamingPageFact
 import dev.droidtop.shell.gamepad.pc.PageTab
+import dev.mytop.pythia.ui.backend.GetLaunchChoicesResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -243,7 +244,7 @@ internal class PythiaSharedDetails(
                 run = suspend { connection.call { setUpWindowsGames() }.also { if (it is Answer.Ok) onActivity() } },
             ).takeIf { primary?.fix == "wine" },
             GamingGameAction("Open in game manager", menu = suspend { managerMenu(id) }),
-            GamingGameAction("Engine compatibility", menu = suspend { engineMenu(id) }),
+            GamingGameAction(if (primary?.via == "emulator") "Emulator compatibility" else "Engine compatibility", menu = suspend { engineMenu(id, primary?.via == "emulator") }),
             GamingGameAction("Merge another record into this game", menu = suspend { mergeMenu(id) }),
         )
     }
@@ -312,7 +313,15 @@ internal class PythiaSharedDetails(
         )
     }
 
-    private suspend fun engineMenu(id: String): GamingGameActionMenu {
+    private suspend fun engineMenu(id: String, expectedRom: Boolean): GamingGameActionMenu {
+        val launch = connection.launchChoices(id)
+        val rom = (launch as? TypedAnswer.Ok)?.value?.takeIf { "emulator" in it.vias && !it.system.isNullOrBlank() && it.folder.isNotBlank() }
+        if (rom != null) return emulatorMenu(id, rom)
+        if (expectedRom) return GamingGameActionMenu(
+            title = "Emulator compatibility",
+            summary = if (launch is TypedAnswer.Ok) "The ROM options changed. Reopen this game." else launch.asAnswer().message(),
+            actions = emptyList(),
+        )
         val report = connection.call { getPlatformStatus(id) }
         val fields = (report as? Answer.Ok)?.fields
         val engine = fields?.get("engine")?.text()
@@ -356,6 +365,45 @@ internal class PythiaSharedDetails(
             actions = actions,
         )
     }
+
+    /** A ROM game's compatibility is its system's emulators (get_launch_choices), not a PC platform plugin. */
+    private suspend fun emulatorMenu(id: String, choices: GetLaunchChoicesResult): GamingGameActionMenu {
+        val folder = choices.folder
+        val options = romEmulatorOptions(choices)
+        fun choose(emulator: String): suspend () -> Answer = suspend {
+            val fresh = (connection.launchChoices(id) as? TypedAnswer.Ok)?.value
+            if (fresh == null || fresh.folder != folder || fresh.system != choices.system ||
+                "emulator" !in fresh.vias || (emulator.isNotEmpty() &&
+                    !romEmulatorOptions(fresh).any { it.id == emulator && it.installed })) {
+                Answer.Unavailable("The emulator options changed. Open compatibility again.")
+            } else connection.call { setLaunch(id, emulator, "emulator", expectedFolder = folder) }
+                .also { if (it is Answer.Ok) onActivity() }
+        }
+        return GamingGameActionMenu(
+            title = "Emulator compatibility",
+            summary = if (options.isEmpty()) "No emulator is listed for this game's system."
+            else "Emulators for ${choices.system.orEmpty().ifBlank { "this game's system" }}",
+            actions = listOf(
+                GamingGameAction(
+                    "Use system default",
+                    detail = if (choices.chose == true) null else "Selected",
+                    run = choose(""),
+                ),
+            ) + options.map { option ->
+                GamingGameAction(
+                    option.name,
+                    detail = listOfNotNull(
+                        "Selected".takeIf { option.selected },
+                        "Current choice".takeIf { option.current && !option.selected },
+                        "Automatic choice".takeIf { option.default },
+                        if (option.installed) "Installed" else "Not installed",
+                        option.installHint?.takeIf { !option.installed && it.isNotBlank() },
+                    ).joinToString(" · "),
+                    run = if (option.installed) choose(option.id) else null,
+                )
+            },
+        )
+    }
 }
 
 private fun Answer.message(): String = when (this) {
@@ -374,6 +422,7 @@ private fun JsonElement?.words(): String = when (this) {
 /** The ways Pythia can start a game (get_launch_choices), as the shared Run with menu lists them. */
 internal suspend fun pythiaRunners(connection: PythiaConnection, id: String): List<GamingRunner> {
     val choices = (connection.launchChoices(id) as? TypedAnswer.Ok)?.value ?: return emptyList()
+    if ("emulator" in choices.vias) return romRunners(choices)
     val currentExe = choices.current?.exe.orEmpty()
     val currentVia = choices.current?.via
     val manual = choices.chose == true
@@ -389,10 +438,31 @@ internal suspend fun pythiaRunners(connection: PythiaConnection, id: String): Li
     return listOf(GamingRunner("", "Choose automatically", selected = !manual)) + options
 }
 
+/** Only installed emulators are offered, plus the system default (the empty choice). */
+private fun romRunners(choices: GetLaunchChoicesResult): List<GamingRunner> {
+    val installed = romEmulatorOptions(choices).filter { it.installed }
+    if (installed.isEmpty()) return emptyList()
+    return listOf(GamingRunner("", "Use system default", selected = choices.chose != true)) +
+        installed.map { GamingRunner("emulator$SEP${it.id}", it.name, selected = it.selected) }
+}
+
 /** Saves a way to start a game from [pythiaRunners]; blank or null goes back to Pythia's own choice. */
 internal suspend fun pythiaChooseRunner(connection: PythiaConnection, id: String, runnerId: String?): Answer {
-    val folder = (connection.launchChoices(id) as? TypedAnswer.Ok)?.value?.folder
+    val choices = (connection.launchChoices(id) as? TypedAnswer.Ok)?.value
         ?: return Answer.Unavailable("The launch options could not be read. Try again.")
+    val folder = choices.folder
+    if ("emulator" in choices.vias) {
+        if (choices.system.isNullOrBlank() || folder.isBlank()) return Answer.Unavailable("The ROM launch options could not be read. Try again.")
+        val requested = runnerId?.takeIf(String::isNotBlank)
+        val choice = if (requested == null) "" else {
+            val parts = requested.split(SEP, limit = 2)
+            val known = parts.size == 2 && parts[0] == "emulator" &&
+                romEmulatorOptions(choices).any { it.installed && it.id == parts[1] }
+            if (!known) return Answer.Unavailable("That way to run this game is no longer available. Choose again.")
+            parts[1]
+        }
+        return connection.call { setLaunch(id, choice, "emulator", expectedFolder = folder) }
+    }
     val (via, exe) = runnerId?.takeIf(String::isNotBlank)?.split(SEP, limit = 2)
         ?.takeIf { it.size == 2 }?.let { it[0] to it[1] } ?: ("native" to "")
     return connection.call { setLaunch(id, exe, via, expectedFolder = folder) }

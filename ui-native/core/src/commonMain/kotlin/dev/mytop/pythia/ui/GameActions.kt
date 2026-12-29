@@ -24,7 +24,7 @@ internal fun TypedAnswer<PlayGameResult>.validatedLaunch(): TypedAnswer<PlayGame
     val valid = when (value.via) {
         "steam" -> value.url?.startsWith(if (value.install == true) "steam://install/" else "steam://rungameid/") == true
         "gog", "egs" -> value.install == true && !value.url.isNullOrBlank()
-        "folder", "runner" -> value.install != true && value.url == null
+        "folder", "runner", "emulator" -> value.install != true && value.url == null
         else -> false
     }
     return if (valid) this else TypedAnswer.Other(
@@ -96,6 +96,27 @@ fun launchOptions(choices: GetLaunchChoicesResult): List<LaunchOption> =
             }
         }
     }
+
+/** One way to run a ROM game: a typed emulator choice from get_launch_choices, exactly as the backend reported it. */
+data class RomEmulatorOption(
+    val id: String,
+    val name: String,
+    val installed: Boolean,
+    val default: Boolean,
+    val installHint: String?,
+    val current: Boolean,
+    val selected: Boolean,
+)
+
+/** The ROM emulator choices as reported; [RomEmulatorOption.selected] only when the person chose it. Empty for PC games. */
+fun romEmulatorOptions(choices: GetLaunchChoicesResult): List<RomEmulatorOption> {
+    if ("emulator" !in choices.vias || choices.system.isNullOrBlank()) return emptyList()
+    return choices.emulators.orEmpty().groupBy { it.id }.values.filter { it.size == 1 }.map { it.single() }.filter { it.id.isNotBlank() }.map {
+        val current = it.id == choices.emulator
+        RomEmulatorOption(it.id, it.name.ifBlank { it.id }, it.installed, it.default, it.installHint,
+            current, current && choices.chose == true)
+    }
+}
 
 /** A launch is confirmed by a running record for the selected game and its backend route. */
 fun GetRunningGamesResult.confirmsLaunch(gameId: String, expectedVia: String?): Boolean =

@@ -140,6 +140,9 @@ class GameActionsTest {
             """{"via":"steam","url":"steam://rungameid/620"}""" to true,
             """{"via":"steam","install":true,"url":"steam://install/620"}""" to true,
             """{"via":"runner"}""" to true,
+            """{"via":"emulator"}""" to true,
+            """{"via":"emulator","install":true}""" to false,
+            """{"via":"emulator","url":"steam://rungameid/1"}""" to false,
             """{"via":"steam","url":"steam://install/620"}""" to false,
             """{"via":"steam","install":true,"url":"steam://rungameid/620"}""" to false,
             """{"via":"folder","install":true}""" to false,
@@ -193,5 +196,25 @@ class GameActionsTest {
         val missingProgram = answer("""{"candidates":[{"kind":"windows"}],"folder":"/fixture","windows":true,"vias":["native"]}""")
             .typed(GetLaunchChoicesResult.serializer()).asAnswer()
         assertEquals("malformed", assertIs<Answer.Error>(missingProgram).code)
+    }
+
+    @Test fun romEmulatorChoicesProjectOnlyTheBackendsFacts() {
+        fun choices(vias: String, chose: Boolean): GetLaunchChoicesResult =
+            assertIs<TypedAnswer.Ok<GetLaunchChoicesResult>>(
+                answer(
+                    """{"candidates":[],"folder":"/fixture/rom.gba","windows":false,"vias":$vias,"chose":$chose,""" +
+                        """"system":"gba","emulator":"mgba","emulators":[""" +
+                        """{"id":"mgba","kind":"libretro","name":"mGBA","installed":true,"default":true,"install_hint":null},""" +
+                        """{"id":"vba","kind":"standalone","name":"VBA","installed":false,"default":false,"install_hint":"Install VBA"}]}""",
+                ).typed(GetLaunchChoicesResult.serializer()),
+            ).value
+        val picked = romEmulatorOptions(choices("""["emulator"]""", true))
+        assertEquals(listOf("mgba", "vba"), picked.map { it.id })
+        assertEquals(listOf(true, false), picked.map { it.selected })
+        assertEquals(listOf(true, false), picked.map { it.installed })
+        assertEquals("Install VBA", picked[1].installHint)
+        assertFalse(romEmulatorOptions(choices("""["emulator"]""", false)).any { it.selected })
+        assertTrue(romEmulatorOptions(choices("""["emulator"]""", false)).first().current)
+        assertTrue(romEmulatorOptions(choices("""["native"]""", true)).isEmpty())
     }
 }

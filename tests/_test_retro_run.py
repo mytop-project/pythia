@@ -258,6 +258,59 @@ class PlayRomTest(EmulatorCase):
         self.assertEqual(play.set_launch("rom1", "", "emulator"), {"status": "ok"})
         self.assertEqual(play.state("rom1")["primary"]["emulator"], "libretro:snes9x")
 
+    def test_rom_compatibility_and_launch_through_live_ipc(self):
+        import time
+
+        from pythia import instance
+        from pythia.ipc import host
+        from pythia.ipc.client import Client
+        from pythia.ui.backend import Backend
+        from tests.ipc_support import Place
+
+        if os.name != "posix":
+            self.skipTest("Synthetic POSIX process fixture")
+        executable = self.root / "emulator-fixture"
+        executable.write_text("#!/bin/sh\nexec /usr/bin/sleep 30\n")
+        executable.chmod(0o700)
+        self.retroarch = [str(executable)]
+        self.addCleanup(running.TRACKER.quit, "rom1")
+        place = Place()
+        self.addCleanup(place.cleanup)
+        server = host.start(Backend(), where=place.where)
+        self.assertIsNotNone(server)
+        try:
+            with Client(instance.channel_key(), where=place.where) as client:
+                choices = client.call("get_launch_choices", ["rom1"])
+                self.assertEqual(choices["status"], "ok")
+                self.assertEqual((choices["system"], choices["folder"], choices["emulator"]),
+                                 ("snes", str(self.rom), "libretro:snes9x"))
+                self.assertEqual([(c["id"], c["installed"]) for c in choices["emulators"]],
+                                 [("libretro:snes9x", True), ("standalone:snes9x", False)])
+                self.assertTrue(choices["emulators"][1]["install_hint"])
+                refused = client.call("set_launch", ["rom1", "libretro:snes9x", "emulator", str(self.rom) + ".old"])
+                self.assertEqual(refused["code"], "launch_folder_changed")
+                self.assertEqual(client.call("set_launch", ["rom1", "unknown", "emulator", str(self.rom)])["status"], "error")
+                self.assertEqual(client.call("set_launch", ["rom1", "libretro:snes9x", "emulator", str(self.rom)])["status"], "ok")
+                self.assertTrue(client.call("get_launch_choices", ["rom1"])["chose"])
+                result = client.call("play_game", ["rom1", "play", "emulator", ""])
+                self.assertEqual((result["status"], result["via"]), ("ok", "emulator"))
+                self.assertNotIn("url", result)
+                self.assertNotIn("install", result)
+                games = client.call("get_running_games")["games"]
+                game = next(g for g in games if g["game_id"] == "rom1")
+                self.assertEqual(game["via"], "emulator")
+                self.assertGreater(game["pid"], 0)
+                self.assertTrue(game["quittable"])
+                self.assertTrue(client.call("quit_game", ["rom1"])["asked"])
+                until = time.monotonic() + 5
+                while running.TRACKER.is_running("rom1") and time.monotonic() < until:
+                    time.sleep(0.05)
+                self.assertFalse(running.TRACKER.is_running("rom1"))
+                self.assertEqual(client.call("set_launch", ["rom1", "", "emulator", str(self.rom)])["status"], "ok")
+                self.assertFalse(client.call("get_launch_choices", ["rom1"])["chose"])
+        finally:
+            server.stop()
+
     def test_a_missing_rom_cannot_play(self):
         self.rom.unlink()
         primary = play.state("rom1")["primary"]
