@@ -115,6 +115,16 @@ assets before upload so the standalone folder and installers include them. Setti
 `PYTHIA_REQUIRE_PACKAGED_THEMES=1` makes the frozen-host check require both bundled
 themes and all interface cues beside the executable.
 
+## Qualifying live develop without publishing
+
+The existing Native front end workflow is dispatchable on a specific current
+`develop` commit, without using a release branch or generating release tags.
+Supply its full SHA and select the relevant native platforms, for example
+`gh workflow run ui-native.yml --ref develop -f source_sha=<full-sha> -f platforms=linux`.
+A moved or missing requested SHA fails the dispatch check and cannot start
+the native builds. This workflow retains read-only repository permissions and
+only creates qualification artifacts; the release workflows are unchanged.
+
 ## macOS shared UI dependency
 
 The macOS jobs in `.github/workflows/ui-native.yml` build and run the IPC probe
