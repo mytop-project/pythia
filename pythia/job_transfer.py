@@ -8,14 +8,31 @@ def known_bytes(done, total) -> tuple[int, int] | None:
     return None
 
 
-def set_transfer_report(job: dict, active: bool, done=None, total=None) -> bool:
+def known_rate(speed) -> int | None:
+    """Actual native bytes/second; zero is valid, booleans, strings, negatives and overflow are unknown."""
+    if type(speed) is int and 0 <= speed <= 2**63 - 1:
+        return speed
+    return None
+
+
+def _snapshot(job: dict) -> tuple:
+    return (job.get("transfer_active"), job.get("transfer_bytes_done"), job.get("transfer_bytes_total"),
+            job.get("transfer_bytes_per_second"))
+
+
+def set_transfer_report(job: dict, active: bool, done=None, total=None, speed=None) -> bool:
     """Mutate only the presentation telemetry of an existing job record."""
-    before = (job.get("transfer_active"), job.get("transfer_bytes_done"), job.get("transfer_bytes_total"))
+    before = _snapshot(job)
     job["transfer_active"] = active
     measured = known_bytes(done, total) if active else None
+    rate = known_rate(speed) if measured is not None else None
     if measured is None:
         job.pop("transfer_bytes_done", None)
         job.pop("transfer_bytes_total", None)
     else:
         job["transfer_bytes_done"], job["transfer_bytes_total"] = measured
-    return before != (job["transfer_active"], job.get("transfer_bytes_done"), job.get("transfer_bytes_total"))
+    if rate is None:
+        job.pop("transfer_bytes_per_second", None)
+    else:
+        job["transfer_bytes_per_second"] = rate
+    return before != _snapshot(job)

@@ -117,7 +117,7 @@ class LaunchRequest:
 class NativeStatus:
     completed: int
     total: int
-    speed: int
+    speed: int | None
 
 
 class NativeStatusPipe:
@@ -127,12 +127,24 @@ class NativeStatusPipe:
     or EOF invalidates measured status instead of preserving stale progress.
     """
 
-    def __init__(self, fd: int):
+    # The qualified status worker emits at ~150ms. Bytes are the last known
+    # progress; a rate is time-sensitive and must not remain indefinitely.
+    _MAX_RATE_AGE_SECONDS = 2.0
+
+    def __init__(self, fd: int, *, clock=time.monotonic):
         self._fd = fd
         self._pending = b""
         self._last = None
+        self._rate_at = None
+        self._clock = clock
         self._closed = False
         os.set_blocking(fd, False)
+
+    def _current(self) -> NativeStatus | None:
+        if self._last is not None and self._rate_at is not None:
+            if self._clock() - self._rate_at > self._MAX_RATE_AGE_SECONDS:
+                return NativeStatus(self._last.completed, self._last.total, None)
+        return self._last
 
     def read(self) -> NativeStatus | None:
         if self._closed:
@@ -140,7 +152,7 @@ class NativeStatusPipe:
         try:
             data = os.read(self._fd, 4096)
         except BlockingIOError:
-            return self._last
+            return self._current()
         except OSError:
             data = b""
         if not data:
@@ -159,9 +171,11 @@ class NativeStatusPipe:
             done, total, speed = map(int, match.groups())
             if not 0 <= done <= total <= 2**63-1 or not 0 <= speed <= 2**63-1 or total == 0:
                 self._last = None
+                self._rate_at = None
             else:
                 self._last = NativeStatus(done, total, speed)
-        return self._last
+                self._rate_at = self._clock()
+        return self._current()
 
 
 @dataclass(frozen=True)
@@ -290,7 +304,7 @@ class AnikiTransfer:
         return LaunchRequest(argv, self.uri, self.directory, self.origin, ca_bundle, self.max_bytes, executable)
 
     def run(self, executable: AnikiExecutable, ca_bundle: Path, launch: GuardedLauncher,
-            should_stop: Callable[[], bool], report_transfer: Callable[..., None] = lambda _active: None) -> bool:
+            should_stop: Callable[[], bool], report_transfer: Callable[..., None] = lambda *_report: None) -> bool:
         """True only for verified publication; False for a graceful stop.
 
         The caller owns the job lifecycle and pauses/retries with the same ID.
@@ -330,7 +344,7 @@ class AnikiTransfer:
                 if status is not None:
                     measured = status.read()
                     if measured is not None:
-                        report_transfer(True, measured.completed, measured.total)
+                        report_transfer(True, measured.completed, measured.total, measured.speed)
                     else:
                         report_transfer(True)
                 time.sleep(0.1)

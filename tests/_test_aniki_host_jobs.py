@@ -130,14 +130,28 @@ class DurableHostJobsTest(TestCase):
         self.assertNotIn("transfer_bytes_done", running)
         driver.reports[0](True, 3, len(BODY))
         self.assertEqual(self.row(client, job_id)["transfer_bytes_done"], 3)
-        driver.reports[0](True, len(BODY) + 1, len(BODY))
+        self.assertNotIn("transfer_bytes_per_second", self.row(client, job_id))
+        driver.reports[0](True, 3, len(BODY), 0)
+        self.assertEqual(self.row(client, job_id)["transfer_bytes_per_second"], 0)
+        driver.reports[0](True, 3, len(BODY), 2048)
+        self.assertEqual(self.row(client, job_id)["transfer_bytes_per_second"], 2048)
+        for bad in (True, "5", -1, 2**63):
+            driver.reports[0](True, 3, len(BODY), bad)
+            self.assertNotIn("transfer_bytes_per_second", self.row(client, job_id))
+            driver.reports[0](True, 3, len(BODY), 2048)
+        driver.reports[0](True, 3, len(BODY))
+        self.assertNotIn("transfer_bytes_per_second", self.row(client, job_id))
+        driver.reports[0](True, 3, len(BODY), 2048)
+        driver.reports[0](True, len(BODY) + 1, len(BODY), 2048)
         self.assertNotIn("transfer_bytes_done", self.row(client, job_id))
+        self.assertNotIn("transfer_bytes_per_second", self.row(client, job_id))
         self.assertEqual(client.call("discard_job", [job_id])["status"], "unavailable")
         self.assertEqual(client.call("cancel_job", [job_id])["status"], "ok")
         stopped = self.wait_row(client, job_id, lambda j: j["cancelled"])
         self.assertFalse(stopped["transfer_active"])
-        driver.reports[0](True, 1, 2)
+        driver.reports[0](True, 1, 2, 9)
         self.assertFalse(self.row(client, job_id)["transfer_active"])
+        self.assertNotIn("transfer_bytes_per_second", self.row(client, job_id))
         partial = driver.slot(self.request, job_id).payload
         self.assertTrue(partial.is_file())
         self.assertEqual(client.call("clear_selected_finished_jobs", [[job_id]])["cleared"], 0)
@@ -157,6 +171,10 @@ class DurableHostJobsTest(TestCase):
         self.assertEqual((answer["status"], answer["job"]), ("ok", job_id))
         self.assertTrue(second_driver.started.wait(3))
         self.assertNotEqual(second_driver.attempts[0][1], first_attempt)
+        # Retry starts without the prior attempt's rate; only this attempt's callback may report.
+        self.assertNotIn("transfer_bytes_per_second", self.row(second_client, job_id))
+        second_driver.reports[0](True, 3, len(BODY), 11)
+        self.assertEqual(self.row(second_client, job_id)["transfer_bytes_per_second"], 11)
         self.assertEqual(len(second_client.call("get_jobs")["jobs"]), 1)
         self.assertEqual(second_client.call("cancel_job", [job_id])["status"], "ok")
         self.wait_row(second_client, job_id, lambda j: j["cancelled"])
@@ -166,6 +184,31 @@ class DurableHostJobsTest(TestCase):
         self.assertIsNone(self.row(second_client, job_id))
         self.assertIsNone(reopened.get(job_id))
         self.assertEqual(identity.get_setting("existing_test_setting"), "keep")
+
+    def test_late_rate_from_prior_attempt_cannot_replace_active_retry(self):
+        store = AnikiJobs()
+        self.addCleanup(store.close)
+        driver = StagingDriverFixture(self.path / "stage")
+        backend, _, client = self.backend(store, driver)
+        job_id = backend._admit_aniki_job(self.request)
+        self.assertTrue(driver.started.wait(3))
+        old = driver.reports[0]
+        old(True, 3, len(BODY), 100)
+        self.assertEqual(self.row(client, job_id)["transfer_bytes_per_second"], 100)
+        self.assertEqual(client.call("cancel_job", [job_id])["status"], "ok")
+        self.wait_row(client, job_id, lambda j: j["cancelled"])
+        driver.started.clear()
+        self.assertEqual(client.call("retry_job", [job_id])["status"], "ok")
+        self.assertTrue(driver.started.wait(3))
+        try:
+            self.assertEqual(len(driver.reports), 2)
+            driver.reports[1](True, 5, len(BODY), 200)
+            old(True, 3, len(BODY), 999)
+            row = self.row(client, job_id)
+            self.assertEqual((row["transfer_bytes_done"], row["transfer_bytes_per_second"]), (5, 200))
+        finally:
+            self.assertEqual(client.call("cancel_job", [job_id])["status"], "ok")
+            self.wait_row(client, job_id, lambda j: j["cancelled"])
 
     def test_process_exit_recovers_interrupted_row_and_ignores_stale_attempt(self):
         # Simulate a process ending without a worker outcome, not a mocked SQLite connection.

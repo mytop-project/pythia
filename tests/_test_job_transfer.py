@@ -36,6 +36,50 @@ class JobTransferTest(unittest.TestCase):
         self.assertEqual(job["state"], "running")
         self.assertTrue(job["retryable"])
 
+    def test_rate_is_exact_nonnegative_and_only_with_known_active_bytes(self):
+        for invalid in (True, False, "5", -1, 2**63, 1.5, None):
+            self.assertIsNone(job_transfer.known_rate(invalid))
+        self.assertEqual(job_transfer.known_rate(0), 0)
+        self.assertEqual(job_transfer.known_rate(2**63 - 1), 2**63 - 1)
+        job = {"id": "synthetic", "state": "running"}
+        self.assertTrue(job_transfer.set_transfer_report(job, True, 20, 40, 7))
+        self.assertEqual(job["transfer_bytes_per_second"], 7)
+        # A rate-only change is a visible update; zero is a valid measurement.
+        self.assertTrue(job_transfer.set_transfer_report(job, True, 20, 40, 0))
+        self.assertEqual(job["transfer_bytes_per_second"], 0)
+        self.assertFalse(job_transfer.set_transfer_report(job, True, 20, 40, 0))
+        for bad in (True, "5", -1, 2**63, None):
+            job_transfer.set_transfer_report(job, True, 20, 40, 9)
+            self.assertTrue(job_transfer.set_transfer_report(job, True, 20, 40, bad))
+            self.assertNotIn("transfer_bytes_per_second", job)
+            self.assertEqual(job["transfer_bytes_done"], 20)
+        # Unknown bytes, or a stop, clear any previous rate.
+        job_transfer.set_transfer_report(job, True, 20, 40, 9)
+        self.assertTrue(job_transfer.set_transfer_report(job, True, 41, 40, 9))
+        self.assertNotIn("transfer_bytes_per_second", job)
+        job_transfer.set_transfer_report(job, True, 20, 40, 9)
+        self.assertTrue(job_transfer.set_transfer_report(job, True))
+        self.assertNotIn("transfer_bytes_per_second", job)
+        job_transfer.set_transfer_report(job, True, 20, 40, 9)
+        self.assertTrue(job_transfer.set_transfer_report(job, False, 20, 40, 9))
+        self.assertNotIn("transfer_bytes_per_second", job)
+
+    def test_actual_job_adapter_rate_only_update_emits_and_stop_clears(self):
+        from pythia.ui.backend import Backend
+
+        backend = Backend.__new__(Backend)
+        backend._lock = threading.Lock()
+        backend._jobs = [{"id": "running", "state": "running"}]
+        changes = []
+        backend.jobsChanged.connect(changes.append)
+        backend._job_transfer("running", True, 3, 10, 5)
+        backend._job_transfer("running", True, 3, 10, 6)
+        self.assertEqual(backend.get_jobs()["jobs"][0]["transfer_bytes_per_second"], 6)
+        backend._job_transfer("running", True, 3, 10, 6)
+        backend._job_transfer("running", False)
+        self.assertNotIn("transfer_bytes_per_second", backend.get_jobs()["jobs"][0])
+        self.assertEqual(len(changes), 3)
+
     def test_actual_job_adapter_ignores_finished_job_and_clears_old_progress_on_stage_change(self):
         from pythia.ui.backend import Backend
 

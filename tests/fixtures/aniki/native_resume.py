@@ -88,8 +88,9 @@ assert driver.run(request,'same-job','attempt2',lambda:False,lambda *a:reports.a
 assert Path(request.target).read_bytes()==body and not slot.control.exists() and not slot.payload.exists()
 assert any(start>0 for start,end in ranges[1:]), ranges
 if status_mode:
-    measured=[r for r in reports if len(r)==3]
-    assert len(measured)>=2 and all(0<=r[1]<=r[2]==len(body) for r in measured), reports
+    measured=[r for r in reports if len(r)==4]
+    assert not [r for r in reports if len(r) not in (1,4)], reports
+    assert len(measured)>=2 and all(0<=r[1]<=r[2]==len(body) and type(r[3]) is int and r[3]>=0 for r in measured), reports
     assert any(0<r[1]<len(body) for r in measured),reports
     assert reports[-1]==(False,) and reports.count((False,))==2
     print("NATIVE_BYTE_STATUS",measured,flush=True)

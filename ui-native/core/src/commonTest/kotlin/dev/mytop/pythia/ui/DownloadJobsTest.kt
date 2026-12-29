@@ -81,4 +81,21 @@ class DownloadJobsTest {
         assertTrue(measuring.transferActive)
         assertNull(measuring.bytesTotal)
     }
+    @Test fun nativeRateIsActualNonnegativeAndOnlyWithKnownActiveBytes() {
+        fun rate(fields: String, state: String = "running", active: Boolean = true) = downloadJobs(listOf(record(
+            """{"id":"r","kind":"download","durable_aniki":true,"state":"$state","transfer_active":$active,$fields}"""))).single().bytesPerSecond
+        val bytes = """"transfer_bytes_done":10,"transfer_bytes_total":40"""
+        assertEquals(2048L, rate("$bytes,\"transfer_bytes_per_second\":2048"))
+        assertEquals(0L, rate("$bytes,\"transfer_bytes_per_second\":0"))
+        assertNull(rate(bytes))
+        assertNull(rate("$bytes,\"transfer_bytes_per_second\":-1"))
+        assertNull(rate("$bytes,\"transfer_bytes_per_second\":true"))
+        assertNull(rate("$bytes,\"transfer_bytes_per_second\":\"5\""))
+        assertNull(rate("$bytes,\"transfer_bytes_per_second\":9223372036854775808"))
+        assertNull(rate("$bytes,\"transfer_bytes_per_second\":1.5"))
+        assertNull(rate("\"transfer_bytes_per_second\":5"))
+        assertNull(rate("\"transfer_bytes_done\":41,\"transfer_bytes_total\":40,\"transfer_bytes_per_second\":5"))
+        assertNull(rate("$bytes,\"transfer_bytes_per_second\":5", active = false))
+        assertNull(rate("$bytes,\"transfer_bytes_per_second\":5", state = "done"))
+    }
 }

@@ -1,13 +1,15 @@
 """Pure staging/admission tests, not native engine qualification."""
 import hashlib
+import subprocess
 import sys
+import time
 import tempfile
 import unittest
 from pathlib import Path
 
 from pythia.util.aniki_transfer import (
     ANIKI_SOURCE, FIBREWALL_SOURCE_MANIFEST, AnikiExecutable, AnikiTransfer,
-    LaunchRequest, PackageArtifact, TransferError,
+    GuardedProcess, LaunchRequest, NativeStatusPipe, PackageArtifact, TransferError,
 )
 
 BODY = b"synthetic download content"
@@ -149,6 +151,55 @@ class AnikiTransferTests(unittest.TestCase):
 
             candidate = AnikiExecutable(self.root / "absent", "0" * 64, ANIKI_SOURCE)
             self.assertTrue(slot.run(candidate, self.root / "absent-ca", never_launch, lambda: False))
+        self.assertEqual(BODY, self.destination.read_bytes())
+
+    def test_real_numeric_pipe_passes_native_rate_through_slot_callback(self):
+        # Test launcher produces synthetic data without a network or native engine.
+        # The fixture child waits for the actual rate callback before publishing.
+        def artifact(role):
+            path = self.root / role
+            path.write_bytes(role.encode())
+            path.chmod(0o700)
+            return PackageArtifact(role, path, hashlib.sha256(role.encode()).hexdigest())
+
+        exe = artifact("engine")
+        files = tuple(artifact(role) for role in ("libaria2", "launcher", "sbx_exec", "sbx_child"))
+        package = AnikiExecutable(exe.path, exe.sha256, ANIKI_SOURCE, files, FIBREWALL_SOURCE_MANIFEST)
+        ca = self.root / "ca.pem"
+        ca.write_bytes(b"synthetic CA fixture")
+        speed = 1234
+        code = (
+            f"import sys; from pathlib import Path; print('P 3 {len(BODY)} {speed}', flush=True); "
+            "sys.stdin.read(); Path('payload').write_bytes(" + repr(BODY) + ")"
+        )
+        child = None
+        reports = []
+
+        def launch(request):
+            nonlocal child
+            child = subprocess.Popen([sys.executable, "-c", code], cwd=request.staging,
+                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+            def clean_child():
+                if child.poll() is None:
+                    child.terminate()
+                    child.wait(timeout=5)
+                if child.stdin and not child.stdin.closed:
+                    child.stdin.close()
+                if child.stdout and not child.stdout.closed:
+                    child.stdout.close()
+            self.addCleanup(clean_child)
+            return GuardedProcess(child, NativeStatusPipe(child.stdout.fileno()))
+
+        def report(*fields):
+            reports.append(fields)
+            if fields == (True, 3, len(BODY), speed) and child.stdin and not child.stdin.closed:
+                child.stdin.close()
+
+        deadline = time.monotonic() + 5
+        with self.transfer() as slot:
+            self.assertTrue(slot.run(package, ca, launch, lambda: time.monotonic() > deadline, report))
+        self.assertIn((True, 3, len(BODY), speed), reports)
+        self.assertEqual(reports[-1], (False,))
         self.assertEqual(BODY, self.destination.read_bytes())
 
     def test_stop_before_launch_preserves_partial(self):

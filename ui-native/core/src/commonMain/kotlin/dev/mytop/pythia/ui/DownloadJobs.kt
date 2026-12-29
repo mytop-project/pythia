@@ -15,6 +15,8 @@ data class DownloadJob(
     val transferActive: Boolean,
     val bytesDone: Long?,
     val bytesTotal: Long?,
+    /** Actual native bytes/second; only with known active bytes. Zero is a valid measurement. */
+    val bytesPerSecond: Long?,
     val canPause: Boolean,
     val canResume: Boolean,
     val canStop: Boolean,
@@ -67,6 +69,7 @@ fun downloadJobs(records: List<JsonObject>): List<DownloadJob> {
         DownloadJob(
             id, job, phase, transfer,
             if (known) done else null, if (known) total else null,
+            if (known) job.number("transfer_bytes_per_second")?.takeIf { it >= 0 } else null,
             canControl && !durable && job.flag("pausable") && !pauseRequested,
             canControl && !durable && job.flag("pausable") && pauseRequested,
             canControl,

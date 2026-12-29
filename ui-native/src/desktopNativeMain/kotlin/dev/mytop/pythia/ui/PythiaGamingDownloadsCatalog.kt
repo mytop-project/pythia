@@ -37,6 +37,7 @@ internal class PythiaGamingDownloadsCatalog(
     }
     private fun DownloadJob.bytes() = DownloadTransferBytes.knownOrNull(bytesDone, bytesTotal)
     private fun DownloadTransferBytes.label() = "${ValueFormat.size(done)} / ${ValueFormat.size(total)}"
+    private fun DownloadJob.rate() = bytesPerSecond?.takeIf { bytes() != null }?.let { "${ValueFormat.size(it)}/s" }
     private fun DownloadJob.status() = when {
         record["stopping"].flag() == true -> "Stopping…"
         record["paused"].flag() == true -> "Pause requested"
@@ -48,7 +49,7 @@ internal class PythiaGamingDownloadsCatalog(
         phase == DownloadJobPhase.FINISHED -> "Done"
         phase == DownloadJobPhase.ATTENTION -> "Needs attention"
         phase == DownloadJobPhase.WAITING -> "Waiting for files"
-        transferActive -> "Transferring"
+        transferActive -> rate()?.let { "Transferring · $it" } ?: "Transferring"
         else -> "Working…"
     }
     private fun row(job: DownloadJob) = NestedScreenItem(
@@ -132,6 +133,7 @@ internal class PythiaGamingDownloadsCatalog(
         job.record["detail"]?.text()?.takeIf(String::isNotBlank)?.let { rows += TextBlockItem("detail", it) }
         job.record["summary"]?.text()?.takeIf { it.isNotBlank() && it != status && !(job.durableDownload && job.phase == DownloadJobPhase.FINISHED) }?.let { rows += TextBlockItem("summary", it) }
         job.bytes()?.let { rows += ActionItem("bytes", "Transferred", value = it.label()) }
+        job.rate()?.let { rows += ActionItem("rate", "Rate", value = it) }
         if (job.canPause) rows += AsyncActionItem("pause", "Pause after this step", run = { _, _ -> connection.call { pauseJob(id) }.line("Pause requested.") })
         if (job.canResume) rows += AsyncActionItem("resume", "Continue", run = { _, _ -> connection.call { resumeJob(id) }.line("Continue requested.") })
         if (job.canStop) rows += AsyncActionItem("stop", "Stop", confirmTitle = "Stop this job? Existing work stays.", run = { _, _ -> connection.call { cancelJob(id).asAnswer() }.line("Stop requested.") })

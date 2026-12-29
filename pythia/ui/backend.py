@@ -545,13 +545,13 @@ class Backend:
         self.jobsChanged.emit(_jsonable(self._jobs))
         return str(job["id"])
 
-    def _job_transfer(self, job_id: str, active: bool, done=None, total=None):
+    def _job_transfer(self, job_id: str, active: bool, done=None, total=None, speed=None):
         with self._lock:
             entry = next((row for row in self._jobs if row["id"] == job_id), None)
             changed = False
             if entry is not None and entry["state"] == "running":
                 was_active = entry.get("transfer_active") is True
-                changed = job_transfer.set_transfer_report(entry, active, done, total)
+                changed = job_transfer.set_transfer_report(entry, active, done, total, speed)
                 if (not active and was_active) or (active and job_transfer.known_bytes(done, total) is None):
                     changed = entry.pop("progress_percent", None) is not None or changed
         if changed:
@@ -579,7 +579,7 @@ class Backend:
             self._cancels[job_id] = cancel
         self.jobsChanged.emit(_jsonable(self._jobs))
 
-        def report_transfer(active, done=None, total=None):
+        def report_transfer(active, done=None, total=None, speed=None):
             # A delayed report from an old attempt cannot rewrite another attempt's telemetry.
             with self._lock:
                 current = self._aniki_jobs.get(job_id)
@@ -588,7 +588,7 @@ class Backend:
                 row = next((j for j in self._jobs if j["id"] == job_id), None)
                 if row is None:
                     return
-                changed = job_transfer.set_transfer_report(row, active is True, done, total)
+                changed = job_transfer.set_transfer_report(row, active is True, done, total, speed)
             if changed:
                 self.jobsChanged.emit(self.get_jobs()["jobs"])
 

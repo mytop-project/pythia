@@ -33,6 +33,18 @@ This is a local native interruption proof, not a production endpoint/launcher ad
 
 ## Native typed status proof (explicit test worker only)
 
-The exact qualified Aniki library exposes `aria2::sessionNew`, `addUri`, `run(RUN_ONCE)`, `getDownloadHandle`, `getCompletedLength`, `getTotalLength`, and `getDownloadSpeed` in its own installed `aria2/aria2.h` (see also the pinned `examples/libaria2ex.cc`). The qualification-only `tests/fixtures/aniki/status-worker.cc` uses that API against the original patched libaria2, not a replacement transfer engine. No socket/RPC status service, arbitrary option admission, or CLI text parsing is used. Its only output protocol is bounded numeric `P completed total bytes_per_second` over the inherited stdout pipe; unknown status clears counts, malformed or oversized frames disable the status stream. The known legacy CLI path still reports only activity. The existing host telemetry consumes measured completed/total; it does not yet expose speed.
+The exact qualified Aniki library exposes `aria2::sessionNew`, `addUri`, `run(RUN_ONCE)`, `getDownloadHandle`, `getCompletedLength`, `getTotalLength`, and `getDownloadSpeed` in its own installed `aria2/aria2.h` (see also the pinned `examples/libaria2ex.cc`). The qualification-only `tests/fixtures/aniki/status-worker.cc` uses that API against the original patched libaria2, not a replacement transfer engine. No socket/RPC status service, arbitrary option admission, or CLI text parsing is used. Its only output protocol is bounded numeric `P completed total bytes_per_second` over the inherited stdout pipe; unknown status clears counts, malformed or oversized frames disable the status stream. The known legacy CLI path still reports only activity. The existing host telemetry consumes measured completed/total and now also carries the measured nonnegative bytes/second (`transfer_bytes_per_second`) through the attempt-owned report callback, `get_jobs` and the native Downloads row/details, only alongside known active bytes; zero is valid, and malformed, unknown, stopped, retried or stale-attempt reports clear it. No ETA or aggregate is derived. This is covered by Python/Kotlin unit tests and the updated fixture's four-field report tuple, which have not been re-run against the native image for this change; production Aniki admission remains disabled.
 
 The final compiled prototype SHA-256 `dc49ad68fc08e7efab94bf3a616ebe0fa87c291b6cb67d1ce1385257dd3179a4` passed the same actual no-network-except-loopback native Fibrewall fixture. Measurements included 409,600/8,388,608 and 851,968/8,388,608 before stop; retained 1,294,336 and the 59-byte control file. The next native attempt used the same range resume and measured 1,654,784 through 7,847,936 of 8,388,608, then verified the exact original SHA-256. Actual same-origin redirect was refused with one hit to `/redirect` and no destination. The original CLI regression also passed. This qualifies native status and graceful resume in the disposable fixture, not a production binary or remote host. Production package signing, remote endpoint/DNS policy, aggregate quota, source authorization resolver and process-tree supervision remain required. No default was enabled.
+
+
+The host now exposes the existing native status frame's nonnegative byte rate
+on its attempt-owned Downloads job alongside known bytes. A missing/malformed
+frame clears telemetry; if a worker goes silent for two seconds, only the rate
+becomes unknown (the last measured byte count remains). A zero rate is a
+measurement, not a default or estimate. The existing native catalog shows the
+rate for a known active transfer, with no aggregate or ETA. Deterministic
+OS-pipe and synthetic subprocess fixtures cover the status handoff, stale
+sample expiry and verified staging publication; same-host retry rejects
+rates from the previous attempt. This does not requalify the real native
+libaria2/Fibrewall package or enable production admission.
