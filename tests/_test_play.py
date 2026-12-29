@@ -2,7 +2,9 @@
 decisions 1 and 2 in docs/SPEC.md)."""
 
 import os
+import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from queue import Queue
 from tempfile import TemporaryDirectory
@@ -235,6 +237,51 @@ class PlayTest(TestCase):
         self.assertEqual(settled.get(timeout=5), {"status": "ok", "request": first["request"]})
         backend._play_game.assert_called_once_with("g1", "", "", "")
         self.assertEqual(backend._launching_games, set())
+
+    def test_folder_start_reserves_game_until_tracked_and_releases_on_failure(self):
+        own = entry()
+        variant = own["versions"][0]["variants"][0]
+        launch = {"exe": "game.sh", "via": "native"}
+        tracker = running.Tracker()
+        entered, release = Event(), Event()
+        children = []
+
+        def start(*args):
+            child = subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE)
+            children.append(child)
+            if not entered.is_set():
+                entered.set()
+                self.assertTrue(release.wait(5))
+            return child
+
+        def request():
+            return play._play_folder("g1", "Tiny Game", variant["path"], launch)
+
+        with (
+            mock.patch.object(play, "_own", return_value=own),
+            mock.patch.object(play, "launch_of", return_value=(variant, launch)),
+            mock.patch.object(folder_launch, "start", side_effect=OSError("spawn failed")) as spawn,
+            mock.patch.object(games_db, "save_entry_and_sync_cache") as save,
+            mock.patch.object(running, "TRACKER", tracker),
+            ThreadPoolExecutor(max_workers=1) as pool,
+        ):
+            self.assertIn("spawn failed", request()["message"])
+            spawn.side_effect = start
+            first = pool.submit(request)
+            try:
+                self.assertTrue(entered.wait(5))
+                self.assertFalse(tracker.is_running("g1"))
+                self.assertEqual(request()["status"], "error")
+                release.set()
+                self.assertEqual(first.result(timeout=5)["status"], "ok")
+                self.assertTrue(tracker.is_tracked("g1"))
+                self.assertEqual(request()["status"], "error")
+                self.assertEqual(len(children), 1)
+                save.assert_called_once()
+            finally:
+                release.set()
+                for child in children:
+                    child.communicate(timeout=5)
 
     def test_folder_launch_stays_successful_when_activity_cannot_be_saved(self):
         own = entry()

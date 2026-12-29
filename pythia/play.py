@@ -391,11 +391,15 @@ def _play_folder(game_id: str, name: str, expected_folder: str, expected_program
     refused = paired_preflight.check([own], variant["path"])
     if refused:
         return {"status": "error", "code": paired_preflight.BLOCKED_CODE, "message": refused}
-    try:
-        proc = folder_launch.start(variant["path"], launch, game_id)
-    except (OSError, RuntimeError) as ex:
-        return {"status": "error", "message": f"{name} did not start: {ex}"}
-    running.TRACKER.track(game_id, proc, "folder")
+    tracker = running.TRACKER
+    with tracker.reserve_folder_start(game_id) as admitted:
+        if not admitted:
+            return {"status": "error", "message": f"{name} is already starting or running."}
+        try:
+            proc = folder_launch.start(variant["path"], launch, game_id)
+        except (OSError, RuntimeError) as ex:
+            return {"status": "error", "message": f"{name} did not start: {ex}"}
+        tracker.track(game_id, proc, "folder")
     result = {"status": "ok", "via": "folder"}
     try:
         variant["lastplayed"] = folder_launch.now()
