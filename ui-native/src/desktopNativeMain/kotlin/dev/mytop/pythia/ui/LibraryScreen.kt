@@ -555,9 +555,11 @@ internal fun LibraryScreen(
     val menus = remember { ShellMenuState() }
     val focusRoute = route
     var menuReturn by remember { mutableStateOf<GamingFocusReturn<PythiaShellRoute>?>(null) }
+    var detailMenuReturn by remember(connection, focusRoute) { mutableStateOf<String?>(null) }
     val shellMenuOpen = menus.leftOpen || (connected && (menus.quickOpen || libraryOptionsOpen || managingCollections))
     fun saveMenuReturn() {
         if (shellMenuOpen) return
+        detailMenuReturn = null
         menuReturn = GamingFocusReturn(focusRoute, pageFocus.saveFocusedChild())
     }
     fun openLeftMenu() {
@@ -835,20 +837,12 @@ internal fun LibraryScreen(
             group = pageFocus,
             fallback = fallbackFocus,
             label = "Gaming Mode menu",
-            onConsumed = { menuReturn = null },
+            onConsumed = {
+                // The shell fallback can be the navigation button outside the detail shortcut scope.
+                if (menuReturn?.route == focusRoute) detailMenuReturn = selected
+                menuReturn = null
+            },
         )
-    }
-    // The smoke driver waits for the real exclusive shell menu to close and its detail route to regain focus.
-    if (keyboardSmoke != null) {
-        var menuDetail by remember { mutableStateOf<String?>(null) }
-        LaunchedEffect(shellMenuOpen, selected, menuReturn) {
-            if (shellMenuOpen) {
-                menuDetail = selected
-            } else if (menuDetail != null && menuReturn == null) {
-                if (selected == menuDetail) uiLog("ui: dismissed shell menu on game detail id=$selected")
-                menuDetail = null
-            }
-        }
     }
     val idleTimer = remember { GamingIdleTimer() }
     var screensaverShowing by remember { mutableStateOf(false) }
@@ -1246,6 +1240,10 @@ internal fun LibraryScreen(
                                         screenOrigin = { it.positionInRoot() },
                                     ) {
                                         GamePage(connection, gameId, artworkRoles,
+                                            shellMenuOpen = shellMenuOpen,
+                                            restoreAfterMenu = detailMenuReturn == gameId && windowFocused &&
+                                                !gameSearchOpen && !screensaverShowing && !detailTransition.leaving,
+                                            onMenuFocusRestored = { detailMenuReturn = null },
                                             runningGameActions = runningGameActions,
                                             onEditingText = { editingDetailText = it },
                                             publishHints = { hints, press ->

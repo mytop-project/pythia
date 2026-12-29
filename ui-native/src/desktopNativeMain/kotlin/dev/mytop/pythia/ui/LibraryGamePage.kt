@@ -5,6 +5,7 @@ import dev.droidtop.shell.gamepad.theme.UiSound
 import dev.droidtop.shell.gamepad.theme.menuMoveSound
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
@@ -16,6 +17,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
@@ -174,6 +176,9 @@ internal fun GamePage(
     connection: PythiaConnection,
     id: String,
     artworkRoles: List<String>,
+    shellMenuOpen: Boolean,
+    restoreAfterMenu: Boolean,
+    onMenuFocusRestored: () -> Unit,
     runningGameActions: PythiaRunningGameActions,
     observedRunning: Boolean,
     keyboardSmoke: GamingSmoke? = null,
@@ -555,7 +560,7 @@ internal fun GamePage(
         primaryAvailable = playAvailable || alreadyRunning,
         runWithAvailable = primary.canChooseLaunch,
         preferPrimary = readyToFocusPlay || alreadyRunning,
-        restoreAllowed = !menuOrDialogOpen && !busy && !refreshingControls,
+        restoreAllowed = !shellMenuOpen && !menuOrDialogOpen && !busy && !refreshingControls,
     )
     // The launch left the button disabled while it started; once the backend confirms the game, focus returns to it.
     LaunchedEffect(confirmedLaunch) {
@@ -739,6 +744,24 @@ internal fun GamePage(
     }
     val game = (detail as? TypedAnswer.Ok)?.value?.fields
     val launchPending = !alreadyRunning && (primary.starting || launchStatusChecks > 0)
+    // Keep a restored descendant (including the selected tab). When the shell restored only
+    // its own controls, ask the shared page to reveal and focus Play or its Options fallback.
+    var detailHasFocus by remember(id) { mutableStateOf(false) }
+    val shortcutsEnabled = !shellMenuOpen && !menuOrDialogOpen && !editingText
+    val returning = restoreAfterMenu && shortcutsEnabled && !busy && !refreshingControls
+    LaunchedEffect(id, returning, detailHasFocus, pageActions != null) {
+        if (!returning) return@LaunchedEffect
+        if (!detailHasFocus) {
+            if (keyboardSmoke != null) uiLog("ui: restoring detail action after shell menu id=$id")
+            pageFocus.restoreTo(PageButton.PRIMARY)
+        } else {
+            onMenuFocusRestored()
+            if (keyboardSmoke != null && pageActions != null) {
+                uiLog("ui: detail descendant focused id=$id primary=${pageFocus.primaryFocused} tab=${detailTab.name}")
+                uiLog("ui: dismissed shell menu on game detail id=$id")
+            }
+        }
+    }
     GamingFocusedGamePage(
         pageState = detailPageState,
         pageTabs = detailTabs,
@@ -761,13 +784,13 @@ internal fun GamePage(
         hasRunWith = primary.canChooseLaunch,
         strip = listOfNotNull(primary.runnerName?.let { StripFact("Runs with", it) }),
         actions = pageActions,
-        shortcutsEnabled = !menuOrDialogOpen && !editingText,
+        shortcutsEnabled = shortcutsEnabled,
         backLabel = backLabel,
         onBack = onBack,
         onSelectTab = ::selectTab,
         onOptionsShortcut = { openGameOptions() },
         publishHints = publishHints,
-        modifier = Modifier.gamingThemeGround(),
+        modifier = Modifier.gamingThemeGround().onFocusChanged { detailHasFocus = it.hasFocus }.focusGroup(),
         hero = {
             if (game != null) {
                 val roles by produceState(artworkRoles.toSet(), connection, id, artworkRoles) {
