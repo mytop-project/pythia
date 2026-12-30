@@ -3796,18 +3796,18 @@ class Backend:
         self.handheldsChanged.emit()
         return {"status": "ok"}
 
-    @method("string", "boolean", returns="answer")
+    @method("string", "boolean", "integer", returns="answer")
     @_guarded
     @_off_the_main_thread
-    def set_handheld_desktop_watch(self, device_id: str, allowed: bool):
-        """Explicitly permits or revokes whole-desktop sharing for this pairing."""
+    def set_handheld_desktop_watch(self, device_id: str, allowed: bool, paired_ms: int):
+        """Permit or revoke whole-desktop sharing for the exact reviewed pairing."""
         from pythia import droidtop
 
         if not droidtop.available():
             return self._agent_unavailable("set_handheld_desktop_watch")
         from pythia.droidtop import store
 
-        store.set_desktop_watch(device_id, allowed)
+        store.set_desktop_watch(device_id, allowed, paired_ms)
         self.handheldsChanged.emit()
         return {"status": "ok"}
 

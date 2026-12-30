@@ -3059,6 +3059,10 @@
         {
           "name": "allowed",
           "type": "boolean"
+        },
+        {
+          "name": "paired_ms",
+          "type": "integer"
         }
       ],
       "returns": "answer",

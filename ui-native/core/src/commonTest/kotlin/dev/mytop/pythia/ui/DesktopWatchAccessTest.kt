@@ -33,13 +33,16 @@ class DesktopWatchAccessTest {
         assertTrue(peers[0].canRevoke)
         assertFalse(peers[1].effective)
         assertFalse(peers[1].canRevoke)
-        assertTrue(peers[1].explanation.contains("verify the current pairing safely"))
+        assertFalse(peers[0].canGrant)
+        assertTrue(peers[1].canGrant)
+        assertTrue(peers[1].explanation.contains("audio where supported"))
     }
 
     @Test fun gamesOnlyMissingLaunchAndUntrustedDenyEffectiveAccess() {
         for (peer in devices(record(a, sharing = "games"), record(b, launch = "false")) +
             devices(record(a, trusted = "false"), record(b, sharing = "future"))) {
             assertFalse(peer.effective)
+            assertFalse(peer.canGrant)
         }
     }
 
@@ -48,13 +51,16 @@ class DesktopWatchAccessTest {
         assertFalse(peers[0].effective)
         assertTrue(peers[0].canRevoke)
         assertFalse(peers[1].canRevoke)
+        assertFalse(peers[1].canGrant)
     }
 
     @Test fun malformedMarkerAndDuplicateOrRepairedIdentityNeverAuthorize() {
         assertNull(devices(record(a, marker = "\"false\"")).single().marker)
+        assertFalse(devices(record(a, marker = "\"false\"")).single().canGrant)
         val duplicate = devices(record(a), record(a)).single()
         assertFalse(duplicate.validPair)
         assertFalse(duplicate.canRevoke)
+        assertFalse(duplicate.canGrant)
         val old = devices(record(a)).single()
         assertFalse(old.samePair(devices(record(a, epoch = 101)).single()))
         assertTrue(old.samePair(devices(record(a)).single()))

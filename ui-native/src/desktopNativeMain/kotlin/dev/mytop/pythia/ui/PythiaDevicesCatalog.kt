@@ -67,29 +67,32 @@ internal class PythiaDevicesCatalog(private val state: PythiaSettingsState) {
                 TextBlockItem("desktop", current.status),
                 TextBlockItem("reason", current.explanation),
             )
+            if (current.canGrant) items += AsyncActionItem(
+                "grant", "Allow desktop access", "View and control this whole desktop, and audio where supported.",
+                run = { _, _ -> changeConsent(current, true) },
+            )
             if (current.canRevoke) items += AsyncActionItem(
                 "revoke", "Remove desktop permission", "Remove this pairing's explicit desktop consent.",
-                run = { _, _ -> revoke(current) },
+                run = { _, _ -> changeConsent(current, false) },
             )
             listOf(CatalogGroup("access", "Streaming access", items))
         },
     )
 
-    private suspend fun revoke(reviewed: DesktopWatchDevice): String {
-        // Refresh the observed pairing before withdrawing access. This is NOT an atomic generation check.
-        // Never expose a grant until the Store supports atomic current-pairing consent.
+    private suspend fun changeConsent(reviewed: DesktopWatchDevice, allowed: Boolean): String {
+        // Refresh the observed pairing before acting; the native marker also binds the exact generation.
         val current = state.connection.readDesktopDevices().devices?.singleOrNull { it.id == reviewed.id }
-        if (current == null || !reviewed.samePair(current) || !current.canRevoke) {
+        if (current == null || !reviewed.samePair(current) || !(if (allowed) current.canGrant else current.canRevoke)) {
             state.changed()
             return "This pairing or its streaming access has changed. Review it again."
         }
-        val answer = state.connection.call { setHandheldDesktopWatch(current.id, false) }
+        val answer = state.connection.call { setHandheldDesktopWatch(current.id, allowed, requireNotNull(current.pairedAt)) }
         state.changed()
         if (answer !is Answer.Ok) return answer.line("Could not change desktop consent.")
         val updated = state.connection.readDesktopDevices().devices?.singleOrNull { it.id == current.id }
-        if (updated == null || !current.samePair(updated) || updated.marker != false) {
+        if (updated == null || !current.samePair(updated) || updated.marker != allowed) {
             return "The request completed, but the current pairing's consent could not be verified."
         }
-        return "Desktop permission removed for this pairing."
+        return if (allowed) "Desktop permission allowed for this pairing." else "Desktop permission removed for this pairing."
     }
 }

@@ -63,9 +63,9 @@ def set_launch(device_id: str, allowed: bool) -> None:
     submodule("store").set_launch(device_id, allowed)
 
 
-def set_desktop_watch(device_id: str, allowed: bool) -> None:
-    """Explicit whole-desktop consent for the current pairing."""
-    submodule("store").set_desktop_watch(device_id, allowed)
+def set_desktop_watch(device_id: str, allowed: bool, paired_ms: int) -> None:
+    """Explicit whole-desktop consent for the exact reviewed pairing."""
+    submodule("store").set_desktop_watch(device_id, allowed, paired_ms)
 
 
 def set_offer(device_id: str, library: bool | None = None, saves: bool | None = None) -> None:

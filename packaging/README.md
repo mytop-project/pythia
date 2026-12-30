@@ -42,7 +42,8 @@ uses mapped game windows; whole-desktop watch additionally requires explicit
 approval for the current individual pairing. A legacy broad window
 preference is not that approval. Packages must qualify the selected profile,
 desktop compositor, per-peer consent and revocation before advertising the
-feature; this source option does not change the normal release defaults.
+feature. This source option is also enabled explicitly by the normal Linux
+standalone package build.
 
 The `ci/native-preview` Windows installer bundles the shared Compose frontend
 in the `native-ui` directory. Launch Pythia from Start to open the frontend and

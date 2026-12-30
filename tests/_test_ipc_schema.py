@@ -112,3 +112,7 @@ class BackendSchemaTest(TestCase):
     def test_start_watch_has_its_optional_argument(self):
         by_name = {m["name"]: m for m in self.generated["methods"]}
         self.assertEqual(by_name["start_watch"]["params"][2], {"name": "plugin_id", "type": "string", "optional": True})
+
+    def test_desktop_watch_requires_exact_pairing_generation(self):
+        by_name = {m["name"]: m for m in self.generated["methods"]}
+        self.assertEqual(by_name["set_handheld_desktop_watch"]["params"][2], {"name": "paired_ms", "type": "integer"})

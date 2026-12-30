@@ -51,6 +51,8 @@ data class DesktopWatchDevice(
     val validPair get() = !identityConflict && pairedAt != null
     val effective get() = validPair && capability == DesktopWatchCapability.AVAILABLE &&
         trusted == true && launch == true && marker == true && sharing == "all"
+    val canGrant get() = validPair && capability == DesktopWatchCapability.AVAILABLE &&
+        trusted == true && launch == true && marker == false && sharing == "all"
     // A saved permission can be withdrawn even when the host is not currently available to stream.
     val canRevoke get() = validPair && marker == true
     val status: String get() = when {
@@ -69,7 +71,7 @@ data class DesktopWatchDevice(
         sharing == "games" -> "Games-only sharing does not permit the desktop."
         sharing != "all" -> "The streaming policy is unknown."
         effective -> "This device has explicit permission to view and control the entire desktop."
-        else -> "New desktop permission is unavailable until the host can verify the current pairing safely. Starting a game shares its game windows only."
+        else -> "Allowing desktop access lets this paired device view and control the entire desktop, and audio where supported. Starting a game otherwise shares its game windows only."
     }
 }
 
