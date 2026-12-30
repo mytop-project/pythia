@@ -45,6 +45,8 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Check syntax compatibility
         run: python -m compileall -q pythia/
+      - name: Verify Aniki integrity on baseline Python
+        run: python -m unittest tests._test_aniki_transfer.AnikiTransferTests.test_hash_admission_and_publication_without_python311_file_digest
 
   mypy-checker:
     name: Mypy
