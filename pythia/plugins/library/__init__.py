@@ -47,6 +47,20 @@ def enabled_plugins() -> list:
     return enabled_for_category("library")
 
 
+def native_update_providers() -> list:
+    """Existing host-native adapters only, honoring actual registry enablement.
+
+    The F95 adapter's Rainbow source ID is f95zone; its legacy persisted
+    reports stay f95checker. This does not load portable plugin packages.
+    """
+    enabled = enabled_plugins()
+    return [p for p in (f95_plugin, steam_plugin) if any(p is e for e in enabled)]
+
+
+def steam_updates_enabled() -> bool:
+    return any(p is steam_plugin for p in native_update_providers())
+
+
 def identify_all(path: Path):
     """Every enabled plugin that matches `path` -- multiple matches are normal, not
     an error (e.g. two Steam library plugins both recognizing the same install).

@@ -183,7 +183,7 @@ def _steam_pending_update(entries: list[dict], system_uuid: str, installed: bool
     return {"appid": appid, "version": version}
 
 
-def card(game: dict, system_uuid: str) -> dict:
+def card(game: dict, system_uuid: str, *, steam_enabled: bool = True) -> dict:
     """One game's card, from one record of Backend._games (``game_id``, ``entries``, ``cover``, ``favourite``)."""
     entries = game.get("entries") or []
     variants = [v for e in entries for v in _variants(e)]
@@ -211,7 +211,7 @@ def card(game: dict, system_uuid: str) -> dict:
         if len(versions) == 1:
             known_update = versions.pop()
     installed = _installed_here(entries, system_uuid)
-    pending = _steam_pending_update(entries, system_uuid, installed)
+    pending = _steam_pending_update(entries, system_uuid, installed) if steam_enabled else None
     return {
         "id": game["game_id"],
         "title": title,
@@ -243,8 +243,8 @@ def card(game: dict, system_uuid: str) -> dict:
     }
 
 
-def cards(games: list[dict], system_uuid: str) -> list[dict]:
-    return [card(g, system_uuid) for g in games]
+def cards(games: list[dict], system_uuid: str, *, steam_enabled: bool = True) -> list[dict]:
+    return [card(g, system_uuid, steam_enabled=steam_enabled) for g in games]
 
 
 def version(card_list: list[dict]) -> str:
@@ -287,11 +287,11 @@ def systems(card_list: list[dict]) -> list[dict]:
     return sorted(found.values(), key=lambda s: (s["name"] == NO_PLATFORM, s["name"].lower()))
 
 
-def detail(game: dict, system_uuid: str) -> dict:
+def detail(game: dict, system_uuid: str, *, steam_enabled: bool = True) -> dict:
     """One game's page: what Pythia has under ``fields`` and, for each thing a page shows that it does not keep,
     why under ``missing`` (each an ``unavailable`` answer). Nothing is guessed."""
     entries = game.get("entries") or []
-    summary = card(game, system_uuid)
+    summary = card(game, system_uuid, steam_enabled=steam_enabled)
     versions = [
         {"version": group.get("version"), "variants": len(group.get("variants") or [])}
         for e in entries

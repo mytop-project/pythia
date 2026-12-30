@@ -150,6 +150,49 @@ class SteamUpdatesTest(TestCase):
             self.assertEqual(row["state"], "failed")
             self.assertEqual(datadir.list_all_entries()[0]["available_updates"], entry["available_updates"])
 
+    def test_native_registry_disables_check_and_review_without_erasing_reports(self):
+        from pythia import datadir, settings
+        from pythia.database.games import save_entry_and_sync_cache
+        from pythia.database.schema import syncdb
+        from pythia.identity import get_system_uuid
+        from pythia.plugins.library import f95_updates, steam_plugin, f95_plugin
+        from pythia.ui.backend import Backend
+
+        self.manifest()
+        with (
+            mock.patch.dict("os.environ", {"PYTHIA_DATA_DIR": str(self.root / "data"),
+                                          "PYTHIA_DATADIR_OVERRIDE": str(self.root / "records")}),
+            mock.patch.object(settings, "DB_PATH", str(self.root / "cache.db")),
+            mock.patch.object(steam_updates, "get_steamapps_dirs", return_value=self.folders),
+            mock.patch.object(f95_updates, "run_update_check", return_value={"checked": 0, "updated": 0, "errors": [], "cancelled": False}) as f95,
+            mock.patch("pythia.plugins.registry.get_enabled_plugin_ids", return_value=[steam_plugin.id]) as enabled,
+        ):
+            syncdb()
+            self.entry["system_uuid"] = get_system_uuid()
+            self.entry["versions"][0]["variants"][0]["id"] = "fixture-install"
+            save_entry_and_sync_cache(self.entry)
+            backend = Backend()
+            job = backend._job_start("updates", "Check for updates", cancellable=True)
+            backend._run_update_check(job)
+            f95.assert_not_called()
+            before = datadir.list_all_entries()[0]["available_updates"]
+            self.assertEqual(before[-1]["source"], "steam")
+            self.assertIn("steam_pending_update", backend.get_games()["games"][0])
+            enabled.return_value = [f95_plugin.id]
+            with mock.patch.object(steam_updates, "run_update_check") as steam, mock.patch.object(steam_updates, "review_update") as review:
+                job = backend._job_start("updates", "Check for updates", cancellable=True)
+                backend._run_update_check(job)
+                steam.assert_not_called()
+                f95.assert_called_once()
+                self.assertNotIn("steam_pending_update", backend.get_games()["games"][0])
+                self.assertTrue(backend.get_games()["games"][0]["has_update"])
+                self.assertNotEqual(backend.apply_update("fixture", "101", "steam", "620")["status"], "ok")
+                review.assert_not_called()
+            self.assertEqual(datadir.list_all_entries()[0]["available_updates"], before)
+            enabled.return_value = [steam_plugin.id]
+            backend.refresh_games()
+            self.assertIn("steam_pending_update", backend.get_games()["games"][0])
+
     def review(self, version="101", opened=True, **identity):
         from pythia.util import desktop_open
 

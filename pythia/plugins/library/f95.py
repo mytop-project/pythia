@@ -140,6 +140,12 @@ class F95LibraryPlugin(LibraryPlugin):
     version = "1.0.0"
     author = "pythia"
 
+    update_facets = ({"point": "library.updates", "version": 1, "id": "f95zone", "label": "F95zone"},)
+
+    def check_library_updates(self, log=None, should_cancel=None):
+        from pythia.plugins.library import f95_updates
+        return f95_updates.run_update_check(log=log, should_cancel=should_cancel)
+
     def is_connected(self) -> bool:
         return get_db_path().is_file()
 

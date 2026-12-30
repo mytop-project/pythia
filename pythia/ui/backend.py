@@ -710,7 +710,8 @@ class Backend:
         # Card conversion may log, for example when platform data is missing.
         # The UI log uses this same lock; compute before entering publication.
         # The sequence check still prevents a slower refresh replacing a newer one.
-        cards = gaming_api.cards(records, get_system_uuid())
+        from pythia.plugins.library import steam_updates_enabled
+        cards = gaming_api.cards(records, get_system_uuid(), steam_enabled=steam_updates_enabled())
         version = gaming_api.version(cards)
         with self._lock:
             if sequence < self._games_published_sequence:
@@ -1967,6 +1968,7 @@ class Backend:
                     item["state"] = {
                         "has_account": bool(p.credential_fields or p.browser_connect),
                         "connected": p.is_connected() if (p.credential_fields or p.browser_connect) else None,
+                        "update_facets": list(p.update_facets),
                     }
                 elif category == "manager":
                     item["state"] = {"available": bool(p.is_available(ctx)), "sources": list(p.compatible_sources)}
@@ -2012,6 +2014,12 @@ class Backend:
                 if not any(pid and registered.get(pid) == 1 for pid in current):
                     return {"status": "unavailable", "message": "This build cannot disable its last enabled plugin."}
             set_enabled_plugin_ids(sorted(current))
+        from pythia.plugins.library import f95_plugin, steam_plugin
+        if plugin_id in (f95_plugin.id, steam_plugin.id):
+            try:
+                self.refresh_games()
+            except Exception:
+                logger.exception("Could not refresh update actions after provider enablement changed")
         return {"status": "ok"}
 
     @method(returns="answer")
@@ -2301,24 +2309,25 @@ class Backend:
             self._update_check_lock.release()
 
     def _run_update_check(self, job: str):
-        from pythia.plugins.library import f95_updates, steam_updates
+        from pythia.plugins.library import native_update_providers
 
         try:
             def log(line):
                 self._job_log(job, line)
 
             should_cancel = self._cancel_flag(job)
-            result = f95_updates.run_update_check(log=log, should_cancel=should_cancel)
-            if not result.get("cancelled") and not should_cancel():
-                steam = steam_updates.run_update_check(log=log, should_cancel=should_cancel)
-                result = {
-                    "checked": result.get("checked", 0) + steam["checked"],
-                    "updated": result.get("updated", 0) + steam["updated"],
-                    "errors": [*(result.get("errors") or []), *steam["errors"]],
-                    "cancelled": steam["cancelled"],
-                }
-            elif should_cancel():
-                result["cancelled"] = True
+            result = {"checked": 0, "updated": 0, "errors": [], "cancelled": bool(should_cancel())}
+            for provider in native_update_providers():
+                if should_cancel():
+                    result["cancelled"] = True
+                    break
+                checked = provider.check_library_updates(log=log, should_cancel=should_cancel)
+                result["checked"] += checked.get("checked", 0)
+                result["updated"] += checked.get("updated", 0)
+                result["errors"].extend(checked.get("errors") or [])
+                if checked.get("cancelled") or should_cancel():
+                    result["cancelled"] = True
+                    break
         except Exception as exc:  # noqa: BLE001
             self._record("error", "python", f"check_updates failed: {exc}", "check_updates")
             logger.exception("check_updates failed")
@@ -4570,9 +4579,15 @@ class Backend:
     @_guarded
     @_off_the_main_thread
     def apply_update(self, game_id: str, version: str, source: str = "", source_record: str = ""):
-        from pythia.plugins.library import steam_updates
+        from pythia.plugins.library import steam_plugin, steam_updates_enabled
 
-        reviewed = steam_updates.review_update(game_id, version, source, source_record)
+        if bool(source) != bool(source_record):
+            return {"status": "error", "message": "The update source selection is incomplete. Check updates again."}
+        if source and source != "steam":
+            return self._unavailable("apply_update", "Pythia records this source's updates but does not download or apply them yet.")
+        if not steam_updates_enabled():
+            return self._unavailable("apply_update", "Steam update review is disabled.")
+        reviewed = steam_plugin.review_library_update(game_id, version, source, source_record)
         if reviewed is not None:
             return reviewed
         return self._unavailable("apply_update", "Pythia records this source's updates but does not download or apply them yet.")
@@ -4903,7 +4918,8 @@ class Backend:
         game = self._game_of(game_id)
         if game is None:
             return ui_contract.error(f"No game {game_id} in the library", slot="get_game_detail", code="no-such-game")
-        return _jsonable(ui_contract.ok("get_game_detail", **gaming_api.detail(game, get_system_uuid())))
+        from pythia.plugins.library import steam_updates_enabled
+        return _jsonable(ui_contract.ok("get_game_detail", **gaming_api.detail(game, get_system_uuid(), steam_enabled=steam_updates_enabled())))
 
     @method("string", "string", returns="answer")
     @_guarded

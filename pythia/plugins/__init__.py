@@ -164,6 +164,16 @@ class LibraryPlugin(PluginMeta):
     with "therefore the Steam client is what launches it" would make that
     unrepresentable."""
 
+    # Native provider adapter metadata, using Rainbow's stable facet/source IDs.
+    # This is not permission to execute a portable signed bundle.
+    update_facets: tuple[dict, ...] = ()
+
+    def check_library_updates(self, log=None, should_cancel=None) -> dict:
+        raise NotImplementedError
+
+    def review_library_update(self, game_id, version, source="", source_record=""):
+        return None
+
     def match(self, path: Path) -> dict | None:
         """Real, structural, path-based identification -- None means "not this
         plugin's kind of install." Default: None, not NotImplementedError
