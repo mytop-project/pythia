@@ -13,7 +13,9 @@ Pythia's list is read from its source, from the same declarations the window use
   each a `NestedScreenItem("<id>", ...)`), which the shared renderer draws as Settings' categories (tracker #1002,
   Design A step A5). Their ids are OniiDroid's category ids where the meaning is the same, so each reads as
   `settings/<id>`.
-Reading source is the interim. The design's end state is `pythia-ui --list-screens`, which belongs with the screens.
+Nested routes are included only when the actual host call and shared renderer edges are present at the pinned shared
+UI source. Reading source is the interim; it is not a native screen walk. The design's end state is
+`pythia-ui --list-screens`, which belongs with the screens.
 
 Quick Menu and Search are listed but not compared yet: both exist in Pythia in some form (#1002, section 3), and
 whether they match needs the running window, not the source.
@@ -36,13 +38,136 @@ NOT_COMPARED = {"quick-menu", "search"}
 # The ids OniiDroid's walk gives each shared section (GamingScreenWalkTest: GAMES is "retro-games", the rest are
 # the enum name in lower case with dashes).
 SECTION_IDS = {"GAMES": "retro-games"}
+HOST_UI = HOST.parent
+SHARED_UI = ROOT / "ui-native/vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop"
+SHARED_ROUTE_FILES = {
+    "shell": "shell/gamepad/GamingModeShell.kt",
+    "pc": "shell/gamepad/GamingPcGamesScreen.kt",
+    "shelves": "shell/gamepad/PcOverviewShelves.kt",
+    "detail": "shell/gamepad/GamingGameScreen.kt",
+    "quick": "shell/gamepad/GamingShellQuickMenu.kt",
+    "feature": "library/settings/PluginFeatureCard.kt",
+}
+HOST_ROUTE_FILES = {
+    "front": "PythiaFrontDoor.kt",
+    "host": "PythiaGamingHost.kt",
+    "details": "PythiaSharedDetails.kt",
+    "panels": "PythiaQuickPanels.kt",
+    "quick": "PythiaQuickMenu.kt",
+    "plugins": "PythiaPluginCatalogs.kt",
+    "fallback": "LibraryScreen.kt",
+    "settings": "PythiaSettingsCatalog.kt",
+    "accounts": "PythiaSettingsLibrary.kt",
+}
+
+
+def nested_screens(host: dict[str, str], shared: dict[str, str]) -> dict[str, str]:
+    """Recognize actual linked source routes; absence of any required edge leaves the screen missing."""
+
+    def has(files: dict[str, str], name: str, *patterns: str) -> bool:
+        return all(re.search(pattern, files.get(name, ""), re.S) for pattern in patterns)
+
+    result = {}
+    front = has(host, "front", r"pythiaGamingHost\(", r"GamingShellContent\(")
+    if front and has(shared, "shell", r"section == GamingSection.PC_GAMES\)\s*\{\s*GamingPcGamesScreen\("):
+        if has(
+            shared, "pc", r"GamingGridTab.entries.map \{ gamingGridGames\(", r"GamepadAction.R -> showTab\("
+        ) and has(shared, "shelves", r'ALL\("All games"\)', r"GamingGridTab.ALL -> true"):
+            result["pc-games-all"] = "shared GamingPcGamesScreen / GamingGridTab.ALL"
+
+    detail = (
+        front
+        and has(host, "host", r"details = PythiaSharedDetails\(")
+        and has(shared, "shell", r"if \(openGame != null\) \{\s*GamingGameScreen\(")
+        and has(
+            shared,
+            "detail",
+            r"details\?\.actions\(entry.id\)",
+            r"val opens = action.menu",
+            r"pageMenu = PageMenu\(next.title",
+        )
+        and has(
+            host,
+            "details",
+            r'GamingGameAction\(if \(primary\?\.via == "emulator"\) "Emulator compatibility" '
+            r'else "Engine compatibility", menu = suspend \{ engineMenu\(',
+        )
+    )
+    if detail and has(
+        host,
+        "details",
+        r"val report = connection.call \{ getPlatformStatus\(id\) \}",
+        r'title = "Engine compatibility"',
+    ):
+        result["game-compatibility-pc"] = "PythiaSharedDetails.engineMenu / shared game action menu"
+    if detail and has(
+        host,
+        "details",
+        r"if \(rom != null\) return emulatorMenu\(id, rom\)",
+        r"fun emulatorMenu\(",
+        r'title = "Emulator compatibility"',
+    ):
+        result["game-compatibility-rom"] = "PythiaSharedDetails.emulatorMenu / shared game action menu"
+
+    quick = (
+        front
+        and has(host, "host", r"quickPanels = PythiaQuickPanels\(connection, settingsState\)")
+        and has(shared, "shell", r"if \(quickOpen\) \{\s*GamingShellQuickMenu\(")
+        and has(shared, "quick", r"host.quickPanels\?\.catalogPanel\(section\)", r"CatalogNavigator\(root = catalog,")
+        and has(host, "fallback", r"PythiaQuickPanels\(connection, quickSettings, walk\)", r"panels = quickPanels,")
+        and has(host, "quick", r"panels.catalogPanel\(section\)", r"CatalogNavigator\(root = catalog,")
+        and has(
+            host,
+            "panels",
+            r"pluginCatalog = pluginsScreen\(settingsState, pluginWalk\)",
+            r"if \(section == QuickSection.PLUGINS\) pluginCatalog",
+        )
+        and has(
+            host, "plugins", r"val answer = state.connection.call \{ getAllPlugins\(\) \}", r"PluginFeatureCard.row\("
+        )
+    )
+    if quick:
+        result["quick-menu-plugins"] = "both shell routes open existing Pythia plugin catalog / shared navigator"
+    if (
+        quick
+        and has(
+            host,
+            "plugins",
+            r"panel = pluginDetail\(",
+            r"private fun pluginDetail\(",
+            r"connection.call \{ getAllPlugins\(\) \}",
+        )
+        and has(shared, "feature", r"inline = panel,")
+    ):
+        result["quick-menu-plugin-detail"] = "shared PluginFeatureCard inline panel / actual Pythia plugin detail"
+
+    if has(
+        host, "settings", r'NestedScreenItem\("pref-gaming-accounts-and-sources".*?inline = sourcesScreen\(state\)'
+    ) and has(
+        host,
+        "accounts",
+        r"inline = sourceScreen\(state, id, name\)",
+        r"fun sourceScreen\(",
+        r"connection.call \{ getAccountPlugins\(\) \}",
+        r'source\["connected"\].flag\(\) == true',
+        r"connection.call \{ syncAccount\(id\) \}",
+    ):
+        result["accounts-connected-detail"] = "Settings sourcesScreen -> sourceScreen / connected provider actions"
+    # No permissions-review: the present Pythia runtime does not enforce individual plugin grants.
+    return result
+
+
+def route_sources(shared_root: Path = SHARED_UI) -> tuple[dict[str, str], dict[str, str]]:
+    host = {key: (HOST_UI / name).read_text(encoding="utf-8") for key, name in HOST_ROUTE_FILES.items()}
+    shared = {key: (shared_root / name).read_text(encoding="utf-8") for key, name in SHARED_ROUTE_FILES.items()}
+    return host, shared
 
 
 def section_id(name: str) -> str:
     return SECTION_IDS.get(name, name.lower().replace("_", "-"))
 
 
-def pythia_screens() -> tuple[dict[str, str], list[str]]:
+def pythia_screens(shared_root: Path = SHARED_UI) -> tuple[dict[str, str], list[str]]:
     """Pythia's screens, id to where it was read; and notes on what could not be read."""
     notes: list[str] = []
     host = HOST.read_text(encoding="utf-8")
@@ -64,6 +189,16 @@ def pythia_screens() -> tuple[dict[str, str], list[str]]:
             raise SystemExit(f"Pythia's Settings root in {SETTINGS.relative_to(ROOT)} opens no category")
         for category in categories:
             screens[f"settings/{category}"] = f"PythiaSettingsCatalog.kt Settings root ({category})"
+    try:
+        host_routes, shared_routes = route_sources(shared_root)
+    except FileNotFoundError as exc:
+        notes.append(f"Pinned shared nested-route evidence unavailable: {exc.filename}")
+    else:
+        screens.update(nested_screens(host_routes, shared_routes))
+        notes.append(
+            "Nested routes are source-linked evidence from Pythia and the pinned mytop-ui renderer, "
+            "not a native screen walk."
+        )
     for screen in NOT_COMPARED:
         screens.setdefault(screen, "not compared yet")
     return screens, notes
@@ -114,7 +249,10 @@ def main() -> int:
     if extra:
         lines.append(f"Pythia only: {', '.join(extra)}.")
     lines.extend(notes)
-    lines.append("Pythia's list is read from its source (sections and Settings); see packaging/ci/screen_parity.py.")
+    lines.append(
+        "Pythia's list is read from actual source route declarations and the pinned shared renderer; "
+        "see packaging/ci/screen_parity.py."
+    )
     summary = "\n".join(lines) + "\n"
     (out / "summary.md").write_text(summary, encoding="utf-8")
     print(summary)

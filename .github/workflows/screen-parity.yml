@@ -11,6 +11,7 @@ on:
       - ".github/workflows/screen-parity.yml"
       - "packaging/ci/screen_parity.py"
       - "packaging/ci/screen-parity-allowed.json"
+      - "tests/_test_screen_parity.py"
       - "ui-native/src/**"
   workflow_dispatch:
     inputs:
@@ -55,6 +56,11 @@ jobs:
           repository: mytop-project/oniidroid
           run-id: ${{ steps.walk.outputs.run }}
           github-token: ${{ github.token }}
+      - name: Read the pinned shared renderer routes
+        run: |
+          git submodule update --init --depth 1 -- ui-native/vendor/mytop-ui
+          test "$(git -C ui-native/vendor/mytop-ui rev-parse HEAD)" = "$(git ls-tree HEAD ui-native/vendor/mytop-ui | awk '{print $3}')"
+          PYTHIA_PARITY_SHARED_SOURCE="$PWD/ui-native/vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop" python3 -m unittest tests._test_screen_parity
       - name: Compare
         run: |
           python3 packaging/ci/screen_parity.py oniidroid-walk/inventory.json screen-parity-out | tee -a "$GITHUB_STEP_SUMMARY"
