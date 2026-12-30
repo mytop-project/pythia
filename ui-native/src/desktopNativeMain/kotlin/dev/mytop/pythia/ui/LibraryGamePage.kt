@@ -711,7 +711,7 @@ internal fun GamePage(
         }
     }
     fun openGameOptions(fromButton: Boolean = false) {
-        if (busy || detail !is TypedAnswer.Ok) return
+        if (!gameOptionsMayOpen(detail is TypedAnswer.Ok, busy, alreadyRunning)) return
         returnToOptionsButton = fromButton
         if (alreadyRunning) runningControlsOpen = true else gameOptionsOpen = true
     }
@@ -1186,10 +1186,10 @@ internal fun GamePage(
             if (!refreshingControls && runningStatusError == null && !alreadyRunning) dismiss()
         }
         val actions = buildList {
-            add(ActionRow("Game options", "This game's own menu") {
+            add(ActionRow("Game options", "This game's own menu", onSelect = if (!busy) ({
                 runningControlsOpen = false
                 gameOptionsOpen = true
-            })
+            }) else null))
             if (runningQuittable == true && runningStatusError == null) {
                 val canQuit = !busy && !refreshingControls && runningGameActions.stopping == null
                 add(ActionRow(
