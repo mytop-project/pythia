@@ -206,8 +206,9 @@ def card(game: dict, system_uuid: str, *, steam_enabled: bool = True) -> dict:
     # Do not choose a version across incompatible sources or missing version records.
     update_versions = [u.get("version") if isinstance(u, dict) else None for u in updates]
     known_update = None
-    if update_versions and all(isinstance(v, str) and v.strip() for v in update_versions):
-        versions = {v.strip() for v in update_versions}
+    valid_versions = [v.strip() for v in update_versions if isinstance(v, str) and v.strip()]
+    if valid_versions and len(valid_versions) == len(update_versions):
+        versions = set(valid_versions)
         if len(versions) == 1:
             known_update = versions.pop()
     installed = _installed_here(entries, system_uuid)

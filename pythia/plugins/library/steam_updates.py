@@ -95,9 +95,11 @@ def run_update_check(log=None, should_cancel=None) -> dict:
             installed = _paths(entry)
             if not installed:
                 continue  # An owned but uninstalled title is not an update.
-            if len(appids) != 1 or None in appids:
+            if len(appids) != 1:
                 raise ValueError("The game has no unique valid Steam AppID.")
             appid = next(iter(appids))
+            if appid is None:
+                raise ValueError("The game has no unique valid Steam AppID.")
             if is_steam_support_app(appid, title):
                 continue
             if folders is None:

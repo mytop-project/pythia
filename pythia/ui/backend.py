@@ -35,7 +35,7 @@ import uuid
 from collections.abc import Callable
 from pathlib import Path
 from time import monotonic
-from typing import Any
+from typing import Any, TypedDict
 
 from pythia import (
     account_metadata,
@@ -57,6 +57,13 @@ from pythia.ipc import results as ipc_results
 from pythia.ipc.declarations import Event, method
 from pythia.util import desktop_open
 from pythia.util.log import logger
+
+class _LibraryUpdateCheck(TypedDict):
+    checked: int
+    updated: int
+    errors: list[str]
+    cancelled: bool
+
 
 _UI_LOG_LIMIT = 500
 _JOB_LIMIT = 100
@@ -1940,6 +1947,7 @@ class Backend:
         source's account, a launcher's presence on this computer, an engine
         plugin's tooling. A plugin whose check raises is listed with the reason
         instead of taking the page down."""
+        from pythia.plugins import DownloaderPlugin, EnginePlugin, LibraryPlugin, ManagerPlugin
         from pythia.plugins.context import PluginContext
         from pythia.plugins.registry import CATEGORY_CLASSES, all_plugins, filter_enabled, identity_counts
 
@@ -1964,18 +1972,18 @@ class Backend:
                 out.append(item)
                 continue
             try:
-                if category == "library":
+                if category == "library" and isinstance(p, LibraryPlugin):
                     item["state"] = {
                         "has_account": bool(p.credential_fields or p.browser_connect),
                         "connected": p.is_connected() if (p.credential_fields or p.browser_connect) else None,
                         "update_facets": list(p.update_facets),
                     }
-                elif category == "manager":
+                elif category == "manager" and isinstance(p, ManagerPlugin):
                     item["state"] = {"available": bool(p.is_available(ctx)), "sources": list(p.compatible_sources)}
-                elif category == "engine":
+                elif category == "engine" and isinstance(p, EnginePlugin):
                     caps = p.capabilities(ctx)
                     item["state"] = {"installed": caps.get("installed"), "tool_version": caps.get("version")}
-                elif category == "downloader":
+                elif category == "downloader" and isinstance(p, DownloaderPlugin):
                     item["state"] = {
                         "watching": downloads.downloader_watching(self._watcher, p.id),
                         "platforms": list(p.platforms),
@@ -2316,7 +2324,7 @@ class Backend:
                 self._job_log(job, line)
 
             should_cancel = self._cancel_flag(job)
-            result = {"checked": 0, "updated": 0, "errors": [], "cancelled": bool(should_cancel())}
+            result: _LibraryUpdateCheck = {"checked": 0, "updated": 0, "errors": [], "cancelled": bool(should_cancel())}
             for provider in native_update_providers():
                 if should_cancel():
                     result["cancelled"] = True

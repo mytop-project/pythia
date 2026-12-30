@@ -206,10 +206,19 @@ class ApprovalStore:
         saved = data.get("scope")
         if not isinstance(saved, dict) or not isinstance(saved.get("names"), list):
             raise ValueError("Invalid paired save scope.")
-        if _approval_id(saved, data.get("nonce")) != approval_id:
+        nonce = data.get("nonce")
+        if not isinstance(nonce, str):
+            raise ValueError("Invalid paired save approval nonce.")
+        if _approval_id(saved, nonce) != approval_id:
             raise ValueError("The approval content does not match its identity.")
-        current = scope_for(receipts, trusted_peers, saved.get("peer"), saved.get("key"),
-                            saved.get("root"), tuple(saved["names"]))
+        peer, key, root = saved.get("peer"), saved.get("key"), saved.get("root")
+        if not isinstance(peer, str):
+            raise ValueError("Choose the exact currently trusted paired device.")
+        if not isinstance(key, str):
+            raise ValueError("This approval supports a copied PC game, not a ROM or title search.")
+        if not isinstance(root, str):
+            raise ValueError("Choose an approved existing game folder.")
+        current = scope_for(receipts, trusted_peers, peer, key, root, tuple(saved["names"]))
         expected = asdict(current)
         expected["names"] = list(current.names)
         if saved != expected:
