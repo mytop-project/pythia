@@ -553,6 +553,7 @@ internal fun GamePage(
     val menuOrDialogOpen = showChoices || runningControlsOpen || gameOptionsOpen || choosingManager ||
         showingCompatibility || showingScreenshots || editingCollections || confirmQuit || confirmWineSetup ||
         removeTitle != null || launchFailure != null || storeDraft != null || removingStore != null
+    val launchOverlayOpen = launchFeedback.current != null
     LaunchedEffect(returnExtrasFocus, menuOrDialogOpen, detailTab, detail is TypedAnswer.Ok) {
         val requester = returnExtrasFocus ?: return@LaunchedEffect
         if (menuOrDialogOpen) return@LaunchedEffect
@@ -570,7 +571,7 @@ internal fun GamePage(
         primaryAvailable = playAvailable || alreadyRunning,
         runWithAvailable = primary.canChooseLaunch,
         preferPrimary = readyToFocusPlay || alreadyRunning,
-        restoreAllowed = !shellMenuOpen && !menuOrDialogOpen && !busy && !refreshingControls,
+        restoreAllowed = !shellMenuOpen && !menuOrDialogOpen && !launchOverlayOpen && !busy && !refreshingControls,
     )
     // The launch left the button disabled while it started; once the backend confirms the game, focus returns to it.
     LaunchedEffect(confirmedLaunch) {
@@ -757,7 +758,20 @@ internal fun GamePage(
     // Keep a restored descendant (including the selected tab). When the shell restored only
     // its own controls, ask the shared page to reveal and focus Play or its Options fallback.
     var detailHasFocus by remember(id) { mutableStateOf(false) }
-    val shortcutsEnabled = !shellMenuOpen && !menuOrDialogOpen && !editingText
+    val shortcutsEnabled = !shellMenuOpen && !menuOrDialogOpen && !launchOverlayOpen && !editingText
+    if (keyboardSmoke != null) {
+        // A backend receipt and focus behind the launch feedback are not input readiness. Wait until the
+        // actual page has focus and a frame has applied the overlay dismissal before driving its shortcut.
+        val windowFocused = LocalWindowInfo.current.isWindowFocused
+        val runningOptionsReady = alreadyRunning && shortcutsEnabled && detailHasFocus && pageFocus.primaryFocused &&
+            windowFocused && gameOptionsMayOpen(detail is TypedAnswer.Ok, busy, alreadyRunning)
+        LaunchedEffect(id, runningOptionsReady) {
+            if (runningOptionsReady) {
+                withFrameNanos { }
+                uiLog("ui: running game detail input ready id=$id")
+            }
+        }
+    }
     val returning = restoreAfterMenu && shortcutsEnabled && !busy && !refreshingControls
     LaunchedEffect(id, returning, detailHasFocus, pageActions != null) {
         if (!returning) return@LaunchedEffect

@@ -485,7 +485,8 @@ if [ "$WINDOW" = "--window" ]; then
                       fi
                     fi
                     if wait_for_ui "^ui: launch feedback cleared id=launch-fixture$" &&
-                      wait_for_ui "^ui: retained game detail Play focus while running id=launch-fixture$"; then
+                      wait_for_ui "^ui: retained game detail Play focus while running id=launch-fixture$" &&
+                      wait_for_ui "^ui: running game detail input ready id=launch-fixture$"; then
                       drive_keyboard F5
                       if wait_for_ui "^ui: focused running-game sheet id=launch-fixture$"; then
                         # The sheet rebuilds on each running-status refresh; keys sent in that moment are dropped.
