@@ -6,6 +6,7 @@ import time
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from pythia.util.aniki_transfer import (
     ANIKI_SOURCE, FIBREWALL_SOURCE_MANIFEST, AnikiExecutable, AnikiTransfer,
@@ -53,6 +54,28 @@ class AnikiTransferTests(unittest.TestCase):
                     pass
         with self.transfer() as slot:
             self.assertEqual(BODY[:5], slot.payload.read_bytes())
+
+    def test_hash_admission_and_publication_without_python311_file_digest(self):
+        # More than two chunks, including a partial last chunk, and the real
+        # package/transfer integrity paths under Python 3.10's hashlib API.
+        body = b"synthetic multi-chunk fixture" * 100_000
+        digest = hashlib.sha256(body).hexdigest()
+        artifact_path = self.root / "artifact"
+        artifact_path.write_bytes(body)
+        artifact = PackageArtifact("libaria2", artifact_path, digest)
+        with patch.dict(hashlib.__dict__):
+            hashlib.__dict__.pop("file_digest", None)
+            self.assertFalse(hasattr(hashlib, "file_digest"))
+            self.assertTrue(artifact.verify(executable=False))
+            artifact_path.write_bytes(body[:-1] + b"!")
+            self.assertFalse(artifact.verify(executable=False))
+            with AnikiTransfer(self.root, "py310", URI, self.destination, digest, max_bytes=len(body)) as slot:
+                slot.payload.write_bytes(body[:-1])
+                with self.assertRaisesRegex(TransferError, "SHA-256"):
+                    slot.publish_verified()
+                slot.payload.write_bytes(body)
+                slot.publish_verified()
+            self.assertEqual(self.destination.read_bytes(), body)
 
     def test_no_publish_until_completed_and_verified(self):
         with self.transfer() as slot:
