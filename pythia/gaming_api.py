@@ -166,11 +166,13 @@ def _steam_pending_update(entries: list[dict], system_uuid: str, installed: bool
         return None
     links = {
         normalize_appid(p.get("id"))
-        for p in local[0].get("platform_ids") or [] if isinstance(p, dict) and p.get("platform") == "steam"
+        for p in local[0].get("platform_ids") or []
+        if isinstance(p, dict) and p.get("platform") == "steam"
     }
     appid = next(iter(links)) if len(links) == 1 else None
     native = [
-        u for u in local[0].get("available_updates") or []
+        u
+        for u in local[0].get("available_updates") or []
         if isinstance(u, dict) and u.get("source") == "steam" and u.get("evidence") == "local_manifest"
     ]
     if appid is None or len(native) != 1 or native[0].get("platform") != "steam" or native[0].get("appid") != appid:

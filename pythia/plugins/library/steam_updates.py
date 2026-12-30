@@ -4,6 +4,7 @@ Use the exact app ID and Steam installation already recorded in this
 computer's library. Steam owns the download; no API key, app launch or
 download is required to observe its manifest.
 """
+
 import datetime
 from pathlib import Path
 
@@ -19,8 +20,7 @@ def _paths(entry: dict) -> set[Path]:
         Path(v["path"]).resolve()
         for group in entry.get("versions") or []
         for v in group.get("variants") or []
-        if isinstance(v.get("path"), str) and v["path"]
-        and v.get("kind") not in ("rom", "mod", "patch", "translation")
+        if isinstance(v.get("path"), str) and v["path"] and v.get("kind") not in ("rom", "mod", "patch", "translation")
     }
 
 
@@ -117,8 +117,13 @@ def run_update_check(log=None, should_cancel=None) -> dict:
         remaining = [u for u in previous if u.get("source") != SOURCE]
         if pending:
             updated += 1
-            evidence = {"platform": "steam", "source": SOURCE, "appid": appid,
-                        "version": version, "evidence": "local_manifest"}
+            evidence = {
+                "platform": "steam",
+                "source": SOURCE,
+                "appid": appid,
+                "version": version,
+                "evidence": "local_manifest",
+            }
             # Preserve the first observation on unchanged evidence.
             when = next((u.get("detected_at") for u in old if all(u.get(k) == v for k, v in evidence.items())), None)
             evidence["detected_at"] = when or datetime.datetime.now(datetime.timezone.utc).isoformat()
@@ -150,8 +155,7 @@ def review_update(game_id: str, version: str, source: str = "", source_record: s
         if normalize_appid(source_record) != source_record:
             return {"status": "error", "message": "The Steam update selection is not valid. Check updates again."}
     local = get_system_uuid()
-    entries = [e for e in datadir.list_all_entries()
-               if e.get("game_id") == game_id and e.get("system_uuid") == local]
+    entries = [e for e in datadir.list_all_entries() if e.get("game_id") == game_id and e.get("system_uuid") == local]
     if len(entries) != 1:
         return {"status": "error", "message": "No unique local game record. Check updates again."}
     entry = entries[0]
@@ -160,13 +164,19 @@ def review_update(game_id: str, version: str, source: str = "", source_record: s
     if source:
         updates = [u for u in updates if u.get("source") == SOURCE and u.get("appid") == source_record]
         if len(updates) != 1:
-            return {"status": "error", "message": "The selected Steam update is no longer uniquely recorded. Check updates again."}
+            return {
+                "status": "error",
+                "message": "The selected Steam update is no longer uniquely recorded. Check updates again.",
+            }
     elif not updates and any(u.get("source") == SOURCE for u in recorded):
         return {"status": "error", "message": "The selected update is no longer recorded. Check updates again."}
     if not any(u.get("source") == SOURCE for u in updates):
         return None
     if len(updates) != 1:
-        return {"status": "error", "message": "More than one source reports this version. Review the game's Steam library manually."}
+        return {
+            "status": "error",
+            "message": "More than one source reports this version. Review the game's Steam library manually.",
+        }
     update = updates[0]
     appid = normalize_appid(update.get("appid"))
     links = {normalize_appid(p.get("id")) for p in entry.get("platform_ids") or [] if p.get("platform") == "steam"}
@@ -178,10 +188,17 @@ def review_update(game_id: str, version: str, source: str = "", source_record: s
         if not pending or current_version != update.get("version") or is_steam_support_app(appid, manifest.name):
             raise ValueError("Steam's reported update changed.")
     except (OSError, TypeError, ValueError, RuntimeError):
-        return {"status": "error", "message": "Steam's local update state changed or is unavailable. Check updates again."}
+        return {
+            "status": "error",
+            "message": "Steam's local update state changed or is unavailable. Check updates again.",
+        }
     # Steam's own View in Library action uses this exact URI. Opening an app
     # page is not a request to run the game or start downloading anything.
     if not desktop_open.open_store_uri(f"steam://nav/games/details/{appid}"):
         return {"status": "error", "message": "Could not hand off to Steam. Open its library manually."}
-    return {"status": "ok", "via": "steam", "appid": appid,
-            "message": "Handed off to Steam. Manage the update in Steam; Pythia has not started or verified a download."}
+    return {
+        "status": "ok",
+        "via": "steam",
+        "appid": appid,
+        "message": "Handed off to Steam. Manage the update in Steam; Pythia has not started or verified a download.",
+    }

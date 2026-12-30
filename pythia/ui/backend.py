@@ -58,6 +58,7 @@ from pythia.ipc.declarations import Event, method
 from pythia.util import desktop_open
 from pythia.util.log import logger
 
+
 class _LibraryUpdateCheck(TypedDict):
     checked: int
     updated: int
@@ -563,6 +564,7 @@ class Backend:
                     changed = entry.pop("progress_percent", None) is not None or changed
         if changed:
             self.jobsChanged.emit(self.get_jobs()["jobs"])
+
     def _admit_aniki_job(self, request):
         """Internal host-only admission. No plugin or IPC route admits raw URLs."""
         from pythia.aniki_jobs import AnikiJobError
@@ -603,7 +605,11 @@ class Backend:
             # Native GIDs and URL/credential resolution live in this attempt's driver, never in the UI row.
             try:
                 complete = self._aniki_driver.run(
-                    record.request, job_id, record.attempt_id, cancel.is_set, report_transfer,
+                    record.request,
+                    job_id,
+                    record.attempt_id,
+                    cancel.is_set,
+                    report_transfer,
                 )
                 outcome = "done" if complete is True else "stopped" if cancel.is_set() else "failed"
             except Exception:  # The driver may hold sensitive source addresses; do not log its exception.
@@ -718,6 +724,7 @@ class Backend:
         # The UI log uses this same lock; compute before entering publication.
         # The sequence check still prevents a slower refresh replacing a newer one.
         from pythia.plugins.library import steam_updates_enabled
+
         cards = gaming_api.cards(records, get_system_uuid(), steam_enabled=steam_updates_enabled())
         version = gaming_api.version(cards)
         with self._lock:
@@ -2023,6 +2030,7 @@ class Backend:
                     return {"status": "unavailable", "message": "This build cannot disable its last enabled plugin."}
             set_enabled_plugin_ids(sorted(current))
         from pythia.plugins.library import f95_plugin, steam_plugin
+
         if plugin_id in (f95_plugin.id, steam_plugin.id):
             try:
                 self.refresh_games()
@@ -2108,7 +2116,6 @@ class Backend:
     @method("string", "string", "string", returns="answer")
     @_guarded
     def set_account_credential(self, plugin_id: str, key: str, value: str):
-
         plugin = account_metadata.registered_account_provider(plugin_id)
         if plugin is None or plugin.browser_connect:
             return {"status": "error", "message": "This account has no manual credential field available."}
@@ -2295,7 +2302,11 @@ class Backend:
         started = False
         try:
             job = self._job_start(
-                "updates", "Check for updates", "F95zone and local Steam installations", cancellable=True, retry=self.check_updates
+                "updates",
+                "Check for updates",
+                "F95zone and local Steam installations",
+                cancellable=True,
+                retry=self.check_updates,
             )
             try:
                 threading.Thread(target=self._check_updates_worker, args=(job,), daemon=True).start()
@@ -2320,6 +2331,7 @@ class Backend:
         from pythia.plugins.library import native_update_providers
 
         try:
+
             def log(line):
                 self._job_log(job, line)
 
@@ -3268,11 +3280,19 @@ class Backend:
                 return {"status": "unavailable", "slot": "discard_job", "message": "No Aniki partial to discard."}
             record = self._aniki_jobs.get(job_id)
             if not job.get("discardable"):
-                return {"status": "unavailable", "slot": "discard_job", "message": "Stop the transfer before discarding."}
+                return {
+                    "status": "unavailable",
+                    "slot": "discard_job",
+                    "message": "Stop the transfer before discarding.",
+                }
             try:
                 self._aniki_driver.discard(record.request, job_id)
             except Exception:
-                return {"status": "error", "slot": "discard_job", "message": "The staged transfer could not be discarded."}
+                return {
+                    "status": "error",
+                    "slot": "discard_job",
+                    "message": "The staged transfer could not be discarded.",
+                }
             if not self._aniki_jobs.discarded(job_id):
                 return {"status": "error", "slot": "discard_job", "message": "The transfer changed while discarding."}
             result = self._aniki_jobs.get(job_id).ui_row()
@@ -4592,13 +4612,17 @@ class Backend:
         if bool(source) != bool(source_record):
             return {"status": "error", "message": "The update source selection is incomplete. Check updates again."}
         if source and source != "steam":
-            return self._unavailable("apply_update", "Pythia records this source's updates but does not download or apply them yet.")
+            return self._unavailable(
+                "apply_update", "Pythia records this source's updates but does not download or apply them yet."
+            )
         if not steam_updates_enabled():
             return self._unavailable("apply_update", "Steam update review is disabled.")
         reviewed = steam_plugin.review_library_update(game_id, version, source, source_record)
         if reviewed is not None:
             return reviewed
-        return self._unavailable("apply_update", "Pythia records this source's updates but does not download or apply them yet.")
+        return self._unavailable(
+            "apply_update", "Pythia records this source's updates but does not download or apply them yet."
+        )
 
     @method(returns="answer")
     @_guarded
@@ -4927,7 +4951,12 @@ class Backend:
         if game is None:
             return ui_contract.error(f"No game {game_id} in the library", slot="get_game_detail", code="no-such-game")
         from pythia.plugins.library import steam_updates_enabled
-        return _jsonable(ui_contract.ok("get_game_detail", **gaming_api.detail(game, get_system_uuid(), steam_enabled=steam_updates_enabled())))
+
+        return _jsonable(
+            ui_contract.ok(
+                "get_game_detail", **gaming_api.detail(game, get_system_uuid(), steam_enabled=steam_updates_enabled())
+            )
+        )
 
     @method("string", "string", returns="answer")
     @_guarded

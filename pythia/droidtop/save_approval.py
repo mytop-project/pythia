@@ -72,11 +72,14 @@ def _literal_name(root: Path, root_device: int, name: str) -> tuple[int, int]:
     # Match Sync's literal canonical names, never a directory template.
     if not isinstance(name, str) or not name.startswith("<base>/") or len(name) > 1024:
         raise ValueError("Choose literal save files under the copied game folder.")
-    parts = name[len("<base>/"):].split("/")
+    parts = name[len("<base>/") :].split("/")
     if any(
-        not part or part in {".", ".."} or len(part) > 255
+        not part
+        or part in {".", ".."}
+        or len(part) > 255
         or part.lower().endswith(".dtpart")
-        or any(c in part for c in "\\:*?[]") or any(ord(c) < 32 or ord(c) == 127 for c in part)
+        or any(c in part for c in "\\:*?[]")
+        or any(ord(c) < 32 or ord(c) == 127 for c in part)
         for part in parts
     ):
         raise ValueError("A save name must be a safe, literal file path.")
@@ -95,8 +98,9 @@ def _literal_name(root: Path, root_device: int, name: str) -> tuple[int, int]:
     return parent_info.st_dev, parent_info.st_ino
 
 
-def scope_for(receipts: list[dict], trusted_peers: set[str], peer: str, key: str,
-              root: str, names: tuple[str, ...]) -> Scope:
+def scope_for(
+    receipts: list[dict], trusted_peers: set[str], peer: str, key: str, root: str, names: tuple[str, ...]
+) -> Scope:
     if not isinstance(peer, str) or _PEER.fullmatch(peer) is None or peer not in trusted_peers:
         raise ValueError("Choose the exact currently trusted paired device.")
     if not isinstance(key, str) or not key or key.startswith("rom:"):
@@ -108,23 +112,38 @@ def scope_for(receipts: list[dict], trusted_peers: set[str], peer: str, key: str
         raise ValueError("The paired-copy receipt is missing or ambiguous.")
     receipt = matches[0]
     if (
-        receipt["key"] != key or receipt["from"] != peer or receipt["keep_in_step"] is not True
-        or receipt["folder"] != root or type(receipt.get("at_ms")) is not int or receipt["at_ms"] <= 0
+        receipt["key"] != key
+        or receipt["from"] != peer
+        or receipt["keep_in_step"] is not True
+        or receipt["folder"] != root
+        or type(receipt.get("at_ms")) is not int
+        or receipt["at_ms"] <= 0
         or (receipt.get("version") is not None and not isinstance(receipt["version"], str))
     ):
         raise ValueError("The selected peer, game and folder must match one current managed copy.")
     if not isinstance(names, tuple) or len(names) != 1:
         raise ValueError("Select one exact save file.")
     parent_device, parent_inode = _literal_name(path, info.st_dev, names[0])
-    return Scope(peer, key, root, info.st_dev, info.st_ino, parent_device, parent_inode,
-                 receipt.get("version"), receipt["at_ms"], names)
+    return Scope(
+        peer,
+        key,
+        root,
+        info.st_dev,
+        info.st_ino,
+        parent_device,
+        parent_inode,
+        receipt.get("version"),
+        receipt["at_ms"],
+        names,
+    )
 
 
 def _approval_id(scope: dict, nonce: str) -> str:
     if not isinstance(nonce, str) or _NONCE.fullmatch(nonce) is None:
         raise ValueError("Invalid paired save approval nonce.")
-    payload = json.dumps({"schema": _SCHEMA, "nonce": nonce, "scope": scope},
-                         sort_keys=True, separators=(",", ":")).encode()
+    payload = json.dumps(
+        {"schema": _SCHEMA, "nonce": nonce, "scope": scope}, sort_keys=True, separators=(",", ":")
+    ).encode()
     return hashlib.sha256(payload).hexdigest()
 
 
@@ -182,8 +201,17 @@ class ApprovalStore:
         else:
             os.replace(temp, path)
 
-    def register(self, receipts: list[dict], trusted_peers: set[str], peer: str, key: str,
-                 root: str, names: tuple[str, ...], *, confirmed: bool) -> str:
+    def register(
+        self,
+        receipts: list[dict],
+        trusted_peers: set[str],
+        peer: str,
+        key: str,
+        root: str,
+        names: tuple[str, ...],
+        *,
+        confirmed: bool,
+    ) -> str:
         if confirmed is not True:
             raise ValueError("Explicitly approve the displayed peer, game folder and literal save files.")
         scope = scope_for(receipts, trusted_peers, peer, key, root, names)
@@ -191,9 +219,11 @@ class ApprovalStore:
         nonce = secrets.token_hex(16)
         data = asdict(scope)
         approval_id = _approval_id(data, nonce)
-        self._write(directory / f"{approval_id}.json",
-                    {"schema": _SCHEMA, "active": True, "approval_id": approval_id, "nonce": nonce, "scope": data},
-                    create=True)
+        self._write(
+            directory / f"{approval_id}.json",
+            {"schema": _SCHEMA, "active": True, "approval_id": approval_id, "nonce": nonce, "scope": data},
+            create=True,
+        )
         return approval_id
 
     def prepare(self, approval_id: str, receipts: list[dict], trusted_peers: set[str]) -> CheckedRequest:
@@ -228,16 +258,26 @@ class ApprovalStore:
         for target in (baseline, baseline.with_suffix(".tmp"), archive):
             if target.is_symlink():
                 raise ValueError("Paired save state contains an unexpected symbolic link.")
-        if ((baseline.exists() and not baseline.is_file())
-            or (archive.exists() and not archive.is_dir())):
+        if (baseline.exists() and not baseline.is_file()) or (archive.exists() and not archive.is_dir()):
             raise ValueError("Paired save state has an unexpected file type.")
         # The native client must authenticate the exact peer, confirm it offers
         # saves, revalidate the root, and call sync_expected against these
         # literal names. A prepared request never authorizes a launch.
-        return CheckedRequest(approval_id, current.peer, current.key, current.root,
-                              current.root_device, current.root_inode, current.parent_device, current.parent_inode,
-                              current.version, current.accepted_at_ms,
-                              current.names, baseline, archive)
+        return CheckedRequest(
+            approval_id,
+            current.peer,
+            current.key,
+            current.root,
+            current.root_device,
+            current.root_inode,
+            current.parent_device,
+            current.parent_inode,
+            current.version,
+            current.accepted_at_ms,
+            current.names,
+            baseline,
+            archive,
+        )
 
     def revoke(self, approval_id: str) -> None:
         path = self._path(approval_id)
