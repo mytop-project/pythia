@@ -20,6 +20,11 @@ with tempfile.TemporaryDirectory(prefix="pythia-linux-host-") as root:
     import pythia._native as native
 
     native.use_folder(fixture / "pythia")
-    assert native.agent.supports_remote_play(), "Linux package omitted the Windowcast game host"
-    assert native.agent.supports_desktop_watch(), "Linux package omitted the Windowcast desktop host"
-    print("Linux native extension advertises remote play and desktop watch; no stream started.")
+    expected = os.environ.get("PYTHIA_LINUX_HOST") == "1"
+    assert native.agent.supports_remote_play() == expected, (
+        "Linux package has incorrect Windowcast game host capability"
+    )
+    assert native.agent.supports_desktop_watch() == expected, (
+        "Linux package has incorrect Windowcast desktop host capability"
+    )
+    print(f"Linux native extension remote play and desktop watch: {expected}; no stream started.")

@@ -42,8 +42,8 @@ uses mapped game windows; whole-desktop watch additionally requires explicit
 approval for the current individual pairing. A legacy broad window
 preference is not that approval. Packages must qualify the selected profile,
 desktop compositor, per-peer consent and revocation before advertising the
-feature. This source option is also enabled explicitly by the normal Linux
-standalone package build.
+feature. Normal standalone Linux release packages keep the lightweight
+Ubuntu 22.04/glibc 2.35 baseline.
 
 The `ci/native-preview` Windows installer bundles the shared Compose frontend
 in the `native-ui` directory. Launch Pythia from Start to open the frontend and
@@ -172,20 +172,20 @@ development. Quit Pythia, then run the host from a terminal:
 PYTHIA_NATIVE_UI=/absolute/path/to/pythia-ui /Applications/Pythia.app/Contents/MacOS/pythia --ui native
 ```
 
-### Linux native streaming host
+### Linux native streaming host qualification
 
-The normal Linux standalone package build sets `PYTHIA_LINUX_HOST=1` and
-compiles Pythia's existing droidtop-agent/Windowcast `linux-host` feature.
-Ordinary source installs and non-Linux builds keep their previous feature
-selection. The feature advertises native remote play and desktop watch; it does
+The existing Linux host can be qualified without publishing from develop via
+`build.yml` with `linux_host_qualification=true` and the exact `source_sha`.
+This uses Ubuntu 24.04 (glibc 2.39, stock PipeWire 1.0.5 or newer). The
+PipeWire 0.10.1 Rust bindings do not compile with Ubuntu 22.04's 0.3.48
+headers: the SPA raw video structure and metadata helper interfaces differ.
+An ordinary source install and the normal release package retain their
+previous lightweight profile and Ubuntu 22.04/glibc 2.35 release baseline.
+The host-enabled test artifact has its own explicit host profile dependencies;
+it is not a published replacement for the ordinary package.
+
+The actual compiled feature advertises remote play and desktop watch. It does
 not grant desktop sharing, launch a streaming service, or capture audio simply
-because the package is installed. The existing agent-mode and per-pair desktop
-consent remain authoritative.
-
-The package job builds on Ubuntu 22.04 with the native Windowcast build
-libraries and checks the actual compiled capability in the standalone, installed
-deb and installed Fedora rpm using disposable local state. To qualify the
-exact live develop commit without publishing a release, use the existing Build
-workflow's manual `linux_host_qualification` option and `source_sha` with the
-current full develop SHA. Windows, macOS and release publication remain skipped
-for that qualification.
+because the package is installed. The existing agent-mode and current-pairing
+consent remain authoritative. The package checks the native capability in the
+standalone build, installed Debian package and installed Fedora RPM.

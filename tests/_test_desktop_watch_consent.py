@@ -15,9 +15,13 @@ class DesktopWatchConsentTest(TestCase):
         with mock.patch.object(store, "submodule", return_value=native):
             store.set_desktop_watch(peer, True, 1234567890123)
             store.set_desktop_watch(peer, False, 1234567890123)
-        self.assertEqual(native.set_desktop_watch.call_args_list, [
-            mock.call(peer, True, 1234567890123), mock.call(peer, False, 1234567890123),
-        ])
+        self.assertEqual(
+            native.set_desktop_watch.call_args_list,
+            [
+                mock.call(peer, True, 1234567890123),
+                mock.call(peer, False, 1234567890123),
+            ],
+        )
 
     def test_backend_preserves_generation_and_does_not_report_refused_consent(self):
         peer = "b" * 64
@@ -30,11 +34,17 @@ class DesktopWatchConsentTest(TestCase):
             settled.set()
 
         backend = SimpleNamespace(
-            _lock=threading.Lock(), _async_requests=0, _record=mock.Mock(), handheldsChanged=event,
+            _lock=threading.Lock(),
+            _async_requests=0,
+            _record=mock.Mock(),
+            handheldsChanged=event,
             asyncResult=SimpleNamespace(emit=emit),
         )
         backend._answer_later = MethodType(Backend._answer_later, backend)
-        with mock.patch("pythia.droidtop.available", return_value=True), mock.patch.object(store, "set_desktop_watch") as native:
+        with (
+            mock.patch("pythia.droidtop.available", return_value=True),
+            mock.patch.object(store, "set_desktop_watch") as native,
+        ):
             pending = Backend.set_handheld_desktop_watch(backend, peer, True, 1234567890123)
             self.assertEqual(pending["status"], "pending")
             self.assertTrue(settled.wait(5))

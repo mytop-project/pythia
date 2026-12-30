@@ -23,7 +23,7 @@ on:
         type: boolean
         default: false
       linux_host_qualification:
-        description: Nonpublishing Linux package qualification on exact develop source
+        description: Nonpublishing Linux host-enabled package on Ubuntu 24.04, exact develop source
         type: boolean
         default: false
       source_sha:
@@ -180,12 +180,12 @@ jobs:
     name: Linux deb and rpm
     needs: native-preview
     if: always() && ((github.ref_name != 'develop' && (needs.native-preview.result == 'success' || needs.native-preview.result == 'skipped')) || (github.ref_name == 'develop' && github.event_name == 'workflow_dispatch' && inputs.linux_host_qualification && inputs.source_sha == github.sha && needs.native-preview.result == 'success'))
-    # The oldest supported Ubuntu, so the packages run on every distribution with its glibc or newer.
-    runs-on: ubuntu-22.04
+    # The normal package keeps its original glibc baseline. The explicitly requested host test
+    # needs the newer stock PipeWire/SPA headers and runtime, so it uses Ubuntu 24.04 instead.
+    runs-on: ${{ github.ref_name == 'develop' && inputs.linux_host_qualification && 'ubuntu-24.04' || 'ubuntu-22.04' }}
     env:
       PYTHIA_QT_FREE: ${{ (contains(fromJSON('["unstable","testing","stable"]'), github.ref_name) || inputs.qt_free || inputs.linux_host_qualification) && '1' || '0' }}
-      PYTHIA_LINUX_HOST: '1'
-      RUSTUP_TOOLCHAIN: '1.99.1'
+      PYTHIA_LINUX_HOST: ${{ github.ref_name == 'develop' && inputs.linux_host_qualification && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
       - name: The pinned droidtop-platforms data
@@ -201,15 +201,20 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y libudev-dev pkg-config cmake xvfb libgl1-mesa-dri libegl1 libfontconfig1 libxkbcommon0 libwayland-client0 libx11-6 \
-            libwayland-dev libxkbcommon-dev libpulse-dev libpipewire-0.3-dev libclang-dev libpam0g-dev libkrb5-dev
-          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          sudo apt-get install -y libudev-dev pkg-config cmake xvfb libgl1-mesa-dri libegl1 libfontconfig1 libxkbcommon0 libwayland-client0 libx11-6
+          if [ "$PYTHIA_LINUX_HOST" = 1 ]; then
+            sudo apt-get install -y libwayland-dev libxkbcommon-dev libpulse-dev libpipewire-0.3-dev libclang-dev libpam0g-dev libkrb5-dev
+            pkg-config --atleast-version=1.0.5 libpipewire-0.3
+            pkg-config --modversion libpipewire-0.3
+            rustup toolchain install 1.99.1 --profile minimal
+          fi
           curl -fsSL -o "$RUNNER_TEMP/nfpm.tar.gz" https://github.com/goreleaser/nfpm/releases/download/v2.49.0/nfpm_2.49.0_Linux_x86_64.tar.gz
           echo "2afaa5ffb5e3493402e31e7c67a5a1fb42133e3f66fc315ca0051934125561c7  $RUNNER_TEMP/nfpm.tar.gz" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/nfpm"
           tar -xzf "$RUNNER_TEMP/nfpm.tar.gz" -C "$RUNNER_TEMP/nfpm" nfpm
       - name: Standalone build
         run: |
+          if [ "$PYTHIA_LINUX_HOST" = 1 ]; then export RUSTUP_TOOLCHAIN=1.99.1; fi
           qt_free_flag=""
           if [ "$PYTHIA_QT_FREE" = 1 ]; then qt_free_flag=--qt-free; fi
           python packaging/freeze_requirements.py $qt_free_flag > "$RUNNER_TEMP/requirements.txt"
@@ -239,8 +244,13 @@ jobs:
         run: |
           VERSION=$(python packaging/version.py --package)
           export VERSION
-          "$RUNNER_TEMP/nfpm/nfpm" package --config packaging/linux/nfpm.yaml --packager deb --target dist/
-          "$RUNNER_TEMP/nfpm/nfpm" package --config packaging/linux/nfpm.yaml --packager rpm --target dist/
+          config=packaging/linux/nfpm.yaml
+          if [ "$PYTHIA_LINUX_HOST" = 1 ]; then
+            config=packaging/linux/nfpm-host-qualification.yaml
+            "$RUNNER_TEMP/freeze/bin/python" packaging/linux/host_nfpm.py > "$config"
+          fi
+          "$RUNNER_TEMP/nfpm/nfpm" package --config "$config" --packager deb --target dist/
+          "$RUNNER_TEMP/nfpm/nfpm" package --config "$config" --packager rpm --target dist/
           ls -la dist/*.deb dist/*.rpm
       - name: Install the deb and run it
         run: |
@@ -254,7 +264,7 @@ jobs:
           fi
       - name: Install the rpm on Fedora and run it
         run: |
-          docker run --rm -e PYTHIA_QT_FREE -v "$PWD/dist:/dist:ro" -v "$PWD/packaging/check_linux_host.py:/check_linux_host.py:ro" fedora:41 sh -ec '
+          docker run --rm -e PYTHIA_QT_FREE -e PYTHIA_LINUX_HOST -v "$PWD/dist:/dist:ro" -v "$PWD/packaging/check_linux_host.py:/check_linux_host.py:ro" fedora:41 sh -ec '
             dnf install -y /dist/pythia-*.rpm
             pythia --version
             HOME=/tmp pythia --pythia-script /check_linux_host.py
@@ -273,7 +283,7 @@ jobs:
           echo "review, keyboard smoke not green (${{ needs.native-preview.outputs.keyboard-smoke }}): bug test only, not for release" | tee dist/REVIEW-KEYBOARD-SMOKE-NOT-GREEN.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: pythia-linux-packages
+          name: ${{ env.PYTHIA_LINUX_HOST == '1' && 'pythia-linux-host-qualification' || 'pythia-linux-packages' }}
           if-no-files-found: error
           path: |
             dist/pythia_*.deb
