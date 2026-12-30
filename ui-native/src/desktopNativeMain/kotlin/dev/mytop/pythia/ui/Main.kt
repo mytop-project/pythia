@@ -63,13 +63,15 @@ import kotlin.system.exitProcess
 internal enum class GamingSmokeStep {
     LIBRARY, HOME_SEARCH_RESULT, HOME_SEARCH_CURSOR_RETURN, HOME_SEARCH_RESULT_FOCUS, SYSTEM_FOCUS, THEMED_GAME_FOCUS, QUICK_DOWNLOADS, FILTERS, FILTER_FOCUS, VERSIONS,
     QUICK_DOWNLOADS_FOCUS, OPTIONS_PRIMARY, LAUNCH, LAUNCH_FOCUS, RUNNING_QUIT_CANCELLED, GAME_FOCUS, RUNNING_GAME, AFTER_QUIT, QUICK_SYSTEM_ACTIVITY, ACTIVITY_BACK_LIBRARY, LIBRARY_BACK_HOME, DETAIL_QUICK_MENU, DETAIL_MAIN_MENU,
-    EMPTY_IMPORT_RETURN,
+    EMPTY_IMPORT_RETURN, EMPTY_QAM_PLUGINS, EMPTY_QAM_PLUGIN_DETAIL, EMPTY_QAM_PLUGIN_BACK,
 }
 
 internal class GamingSmoke(val keyboard: Boolean, val emptyImport: Boolean = false) {
+    private val emptySteps = setOf(GamingSmokeStep.EMPTY_IMPORT_RETURN, GamingSmokeStep.EMPTY_QAM_PLUGINS,
+        GamingSmokeStep.EMPTY_QAM_PLUGIN_DETAIL, GamingSmokeStep.EMPTY_QAM_PLUGIN_BACK)
     private val expected = when {
-        emptyImport -> setOf(GamingSmokeStep.EMPTY_IMPORT_RETURN)
-        keyboard -> GamingSmokeStep.entries.toSet() - GamingSmokeStep.EMPTY_IMPORT_RETURN
+        emptyImport -> emptySteps
+        keyboard -> GamingSmokeStep.entries.toSet() - emptySteps
         else -> setOf(GamingSmokeStep.LIBRARY)
     }
     private var reached by mutableStateOf(emptySet<GamingSmokeStep>())
@@ -175,7 +177,7 @@ fun main(args: Array<String>) {
                     uiLog("smoke: timed out")
                 } else {
                     uiLog("smoke: ready")
-                    val navigationReached = withTimeoutOrNull(if (keyboardSmoke) 240_000 else 30_000) {
+                    val navigationReached = withTimeoutOrNull(if (keyboardSmoke) 240_000 else if (emptyImportSmoke) 75_000 else 30_000) {
                         snapshotFlow { gamingSmoke?.pending?.isEmpty() == true }.first { it }
                     } == true
                     if (navigationReached) {

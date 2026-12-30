@@ -222,6 +222,31 @@ if [ "$WINDOW" = "--window" ]; then
       app=$!
       trap "kill $app 2>/dev/null || true" EXIT
       wait_for "$log" "^smoke: ready$" 125
+      # The empty library uses the fallback shell, not the populated shared shell.
+      # Open its real Quick Menu, advance to Plugins and activate a registered plugin.
+      python -I "$ROOT/ui-native/ci/select_library.py"
+      sleep 1
+      python -I "$ROOT/ui-native/ci/select_library.py" --keep-focus F2
+      for _ in $(seq 1 12); do
+        if grep -q "^ui: empty library QAM plugins ready$" "$log"; then break; fi
+        python -I "$ROOT/ui-native/ci/select_library.py" --keep-focus Page_Down
+        if wait_for "$log" "^ui: empty library QAM plugins ready$" 1 >/dev/null; then break; fi
+      done
+      wait_for "$log" "^ui: empty library QAM plugins ready$" 5
+      sleep 1
+      import -window root "$OUT/empty-qam-plugins.png"
+      for _ in $(seq 1 4); do
+        python -I "$ROOT/ui-native/ci/select_library.py" --keep-focus Return
+        if wait_for "$log" "^ui: empty library QAM plugin detail ready$" 2 >/dev/null; then break; fi
+      done
+      wait_for "$log" "^ui: empty library QAM plugin detail ready$" 5
+      sleep 1
+      import -window root "$OUT/empty-qam-plugin-detail.png"
+      python -I "$ROOT/ui-native/ci/select_library.py" --keep-focus Escape
+      wait_for "$log" "^ui: empty library QAM plugin detail back$" 5
+      # Back popped the plugin detail rather than dismissing the whole QAM. The next Back closes the list.
+      sleep 1
+      python -I "$ROOT/ui-native/ci/select_library.py" --keep-focus Escape
       # The window takes focus and places the empty library focus a few frames after the first key could arrive, so
       # press Return until Import opens; one second apart, so a press can never land twice.
       opened=0

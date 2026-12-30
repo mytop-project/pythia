@@ -213,6 +213,18 @@ internal fun LibraryScreen(
     }
     val state by connection.state.collectAsState()
     val libraryScope = rememberCoroutineScope()
+    val quickSettings = remember(connection, libraryScope) { PythiaSettingsState(connection, libraryScope) }
+    val quickCatalogHost = remember(connection, libraryScope) { pythiaCatalogRendererHost(connection, libraryScope) }
+    val quickPanels = remember(connection, quickSettings, gamingSmoke) {
+        val walk = gamingSmoke?.takeIf { it.emptyImport }?.let { smoke ->
+            PluginCatalogWalk(
+                listReady = { uiLog("ui: empty library QAM plugins ready"); smoke.report(GamingSmokeStep.EMPTY_QAM_PLUGINS) },
+                detailReady = { uiLog("ui: empty library QAM plugin detail ready"); smoke.report(GamingSmokeStep.EMPTY_QAM_PLUGIN_DETAIL) },
+                detailBack = { uiLog("ui: empty library QAM plugin detail back"); smoke.report(GamingSmokeStep.EMPTY_QAM_PLUGIN_BACK) },
+            )
+        }
+        PythiaQuickPanels(connection, quickSettings, walk)
+    }
     val libraryFeed = remember(connection, libraryScope) { PythiaGamingLibraryFeed(connection, libraryScope) }
     val readyGames = (state as? PythiaState.Ready)?.games
     val readyLibrary = (readyGames as? TypedAnswer.Ok)?.value
@@ -1817,7 +1829,8 @@ internal fun LibraryScreen(
                     downloadsActive = jobs.pythiaActiveJobs().isNotEmpty(),
                     startSection = startSection,
                     startRequestId = requestId,
-                    panels = remember(connection) { PythiaQuickPanels(connection) },
+                    panels = quickPanels,
+                    catalogHost = quickCatalogHost,
                 ) { section, close ->
                     if (section == QuickSection.DOWNLOADS && keyboardSmoke != null) {
                         LaunchedEffect(Unit) {
@@ -1862,7 +1875,6 @@ internal fun LibraryScreen(
                                 close()
                             },
                         )
-                        QuickSection.PLUGINS -> Unit
                         QuickSection.SYSTEM -> PythiaQuickSystemPane(
                             onSettings = {
                                 openSettings()

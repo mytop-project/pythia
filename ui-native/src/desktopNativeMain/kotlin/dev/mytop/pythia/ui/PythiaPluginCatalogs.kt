@@ -12,18 +12,22 @@ import dev.droidtop.library.settings.StatusMark
 import dev.droidtop.library.settings.TextBlockItem
 import dev.droidtop.library.settings.ToggleItem
 
+/** Observations for the native empty-library keyboard walk, not another renderer. */
+internal class PluginCatalogWalk(val listReady: () -> Unit, val detailReady: () -> Unit, val detailBack: () -> Unit)
+
 /** Same installed-plugin catalog in Settings and the compact Quick Menu. No plugin-owned UI or guessed tile. */
-internal fun pluginsScreen(state: PythiaSettingsState) = CatalogScreen(
+internal fun pluginsScreen(state: PythiaSettingsState, walk: PluginCatalogWalk? = null) = CatalogScreen(
     "pythia.plugins", "Plugins", live = state.changes, groups = groups@{ _ ->
         val answer = state.connection.call { getAllPlugins() }
         if (answer !is Answer.Ok) return@groups listOf(CatalogGroup("unavailable", null, listOf(reasonRow("plugins-unavailable", answer))))
         val inventory = pluginInventory(answer.rows("value"))
         if (inventory.isEmpty()) return@groups listOf(CatalogGroup("empty", null, listOf(TextBlockItem("plugins-none", "No registered plugins were reported."))))
+        walk?.listReady?.invoke()
         listOf(CatalogGroup("installed", "Installed plugins", inventory.map { plugin ->
             PluginFeatureCard.row(
                 pluginId = plugin.id, name = plugin.name, statusWord = plugin.status,
                 mark = StatusMark.ATTENTION.takeIf { plugin.identityConflict || plugin.enabled == null },
-                lastTileState = null, iconFile = null, panel = pluginDetail(state, plugin.id, plugin.name),
+                lastTileState = null, iconFile = null, panel = pluginDetail(state, plugin.id, plugin.name, walk),
                 tileStateUsable = false,
             )
         }))
@@ -40,13 +44,14 @@ internal fun pluginPermissionsScreen() = CatalogScreen(
     },
 )
 
-private fun pluginDetail(state: PythiaSettingsState, id: String, previousName: String) = CatalogScreen(
-    "pythia.plugin.$id", previousName, panel = true, live = state.changes, groups = groups@{ _ ->
+private fun pluginDetail(state: PythiaSettingsState, id: String, previousName: String, walk: PluginCatalogWalk?) = CatalogScreen(
+    "pythia.plugin.$id", previousName, panel = true, live = state.changes, onLeave = walk?.detailBack, groups = groups@{ _ ->
         val connection = state.connection
         val answer = connection.call { getAllPlugins() }
         if (answer !is Answer.Ok) return@groups listOf(CatalogGroup("unavailable", null, listOf(reasonRow("plugin-unavailable", answer))))
         val plugin = pluginInventory(answer.rows("value")).singleOrNull { it.id == id }
             ?: return@groups listOf(CatalogGroup("gone", null, listOf(TextBlockItem("plugin-gone", "This plugin is no longer registered."))))
+        walk?.detailReady?.invoke()
         val rows = mutableListOf<CatalogItem>()
         if (plugin.identityConflict) {
             rows += TextBlockItem("identity-conflict", "More than one installed plugin uses this identity. Pythia cannot select one safely, so its actions are unavailable.")

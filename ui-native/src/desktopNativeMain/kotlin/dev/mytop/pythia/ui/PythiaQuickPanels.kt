@@ -27,13 +27,17 @@ import platform.posix.getenv
  * pythia.system ops: Audio, Display and Performance change the machine; Connections, Notifications and Profile say
  * what is so. The shared shell and Pythia's own Quick Menu draw the same answers.
  */
-internal class PythiaQuickPanels(private val connection: PythiaConnection, settingsState: PythiaSettingsState? = null) : GamingQuickPanels {
-    private val pluginCatalog = settingsState?.let(::pluginsScreen)
+internal class PythiaQuickPanels(
+    private val connection: PythiaConnection,
+    settingsState: PythiaSettingsState,
+    pluginWalk: PluginCatalogWalk? = null,
+) : GamingQuickPanels {
+    private val pluginCatalog = pluginsScreen(settingsState, pluginWalk)
     override fun catalogPanel(section: QuickSection): CatalogScreen? = if (section == QuickSection.PLUGINS) pluginCatalog else null
     override val sections: List<QuickSection> = listOf(
         QuickSection.NOTIFICATIONS, QuickSection.CONNECTIONS, QuickSection.PERFORMANCE,
-        QuickSection.AUDIO, QuickSection.DISPLAY, QuickSection.PROFILE,
-    ) + listOfNotNull(QuickSection.PLUGINS.takeIf { pluginCatalog != null })
+        QuickSection.AUDIO, QuickSection.DISPLAY, QuickSection.PROFILE, QuickSection.PLUGINS,
+    )
 
     override fun panel(section: QuickSection): GamingSettings? = when (section) {
         QuickSection.AUDIO -> page(section) { audio() }
