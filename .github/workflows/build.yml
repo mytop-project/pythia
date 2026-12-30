@@ -22,6 +22,14 @@ on:
         description: Require the shared UI in manual macOS disk images
         type: boolean
         default: false
+      linux_host_qualification:
+        description: Nonpublishing Linux package qualification on exact develop source
+        type: boolean
+        default: false
+      source_sha:
+        description: Exact full develop SHA for Linux package qualification
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -29,12 +37,13 @@ permissions:
 jobs:
   # The shared native UI for Windows and Linux (and its linuxArm64 and integration checks): the gate for their packages.
   native-preview:
-    if: github.ref_name != 'develop' && (github.ref == 'refs/heads/ci/native-preview' || contains(fromJSON('["unstable","testing","stable"]'), github.ref_name) || inputs.qt_free || inputs.native_macos)
+    if: (github.ref_name == 'develop' && github.event_name == 'workflow_dispatch' && inputs.linux_host_qualification) || (github.ref_name != 'develop' && (github.ref == 'refs/heads/ci/native-preview' || contains(fromJSON('["unstable","testing","stable"]'), github.ref_name) || inputs.qt_free || inputs.native_macos))
     uses: ./.github/workflows/ui-native.yml
     with:
-      qt_free: ${{ contains(fromJSON('["unstable","testing","stable"]'), github.ref_name) || inputs.qt_free || false }}
+      qt_free: ${{ contains(fromJSON('["unstable","testing","stable"]'), github.ref_name) || inputs.qt_free || inputs.linux_host_qualification || false }}
       require_macos_window: ${{ inputs.native_macos || false }}
-      platforms: no-macos
+      platforms: ${{ github.ref_name == 'develop' && 'linux' || 'no-macos' }}
+      source_sha: ${{ inputs.source_sha || '' }}
 
   # The shared native UI for macOS, apart, so that a macOS runner that never comes holds up only the disk images.
   native-macos:
@@ -170,11 +179,13 @@ jobs:
   linux:
     name: Linux deb and rpm
     needs: native-preview
-    if: github.ref_name != 'develop' && (always() && (needs.native-preview.result == 'success' || needs.native-preview.result == 'skipped'))
+    if: always() && ((github.ref_name != 'develop' && (needs.native-preview.result == 'success' || needs.native-preview.result == 'skipped')) || (github.ref_name == 'develop' && github.event_name == 'workflow_dispatch' && inputs.linux_host_qualification && inputs.source_sha == github.sha && needs.native-preview.result == 'success'))
     # The oldest supported Ubuntu, so the packages run on every distribution with its glibc or newer.
     runs-on: ubuntu-22.04
     env:
-      PYTHIA_QT_FREE: ${{ (contains(fromJSON('["unstable","testing","stable"]'), github.ref_name) || inputs.qt_free) && '1' || '0' }}
+      PYTHIA_QT_FREE: ${{ (contains(fromJSON('["unstable","testing","stable"]'), github.ref_name) || inputs.qt_free || inputs.linux_host_qualification) && '1' || '0' }}
+      PYTHIA_LINUX_HOST: '1'
+      RUSTUP_TOOLCHAIN: '1.99.1'
     steps:
       - uses: actions/checkout@v4
       - name: The pinned droidtop-platforms data
@@ -190,7 +201,9 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y libudev-dev pkg-config cmake xvfb libgl1-mesa-dri libegl1 libfontconfig1 libxkbcommon0 libwayland-client0 libx11-6
+          sudo apt-get install -y libudev-dev pkg-config cmake xvfb libgl1-mesa-dri libegl1 libfontconfig1 libxkbcommon0 libwayland-client0 libx11-6 \
+            libwayland-dev libxkbcommon-dev libpulse-dev libpipewire-0.3-dev libclang-dev libpam0g-dev libkrb5-dev
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
           curl -fsSL -o "$RUNNER_TEMP/nfpm.tar.gz" https://github.com/goreleaser/nfpm/releases/download/v2.49.0/nfpm_2.49.0_Linux_x86_64.tar.gz
           echo "2afaa5ffb5e3493402e31e7c67a5a1fb42133e3f66fc315ca0051934125561c7  $RUNNER_TEMP/nfpm.tar.gz" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/nfpm"
@@ -210,14 +223,15 @@ jobs:
         run: |
           dist/standalone/pythia/pythia --version
           dist/standalone/pythia/pythia --pythia-script packaging/check_standalone.py
+          dist/standalone/pythia/pythia --pythia-script packaging/check_linux_host.py
           HOME="$RUNNER_TEMP/home" dist/standalone/pythia/pythia --list-games
       - uses: actions/download-artifact@v4
-        if: contains(fromJSON('["unstable","testing","stable"]'), github.ref_name) || inputs.qt_free
+        if: contains(fromJSON('["unstable","testing","stable"]'), github.ref_name) || inputs.qt_free || inputs.linux_host_qualification
         with:
           name: pythia-native-distribution-linux
           path: dist/standalone/pythia/native-ui
       - name: Qt-free standalone window and authenticated IPC smoke
-        if: contains(fromJSON('["unstable","testing","stable"]'), github.ref_name) || inputs.qt_free
+        if: contains(fromJSON('["unstable","testing","stable"]'), github.ref_name) || inputs.qt_free || inputs.linux_host_qualification
         run: |
           chmod +x dist/standalone/pythia/native-ui/pythia-ui
           PYTHIA_REQUIRE_PACKAGED_THEMES=1 LIBGL_ALWAYS_SOFTWARE=1 SDL_VIDEODRIVER=x11 xvfb-run -a dist/standalone/pythia/pythia --pythia-script packaging/check_qt_free.py
@@ -232,6 +246,7 @@ jobs:
         run: |
           sudo apt-get install -y ./dist/pythia_*.deb
           pythia --version
+          pythia --pythia-script packaging/check_linux_host.py
           test -f /usr/share/applications/net.pythia.Pythia.desktop
           HOME="$RUNNER_TEMP/home2" pythia --list-games
           if [ "$PYTHIA_QT_FREE" = 1 ]; then
@@ -239,9 +254,10 @@ jobs:
           fi
       - name: Install the rpm on Fedora and run it
         run: |
-          docker run --rm -e PYTHIA_QT_FREE -v "$PWD/dist:/dist:ro" fedora:41 sh -ec '
+          docker run --rm -e PYTHIA_QT_FREE -v "$PWD/dist:/dist:ro" -v "$PWD/packaging/check_linux_host.py:/check_linux_host.py:ro" fedora:41 sh -ec '
             dnf install -y /dist/pythia-*.rpm
             pythia --version
+            HOME=/tmp pythia --pythia-script /check_linux_host.py
             HOME=/tmp pythia --list-games
             if [ "$PYTHIA_QT_FREE" = 1 ]; then
               libraries=$(ldd /opt/pythia/native-ui/pythia-ui)

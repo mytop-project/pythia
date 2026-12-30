@@ -70,12 +70,7 @@ include = ["pythia", "pythia.*"]
 # Windows wheel build; absent elsewhere.
 "pythia" = ["windowcast-secure-helper.exe", "data/droidtop-platforms/platforms-database.json", "data/droidtop-platforms/legacy/bios-database.json"]
 
-[[tool.setuptools-rust.ext-modules]]
-# Pythia's droidtop side (native/), one build for every Python from 3.10 on.
-target = "pythia._native"
-path = "native/Cargo.toml"
-binding = "PyO3"
-py-limited-api = "cp310"
+# setup.py declares the Rust extension and selects the Linux host feature only for a requested package build.
 
 [tool.distutils.bdist_wheel]
 # The wheel says so too (abi3, cp310 and up), or pip refuses it on any Python but the one that

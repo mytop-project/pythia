@@ -170,3 +170,21 @@ development. Quit Pythia, then run the host from a terminal:
 ```sh
 PYTHIA_NATIVE_UI=/absolute/path/to/pythia-ui /Applications/Pythia.app/Contents/MacOS/pythia --ui native
 ```
+
+### Linux native streaming host
+
+The normal Linux standalone package build sets `PYTHIA_LINUX_HOST=1` and
+compiles Pythia's existing droidtop-agent/Windowcast `linux-host` feature.
+Ordinary source installs and non-Linux builds keep their previous feature
+selection. The feature advertises native remote play and desktop watch; it does
+not grant desktop sharing, launch a streaming service, or capture audio simply
+because the package is installed. The existing agent-mode and per-pair desktop
+consent remain authoritative.
+
+The package job builds on Ubuntu 22.04 with the native Windowcast build
+libraries and checks the actual compiled capability in the standalone, installed
+deb and installed Fedora rpm using disposable local state. To qualify the
+exact live develop commit without publishing a release, use the existing Build
+workflow's manual `linux_host_qualification` option and `source_sha` with the
+current full develop SHA. Windows, macOS and release publication remain skipped
+for that qualification.

@@ -19,6 +19,9 @@ on:
         default: all
   workflow_call:
     inputs:
+      source_sha:
+        type: string
+        default: ""
       qt_free:
         type: boolean
         default: false
