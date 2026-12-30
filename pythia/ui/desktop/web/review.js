@@ -37,11 +37,18 @@
   // Only local, Steam-native manifest evidence is actionable in the
   // Downloads view. The backend independently rechecks the exact request.
   function steamUpdate(g) {
-    return g.mine ? (g.updates || []).find((u) => u.source === 'steam' && u.evidence === 'local_manifest') : undefined;
+    if (!g.mine) return undefined;
+    const native = (g.updates || []).filter((u) => u.source === 'steam' && u.evidence === 'local_manifest');
+    return native.length === 1 && /^[1-9][0-9]*$/.test(native[0].appid) ? native[0] : undefined;
   }
   const steamUpdates = (games) => games.filter((g) => steamUpdate(g));
+  function matchesSteamUpdate(g, offer) {
+    const exact = steamUpdate(g);
+    return !!(exact && offer && offer.source === 'steam' && offer.evidence === 'local_manifest' &&
+      offer.appid === exact.appid && (offer.version || '') === (exact.version || ''));
+  }
 
-  const api = { queue, steamUpdate, steamUpdates };
+  const api = { queue, steamUpdate, steamUpdates, matchesSteamUpdate };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PythiaReview = api;
 })(typeof window !== 'undefined' ? window : globalThis);

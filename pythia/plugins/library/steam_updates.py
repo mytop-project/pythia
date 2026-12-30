@@ -128,25 +128,38 @@ def run_update_check(log=None, should_cancel=None) -> dict:
     return {"checked": checked, "updated": updated, "errors": errors, "cancelled": cancelled}
 
 
-def review_update(game_id: str, version: str) -> dict | None:
+def review_update(game_id: str, version: str, source: str = "", source_record: str = "") -> dict | None:
     """Hand a still-pending, exact local Steam game back to Steam's library.
 
     None means the selected update belongs to another source. This does not
     start, install, validate or observe a Steam download.
+    With source and source_record, only the exact Steam row is selected, even
+    if another provider reports the same version. Partial selectors are refused.
     """
     from pythia import datadir
     from pythia.identity import get_system_uuid
     from pythia.util import desktop_open
 
+    if source or source_record:
+        if not (source and source_record):
+            return {"status": "error", "message": "The update source selection is incomplete. Check updates again."}
+        if source != SOURCE:
+            return None
+        if normalize_appid(source_record) != source_record:
+            return {"status": "error", "message": "The Steam update selection is not valid. Check updates again."}
     local = get_system_uuid()
     entries = [e for e in datadir.list_all_entries()
                if e.get("game_id") == game_id and e.get("system_uuid") == local]
     if len(entries) != 1:
         return {"status": "error", "message": "No unique local game record. Check updates again."}
     entry = entries[0]
-    recorded = entry.get("available_updates") or []
+    recorded = [u for u in entry.get("available_updates") or [] if isinstance(u, dict)]
     updates = [u for u in recorded if (u.get("version") or "") == version]
-    if not updates and any(u.get("source") == SOURCE for u in recorded):
+    if source:
+        updates = [u for u in updates if u.get("source") == SOURCE and u.get("appid") == source_record]
+        if len(updates) != 1:
+            return {"status": "error", "message": "The selected Steam update is no longer uniquely recorded. Check updates again."}
+    elif not updates and any(u.get("source") == SOURCE for u in recorded):
         return {"status": "error", "message": "The selected update is no longer recorded. Check updates again."}
     if not any(u.get("source") == SOURCE for u in updates):
         return None
@@ -155,7 +168,7 @@ def review_update(game_id: str, version: str) -> dict | None:
     update = updates[0]
     appid = normalize_appid(update.get("appid"))
     links = {normalize_appid(p.get("id")) for p in entry.get("platform_ids") or [] if p.get("platform") == "steam"}
-    if not appid or links != {appid} or update.get("evidence") != "local_manifest":
+    if not appid or links != {appid} or update.get("platform") != "steam" or update.get("evidence") != "local_manifest":
         return {"status": "error", "message": "The Steam update no longer matches this game. Check updates again."}
     try:
         manifest = _manifest(appid, list(get_steamapps_dirs()), _paths(entry))

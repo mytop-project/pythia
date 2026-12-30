@@ -150,7 +150,7 @@ class SteamUpdatesTest(TestCase):
             self.assertEqual(row["state"], "failed")
             self.assertEqual(datadir.list_all_entries()[0]["available_updates"], entry["available_updates"])
 
-    def review(self, version="101", opened=True):
+    def review(self, version="101", opened=True, **identity):
         from pythia.util import desktop_open
 
         with (
@@ -159,7 +159,7 @@ class SteamUpdatesTest(TestCase):
             mock.patch.object(steam_updates, "get_steamapps_dirs", return_value=self.folders),
             mock.patch.object(desktop_open, "_open_desktop_target", return_value=opened) as opener,
         ):
-            result = steam_updates.review_update("fixture", version)
+            result = steam_updates.review_update("fixture", version, **identity)
         return result, opener
 
     def test_review_hands_exact_app_to_steam_without_changing_rows(self):
@@ -215,6 +215,28 @@ class SteamUpdatesTest(TestCase):
         self.assertEqual(result["status"], "error")
         opener.assert_not_called()
 
+    def test_review_exact_provider_identity_allows_same_version_and_refuses_wrong_record(self):
+        self.manifest()
+        self.run_check()
+        self.entry["available_updates"][0]["version"] = "101"
+        previous = list(self.entry["available_updates"])
+        result, opener = self.review()
+        self.assertEqual(result["status"], "error")
+        opener.assert_not_called()
+        result, opener = self.review(source="steam", source_record="620")
+        opener.assert_called_once_with("steam://nav/games/details/620")
+        self.assertEqual((result["status"], result["via"], result["appid"]), ("ok", "steam", "620"))
+        self.assertEqual(self.entry["available_updates"], previous)
+        for identity in ({"source": "steam", "source_record": "621"},
+                         {"source": "steam", "source_record": "620/../"},
+                         {"source": "steam"}, {"source_record": "620"}):
+            result, opener = self.review(**identity)
+            self.assertEqual(result["status"], "error")
+            opener.assert_not_called()
+        result, opener = self.review(source="f95checker", source_record="620")
+        self.assertIsNone(result)
+        opener.assert_not_called()
+
     def test_existing_ipc_action_returns_handoff_not_a_download(self):
         from pythia import datadir, instance, settings
         from pythia.database.games import save_entry_and_sync_cache
@@ -227,6 +249,7 @@ class SteamUpdatesTest(TestCase):
         from tests.ipc_support import Place
 
         self.manifest()
+        self.other["version"] = "101"
         with (
             mock.patch.dict("os.environ", {"PYTHIA_DATA_DIR": str(self.root / "data"),
                                           "PYTHIA_DATADIR_OVERRIDE": str(self.root / "records")}),
@@ -252,7 +275,12 @@ class SteamUpdatesTest(TestCase):
                     self.assertEqual(cards["status"], "ok")
                     card = next(card for card in cards["games"] if card["id"] == "fixture")
                     self.assertEqual(card["steam_pending_update"], {"appid": "620", "version": "101"})
-                    result = client.call("apply_update", ["fixture", "101"])
+                    detail = client.call("get_game_detail", ["fixture"])
+                    self.assertEqual(detail["fields"]["steam_pending_update"], card["steam_pending_update"])
+                    self.assertEqual(client.call("apply_update", ["fixture", "101"])["status"], "error")
+                    self.assertEqual(client.call("apply_update", ["fixture", "101", "steam", "621"])["status"], "error")
+                    opener.assert_not_called()
+                    result = client.call("apply_update", {"game_id": "fixture", "version": "101", "source": "steam", "source_record": "620"})
                     self.assertEqual((result["status"], result["via"], result["appid"]), ("ok", "steam", "620"))
                     self.assertIn("not started or verified", result["message"])
                 opener.assert_called_once_with("steam://nav/games/details/620")

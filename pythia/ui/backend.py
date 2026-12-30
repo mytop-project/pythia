@@ -4566,13 +4566,13 @@ class Backend:
             "Correcting an engine by hand is not built yet; rescan after enabling the right engine plugin.",
         )
 
-    @method("string", "string", returns="answer")
+    @method("string", "string", "string", "string", returns="answer")
     @_guarded
     @_off_the_main_thread
-    def apply_update(self, game_id: str, version: str):
+    def apply_update(self, game_id: str, version: str, source: str = "", source_record: str = ""):
         from pythia.plugins.library import steam_updates
 
-        reviewed = steam_updates.review_update(game_id, version)
+        reviewed = steam_updates.review_update(game_id, version, source, source_record)
         if reviewed is not None:
             return reviewed
         return self._unavailable("apply_update", "Pythia records this source's updates but does not download or apply them yet.")

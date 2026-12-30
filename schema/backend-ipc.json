@@ -559,6 +559,12 @@
             "array": "string"
           }
         },
+        "steam_pending_update": {
+          "type": {
+            "object": "SteamPendingUpdate"
+          },
+          "optional": true
+        },
         "stores": {
           "type": {
             "array": {
@@ -1609,6 +1615,16 @@
         {
           "name": "version",
           "type": "string"
+        },
+        {
+          "name": "source",
+          "type": "string",
+          "optional": true
+        },
+        {
+          "name": "source_record",
+          "type": "string",
+          "optional": true
         }
       ],
       "returns": "answer",

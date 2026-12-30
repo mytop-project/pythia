@@ -45,3 +45,15 @@ test('only local observed Steam manifest updates appear in Downloads', () => {
   assert.equal(R.steamUpdate(unverified), undefined);
   assert.equal(R.queue({ games: [mine, remote, other, unverified] }).updates.length, 4);
 });
+
+test('exact local Steam row is distinct from another provider reporting the same version', () => {
+  const steam = { source: 'steam', evidence: 'local_manifest', appid: '620', version: '101' };
+  const other = { source: 'f95checker', thread_id: 620, version: '101' };
+  const mine = game('here', ['/games/here'], { mine: true, updates: [other, steam] });
+  assert.equal(R.steamUpdate(mine), steam);
+  assert.equal(R.matchesSteamUpdate(mine, steam), true);
+  assert.equal(R.matchesSteamUpdate(mine, other), false);
+  assert.equal(R.matchesSteamUpdate(mine, { ...steam, appid: '621' }), false);
+  assert.equal(R.matchesSteamUpdate(mine, { ...steam, version: '102' }), false);
+  assert.equal(R.steamUpdate({ ...mine, updates: [steam, { ...steam }] }), undefined);
+});

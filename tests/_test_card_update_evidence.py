@@ -88,8 +88,11 @@ class SteamCardEvidenceTest(TestCase):
         self.entry["available_updates"].append({"source": "f95checker", "version": "2"})
         self.assertEqual(self.card()["steam_pending_update"], {"appid": "620", "version": "101"})
 
-    def test_ambiguous_source_or_invalid_native_evidence_is_not_actionable(self):
+    def test_same_version_other_source_is_actionable_but_duplicate_native_evidence_is_not(self):
         self.entry["available_updates"].append({"source": "f95checker", "version": None})
+        self.assertEqual(self.card()["steam_pending_update"], {"appid": "620", "version": None})
+        self.entry["available_updates"].pop()
+        self.entry["available_updates"].append(dict(self.entry["available_updates"][0]))
         self.assertNotIn("steam_pending_update", self.card())
         self.entry["available_updates"].pop()
         self.entry["available_updates"][0]["evidence"] = "remote_guess"

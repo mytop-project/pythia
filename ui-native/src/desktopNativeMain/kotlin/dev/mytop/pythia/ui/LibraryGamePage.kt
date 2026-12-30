@@ -450,6 +450,16 @@ internal fun GamePage(
             } finally { updateLinkBusy = false }
         }
     }
+    fun openSteamVersionUpdate(update: SteamUpdate) {
+        if (updateLinkBusy) return
+        updateLinkBusy = true
+        updateLinkError = null
+        scope.launch {
+            try {
+                updateLinkError = connection.call { applyUpdate(update.gameId, update.version.orEmpty(), "steam", update.appid) }
+            } finally { updateLinkBusy = false }
+        }
+    }
     fun updateGameNotes(previous: String, text: String) {
         editingNotes = false
         if (text == previous) {
@@ -898,8 +908,24 @@ internal fun GamePage(
                     launchVersions,
                     choose = if (busy) null else ::chooseVersion,
                 )
-                val updates = game.availableUpdates.distinct().map { update ->
-                    val version = update["version"]?.text().orEmpty()
+                val localSteam = game.steamPendingUpdate?.let { pending ->
+                    steamUpdateCandidates(listOf(SteamUpdateEvidence(game.id, game.title, game.installed, pending.appid, pending.version))).singleOrNull()
+                }
+                val updates = game.availableUpdates.groupBy { update ->
+                    versionOfferIdentity(
+                        update["source"]?.text(),
+                        update["appid"]?.text()?.takeIf(String::isNotBlank) ?: update["thread_id"]?.text(),
+                        update["version"]?.text(),
+                        update["for"]?.text(),
+                    )
+                }.values.map { copies ->
+                    // A remote/stale duplicate must not replace the authoritative local native offer.
+                    copies.firstOrNull { row ->
+                        localSteam?.matchesOffer(row["source"]?.text(), row["appid"]?.text(),
+                            row["version"]?.text()?.takeIf(String::isNotBlank), row["evidence"]?.text()) == true
+                    } ?: copies.first()
+                }.map { update ->
+                    val version = update["version"]?.text()?.takeIf(String::isNotBlank)
                     val source = update["source"]?.text()?.takeIf(String::isNotBlank)
                     val folder = update["for"]?.text()?.takeIf(String::isNotBlank)
                     val f95Update = source == "f95checker"
@@ -909,13 +935,30 @@ internal fun GamePage(
                             ?: linkedThreads.filter { it.platform == "f95" }.map { it.id }.distinct().singleOrNull())
                             ?.toLongOrNull()?.takeIf { it > 0 }
                     } else null
+                    val steam = localSteam?.takeIf {
+                        it.matchesOffer(source, update["appid"]?.text(), version, update["evidence"]?.text())
+                    }
                     gamingVersionUpdateFact(
                         version = version,
-                        source = if (f95Update) "F95Zone" else source,
+                        source = when (source) {
+                            "f95checker" -> "F95Zone"
+                            "steam" -> "Steam"
+                            else -> source
+                        },
                         folder = folder,
-                        actionLabel = thread?.let { "Open F95Zone thread" },
-                        onOpen = thread?.takeUnless { updateLinkBusy }?.let { { openVersionUpdate(it) } },
-                    )
+                        actionLabel = when {
+                            steam != null -> "Open in Steam"
+                            thread != null -> "Open F95Zone thread"
+                            else -> null
+                        },
+                        onOpen = when {
+                            updateLinkBusy -> null
+                            steam != null -> ({ openSteamVersionUpdate(steam) })
+                            thread != null -> ({ openVersionUpdate(thread) })
+                            else -> null
+                        },
+                    ).copy(stableId = versionOfferIdentity(source, update["appid"]?.text()?.takeIf(String::isNotBlank) ?: update["thread_id"]?.text() ?: thread?.toString(),
+                        version, folder))
                 }
                 val baseVersions = localFolders.filter { it.kind == "game" }.mapNotNull { it.version }
                     .filter(String::isNotBlank).distinct()
@@ -926,7 +969,7 @@ internal fun GamePage(
                     updates = updates,
                     versionStatus = { versionResult?.let { AnswerMessage(it, "Version preference saved.") } },
                     folderStatus = { folderLinkResult?.let { AnswerMessage(it, "Folder details saved.") } },
-                    updateStatus = { updateLinkError?.let { AnswerMessage(it) } },
+                    updateStatus = { updateLinkError?.let { AnswerMessage(it, "Handed off to Steam. Pythia has not started or verified a download.") } },
                 ) { folder ->
                     val vocabulary = folderVocabulary
                     val languages = (vocabulary as? Answer.Ok)?.let {

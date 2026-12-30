@@ -178,12 +178,9 @@ def _steam_pending_update(entries: list[dict], system_uuid: str, installed: bool
     version = native[0].get("version")  # None stays None: an unknown target is never invented
     if version is not None and not (isinstance(version, str) and normalize_appid(version) == version):
         return None
-    # The existing action selects by version: exactly one row of any source in the local record may match.
-    same = [
-        u for u in local[0].get("available_updates") or []
-        if isinstance(u, dict) and (u.get("version") or "") == (version or "")
-    ]
-    return {"appid": appid, "version": version} if len(same) == 1 else None
+    # The exact provider and appid accompany new actions, so another provider reporting
+    # the same version is no longer grounds to hide this real local Steam update.
+    return {"appid": appid, "version": version}
 
 
 def card(game: dict, system_uuid: str) -> dict:
@@ -368,6 +365,7 @@ def detail(game: dict, system_uuid: str) -> dict:
         "versions": versions,
         "current_version": current,
         "available_updates": updates,
+        **({"steam_pending_update": summary["steam_pending_update"]} if "steam_pending_update" in summary else {}),
         "installed": summary["installed"],
         "last_played": summary["last_played"],
         "playtime_hours": summary["playtime_hours"],

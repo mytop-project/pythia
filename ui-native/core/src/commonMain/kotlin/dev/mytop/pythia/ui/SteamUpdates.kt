@@ -30,6 +30,14 @@ fun steamUpdateCandidates(cards: List<SteamUpdateEvidence>): List<SteamUpdate> {
     }
 }
 
+/** The typed local Steam evidence can only activate its exact source/record/version row. */
+fun SteamUpdate.matchesOffer(source: String?, record: String?, version: String?, evidence: String?): Boolean =
+    source == "steam" && record == appid && version == this.version && evidence == "local_manifest"
+
+/** Keep separate provider records and copy/folder scopes even if they report the same version. */
+fun versionOfferIdentity(source: String?, record: String?, version: String?, folder: String?): String =
+    listOf(source, record, version, folder).joinToString("|") { value -> "${value.orEmpty().length}:${value.orEmpty()}" }
+
 /** A refresh failure or in-flight replacement is not a current snapshot. */
 fun currentSteamEvidence(cards: List<SteamUpdateEvidence>?, refreshing: Boolean, failed: Boolean): List<SteamUpdateEvidence>? =
     cards.takeUnless { refreshing || failed }

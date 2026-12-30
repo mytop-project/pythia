@@ -308,6 +308,7 @@ class LocalGameFolder(TypedDict):
 
 
 class GameFields(_GameFields, total=False):
+    steam_pending_update: SteamPendingUpdate
     local_folders: list[LocalGameFolder]
     save_keys: list[str]
     local_store_links: list[StoreId]

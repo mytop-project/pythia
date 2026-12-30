@@ -82,7 +82,7 @@ internal class PythiaGamingDownloadsCatalog(
         // Do not act on a row the library no longer supports.
         val current = connection.state.value.steamUpdateEvidence()?.let(::steamUpdateCandidates).orEmpty()
         if (update !in current) return "Pythia's library changed. Check for updates again."
-        return connection.call { applyUpdate(update.gameId, update.version.orEmpty()) }
+        return connection.call { applyUpdate(update.gameId, update.version.orEmpty(), "steam", update.appid) }
             .line("Steam was asked to show this game. Pythia has not started or verified an update.")
     }
     fun root() = CatalogScreen("pythia.downloads", "Downloads", live = live,
