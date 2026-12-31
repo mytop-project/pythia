@@ -43,9 +43,21 @@ def parse(text: str) -> dict:
         return {"platform": "itch", "id": "https://" + m.group(1).lower()}
     if m := _RJ.search(text):
         return {"platform": "dlsite", "id": m.group(1).upper()}
+    # Installed providers can recognize their own links without hardcoding
+    # their names here. A broken provider must not block other providers.
+    from pythia.plugins.library import enabled_plugins
+
+    for plugin in enabled_plugins():
+        try:
+            link = plugin.parse_source_link(text)
+        except Exception:  # noqa: BLE001 -- isolate third-party providers
+            continue
+        if (isinstance(link, dict) and isinstance(link.get("platform"), str)
+                and link["platform"].strip() and isinstance(link.get("id"), str) and link["id"].strip()):
+            return {"platform": link["platform"], "id": link["id"]}
     raise LinkError(
-        "Pythia takes an F95zone thread, an itch.io page, a Steam or GOG store page, "
-        "or a DLsite work (RJ code or link)."
+        "Paste a link or ID recognized by an enabled source: F95zone, itch.io, Steam, GOG, DLsite, "
+        "or an installed source plugin."
     )
 
 

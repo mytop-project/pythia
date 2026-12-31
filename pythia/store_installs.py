@@ -35,28 +35,105 @@ _PLATFORMS = {
 }
 
 
+def _plugin_installs() -> list[dict]:
+    """Ask enabled library providers for local installs. One broken provider
+    must not prevent other sources from being discovered. No account sync or
+    network request is implied by this local-only hook.
+    """
+    from pythia.plugins.library import enabled_plugins
+
+    found = []
+    for plugin in enabled_plugins():
+        try:
+            records = plugin.discover_installed()
+            if records is None:
+                continue
+            for record in records:
+                record = {"path": record} if isinstance(record, (str, Path)) else record
+                if not isinstance(record, dict) or not record.get("path"):
+                    continue
+                folder = Path(record["path"]).expanduser().resolve()
+                if not folder.is_dir():
+                    continue
+                link = record.get("source_link")
+                if link is not None and not (
+                    isinstance(link, dict)
+                    and isinstance(link.get("platform"), str) and link["platform"].strip()
+                    and isinstance(link.get("id"), str) and link["id"].strip()
+                ):
+                    continue
+                metadata = {
+                    k: record[k] for k in ("name", "part", "version_label")
+                    if isinstance(record.get(k), str) and record[k].strip()
+                }
+                if link:
+                    metadata["source_link"] = {"platform": link["platform"], "id": link["id"]}
+                found.append({
+                    "key": f"plugin:{plugin.id}:{folder}",
+                    "title": record.get("name") or folder.name,
+                    "folder": str(folder),
+                    "store": plugin.display_name,
+                    "discovery": metadata,
+                })
+        except Exception:  # noqa: BLE001 -- isolate third-party providers
+            logger.warning("Could not discover local installs from %s", plugin.id)
+    return found
+
+
 def find() -> list[dict]:
-    """Every installed store game the scanner finds: ``key`` (``steam:620``),
-    ``title``, ``folder`` and ``store`` (its launcher)."""
+    """Installed games from native store manifests and enabled library plugins.
+
+    Only a physical folder identifies a local installation. A store page or
+    external id may be shared by several seasons; it is never a dedup key.
+    """
+    plugin_games = _plugin_installs()
     scan = submodule("scan").scan_with(
         game_folders=[], rom_folders=[], disabled_folders=[], disabled_sources=_NOT_STORES
     )
-    found = []
+    found = {}
     for item in scan.get("games") or []:
         game = item.get("game") or {}
         install = game.get("install") or {}
         folder = plain_path(item.get("base") or install.get("path"))
         if not install.get("installed") or not folder or not Path(folder).is_dir():
             continue
-        found.append(
-            {
-                "key": game.get("key", ""),
-                "title": game.get("title", ""),
-                "folder": folder,
-                "store": install.get("launcher"),
-            }
-        )
-    return found
+        found[str(Path(folder).resolve())] = {
+            "key": game.get("key", ""),
+            "title": game.get("title", ""),
+            "folder": folder,
+            "store": install.get("launcher"),
+        }
+    for game in plugin_games:
+        folder = str(Path(game["folder"]).resolve())
+        if folder in found:
+            # Retain the native key for existing launcher integrations.
+            found[folder]["discovery"] = game["discovery"]
+        else:
+            found[folder] = game
+    return list(found.values())
+
+
+def _apply_discovery(entry: dict, folder: str, discovery: dict) -> bool:
+    """Attach provider metadata to this folder, not to the whole game."""
+    from pythia import store_links
+    from pythia.database import games as games_db
+
+    changed = False
+    for group in entry.get("versions") or []:
+        for variant in group.get("variants") or []:
+            if variant.get("path") != folder:
+                continue
+            if discovery.get("part") and not variant.get("part_set_by_person"):
+                if variant.get("part") != discovery["part"]:
+                    variant["part"] = discovery["part"]
+                    changed = True
+            link = discovery.get("source_link")
+            if link and not any(p.get("platform") == link["platform"] for p in variant.get("platform_ids") or []):
+                store_links.put(variant, link)
+                changed = True
+    if changed:
+        games_db.save_entry_and_sync_cache(entry)
+    return changed
 
 
 def _tracked_folders() -> dict[str, dict]:
@@ -116,11 +193,14 @@ def record_new(should_cancel=None, on_progress=None) -> dict:
             on_progress(index, len(found))
         folder = str(Path(game["folder"]).resolve())
         if folder in tracked:
-            if _keep_store_id(tracked[folder], game["key"]):
+            linked = _keep_store_id(tracked[folder], game["key"])
+            linked |= _apply_discovery(tracked[folder], folder, game.get("discovery") or {})
+            if linked:
                 counts["linked"] += 1
             counts["already"] += 1
             continue
-        result = onboarding.onboard(game["folder"])
+        discovery = game.get("discovery")
+        result = onboarding.onboard(game["folder"], discovery=discovery) if discovery else onboarding.onboard(game["folder"])
         if result.get("status") != "ok":
             counts["failed"] += 1
             counts["failures"].append({"folder": game["folder"], "message": result.get("message", "")})
@@ -185,7 +265,14 @@ def record(folder: str, key: str) -> dict:
     if existing is not None:
         _keep_store_id(existing, key)
         return {"status": "ok", "already_recorded": True}
-    result = onboarding.onboard(folder)
+    discovery = None
+    if key.startswith("plugin:"):
+        match = next((g for g in find() if g["key"] == key and
+                      Path(g["folder"]).resolve() == Path(folder).resolve()), None)
+        if match is None:
+            return {"status": "error", "message": "This provider's installation is no longer available."}
+        discovery = match.get("discovery")
+    result = onboarding.onboard(folder, discovery=discovery) if discovery else onboarding.onboard(folder)
     if result.get("status") == "ok":
         _keep_store_id(datadir.load_entry(Path(result["path"])), key)
     return result

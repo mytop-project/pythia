@@ -334,7 +334,7 @@ def _own_entries():
     return [e for e in datadir.list_all_entries() if e.get("system_uuid") == system_uuid]
 
 
-def find_candidates(detection: dict, name_hint: str, path: Path):
+def find_candidates(detection: dict, name_hint: str, path: Path, part: str | None = None):
     """Return {"certain": entry_or_None, "suggested": [entries]} -- plausible matches
     for `detection`.
 
@@ -419,6 +419,27 @@ def find_candidates(detection: dict, name_hint: str, path: Path):
     if certain is None and _is_generic_part_leaf(Path(path).name):
         certain = _sibling_part_entry(own, Path(path_str))
 
+    # Named seasons and alternate builds can be in different folders. A page
+    # is not a part identity. Join only an unambiguous exact canonical title
+    # when the existing and new installs both explicitly identify a part.
+    if certain is None:
+        _, _, details = _derive_folder(Path(path))
+        part = part or details.get("part")
+        if part:
+            def normalize(value):
+                return " ".join((value or "").casefold().split())
+
+            matches = [
+                entry for entry in own
+                if normalize(entry.get("canonical_name")) == normalize(name_hint)
+                and any(
+                    variant.get("part")
+                    for group in entry.get("versions", []) for variant in group.get("variants", [])
+                )
+            ]
+            if len(matches) == 1:
+                certain = matches[0]
+
     suggested = []
     if certain is None:
         target = name_hint.lower()
@@ -458,7 +479,7 @@ def entry_id_source(entry: dict) -> str:
     return entry.get("game_id_source", "local")
 
 
-def preview(path: Path | str):
+def preview(path: Path | str, discovery: dict | None = None):
     """Identify `path` and find candidate existing games, without writing anything.
     This is what cli.py/the Qt UI's backend.py call before asking the user for a
     decision. Returns {"status": "ok", "path", "detection", "name", "version_label",
@@ -518,13 +539,14 @@ def preview(path: Path | str):
 
     derived_name, derived_version, details = _derive_folder(path)
     mods, language = details["mods"], details["language"]
-    name = detection.get("name") or derived_name
+    name = (discovery or {}).get("name") or detection.get("name") or derived_name
     # No version token anywhere means no version: None, never the folder name
     # (2026-10-14 real-data finding: 102 of 162 scanned games carried their own
     # name as their "version", which every front end then showed as a version).
-    version_label = detection.get("version_label") or derived_version or None
+    version_label = (discovery or {}).get("version_label") or detection.get("version_label") or derived_version or None
+    part = (discovery or {}).get("part") or details.get("part")
 
-    candidates = find_candidates(detection, name, path)
+    candidates = find_candidates(detection, name, path, part=part)
 
     return {
         "status": "ok",
@@ -537,17 +559,17 @@ def preview(path: Path | str):
         "language": language,
         "kind": details["kind"],
         "flags": details["flags"],
-        "part": details.get("part"),
+        "part": part,
         "candidates": candidates,
     }
 
 
-def onboard(path: Path | str, decision: dict | None = None):
+def onboard(path: Path | str, decision: dict | None = None, discovery: dict | None = None):
     """Identify `path` and record it in this system's datadir. See the plan's
     Onboarding flow section for what `decision` accepts. Returns a result dict:
     {"status": "ok", "game_id": N, "candidates": {...}} or {"status": "error", "message": ...}
     """
-    pv = preview(path)
+    pv = preview(path, discovery=discovery)
     if pv["status"] != "ok":
         return pv
     path, detection, additional_sources, name, version_label, mods, language, candidates = (
@@ -561,6 +583,7 @@ def onboard(path: Path | str, decision: dict | None = None):
         pv["candidates"],
     )
 
+    # Provider metadata describes this installation, not the shared URL's identity.
     action = (decision or {}).get("action")
     import_to_location = (decision or {}).get("import_to_location", False)
     this_uuid = get_system_uuid()
@@ -666,6 +689,14 @@ def onboard(path: Path | str, decision: dict | None = None):
         flags=pv.get("flags", []),
         part=pv.get("part"),
     )
+
+    if discovery and discovery.get("source_link"):
+        from pythia import store_links
+        link = discovery["source_link"]
+        for group in entry.get("versions", []):
+            for variant in group.get("variants", []):
+                if variant.get("path") == str(path):
+                    store_links.put(variant, link)
 
     # What a rename keeps (pythia.library_roots), so this folder is known again under another name.
     signature = library_roots.content_signature(path)

@@ -45,7 +45,7 @@ internal fun pythiaAcquisitionCatalog(
 }
 
 /** Choosing a local path only stages it. Import requires a separate, explicit confirmation. */
-private fun singleGameScreen(state: PythiaSettingsState): CatalogScreen {
+internal fun singleGameScreen(state: PythiaSettingsState): CatalogScreen {
     var path = ""
     fun choose(value: String) {
         path = value

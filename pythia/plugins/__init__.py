@@ -203,6 +203,23 @@ class LibraryPlugin(PluginMeta):
         shortcut, fall back to normal recursion + is_root())."""
         return None
 
+    def parse_source_link(self, text: str) -> dict | None:
+        """Recognize a manually pasted source link. Return {platform, id}, or
+        None if this provider does not recognize it. Never fetch the URL here.
+        """
+        return None
+
+    def discover_installed(self):
+        """Optional local discovery, without signing in or modifying files.
+
+        Return an iterable of paths or records with a required `path` and optional
+        `name`, `part`, `version_label` and `source_link` ({platform, id}).
+        A source link identifies a page, not an installation or a game: several
+        parts may share it. Normal path identification still supplies the engine.
+        None means this plugin only supports structural matching or account lists.
+        """
+        return None
+
     def list_owned(self):
         """Enumerate every game this plugin knows about directly -- an account/API/
         manifest-level listing independent of walking a filesystem path at all (e.g.

@@ -95,43 +95,70 @@ private fun folderScreen(state: PythiaSettingsState, path: String, kind: String,
     })
 
 /** Store accounts (the game sources that sign in) and syncing the games they own. */
-internal fun sourcesScreen(state: PythiaSettingsState) = CatalogScreen("pythia.sources", "Accounts & Credentials", live = state.changes, groups = groups@{ _ ->
+/** Library providers register themselves in the plugin registry. Accounts are
+ * optional; a local-only provider still belongs in Sources. */
+internal fun sourcesScreen(state: PythiaSettingsState) = CatalogScreen("pythia.sources", "Sources", live = state.changes, groups = groups@{ _ ->
     val connection = state.connection
-    val read = connection.call { getAccountPlugins() }
-    if (read !is Answer.Ok) return@groups listOf(CatalogGroup("unavailable", null, listOf(TextBlockItem("accounts-unavailable", read.failure() ?: "Reading account providers…"))))
-    val records = read.rows("value").filter { !it["id"]?.text().isNullOrBlank() }
+    val read = connection.call { getAllPlugins() }
+    if (read !is Answer.Ok) return@groups listOf(CatalogGroup("unavailable", null, listOf(TextBlockItem("sources-unavailable", read.failure() ?: "Reading sources…"))))
+    val records = read.rows("value").filter { row ->
+        (row["categories"] as? JsonArray).orEmpty().any { it.text() == "library" } &&
+            !row["id"]?.text().isNullOrBlank()
+    }
     val sources = records.map { source ->
         val id = source["id"]?.text().orEmpty()
         val name = source["display_name"]?.text()?.takeIf(String::isNotBlank) ?: id
-        val connected = source["connected"].flag()
+        val capabilities = source["source_capabilities"] as? JsonObject
+        val summary = when {
+            source["identity_conflict"].flag() == true -> "Provider identity conflict"
+            source["enabled"].flag() != true -> "Disabled"
+            capabilities?.get("local_discovery").flag() == true && capabilities?.get("account").flag() == true -> "Local discovery and account"
+            capabilities?.get("local_discovery").flag() == true -> "Local discovery"
+            capabilities?.get("account").flag() == true -> "Account provider"
+            else -> "Manual identification"
+        }
         NestedScreenItem(
-            "source-$id", name,
-            when {
-                source["identity_conflict"].flag() == true -> "Provider identity conflict"
-                connected == true -> "Sign-in reported"
-                connected == false -> "No sign-in reported"
-                else -> "Sign-in status unavailable"
-            },
-            inline = sourceScreen(state, id, name),
-            summaryShown = true,
+            "source-$id", name, summary,
+            inline = sourceOverview(state, id, name, source), summaryShown = true,
         )
     }
-    listOfNotNull(
-        if (records.any { it["connected"].flag() == true && it["bulk_sync"].flag() == true && it["identity_conflict"].flag() != true }) CatalogGroup(
-            "sync", null,
-            listOf(
-                AsyncActionItem(
-                    "sync-all", "Sync every connected source", "Adds the games each account owns.",
-                    run = { _, _ -> connection.call { syncAllAccounts(timeoutMs = 600_000L) }.line("Syncing. Progress shows in Activity.") },
-                ),
+    listOf(
+        CatalogGroup("actions", "Library discovery", listOf(
+            AsyncActionItem(
+                "scan-sources", "Find installed games", "Ask enabled sources and local launchers for installed games.",
+                confirmTitle = "Scan this computer for installed games?",
+                run = { _, _ -> connection.call { startStoreScan() }.line("Scan started. Progress shows in Activity.") },
             ),
-        ) else null,
-        CatalogGroup(
-            "sources", "Accounts",
-            sources.ifEmpty { listOf(TextBlockItem("sources-none", "No account providers were reported.")) },
-        ),
+            NestedScreenItem("manual-game", "Register a game manually", "Choose a folder or archive.", inline = singleGameScreen(state)),
+        )),
+        CatalogGroup("sources", "Registered sources",
+            sources.ifEmpty { listOf(TextBlockItem("sources-none", "No library sources are registered.")) }),
     )
 })
+
+private fun sourceOverview(state: PythiaSettingsState, id: String, name: String, source: JsonObject) =
+    CatalogScreen("pythia.source-overview.$id", name, live = state.changes, groups = { _ ->
+        val capabilities = source["source_capabilities"] as? JsonObject
+        val items = mutableListOf<CatalogItem>()
+        if (source["identity_conflict"].flag() == true) {
+            items += TextBlockItem("source-conflict", "More than one plugin uses this source identity. Actions are unavailable.")
+        } else if (source["enabled"].flag() != true) {
+            items += TextBlockItem("source-disabled", "This source is disabled. Enable it in Plugins.")
+        } else {
+            if (capabilities?.get("local_discovery").flag() == true) {
+                items += AsyncActionItem(
+                    "scan", "Find installed games", "Scans all enabled sources on this computer.",
+                    confirmTitle = "Scan this computer for installed games?",
+                    run = { _, _ -> state.connection.call { startStoreScan() }.line("Scan started. Progress shows in Activity.") },
+                )
+            }
+            if (capabilities?.get("account").flag() == true) {
+                items += NestedScreenItem("account", "Account & credentials", "Manage this source's sign-in.", inline = sourceScreen(state, id, name))
+            }
+            items += NestedScreenItem("manual", "Register a game manually", "Choose its folder or archive, then link its store page in the game details.", inline = singleGameScreen(state))
+        }
+        listOf(CatalogGroup("source-details", null, items))
+    })
 
 internal fun sourceScreen(state: PythiaSettingsState, id: String, name: String) =
     CatalogScreen("pythia.source.$id", name, live = state.changes, groups = groups@{ _ ->
