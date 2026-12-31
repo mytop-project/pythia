@@ -1,13 +1,19 @@
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  # Manual runs choose the branch, tag or commit to check and, unlike a push to develop, include the native module
+  # and both unit test jobs.
+  workflow_dispatch:
 
 name: Static Analysis
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # A manual run and a push run of the same ref do not cancel each other.
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
   native:
-    if: github.ref != 'refs/heads/develop' && github.base_ref != 'develop'
+    if: github.event_name == 'workflow_dispatch' || (github.ref != 'refs/heads/develop' && github.base_ref != 'develop')
     name: Native module (native/)
     runs-on: ubuntu-24.04
     defaults:
@@ -123,7 +129,7 @@ jobs:
         run: ruff format . --check
 
   unit-test:
-    if: github.ref != 'refs/heads/develop' && github.base_ref != 'develop'
+    if: github.event_name == 'workflow_dispatch' || (github.ref != 'refs/heads/develop' && github.base_ref != 'develop')
     name: UnitTest
     runs-on: ubuntu-latest
     steps:
@@ -150,11 +156,12 @@ jobs:
           pip install PySide6
       - name: Run Unit Test
         run: |
+          git log -1 --format='Tested revision: %H'
           . .venv/bin/activate
           QT_QPA_PLATFORM=offscreen nose2 --exclude-ci
 
   unit-test-windows:
-    if: github.ref != 'refs/heads/develop' && github.base_ref != 'develop'
+    if: github.event_name == 'workflow_dispatch' || (github.ref != 'refs/heads/develop' && github.base_ref != 'develop')
     name: UnitTest (Windows)
     runs-on: windows-latest
     steps:
