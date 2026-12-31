@@ -13,7 +13,7 @@ plugins {
 // The patched build's version (CN_VERSION, settings.gradle.kts) or upstream's.
 val composeNativeVersion = System.getenv("CN_VERSION") ?: "1.13.0-beta01"
 val composeVersion = "1.13.0-beta01"
-val uiLibVersion = "0.5.0" // source pinned in vendor/mytop-ui
+val uiLibVersion = "0.7.0" // source pinned in vendor/mytop-ui
 
 kotlin {
     desktopNative {
