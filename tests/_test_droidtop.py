@@ -502,6 +502,8 @@ class AgentStartupTest(TestCase):
         fake.service.serve.side_effect = serve_native
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
+            # A named pipe on Windows, a socket file elsewhere, as instance.address() gives.
+            where = rf"\\.\pipe\pythia-test-{os.getpid()}" if os.name == "nt" else str(root / "instance.sock")
             with (
                 mock.patch.object(native, "_module", fake),
                 mock.patch.object(service, "available", return_value=True),
@@ -511,7 +513,7 @@ class AgentStartupTest(TestCase):
                 mock.patch.object(library, "export") as export,
                 mock.patch.object(store, "identity", return_value={"name": "Synthetic", "id": "fixture"}),
                 mock.patch.object(service, "wait_for_start", side_effect=wait_for_start),
-                mock.patch.object(instance, "address", return_value=str(root / "instance.sock")),
+                mock.patch.object(instance, "address", return_value=where),
                 mock.patch.object(instance, "key_path", return_value=root / "instance.key"),
             ):
                 running = instance.Instance(commands.HANDLERS)

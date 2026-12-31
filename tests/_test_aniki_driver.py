@@ -1,7 +1,9 @@
 """Explicit authorization and no-fallback checks; separate actual native fixture."""
 
 import hashlib
+import sys
 import tempfile
+import unittest
 from dataclasses import replace
 from pathlib import Path
 from unittest import TestCase
@@ -44,6 +46,7 @@ class GuardedAnikiDriverTest(TestCase):
         self.assertEqual(self.reports, [])
         self.assertFalse(Path(self.request.target).exists())
 
+    @unittest.skipUnless(sys.platform.startswith("linux"), "the Aniki staging seam needs Linux file locking")
     def test_revalidate_same_request_on_every_attempt_and_never_leak_resolver_error(self):
         calls = []
 
@@ -65,6 +68,7 @@ class GuardedAnikiDriverTest(TestCase):
         self.assertEqual(self.reports, [])
         self.assertTrue(driver._slot(self.resolved, "job").control.exists())
 
+    @unittest.skipUnless(sys.platform.startswith("linux"), "the Aniki staging seam needs Linux file locking")
     def test_unqualified_package_fails_without_legacy_engine(self):
         driver = GuardedAnikiDriver(lambda _: self.resolved, self.no_launch)
         with self.assertRaisesRegex(TransferError, "qualified Aniki-DL package"):

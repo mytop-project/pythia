@@ -1,5 +1,6 @@
 """Local console profile admission; does not touch real emulator or saves."""
 
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -9,6 +10,7 @@ from pythia.droidtop import saves
 
 
 class ConsoleSaveProfileTest(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "linux", "the battery save profile is native Linux only")
     def test_only_explicit_native_mgba_config_and_root(self):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d).resolve()
@@ -40,6 +42,12 @@ class ConsoleSaveProfileTest(unittest.TestCase):
                 native.return_value.configure_gba_profile.assert_called_once_with(
                     "rom:gba/demo", str(cfg), str(root), True
                 )
+
+    def test_other_platforms_are_refused(self):
+        with patch("sys.platform", "win32"), patch("pythia.droidtop.saves.submodule") as native:
+            with self.assertRaisesRegex(ValueError, "native Linux GBA only"):
+                saves.configure_gba_profile("rom:gba/demo", "retroarch.cfg", "battery", True)
+            native.assert_not_called()
 
     def test_flatpak_or_alternative_player_is_not_guessed(self):
         with (
