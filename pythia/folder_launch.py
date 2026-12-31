@@ -206,10 +206,12 @@ def start(folder: str, launch: dict, game_id: str) -> "subprocess.Popen":
         )
     else:
         kwargs["start_new_session"] = True
-    if not on_windows() and sys.platform == "linux" and not getattr(sys, "frozen", False):
+    if not on_windows() and sys.platform == "linux":
         from pythia.runner_owner import RunnerOwner  # noqa: PLC0415
 
-        proc = RunnerOwner(game_id, "folder", args, **kwargs)
+        # A Wine session owns its prefix's server, so it is not over until that server has finished writing.
+        prefix = env.get("WINEPREFIX") if launch.get("via") == "wine" else None
+        proc = RunnerOwner(game_id, "folder", args, wine_prefix=prefix, **kwargs)
     else:
         proc = subprocess.Popen(args, **kwargs)  # noqa: S603 (the person's own game, chosen in its folder)
     logger.info("Started %s (%s)", exe, launch.get("via"))

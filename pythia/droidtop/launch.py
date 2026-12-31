@@ -22,6 +22,7 @@ The agent adds Windowcast stream details when the handheld requests a stream
 and the host is ready to provide it.
 """
 
+import os
 import subprocess
 import sys
 
@@ -54,6 +55,7 @@ def launch_for_handheld(key: str, title: str = "") -> dict | None:
         return {"result": "failed", "message": "Choose a game that identifies one local library entry."}
     from pythia.plugins import manager as manager_plugins  # noqa: PLC0415
     from pythia.plugins.context import PluginContext  # noqa: PLC0415
+
     name = title or entries[0].get("canonical_name") or key
     with_runner = next((e for e in entries if any(v.get("runner") for v in _variants(e))), None)
     if with_runner is not None:
@@ -110,13 +112,17 @@ def _run_in_pythia(game_id: str, name: str) -> dict:
         if not admitted:
             return {"result": "failed", "message": f"{name} is already starting or running."}
         try:
-            Game(game_id).check_launchable()
+            game = Game(game_id)
+            game.check_launchable()
         except GameConfigError as ex:
             return {"result": "failed", "message": f"{name} cannot start here: {ex}"}
+        prefix = _wine_prefix(game)
         command = selfcmd.module_command("pythia.launch", f"pythia:rungameid/{game_id}")
         try:
-            if sys.platform == "linux" and not selfcmd.frozen():
-                proc = RunnerOwner(game_id, "runner", command, stdin=subprocess.DEVNULL, start_new_session=True)
+            if sys.platform == "linux":
+                proc = RunnerOwner(
+                    game_id, "runner", command, wine_prefix=prefix, stdin=subprocess.DEVNULL, start_new_session=True
+                )
             else:
                 proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, start_new_session=True)  # noqa: S603 (no handheld text in it)
         except (OSError, RuntimeError) as ex:
@@ -124,6 +130,18 @@ def _run_in_pythia(game_id: str, name: str) -> dict:
         tracker.track(game_id, proc, "runner")
     logger.info("Starting %s for a handheld (%s)", name, " ".join(command))
     return {"result": "started"}
+
+
+def _wine_prefix(game) -> str | None:
+    """The prefix a Wine runner game names, so its session owns that prefix's server; None for any other
+    runner, or a Wine game left on Wine's default prefix, which is not one game's to hold."""
+    if getattr(game, "runner_name", None) != "wine":
+        return None
+    try:
+        path = game.runner.prefix_path
+    except Exception:  # noqa: BLE001 -- a runner that cannot say leaves the session as before
+        return None
+    return path if isinstance(path, str) and os.path.isdir(path) else None
 
 
 def supported() -> bool:

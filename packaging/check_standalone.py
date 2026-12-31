@@ -25,4 +25,21 @@ assert platform_systems.system_of("Sony PlayStation 2")["id"] == "ps2"
 from pythia.retro import bios
 
 assert bios.DATABASE.is_file(), bios.DATABASE
+if sys.platform == "linux":
+    # A game's supervisor starts as this program's own request and reports the game's end only once every
+    # process the game left behind has ended (pythia.runner_owner).
+    import subprocess
+    import time
+
+    from pythia.runner_owner import RunnerOwner
+
+    started = time.monotonic()
+    proc = RunnerOwner(
+        "check", "folder", ["/bin/sh", "-c", "(sleep 1) & exit 7"], stdin=subprocess.DEVNULL, start_new_session=True
+    )
+    while proc.running_or_unknown():
+        assert time.monotonic() - started < 60, "the standalone supervisor did not report the game's end"
+        time.sleep(0.05)
+    assert proc.leader_code == 7, proc.leader_code
+    assert time.monotonic() - started >= 1, "the end was reported before the game's last process ended"
 print("pythia._native", native.__version__, "data", data, "platforms", len(platform_systems.load()))

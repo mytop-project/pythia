@@ -249,3 +249,29 @@ fails on the previous revision. OniiDroid's handheld save lease is still
 compiled only for its tests, so it has no production grant to bind; when its
 managed backend stages one, it should carry the computer's `pairedAtMs` the
 same way.
+
+### Wine sessions own their prefix's server (2026-12-31)
+
+The wineserver that serves a prefix writes it (registry files, and the saves
+some games keep there) until it exits, seconds after the game's last process.
+Folder Wine games and handheld-started Wine runner games now name their prefix
+to the session supervisor (`pythia.runner_owner`). Before starting, it looks
+for a server already serving the prefix, by the kernel's hold on Wine's server
+lock (upstream `/tmp/.wine-<uid>` and the Debian/Ubuntu `$TMPDIR/wine-XXXXXX`
+layout named by the prefix's `wineserver` file) and by a live `wineserver`
+process holding the prefix directory open. Such a server is not the session's,
+so the start is refused and nothing runs. The session's own server is started
+by its `wine` and, as a descendant, is waited for like any other. A server that
+starts serving the prefix from outside the tree during the session keeps it
+open until that server has exited. A PID left in a file is never trusted.
+
+Standalone builds (the deb and rpm) now run the same supervisor, as the
+program's own `--pythia-module pythia.runner_owner` request; before this the
+supervisor ran only from a source checkout. `packaging/check_standalone.py`
+checks it inside the built program.
+
+Not covered: a Wine game on Wine's default prefix (not one game's to hold),
+Steam/Proton launches, runners other than Lutris's `wine`, servers in another
+PID namespace that hold no lock Pythia knows, and writers that are neither in
+the session's tree nor a wineserver. No outgoing save sync uses this yet; the
+managed launch gate above is unchanged.
