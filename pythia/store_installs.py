@@ -58,23 +58,28 @@ def _plugin_installs() -> list[dict]:
                 link = record.get("source_link")
                 if link is not None and not (
                     isinstance(link, dict)
-                    and isinstance(link.get("platform"), str) and link["platform"].strip()
-                    and isinstance(link.get("id"), str) and link["id"].strip()
+                    and isinstance(link.get("platform"), str)
+                    and link["platform"].strip()
+                    and isinstance(link.get("id"), str)
+                    and link["id"].strip()
                 ):
                     continue
                 metadata = {
-                    k: record[k] for k in ("name", "part", "version_label")
+                    k: record[k]
+                    for k in ("name", "part", "version_label")
                     if isinstance(record.get(k), str) and record[k].strip()
                 }
                 if link:
                     metadata["source_link"] = {"platform": link["platform"], "id": link["id"]}
-                found.append({
-                    "key": f"plugin:{plugin.id}:{folder}",
-                    "title": record.get("name") or folder.name,
-                    "folder": str(folder),
-                    "store": plugin.display_name,
-                    "discovery": metadata,
-                })
+                found.append(
+                    {
+                        "key": f"plugin:{plugin.id}:{folder}",
+                        "title": record.get("name") or folder.name,
+                        "folder": str(folder),
+                        "store": plugin.display_name,
+                        "discovery": metadata,
+                    }
+                )
         except Exception:  # noqa: BLE001 -- isolate third-party providers
             logger.warning("Could not discover local installs from %s", plugin.id)
     return found
@@ -90,6 +95,7 @@ def _configured_installs() -> list[dict]:
 
     class SafeStructure:
         """A failing structural provider must not hide the other sources."""
+
         def __init__(self, plugin):
             self.plugin = plugin
             self.failed = False
@@ -124,12 +130,14 @@ def _configured_installs() -> list[dict]:
                 if provider is None:
                     continue
                 folder = folder.resolve()
-                found.append({
-                    "key": f"plugin:{provider.id}:{folder}",
-                    "title": folder.name,
-                    "folder": str(folder),
-                    "store": provider.display_name,
-                })
+                found.append(
+                    {
+                        "key": f"plugin:{provider.id}:{folder}",
+                        "title": folder.name,
+                        "folder": str(folder),
+                        "store": provider.display_name,
+                    }
+                )
         except (OSError, ValueError, RuntimeError):
             logger.warning("Could not discover games under a configured library folder")
     return found
@@ -256,7 +264,9 @@ def record_new(should_cancel=None, on_progress=None) -> dict:
             counts["already"] += 1
             continue
         discovery = game.get("discovery")
-        result = onboarding.onboard(game["folder"], discovery=discovery) if discovery else onboarding.onboard(game["folder"])
+        result = (
+            onboarding.onboard(game["folder"], discovery=discovery) if discovery else onboarding.onboard(game["folder"])
+        )
         if result.get("status") != "ok":
             counts["failed"] += 1
             counts["failures"].append({"folder": game["folder"], "message": result.get("message", "")})
@@ -323,8 +333,9 @@ def record(folder: str, key: str) -> dict:
         return {"status": "ok", "already_recorded": True}
     discovery = None
     if key.startswith("plugin:"):
-        match = next((g for g in find() if g["key"] == key and
-                      Path(g["folder"]).resolve() == Path(folder).resolve()), None)
+        match = next(
+            (g for g in find() if g["key"] == key and Path(g["folder"]).resolve() == Path(folder).resolve()), None
+        )
         if match is None:
             return {"status": "error", "message": "This provider's installation is no longer available."}
         discovery = match.get("discovery")

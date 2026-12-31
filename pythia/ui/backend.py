@@ -1959,14 +1959,20 @@ class Backend:
                     "enabled": id(p) in enabled,
                     "origin": origin(p),
                     "identity_conflict": not p.id or counts[p.id] != 1,
-                    **({"source_capabilities": {
-                        "local_discovery": (
-                            type(p).discover_installed is not LibraryPlugin.discover_installed
-                            or type(p).is_root is not LibraryPlugin.is_root
-                            or type(p).shortcut_roots is not LibraryPlugin.shortcut_roots
-                        ),
-                        "account": bool(p.credential_fields or p.browser_connect),
-                    }} if isinstance(p, LibraryPlugin) else {}),
+                    **(
+                        {
+                            "source_capabilities": {
+                                "local_discovery": (
+                                    type(p).discover_installed is not LibraryPlugin.discover_installed
+                                    or type(p).is_root is not LibraryPlugin.is_root
+                                    or type(p).shortcut_roots is not LibraryPlugin.shortcut_roots
+                                ),
+                                "account": bool(p.credential_fields or p.browser_connect),
+                            }
+                        }
+                        if isinstance(p, LibraryPlugin)
+                        else {}
+                    ),
                 }
                 for p in sorted(registered, key=lambda p: p.display_name)
             ]

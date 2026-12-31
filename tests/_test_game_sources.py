@@ -1,4 +1,5 @@
 """Local plugin discovery and multipart source links are installation scoped."""
+
 import tempfile
 from pathlib import Path
 from unittest import TestCase, mock
@@ -20,10 +21,18 @@ class SourceTest(TestCase):
 
                 def discover_installed(self):
                     return [
-                        {"path": first, "name": "Being a DIK", "part": "Season 1",
-                         "source_link": {"platform": "f95", "id": "123"}},
-                        {"path": second, "name": "Being a DIK", "part": "Season 2",
-                         "source_link": {"platform": "f95", "id": "123"}},
+                        {
+                            "path": first,
+                            "name": "Being a DIK",
+                            "part": "Season 1",
+                            "source_link": {"platform": "f95", "id": "123"},
+                        },
+                        {
+                            "path": second,
+                            "name": "Being a DIK",
+                            "part": "Season 2",
+                            "source_link": {"platform": "f95", "id": "123"},
+                        },
                     ]
 
             class Broken(LibraryPlugin):
@@ -51,6 +60,7 @@ class SourceTest(TestCase):
                 folder = Path(tmp) / f"Being a DIK Season {season}"
                 folder.mkdir()
                 (folder / "game.dat").write_bytes(b"fixture")
+
                 def save(entry):
                     entries[:] = [entry]
                     return "entry.json"
@@ -60,10 +70,13 @@ class SourceTest(TestCase):
                     mock.patch.object(onboarding.datadir, "list_all_entries", side_effect=lambda: entries),
                     mock.patch.object(onboarding.games_db, "save_entry_and_sync_cache", side_effect=save),
                 ):
-                    result = onboarding.onboard(folder, discovery={
-                        "source_link": {"platform": "f95", "id": "123"},
-                        "version_label": f"0.{season}",
-                    })
+                    result = onboarding.onboard(
+                        folder,
+                        discovery={
+                            "source_link": {"platform": "f95", "id": "123"},
+                            "version_label": f"0.{season}",
+                        },
+                    )
                 self.assertEqual(result["status"], "ok", result)
             variants = [v for group in entries[0]["versions"] for v in group["variants"]]
             self.assertEqual(len(variants), 3)
@@ -101,9 +114,7 @@ class SourceTest(TestCase):
                 return None
 
         with mock.patch("pythia.plugins.library.enabled_plugins", return_value=[Provider()]):
-            self.assertEqual(
-                store_links.parse("https://example.test/game/42"), {"platform": "example", "id": "42"}
-            )
+            self.assertEqual(store_links.parse("https://example.test/game/42"), {"platform": "example", "id": "42"})
             with self.assertRaises(store_links.LinkError):
                 store_links.parse("https://example.test/game/43")
 
@@ -148,8 +159,9 @@ class SourceTest(TestCase):
 
             source = Structural()
             with (
-                mock.patch("pythia.droidtop.store.library_folders",
-                           return_value={"games": [str(root)], "roms": [str(roms)]}),
+                mock.patch(
+                    "pythia.droidtop.store.library_folders", return_value={"games": [str(root)], "roms": [str(roms)]}
+                ),
                 mock.patch("pythia.plugins.library.enabled_plugins", return_value=[source]),
             ):
                 found = store_installs._configured_installs()

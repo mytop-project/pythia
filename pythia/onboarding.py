@@ -426,15 +426,16 @@ def find_candidates(detection: dict, name_hint: str, path: Path, part: str | Non
         _, _, details = _derive_folder(Path(path))
         part = part or details.get("part")
         if part:
+
             def normalize(value):
                 return " ".join((value or "").casefold().split())
 
             matches = [
-                entry for entry in own
+                entry
+                for entry in own
                 if normalize(entry.get("canonical_name")) == normalize(name_hint)
                 and any(
-                    variant.get("part")
-                    for group in entry.get("versions", []) for variant in group.get("variants", [])
+                    variant.get("part") for group in entry.get("versions", []) for variant in group.get("variants", [])
                 )
             ]
             if len(matches) == 1:
@@ -692,6 +693,7 @@ def onboard(path: Path | str, decision: dict | None = None, discovery: dict | No
 
     if discovery and discovery.get("source_link"):
         from pythia import store_links
+
         link = discovery["source_link"]
         for group in entry.get("versions", []):
             for variant in group.get("variants", []):

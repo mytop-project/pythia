@@ -52,8 +52,13 @@ def parse(text: str) -> dict:
             link = plugin.parse_source_link(text)
         except Exception:  # noqa: BLE001 -- isolate third-party providers
             continue
-        if (isinstance(link, dict) and isinstance(link.get("platform"), str)
-                and link["platform"].strip() and isinstance(link.get("id"), str) and link["id"].strip()):
+        if (
+            isinstance(link, dict)
+            and isinstance(link.get("platform"), str)
+            and link["platform"].strip()
+            and isinstance(link.get("id"), str)
+            and link["id"].strip()
+        ):
             return {"platform": link["platform"], "id": link["id"]}
     raise LinkError(
         "Paste a link or ID recognized by an enabled source: F95zone, itch.io, Steam, GOG, DLsite, "
@@ -71,7 +76,10 @@ def describe(link: dict) -> dict:
         "update_check": checked,
         "note": (
             "Steam reports pending updates for existing local installations only."
-            if platform == "steam" else None if checked else "No update check for this store yet."
+            if platform == "steam"
+            else None
+            if checked
+            else "No update check for this store yet."
         ),
     }
 
