@@ -212,3 +212,40 @@ real disposable directories and synthetic native receipts, plus existing
 ROM, agent and transfer-job tests, ran on the host (67 tests: 66 passed,
 one existing environment-gated skip). The native peer transport itself and
 the rendered UI were not exercised.
+
+### Approval bound to the current pairing (2026-12-31)
+
+Owner, 2026-12-31: "the production pairing/consent path still lacks an
+authoritative per-peer, per-game, per-root binding ... Integrate the existing
+durable pairing-generation mechanism into the actual production path ...
+Preserve revocation, reject mismatched roots and stale generations, and prove
+no transfer occurs without valid consent."
+
+The durable pairing generation is the agent store's per-device `paired_ms`
+(`mytop-sync` `crates/store` `Device::paired_ms`, set by `add_device` on every
+pairing and returned by `pythia._native.store.devices()`). Reviewed desktop
+sharing already keys its consent by it (`set_desktop_watch_for_pair`).
+Forgetting a device and pairing it again keeps its ID and gives it a new
+`paired_ms`.
+
+Schema-three save approvals record the reviewed `pairing_ms` beside the peer,
+game receipt, root and parent identities, and the request carries it.
+`register` and `prepare` take each trusted peer's current generation (the
+production `_local_inputs` reads it from `store.devices()`: trusted, a
+positive integer `paired_ms`, listed once). Preparation refuses a forgotten
+device, a device paired again since approval (newer or older generation), a
+trust list without a generation, and a schema-two approval, which recorded
+only the device ID. Those stay revocable and need a new explicit approval.
+Two synthetic devices with separate copies keep separate consent: one
+device's re-pairing or removal leaves only its own approval unusable.
+
+This binds the local approval contract; it does not add a consent UI, an
+outgoing native sync call or a transfer. `register_local`, `prepare_local`
+and `revoke_local` still have no production caller, and the launch preflight
+remains blocked for managed copies. Before this change the same peer ID
+paired again could prepare an approval from its earlier pairing; the new
+regression `test_pairing_again_with_the_same_device_invalidates_earlier_approval`
+fails on the previous revision. OniiDroid's handheld save lease is still
+compiled only for its tests, so it has no production grant to bind; when its
+managed backend stages one, it should carry the computer's `pairedAtMs` the
+same way.

@@ -4,6 +4,11 @@ A receipt's keep_in_step switch does not authorize arbitrary save roots.
 This first scope is an explicitly selected existing copied game's base and
 literal files under it. No peer connection, save writes, or readiness result
 is produced by approving a scope or constructing a request.
+
+An approval is bound to one pairing of the device, not only its ID: the
+agent's durable ``paired_ms`` for that device (the same pairing generation
+that reviewed desktop sharing uses). Forgetting and pairing the device again
+gives it a new generation, so an earlier approval stops preparing.
 """
 
 import hashlib
@@ -12,6 +17,7 @@ import os
 import re
 import secrets
 import stat
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -20,12 +26,13 @@ from pythia.droidtop import paired_preflight
 _ID = re.compile(r"[a-f0-9]{64}")
 _NONCE = re.compile(r"[a-f0-9]{32}")
 _PEER = re.compile(r"[a-f0-9]{64}")
-_SCHEMA = 2
+_SCHEMA = 3
 
 
 @dataclass(frozen=True)
 class Scope:
     peer: str
+    pairing_ms: int
     key: str
     root: str
     root_device: int
@@ -43,6 +50,7 @@ class CheckedRequest:
 
     approval_id: str
     peer: str
+    pairing_ms: int
     key: str
     root: str
     root_device: int
@@ -98,11 +106,25 @@ def _literal_name(root: Path, root_device: int, name: str) -> tuple[int, int]:
     return parent_info.st_dev, parent_info.st_ino
 
 
-def scope_for(
-    receipts: list[dict], trusted_peers: set[str], peer: str, key: str, root: str, names: tuple[str, ...]
-) -> Scope:
-    if not isinstance(peer, str) or _PEER.fullmatch(peer) is None or peer not in trusted_peers:
+def _pairing(trusted_peers: Mapping[str, int], peer: object) -> int:
+    """The current pairing generation of an exactly trusted peer, or refusal."""
+    if not isinstance(trusted_peers, Mapping) or not isinstance(peer, str) or _PEER.fullmatch(peer) is None:
         raise ValueError("Choose the exact currently trusted paired device.")
+    generation = trusted_peers.get(peer)
+    if not isinstance(generation, int) or isinstance(generation, bool) or generation <= 0:
+        raise ValueError("Choose the exact currently trusted paired device.")
+    return generation
+
+
+def scope_for(
+    receipts: list[dict],
+    trusted_peers: Mapping[str, int],
+    peer: str,
+    key: str,
+    root: str,
+    names: tuple[str, ...],
+) -> Scope:
+    pairing_ms = _pairing(trusted_peers, peer)
     if not isinstance(key, str) or not key or key.startswith("rom:"):
         raise ValueError("This approval supports a copied PC game, not a ROM or title search.")
     path, info = _real_directory(root)
@@ -126,6 +148,7 @@ def scope_for(
     parent_device, parent_inode = _literal_name(path, info.st_dev, names[0])
     return Scope(
         peer,
+        pairing_ms,
         key,
         root,
         info.st_dev,
@@ -204,7 +227,7 @@ class ApprovalStore:
     def register(
         self,
         receipts: list[dict],
-        trusted_peers: set[str],
+        trusted_peers: Mapping[str, int],
         peer: str,
         key: str,
         root: str,
@@ -226,11 +249,15 @@ class ApprovalStore:
         )
         return approval_id
 
-    def prepare(self, approval_id: str, receipts: list[dict], trusted_peers: set[str]) -> CheckedRequest:
+    def prepare(self, approval_id: str, receipts: list[dict], trusted_peers: Mapping[str, int]) -> CheckedRequest:
         path = self._path(approval_id)
         data = self._read(path)
         if data.get("schema") == 1:
             raise ValueError("Review and approve one exact save file again.")
+        if data.get("schema") == 2:
+            # Schema two was bound to the device ID alone, which survives
+            # forgetting and pairing the device again. It stays revocable.
+            raise ValueError("Review and approve this device's save file again for its current pairing.")
         if data.get("schema") != _SCHEMA or data.get("approval_id") != approval_id or data.get("active") is not True:
             raise ValueError("That save scope is not currently approved.")
         saved = data.get("scope")
@@ -244,6 +271,9 @@ class ApprovalStore:
         peer, key, root = saved.get("peer"), saved.get("key"), saved.get("root")
         if not isinstance(peer, str):
             raise ValueError("Choose the exact currently trusted paired device.")
+        current_pairing = _pairing(trusted_peers, peer)
+        if saved.get("pairing_ms") != current_pairing:
+            raise ValueError("This device was paired again after the save file was approved. Review it again.")
         if not isinstance(key, str):
             raise ValueError("This approval supports a copied PC game, not a ROM or title search.")
         if not isinstance(root, str):
@@ -266,6 +296,7 @@ class ApprovalStore:
         return CheckedRequest(
             approval_id,
             current.peer,
+            current.pairing_ms,
             current.key,
             current.root,
             current.root_device,
@@ -282,17 +313,41 @@ class ApprovalStore:
     def revoke(self, approval_id: str) -> None:
         path = self._path(approval_id)
         data = self._read(path)
-        if data.get("schema") not in (1, _SCHEMA) or data.get("approval_id") != approval_id:
+        if data.get("schema") not in (1, 2, _SCHEMA) or data.get("approval_id") != approval_id:
             raise ValueError("Invalid paired save approval.")
         self._write(path, {**data, "active": False})
 
 
-def _local_inputs() -> tuple[ApprovalStore, list[dict], set[str]]:
+def current_pairings(devices: list[dict]) -> dict[str, int]:
+    """Each currently trusted paired device's durable pairing generation.
+
+    ``devices`` is the native agent store's list. A device without a positive
+    ``paired_ms``, or listed more than once, has no usable pairing here.
+    """
+    pairings: dict[str, int] = {}
+    excluded: set[str] = set()
+    for device in devices:
+        device_id = device.get("id") if isinstance(device, dict) else None
+        if not isinstance(device_id, str):
+            continue
+        if device_id in pairings or device_id in excluded:
+            pairings.pop(device_id, None)
+            excluded.add(device_id)
+            continue
+        generation = device.get("paired_ms")
+        if device.get("trusted") is True and type(generation) is int and generation > 0:
+            pairings[device_id] = generation
+        else:
+            excluded.add(device_id)
+    return pairings
+
+
+def _local_inputs() -> tuple[ApprovalStore, list[dict], dict[str, int]]:
     from pythia.droidtop import store
     from pythia.droidtop.native import FOLDER
 
     receipts = paired_preflight.read_receipts(paired_preflight.ledger_paths())
-    trusted = {device["id"] for device in store.devices() if device.get("trusted") is True}
+    trusted = current_pairings(store.devices())
     return ApprovalStore(Path(FOLDER) / "paired-save-approvals"), receipts, trusted
 
 

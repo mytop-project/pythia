@@ -6,8 +6,8 @@ import tempfile
 from pathlib import Path
 from unittest import TestCase, mock
 
-from pythia.droidtop import save_approval as approved
 from pythia.droidtop import paired_preflight
+from pythia.droidtop import save_approval as approved
 
 
 class ScopeTest(TestCase):
@@ -24,7 +24,8 @@ class ScopeTest(TestCase):
         self.key = "gog:123"
         self.receipt = {"key": self.key, "from": self.peer, "folder": str(self.root),
                         "version": "1", "at_ms": 123, "keep_in_step": True}
-        self.trust = {self.peer}
+        self.pairing_ms = 1_790_000_000_000
+        self.trust = {self.peer: self.pairing_ms}
         self.names = ("<base>/saves/slot.dat",)
         self.store = approved.ApprovalStore(self.fixture / "approvals")
 
@@ -57,6 +58,7 @@ class ScopeTest(TestCase):
         self.assertEqual(request.expected_names, self.names)
         self.assertEqual(request.root_inode, self.root.stat().st_ino)
         self.assertEqual((request.version, request.accepted_at_ms), ("1", 123))
+        self.assertEqual(request.pairing_ms, self.pairing_ms)
         self.assertFalse(request.baseline_path.exists())
         self.assertFalse(request.archive_dir.exists())
         self.assertFalse((self.root / "saves" / "empty.dat").exists())
@@ -74,7 +76,7 @@ class ScopeTest(TestCase):
         other = self.fixture / "unrelated"
         other.mkdir()
         for kwargs in (
-            {"peer": "b"*64}, {"trusted": set()}, {"key": "gog:124"}, {"root": str(other)},
+            {"peer": "b"*64}, {"trusted": {}}, {"trusted": {self.peer}}, {"key": "gog:124"}, {"root": str(other)},
             {"receipts": [{**self.receipt, "keep_in_step": False}]},
             {"receipts": [self.receipt, {**self.receipt, "from": "b"*64}]},
         ):
@@ -155,7 +157,7 @@ class ScopeTest(TestCase):
     def test_revocation_and_unpair_prevent_future_preparation(self):
         one = self.register()
         with self.assertRaises(ValueError):
-            self.prepare(one, trusted=set())
+            self.prepare(one, trusted={})
         self.store.revoke(one)
         self.assertTrue((self.store.directory / f"{one}.json").exists())
         with self.assertRaises(ValueError):
@@ -187,7 +189,7 @@ class ScopeTest(TestCase):
         with mock.patch.object(approved, "_local_inputs", return_value=(self.store, [self.receipt], self.trust)):
             one = approved.register_local(self.peer, self.key, str(self.root), self.names, confirmed=True)
             self.assertEqual(approved.prepare_local(one).peer, self.peer)
-        with mock.patch.object(approved, "_local_inputs", return_value=(self.store, [self.receipt], set())):
+        with mock.patch.object(approved, "_local_inputs", return_value=(self.store, [self.receipt], {})):
             with self.assertRaises(ValueError):
                 approved.prepare_local(one)
 
@@ -242,3 +244,124 @@ class ScopeTest(TestCase):
             self.prepare(old_id)
         self.store.revoke(old_id)
         self.assertFalse(json.loads(path.read_text())["active"])
+
+    def stored(self, approval_id):
+        return json.loads((self.store.directory / f"{approval_id}.json").read_text())
+
+    def assert_untouched(self):
+        self.assertEqual(self.save.read_bytes(), b"synthetic save")
+        self.assertEqual(sorted(p.name for p in self.store.directory.iterdir() if not p.name.endswith(".json")), [])
+
+    def test_approval_records_the_reviewed_pairing_generation(self):
+        one = self.register()
+        self.assertEqual(self.stored(one)["schema"], 3)
+        self.assertEqual(self.stored(one)["scope"]["pairing_ms"], self.pairing_ms)
+
+    def test_pairing_again_with_the_same_device_invalidates_earlier_approval(self):
+        # Forgetting and pairing again keeps the device ID but gives the agent
+        # store a new paired_ms. The earlier consent must not carry over.
+        one = self.register()
+        for later in (self.pairing_ms + 1, self.pairing_ms - 1):
+            with self.subTest(paired_ms=later), self.assertRaisesRegex(ValueError, "paired again"):
+                self.prepare(one, trusted={self.peer: later})
+        self.assert_untouched()
+        self.assertTrue(self.stored(one)["active"])
+        # A fresh explicit approval under the new pairing is required, and works.
+        again = self.register(trusted={self.peer: self.pairing_ms + 1})
+        self.assertNotEqual(again, one)
+        self.assertEqual(self.prepare(again, trusted={self.peer: self.pairing_ms + 1}).pairing_ms, self.pairing_ms + 1)
+        with self.assertRaises(ValueError):
+            self.prepare(again)
+        self.store.revoke(one)
+        self.assertFalse(self.stored(one)["active"])
+
+    def test_trust_without_a_usable_pairing_generation_is_refused(self):
+        for trusted in ({self.peer}, {self.peer: 0}, {self.peer: -1}, {self.peer: None},
+                        {self.peer: True}, {self.peer: "1790000000000"}, {self.peer: 1.5}, [self.peer]):
+            with self.subTest(trusted=trusted), self.assertRaises(ValueError):
+                self.register(trusted=trusted)
+        self.assertFalse(self.store.directory.exists())
+        one = self.register()
+        for trusted in ({self.peer}, {self.peer: 0}, {self.peer: True}, {"b" * 64: self.pairing_ms}):
+            with self.subTest(prepare_trusted=trusted), self.assertRaises(ValueError):
+                self.prepare(one, trusted=trusted)
+        self.assert_untouched()
+
+    def test_two_synthetic_devices_keep_separate_consent(self):
+        # Two synthetic paired handhelds copy the same game into separate
+        # folders. Each approval authorizes only its own peer, pairing and root.
+        other_peer = "c" * 64
+        other_root = self.fixture / "copied-game-other"
+        (other_root / "saves").mkdir(parents=True)
+        (other_root / "saves" / "slot.dat").write_bytes(b"other synthetic save")
+        other_receipt = {**self.receipt, "key": "gog:456", "from": other_peer, "folder": str(other_root)}
+        receipts = [self.receipt, other_receipt]
+        both = {self.peer: self.pairing_ms, other_peer: 1_791_000_000_000}
+        mine = self.register(receipts=receipts, trusted=both)
+        theirs = self.register(receipts=receipts, trusted=both, peer=other_peer, key="gog:456", root=str(other_root))
+        self.assertEqual(self.prepare(mine, receipts, both).root, str(self.root))
+        self.assertEqual(self.prepare(theirs, receipts, both).root, str(other_root))
+        # The other device cannot use this device's game, root or pairing.
+        for kwargs in ({"peer": other_peer}, {"root": str(other_root)}, {"key": "gog:456"}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                self.register(receipts=receipts, trusted=both, **kwargs)
+        # Pairing the other device again leaves only its own approval stale.
+        repaired = {**both, other_peer: both[other_peer] + 5}
+        self.assertEqual(self.prepare(mine, receipts, repaired).peer, self.peer)
+        with self.assertRaisesRegex(ValueError, "paired again"):
+            self.prepare(theirs, receipts, repaired)
+        # Forgetting this device leaves only the other device's approval usable.
+        self.assertEqual(self.prepare(theirs, receipts, {other_peer: both[other_peer]}).peer, other_peer)
+        with self.assertRaises(ValueError):
+            self.prepare(mine, receipts, {other_peer: both[other_peer]})
+        self.assertEqual((other_root / "saves" / "slot.dat").read_bytes(), b"other synthetic save")
+        self.assert_untouched()
+
+    def test_schema_two_approval_without_pairing_requires_reapproval(self):
+        current = self.prepare(self.register())
+        scope = {
+            "peer": current.peer, "key": current.key, "root": current.root,
+            "root_device": current.root_device, "root_inode": current.root_inode,
+            "parent_device": current.parent_device, "parent_inode": current.parent_inode,
+            "version": current.version, "accepted_at_ms": current.accepted_at_ms,
+            "names": list(current.expected_names),
+        }
+        nonce = "b" * 32
+        old_id = hashlib.sha256(json.dumps({"schema": 2, "nonce": nonce, "scope": scope},
+                                          sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        path = self.store.directory / f"{old_id}.json"
+        self.store._write(path, {"schema": 2, "active": True, "approval_id": old_id,
+                                 "nonce": nonce, "scope": scope}, create=True)
+        with self.assertRaisesRegex(ValueError, "current pairing"):
+            self.prepare(old_id)
+        self.store.revoke(old_id)
+        self.assertFalse(json.loads(path.read_text())["active"])
+        self.assert_untouched()
+
+    def test_production_trust_read_uses_the_native_pairing_generation(self):
+        devices = [
+            {"id": self.peer, "trusted": True, "paired_ms": self.pairing_ms},
+            {"id": "b" * 64, "trusted": False, "paired_ms": 5},
+            {"id": "c" * 64, "trusted": True},
+            {"id": "d" * 64, "trusted": True, "paired_ms": 0},
+            {"id": "e" * 64, "trusted": True, "paired_ms": True},
+            {"id": "f" * 64, "trusted": True, "paired_ms": 7},
+            {"id": "f" * 64, "trusted": True, "paired_ms": 8},
+            {"id": "1" * 64, "trusted": False, "paired_ms": 9},
+            {"id": "1" * 64, "trusted": True, "paired_ms": 9},
+            {"trusted": True, "paired_ms": 3},
+            "not a device",
+        ]
+        self.assertEqual(approved.current_pairings(devices), {self.peer: self.pairing_ms})
+        from pythia.droidtop import native, store
+        with (
+            mock.patch.object(store, "devices", return_value=devices),
+            mock.patch.object(native, "FOLDER", str(self.fixture / "agent")),
+            mock.patch.object(paired_preflight, "ledger_paths", return_value=[]),
+            mock.patch.object(paired_preflight, "read_receipts", return_value=[self.receipt]),
+        ):
+            (self.fixture / "agent").mkdir()
+            approvals, receipts, trusted = approved._local_inputs()
+        self.assertEqual(trusted, {self.peer: self.pairing_ms})
+        self.assertEqual(receipts, [self.receipt])
+        self.assertEqual(approvals.directory, self.fixture / "agent" / "paired-save-approvals")
