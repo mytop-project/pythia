@@ -105,3 +105,25 @@ class SourceTest(TestCase):
             )
             with self.assertRaises(store_links.LinkError):
                 store_links.parse("https://example.test/game/43")
+
+    def test_sources_screen_inventory_includes_enabled_local_only_provider(self):
+        from pythia.ui.backend import Backend
+
+        class LocalSource(LibraryPlugin):
+            id = "example.local"
+            display_name = "Local source"
+
+            def discover_installed(self):
+                return []
+
+        source = LocalSource()
+        with (
+            mock.patch("pythia.plugins.registry.all_plugins", return_value=[source]),
+            mock.patch("pythia.plugins.registry.discover_external", return_value=[source]),
+            mock.patch("pythia.plugins.registry.discover_folder_plugins", return_value=[]),
+            mock.patch("pythia.plugins.registry.filter_enabled", return_value=[source]),
+        ):
+            row = Backend.__new__(Backend).get_all_plugins()[0]
+        self.assertEqual(row["categories"], ["library"])
+        self.assertTrue(row["enabled"])
+        self.assertEqual(row["source_capabilities"], {"local_discovery": True, "account": False})
