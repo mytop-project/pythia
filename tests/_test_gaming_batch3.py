@@ -100,6 +100,8 @@ class CancelLoopsTest(TestCase):
 
         with (
             mock.patch.object(scanning, "_discover_roots", return_value=iter(roots(5))),
+            # The folders are made up: no library folder is on disk to check for availability.
+            mock.patch.object(scanning.library_roots, "check_available"),
             mock.patch.object(scanning, "_rom_folders", return_value={}),
             mock.patch.object(scanning, "_launcher_rule", return_value=lambda folder: False),
             mock.patch.object(scanning.onboarding, "onboard", side_effect=onboard),

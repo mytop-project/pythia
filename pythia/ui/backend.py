@@ -45,6 +45,7 @@ from pythia import (
     gaming_api,
     gaming_query,
     job_transfer,
+    library_roots,
     onboarding,
     reconciliation,
     running,
@@ -1142,6 +1143,11 @@ class Backend:
                 results = retro_library.import_root(Path(path_str).resolve(), self._cancel_flag(job))
             else:
                 results = scanning.scan_library(path_str, should_cancel=self._cancel_flag(job))
+        except library_roots.RootUnavailable as exc:
+            # Not scanned at all: the games recorded there are unavailable, not deleted.
+            self._job_finish(job, str(exc), ok=False)
+            self.scanComplete.emit([])
+            return False
         except OSError as exc:
             self._job_finish(job, f"Could not scan {path_str}: {exc}", ok=False)
             self.scanComplete.emit([])
@@ -1153,17 +1159,23 @@ class Backend:
             )
             self.scanComplete.emit([])
             return False
+        missing = [r for r in results if r["status"] == "missing"]
+        results = [r for r in results if r["status"] != "missing"]
         for r in results:
             game_path = r.get("game_path")
             if r["status"] == "ok":
                 source = f"{game_path} -> " if game_path else ""
                 self._job_log(job, f"  {source}game_id {r['game_id']}")
+                if r.get("moved_from"):
+                    self._job_log(job, f"  found again under a new name, was {r['moved_from']}")
             elif r["status"] == "skipped":
                 self._job_log(job, f"  left out: {r['message']}")
             else:
                 message = r["message"]
                 source = f"{game_path}: " if game_path and game_path not in message else ""
                 self._job_log(job, f"  error: {source}{message}")
+        for r in missing:
+            self._job_log(job, f"  missing: {r['message']}")
         refreshed = True
         try:
             self.refresh_games()
@@ -1180,6 +1192,11 @@ class Backend:
             + f"{ok} game{'s' if ok != 1 else ''} found"
             + (f", {skipped} folder{'s' if skipped != 1 else ''} left out (ROMs or a launcher)" if skipped else "")
             + (f", {bad} could not be added" if bad else "")
+            + (
+                f", {len(missing)} recorded folder{'s' if len(missing) != 1 else ''} no longer there (kept)"
+                if missing
+                else ""
+            )
             + (". Could not refresh the library. See the diagnostics log." if not refreshed else ""),
             ok=refreshed and (stopped or ok > 0 or bad == 0),
             cancelled=stopped,
@@ -4292,7 +4309,7 @@ class Backend:
 
         folders = store.library_folders()
         rows = [
-            {"path": path, "kind": kind, "present": Path(path).is_dir()}
+            {"path": path, "kind": kind, "present": self._library_folder_present(path, kind)}
             for kind in ("games", "roms")
             for path in folders[kind]
         ]
@@ -4303,6 +4320,19 @@ class Backend:
             if root["default"]
         ]
         return _jsonable({"status": "ok", "folders": rows, "scan_minutes": store.scan_minutes()})
+
+    def _library_folder_present(self, path: str, kind: str) -> bool:
+        """Whether a library folder can be scanned now: a games folder that is empty while games are recorded in it
+        is an unmounted drive or share, not an empty library (pythia.library_roots)."""
+        if kind != "games":
+            return Path(path).is_dir()
+        recorded = library_roots.own_variants_under(
+            Path(path).resolve(), self._library_entries_here(), get_system_uuid()
+        )
+        return library_roots.is_available(path, len(recorded))
+
+    def _library_entries_here(self) -> list[dict]:
+        return [entry for record in self._library_records() for entry in record.get("entries") or []]
 
     @method("string", "string", returns="answer")
     @_guarded
@@ -4408,7 +4438,7 @@ class Backend:
             folders = store.library_folders()
             roms = [root["path"] for root in retro_library.rom_roots(list(folders["roms"]))]
             for path, roms_only in [*((p, False) for p in folders["games"]), *((p, True) for p in roms)]:
-                if not Path(path).is_dir():
+                if not self._library_folder_present(path, "roms" if roms_only else "games"):
                     missing += 1
                     continue
                 job = self._job_start(

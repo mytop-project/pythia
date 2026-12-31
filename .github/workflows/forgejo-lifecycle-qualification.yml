@@ -12,6 +12,11 @@ on:
       - 'tests/_test_wine_session.py'
       - 'tests/_test_runner_owner.py'
       - 'tests/_test_folder_launch.py'
+      - 'pythia/library_roots.py'
+      - 'pythia/scanning.py'
+      - 'pythia/onboarding.py'
+      - 'tests/_test_library_roots.py'
+      - 'tests/_test_gaming_batch3.py'
 
 permissions:
   contents: read
@@ -53,4 +58,5 @@ jobs:
           done
           echo "Real Wine: ${PYTHIA_TEST_WINE:-not on this runner, synthetic prefixes only}"
           python3.12 --version
-          python3.12 -m unittest tests._test_wine_session tests._test_runner_owner tests._test_folder_launch -v
+          python3.12 -m unittest tests._test_wine_session tests._test_runner_owner tests._test_folder_launch \
+            tests._test_library_roots tests._test_onboard_leaves_folders tests._test_gaming_batch3 -v

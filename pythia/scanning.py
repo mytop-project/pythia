@@ -16,9 +16,10 @@ the scan root (so the generic plugin doesn't fire on arbitrary deeply-nested fol
 in trees it doesn't understand).
 """
 
+import os
 from pathlib import Path
 
-from pythia import onboarding
+from pythia import library_roots, onboarding
 from pythia.plugins import engine, library
 from pythia.retro import esde
 from pythia.retro import library as retro_library
@@ -127,8 +128,22 @@ def _container_roots(path: Path, plugins, generic, skipped: list | None):
 def scan_library(root: Path | str, should_cancel=None):
     """Discover and onboard every game root under `root`. Returns the list of
     onboarding result dicts (see onboarding.onboard). ``should_cancel``, when it answers True between two
-    folders, ends the scan there: what was recorded stays, and the list is what was done."""
+    folders, ends the scan there: what was recorded stays, and the list is what was done.
+
+    A root that is not available now (pythia.library_roots: missing, unreadable, or empty while games are
+    recorded in it) raises library_roots.RootUnavailable and nothing is changed. A recorded game folder inside
+    the root that is gone is reported as ``missing`` and kept; one found again under a new name keeps its game
+    (``moved_from``)."""
+    from pythia import datadir  # noqa: PLC0415
+    from pythia.database import games as games_db  # noqa: PLC0415
+    from pythia.identity import get_system_uuid  # noqa: PLC0415
+
     root = Path(root).resolve()
+    entries, here = datadir.list_all_entries(), get_system_uuid()
+    recorded = library_roots.own_variants_under(root, entries, here)
+    library_roots.check_available(root, len(recorded))
+    renames = library_roots.RenameMatcher(root, entries, here)
+    moved: set[str] = set()
     # Library AND engine plugins can both contribute structural boundaries (see
     # module docstring) -- is_root()/shortcut_roots() are the same shape on both
     # categories, so the walk itself doesn't need to know or care which category
@@ -177,9 +192,31 @@ def scan_library(root: Path | str, should_cancel=None):
                 }
             )
             continue
+        found_again = renames.take(discovered)
+        if found_again is not None:
+            entry, variant = found_again
+            old_path = variant["path"]
+            library_roots.move_variant(entry, variant, discovered)
+            games_db.save_entry_and_sync_cache(entry)
+            moved.add(old_path)
         result = onboarding.onboard(discovered)
         result.setdefault("game_path", str(discovered))
+        if found_again is not None:
+            result["moved_from"] = old_path
         results.append(result)
+    if not (should_cancel is not None and should_cancel()):
+        # The root is here, so a recorded folder that is not is gone from it: deleted, or moved out of it.
+        for entry, variant in recorded:
+            if variant["path"] not in moved and not os.path.lexists(variant["path"]):
+                results.append(
+                    {
+                        "status": "missing",
+                        "game_id": entry.get("game_id"),
+                        "game_path": variant["path"],
+                        "name": entry.get("canonical_name") or "",
+                        "message": f"{variant['path']} is no longer in this library folder; its record is kept.",
+                    }
+                )
     if retro_folders and not (should_cancel is not None and should_cancel()):
         results += retro_library.import_root(root, should_cancel, retro_folders)
     return results

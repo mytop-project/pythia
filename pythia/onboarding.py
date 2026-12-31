@@ -23,7 +23,7 @@ import shutil
 import uuid
 from pathlib import Path
 
-from pythia import datadir
+from pythia import datadir, library_roots
 from pythia.core import instance_marker
 from pythia.database import games as games_db
 from pythia.datadir import classify_folder_tokens
@@ -667,6 +667,13 @@ def onboard(path: Path | str, decision: dict | None = None):
         part=pv.get("part"),
     )
 
+    # What a rename keeps (pythia.library_roots), so this folder is known again under another name.
+    signature = library_roots.content_signature(path)
+    for group in entry.get("versions", []):
+        for variant in group.get("variants", []):
+            if variant.get("path") == str(path) and signature:
+                variant["content_signature"] = signature
+
     if is_new_entry and foreign_seed is not None:
         datadir.add_timeline_event(
             entry, "linked_cross_system", f"{version_label or '?'} ({source['kind']}), matched another system's record"
@@ -918,6 +925,17 @@ def _merge_version(
     if group is None:
         group = {"version": version, "variants": []}
         versions.append(group)
+
+    # One folder is one variant: a folder whose version now reads differently (renamed, or found again under a
+    # new name) moves to that version's group with everything recorded on it, never becomes a second variant.
+    if not any(variant.get("path") == path_str for variant in group["variants"]):
+        for other in versions:
+            same = next((v for v in other.get("variants", []) if v.get("path") == path_str), None)
+            if other is not group and same is not None:
+                other["variants"].remove(same)
+                group["variants"].append(same)
+                break
+    entry["versions"] = versions = [v for v in versions if v.get("variants") or v is group]
 
     for variant in group["variants"]:
         if variant.get("path") == path_str:
