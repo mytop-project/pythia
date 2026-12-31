@@ -670,6 +670,7 @@ class PlainPathTest(TestCase):
         fake.saves.copies.return_value = [
             {"key": "k", "dir": "\\\\?\\G:\\keep\\k", "copies": [{"path": "\\\\?\\G:\\keep\\k\\1"}]}
         ]
+        fake.store.settings.return_value = {}  # no configured game folders: only the scanner's games count
         fake.scan.scan_with.return_value = {
             "games": [
                 {
