@@ -14,7 +14,6 @@ session from outside the tree keeps the session open until it has exited.
 """
 
 import ctypes
-import fcntl
 import os
 import re
 import signal
@@ -27,6 +26,11 @@ import time
 from collections.abc import Mapping
 from pathlib import Path
 
+try:
+    import fcntl
+except ImportError:  # Windows: the supervisor and Wine are Linux-only, and every module that imports this one is not.
+    fcntl = None  # type: ignore[assignment]
+
 _SET_CHILD_SUBREAPER = 36
 _WALL = 0x40000000  # Include clone children with nonstandard exit signals.
 _FLOCK = "hhqqi4x"  # Linux struct flock on 64-bit: type, whence, start, len, pid.
@@ -38,6 +42,8 @@ def _lock_holder(path: Path) -> int | None:
     """The process that holds Wine's server lock (byte 0 of ``path``): its PID,
     0 when it is outside this PID namespace, None when nobody holds it. Only
     asks the kernel; a PID left in a file is never trusted."""
+    if fcntl is None:
+        return None
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
     except OSError:

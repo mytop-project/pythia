@@ -208,7 +208,10 @@ class LibraryRootsTest(unittest.TestCase):
         folder = self.root / "Space Tactics"
         first = library_roots.content_signature(folder)
         self.assertTrue(first)
-        (folder / "link.exe").symlink_to(folder / "Space Tactics.exe")
+        try:
+            (folder / "link.exe").symlink_to(folder / "Space Tactics.exe")
+        except OSError:
+            pass  # Windows without the right to make links: the rest still holds.
         deep = folder / "data" / "deeper"
         deep.mkdir()
         (deep / "ignored.bin").write_bytes(b"x")
