@@ -1,24 +1,17 @@
 name: Forgejo - Pythia lifecycle regressions
 on:
+  # Manual only: the qualification of an exact revision, never a build on push.
   workflow_dispatch:
-  push:
-    branches: [develop]
-    paths:
-      - '.github/workflows/forgejo-lifecycle-qualification.yml'
-      - 'pythia/runner_owner.py'
-      - 'pythia/running.py'
-      - 'pythia/folder_launch.py'
-      - 'pythia/droidtop/launch.py'
-      - 'tests/_test_wine_session.py'
-      - 'tests/_test_runner_owner.py'
-      - 'tests/_test_folder_launch.py'
-      - 'pythia/library_roots.py'
-      - 'pythia/scanning.py'
-      - 'pythia/onboarding.py'
-      - 'tests/_test_library_roots.py'
-      - 'tests/_test_gaming_batch3.py'
-      - 'tests/_test_remote_launch.py'
-      - 'tests/_test_droidtop.py'
+    inputs:
+      source_ref:
+        description: Branch, tag, or commit to qualify
+        required: true
+        default: refs/heads/develop
+        type: string
+      source_sha:
+        description: Expected full immutable source commit
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -32,21 +25,28 @@ jobs:
         shell: bash
         env:
           FORGEJO_JOB_TOKEN: ${{ github.token }}
+          SOURCE_REF: ${{ inputs.source_ref }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
         run: |
           set -euo pipefail
           test -n "$FORGEJO_JOB_TOKEN"
           test "$GITHUB_SERVER_URL" != 'https://github.com'
+          test -n "$SOURCE_REF"
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
           git init --quiet .
           git remote add origin "${GITHUB_SERVER_URL%/}/$GITHUB_REPOSITORY.git"
           # Native per-job read token; not persisted in Git configuration.
           header="$(printf 'x-access-token:%s' "$FORGEJO_JOB_TOKEN" | base64 -w0)"
-          git -c credential.helper= -c "http.extraHeader=Authorization: Basic $header" fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git -c credential.helper= -c "http.extraHeader=Authorization: Basic $header" fetch --no-tags --depth=1 -- origin "$SOURCE_REF"
           git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
       - name: Exact revision, real Linux processes and synthetic Wine prefixes
         shell: bash
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           git log -1 --format='Qualification revision: %H'
           fixture_home="$(mktemp -d)"
           trap 'rm -rf -- "$fixture_home"' EXIT
