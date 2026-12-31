@@ -25,6 +25,7 @@ concurrency:
 
 jobs:
   promote:
+    if: github.ref == format('refs/heads/{0}', inputs.lane)
     runs-on: ubuntu-24.04
     env:
       GH_TOKEN: ${{ github.token }}
@@ -40,6 +41,10 @@ jobs:
           fi
           case "$tag" in v*-dev.*) ;; *) echo "No Unstable build named: $tag"; exit 1;; esac
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Verify matching release lane
+        env:
+          LANE: ${{ inputs.lane }}
+        run: test "$GITHUB_REF" = "refs/heads/$LANE"
       - name: Download its files
         run: gh release download "${{ steps.build.outputs.tag }}" --dir out
       - name: Publish to ${{ inputs.lane }}

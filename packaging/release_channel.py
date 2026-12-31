@@ -277,10 +277,23 @@ def point_tag(channel, commit):
         gh("api", "-X", "POST", f"repos/{REPO}/git/refs", "-f", f"ref=refs/tags/{channel}", "-f", f"sha={commit}")
 
 
+def verify_channel_source(channel, commit):
+    """Refuse to publish bytes from any source other than the matching lane."""
+    ref = f"refs/heads/{channel}"
+    if os.environ.get("GITHUB_REF") != ref:
+        sys.exit(f"Select {ref} when running the release workflow.")
+    if not isinstance(commit, str) or not re.fullmatch(r"[0-9a-f]{40}", commit):
+        sys.exit("Release metadata must identify an exact full commit SHA.")
+    current = gh_json(f"repos/{REPO}/git/ref/heads/{channel}")["object"]["sha"]
+    if commit != os.environ.get("GITHUB_SHA") or commit != current:
+        sys.exit(f"Release commit does not match the current {channel} branch; refusing to publish.")
+
+
 def publish(channel, out):
     if channel not in CHANNELS:
         sys.exit(f"The lane is one of {', '.join(CHANNELS)}, not {channel}")
     document = read_info(out)
+    verify_channel_source(channel, document.get("commit"))
     names = files_of(document)
     title = f"Pythia {channel}"
     notes = notes_for(document, channel)

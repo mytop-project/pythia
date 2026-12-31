@@ -99,3 +99,26 @@ class ReleaseChannelTest(TestCase):
             f.write(b"changed")
         with self.assertRaises(SystemExit):
             release_channel.read_info(self.out)
+
+
+class ChannelSourceTest(TestCase):
+    def test_exact_current_lane_required(self):
+        sha = "a" * 40
+        with (
+            mock.patch.dict(os.environ, {"GITHUB_REF": "refs/heads/testing", "GITHUB_SHA": sha}),
+            mock.patch.object(release_channel, "gh_json", return_value={"object": {"sha": sha}}),
+        ):
+            release_channel.verify_channel_source("testing", sha)
+            with self.assertRaises(SystemExit):
+                release_channel.verify_channel_source("stable", sha)
+            with self.assertRaises(SystemExit):
+                release_channel.verify_channel_source("testing", "b" * 40)
+
+    def test_concurrent_lane_change_refuses_stale_artifact(self):
+        sha = "a" * 40
+        with (
+            mock.patch.dict(os.environ, {"GITHUB_REF": "refs/heads/stable", "GITHUB_SHA": sha}),
+            mock.patch.object(release_channel, "gh_json", return_value={"object": {"sha": "b" * 40}}),
+        ):
+            with self.assertRaises(SystemExit):
+                release_channel.verify_channel_source("stable", sha)
