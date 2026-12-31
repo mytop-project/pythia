@@ -144,6 +144,7 @@ class F95LibraryPlugin(LibraryPlugin):
 
     def check_library_updates(self, log=None, should_cancel=None):
         from pythia.plugins.library import f95_updates
+
         return f95_updates.run_update_check(log=log, should_cancel=should_cancel)
 
     def is_connected(self) -> bool:

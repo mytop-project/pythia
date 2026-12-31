@@ -1,4 +1,5 @@
 """The local-only PC checked-sync approval contract, on disposable files."""
+
 import hashlib
 import json
 import os
@@ -22,8 +23,14 @@ class ScopeTest(TestCase):
         self.save.write_bytes(b"synthetic save")
         self.peer = "a" * 64
         self.key = "gog:123"
-        self.receipt = {"key": self.key, "from": self.peer, "folder": str(self.root),
-                        "version": "1", "at_ms": 123, "keep_in_step": True}
+        self.receipt = {
+            "key": self.key,
+            "from": self.peer,
+            "folder": str(self.root),
+            "version": "1",
+            "at_ms": 123,
+            "keep_in_step": True,
+        }
         self.pairing_ms = 1_790_000_000_000
         self.trust = {self.peer: self.pairing_ms}
         self.names = ("<base>/saves/slot.dat",)
@@ -41,8 +48,9 @@ class ScopeTest(TestCase):
         )
 
     def prepare(self, approval_id, receipts=None, trusted=None):
-        return self.store.prepare(approval_id, [self.receipt] if receipts is None else receipts,
-                                  self.trust if trusted is None else trusted)
+        return self.store.prepare(
+            approval_id, [self.receipt] if receipts is None else receipts, self.trust if trusted is None else trusted
+        )
 
     def test_explicit_confirmation_does_not_create_unapproved_state(self):
         for value in (False, None, "yes", 1):
@@ -64,8 +72,10 @@ class ScopeTest(TestCase):
         self.assertFalse((self.root / "saves" / "empty.dat").exists())
         self.assertEqual(self.save.read_bytes(), b"synthetic save")
         self.assertIsNone(getattr(request, "ready", None))
-        self.assertEqual(paired_preflight.reason([self.receipt], {self.key}, {str(self.root)}, str(self.root)),
-                         paired_preflight.NOT_READY)
+        self.assertEqual(
+            paired_preflight.reason([self.receipt], {self.key}, {str(self.root)}, str(self.root)),
+            paired_preflight.NOT_READY,
+        )
 
     def test_reapproval_never_reuses_baseline_or_identity(self):
         first, second = self.register(), self.register()
@@ -76,28 +86,43 @@ class ScopeTest(TestCase):
         other = self.fixture / "unrelated"
         other.mkdir()
         for kwargs in (
-            {"peer": "b"*64}, {"trusted": {}}, {"trusted": {self.peer}}, {"key": "gog:124"}, {"root": str(other)},
+            {"peer": "b" * 64},
+            {"trusted": {}},
+            {"trusted": {self.peer}},
+            {"key": "gog:124"},
+            {"root": str(other)},
             {"receipts": [{**self.receipt, "keep_in_step": False}]},
-            {"receipts": [self.receipt, {**self.receipt, "from": "b"*64}]},
+            {"receipts": [self.receipt, {**self.receipt, "from": "b" * 64}]},
         ):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 self.register(**kwargs)
 
     def test_traversal_glob_folders_other_tokens_and_invalid_files_refused(self):
         for names in (
-            (), ("<home>/file.sav",), ("<base>/../outside",), ("<base>/saves/*",),
-            ("<base>/saves/slot?.dat",), ("<base>/saves",), ("<base>/missing/new.dat",),
-            ("<base>/saves/slot.dat", "<base>/saves/SLOT.dat"), ("<base>/saves/hidden.dtpart",),
-            ("<base>//slot.dat",), ("<base>/saves/../slot.dat",),
-            ("<base>/saves/drive:C",), ("<base>/saves/a\\b",),
+            (),
+            ("<home>/file.sav",),
+            ("<base>/../outside",),
+            ("<base>/saves/*",),
+            ("<base>/saves/slot?.dat",),
+            ("<base>/saves",),
+            ("<base>/missing/new.dat",),
+            ("<base>/saves/slot.dat", "<base>/saves/SLOT.dat"),
+            ("<base>/saves/hidden.dtpart",),
+            ("<base>//slot.dat",),
+            ("<base>/saves/../slot.dat",),
+            ("<base>/saves/drive:C",),
+            ("<base>/saves/a\\b",),
         ):
             with self.subTest(names=names), self.assertRaises((ValueError, OSError)):
                 self.register(names=names)
 
     def test_root_replacement_and_new_receipt_invalidates_old_scope(self):
         one = self.register()
-        for row in ({**self.receipt, "version": "2"}, {**self.receipt, "at_ms": 124},
-                    {**self.receipt, "keep_in_step": False}):
+        for row in (
+            {**self.receipt, "version": "2"},
+            {**self.receipt, "at_ms": 124},
+            {**self.receipt, "keep_in_step": False},
+        ):
             with self.assertRaises(ValueError):
                 self.prepare(one, receipts=[row])
         self.root.rename(self.fixture / "old")
@@ -219,7 +244,6 @@ class ScopeTest(TestCase):
         self.assertEqual(request.parent_device, (self.root / "saves").stat().st_dev)
         self.assertFalse((self.root / "saves/new.dat").exists())
 
-
     def test_older_approval_requires_reapproval_not_readiness(self):
         # Actual schema-one persisted form had no parent identity and
         # permitted multiple filenames. Its old baseline must remain idle.
@@ -235,11 +259,13 @@ class ScopeTest(TestCase):
             "names": [current.expected_names[0], "<base>/saves/empty.dat"],
         }
         nonce = "a" * 32
-        old_id = hashlib.sha256(json.dumps({"schema": 1, "nonce": nonce, "scope": scope},
-                                          sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        old_id = hashlib.sha256(
+            json.dumps({"schema": 1, "nonce": nonce, "scope": scope}, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
         path = self.store.directory / f"{old_id}.json"
-        self.store._write(path, {"schema": 1, "active": True, "approval_id": old_id,
-                                 "nonce": nonce, "scope": scope}, create=True)
+        self.store._write(
+            path, {"schema": 1, "active": True, "approval_id": old_id, "nonce": nonce, "scope": scope}, create=True
+        )
         with self.assertRaisesRegex(ValueError, "approve one exact save file again"):
             self.prepare(old_id)
         self.store.revoke(old_id)
@@ -276,8 +302,16 @@ class ScopeTest(TestCase):
         self.assertFalse(self.stored(one)["active"])
 
     def test_trust_without_a_usable_pairing_generation_is_refused(self):
-        for trusted in ({self.peer}, {self.peer: 0}, {self.peer: -1}, {self.peer: None},
-                        {self.peer: True}, {self.peer: "1790000000000"}, {self.peer: 1.5}, [self.peer]):
+        for trusted in (
+            {self.peer},
+            {self.peer: 0},
+            {self.peer: -1},
+            {self.peer: None},
+            {self.peer: True},
+            {self.peer: "1790000000000"},
+            {self.peer: 1.5},
+            [self.peer],
+        ):
             with self.subTest(trusted=trusted), self.assertRaises(ValueError):
                 self.register(trusted=trusted)
         self.assertFalse(self.store.directory.exists())
@@ -320,18 +354,25 @@ class ScopeTest(TestCase):
     def test_schema_two_approval_without_pairing_requires_reapproval(self):
         current = self.prepare(self.register())
         scope = {
-            "peer": current.peer, "key": current.key, "root": current.root,
-            "root_device": current.root_device, "root_inode": current.root_inode,
-            "parent_device": current.parent_device, "parent_inode": current.parent_inode,
-            "version": current.version, "accepted_at_ms": current.accepted_at_ms,
+            "peer": current.peer,
+            "key": current.key,
+            "root": current.root,
+            "root_device": current.root_device,
+            "root_inode": current.root_inode,
+            "parent_device": current.parent_device,
+            "parent_inode": current.parent_inode,
+            "version": current.version,
+            "accepted_at_ms": current.accepted_at_ms,
             "names": list(current.expected_names),
         }
         nonce = "b" * 32
-        old_id = hashlib.sha256(json.dumps({"schema": 2, "nonce": nonce, "scope": scope},
-                                          sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        old_id = hashlib.sha256(
+            json.dumps({"schema": 2, "nonce": nonce, "scope": scope}, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
         path = self.store.directory / f"{old_id}.json"
-        self.store._write(path, {"schema": 2, "active": True, "approval_id": old_id,
-                                 "nonce": nonce, "scope": scope}, create=True)
+        self.store._write(
+            path, {"schema": 2, "active": True, "approval_id": old_id, "nonce": nonce, "scope": scope}, create=True
+        )
         with self.assertRaisesRegex(ValueError, "current pairing"):
             self.prepare(old_id)
         self.store.revoke(old_id)
@@ -354,6 +395,7 @@ class ScopeTest(TestCase):
         ]
         self.assertEqual(approved.current_pairings(devices), {self.peer: self.pairing_ms})
         from pythia.droidtop import native, store
+
         with (
             mock.patch.object(store, "devices", return_value=devices),
             mock.patch.object(native, "FOLDER", str(self.fixture / "agent")),

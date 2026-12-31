@@ -276,7 +276,6 @@ class NativeHostTest(TestCase):
                 self.assertIn("status 7", report.call_args.args[0])
                 server.stop.assert_called_once()
 
-
     @skipUnless(sys.platform.startswith("linux"), "Lavender uses a Wayland session socket")
     def test_lavender_native_command_does_not_activate_another_compositor(self):
         with TemporaryDirectory() as directory:
@@ -372,7 +371,6 @@ class NativeHostTest(TestCase):
                     self.assertFalse(thread.is_alive())
                     self.assertEqual(result.get(timeout=1), 0)
 
-
     @skipUnless(sys.platform.startswith("linux"), "Lavender uses a Wayland session socket")
     def test_missing_lavender_socket_never_searches_a_second_display(self):
         with TemporaryDirectory() as directory, socket.socket(socket.AF_UNIX) as other:
@@ -407,16 +405,19 @@ class NativeHostTest(TestCase):
             # A real disposable picker process; no UI or external program.
             picker = root / "zenity"
             picker.write_text(
-                '#!/bin/sh\n'
+                "#!/bin/sh\n"
                 'if [ -n "${DISPLAY:-}${WAYLAND_SOCKET:-}" ]; then exit 7; fi\n'
                 'printf "%s/%s\\n" "$XDG_RUNTIME_DIR" "$WAYLAND_DISPLAY"\n',
                 encoding="utf-8",
             )
             picker.chmod(0o700)
             environment = {
-                "LAVENDER_SESSION": "1", "XDG_RUNTIME_DIR": str(root),
-                "WAYLAND_DISPLAY": "wayland-1", "DISPLAY": ":42",
-                "WAYLAND_SOCKET": "3", "PATH": str(root),
+                "LAVENDER_SESSION": "1",
+                "XDG_RUNTIME_DIR": str(root),
+                "WAYLAND_DISPLAY": "wayland-1",
+                "DISPLAY": ":42",
+                "WAYLAND_SOCKET": "3",
+                "PATH": str(root),
             }
             identity = native_host.wayland_socket_identity(environment)
             self.assertIsNotNone(identity)
@@ -424,7 +425,9 @@ class NativeHostTest(TestCase):
                 mock.patch.object(native_host, "desktop_process_environment", return_value=dict(environment)),
                 mock.patch.object(native_host, "find_host_display") as search,
             ):
-                self.assertEqual(native_host._choose_path("Browse", True, session_socket=identity), str(root / "wayland-1"))
+                self.assertEqual(
+                    native_host._choose_path("Browse", True, session_socket=identity), str(root / "wayland-1")
+                )
                 search.assert_not_called()
                 (root / "wayland-1").unlink()
                 with socket.socket(socket.AF_UNIX) as replacement:

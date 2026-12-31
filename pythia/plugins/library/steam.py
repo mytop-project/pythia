@@ -103,10 +103,12 @@ class SteamPlugin(LibraryPlugin, ManagerPlugin, MetadataPlugin):
 
     def check_library_updates(self, log=None, should_cancel=None):
         from pythia.plugins.library import steam_updates
+
         return steam_updates.run_update_check(log=log, should_cancel=should_cancel)
 
     def review_library_update(self, game_id, version, source="", source_record=""):
         from pythia.plugins.library import steam_updates
+
         return steam_updates.review_update(game_id, version, source, source_record)
 
     def is_connected(self) -> bool:

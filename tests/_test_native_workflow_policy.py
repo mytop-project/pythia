@@ -19,8 +19,11 @@ class NativeWorkflowPolicyTest(TestCase):
         # Conditions use only comparisons/boolean operators and these event inputs.
         condition = self.workflow["jobs"][job]["if"]
         values = {
-            "github.ref_name": branch, "github.event_name": event,
-            "inputs.source_sha": requested, "github.sha": SOURCE, "inputs.platforms": platforms,
+            "github.ref_name": branch,
+            "github.event_name": event,
+            "inputs.source_sha": requested,
+            "github.sha": SOURCE,
+            "inputs.platforms": platforms,
         }
         for name, value in values.items():
             condition = condition.replace(name, repr(value))
@@ -69,5 +72,7 @@ class NativeWorkflowPolicyTest(TestCase):
                     if job == "dispatch-source":
                         continue
                     expected = selection != "no-macos" if job == "macos" else selection != "macos"
-                    self.assertEqual(self.enabled(job, branch, "push", "", selection), expected, (branch, selection, job))
+                    self.assertEqual(
+                        self.enabled(job, branch, "push", "", selection), expected, (branch, selection, job)
+                    )
         self.assertEqual(self.workflow["permissions"], {"contents": "read"})

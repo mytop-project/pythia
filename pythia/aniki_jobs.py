@@ -4,6 +4,7 @@ Only an explicitly admitted Aniki driver can create these rows. The real host
 owns execution, cancellation and UI publication; local.db retains identity and
 attempt outcome across restarts. The rebuildable cache.db is not an authority.
 """
+
 from __future__ import annotations
 
 import datetime
@@ -50,10 +51,15 @@ class AnikiJobRequest:
     authorization_ref: str  # an opaque identifier that the host revalidates before every attempt
 
     def __post_init__(self):
-        if (not all(_TOKEN.fullmatch(t) for t in (self.source_id, self.game_id, self.authorization_ref))
-                or not _SHA.fullmatch(self.sha256) or type(self.max_bytes) is not int or self.max_bytes <= 0
-                or self.max_bytes > 2**63 - 1 or not Path(self.target).is_absolute()
-                or os.path.normpath(self.target) != self.target):
+        if (
+            not all(_TOKEN.fullmatch(t) for t in (self.source_id, self.game_id, self.authorization_ref))
+            or not _SHA.fullmatch(self.sha256)
+            or type(self.max_bytes) is not int
+            or self.max_bytes <= 0
+            or self.max_bytes > 2**63 - 1
+            or not Path(self.target).is_absolute()
+            or os.path.normpath(self.target) != self.target
+        ):
             raise AnikiJobError("Invalid approved transfer identity.")
 
     def fields(self) -> tuple:
@@ -61,7 +67,14 @@ class AnikiJobRequest:
 
 
 class AnikiJobDriver(Protocol):
-    def run(self, request: AnikiJobRequest, job_id: str, attempt_id: str, should_stop: Callable[[], bool], report_transfer: Callable[..., None]) -> bool:
+    def run(
+        self,
+        request: AnikiJobRequest,
+        job_id: str,
+        attempt_id: str,
+        should_stop: Callable[[], bool],
+        report_transfer: Callable[..., None],
+    ) -> bool:
         """Revalidate admission, run guarded Aniki, true only on verified publication.
 
         An engine GID is local to this invocation, never the durable host ID.
@@ -87,17 +100,37 @@ class AnikiJobRecord:
 
     def ui_row(self) -> dict:
         summary = {
-            "ready": "Ready to try again.", "running": "", "done": "Download verified.",
-            "stopped": "Stopped. Partial data kept.", "interrupted": "Interrupted. Partial data kept.",
-            "failed": "Transfer failed. Partial data kept.", "discarded": "Partial data discarded.",
+            "ready": "Ready to try again.",
+            "running": "",
+            "done": "Download verified.",
+            "stopped": "Stopped. Partial data kept.",
+            "interrupted": "Interrupted. Partial data kept.",
+            "failed": "Transfer failed. Partial data kept.",
+            "discarded": "Partial data discarded.",
         }[self.state]
-        return {"id": self.id, "kind": "download", "title": Path(self.request.target).name,
-                "detail": "Aniki-DL", "state": "running" if self.state == "running" else
-                "done" if self.state in (*_FINISHED, "stopped") else "failed",
-                "started_at": self.started_at, "ended_at": self.ended_at, "summary": summary,
-                "log": [], "transfer_active": False, "cancellable": self.state == "running", "cancelled": self.state in ("stopped", "discarded"),
-                "pausable": False, "paused": False, "retryable": self.state in _RETRY,
-                "durable_aniki": True, "discardable": self.state in _RETRY}
+        return {
+            "id": self.id,
+            "kind": "download",
+            "title": Path(self.request.target).name,
+            "detail": "Aniki-DL",
+            "state": "running"
+            if self.state == "running"
+            else "done"
+            if self.state in (*_FINISHED, "stopped")
+            else "failed",
+            "started_at": self.started_at,
+            "ended_at": self.ended_at,
+            "summary": summary,
+            "log": [],
+            "transfer_active": False,
+            "cancellable": self.state == "running",
+            "cancelled": self.state in ("stopped", "discarded"),
+            "pausable": False,
+            "paused": False,
+            "retryable": self.state in _RETRY,
+            "durable_aniki": True,
+            "discardable": self.state in _RETRY,
+        }
 
 
 class AnikiJobs:
@@ -211,15 +244,22 @@ class AnikiJobs:
     def discarded(self, job_id: str) -> bool:
         """Only after the driver's explicit staged-file discard succeeded."""
         with self._write() as conn:
-            return conn.execute(
-                "UPDATE aniki_host_jobs SET state='discarded', ended_at=? "
-                "WHERE id=? AND state IN ('ready','failed','stopped','interrupted')",
-                (_now(), job_id),
-            ).rowcount == 1
+            return (
+                conn.execute(
+                    "UPDATE aniki_host_jobs SET state='discarded', ended_at=? "
+                    "WHERE id=? AND state IN ('ready','failed','stopped','interrupted')",
+                    (_now(), job_id),
+                ).rowcount
+                == 1
+            )
 
     def clear(self, job_id: str) -> bool:
         """Clear completed/discarded metadata only; stopped partials remain addressable."""
         with self._write() as conn:
-            return conn.execute(
-                "DELETE FROM aniki_host_jobs WHERE id=? AND state IN ('done','discarded')", (job_id,),
-            ).rowcount == 1
+            return (
+                conn.execute(
+                    "DELETE FROM aniki_host_jobs WHERE id=? AND state IN ('done','discarded')",
+                    (job_id,),
+                ).rowcount
+                == 1
+            )

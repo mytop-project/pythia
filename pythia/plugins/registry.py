@@ -268,9 +268,9 @@ def filter_enabled(plugins: list, registered: list | None = None) -> list:
     allowed = get_enabled_plugin_ids()
     allowed = None if allowed is None else set(allowed)
     return [
-        p for p in plugins
-        if p.id and id(p) in instances and counts.get(p.id) == 1
-        and (allowed is None or p.id in allowed)
+        p
+        for p in plugins
+        if p.id and id(p) in instances and counts.get(p.id) == 1 and (allowed is None or p.id in allowed)
     ]
 
 

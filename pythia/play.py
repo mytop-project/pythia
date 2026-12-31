@@ -388,6 +388,7 @@ def _play_folder(game_id: str, name: str, expected_folder: str, expected_program
     ):
         return _launch_target_changed()
     from pythia.droidtop import paired_preflight
+
     refused = paired_preflight.check([own], variant["path"])
     if refused:
         return {"status": "error", "code": paired_preflight.BLOCKED_CODE, "message": refused}

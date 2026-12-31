@@ -171,9 +171,7 @@ class Tracker:
         self._sweep()
         with self._lock:
             admitted = (
-                game_id not in self._starting_games
-                and game_id not in self._runs
-                and game_id not in self._external
+                game_id not in self._starting_games and game_id not in self._runs and game_id not in self._external
             )
             if admitted:
                 self._starting_games.add(game_id)

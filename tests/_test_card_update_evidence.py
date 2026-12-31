@@ -1,4 +1,5 @@
 """Actual library card projection through the isolated local IPC backend."""
+
 import tempfile
 from pathlib import Path
 from unittest import TestCase, mock
@@ -17,10 +18,13 @@ class UpdateEvidenceTest(TestCase):
     def test_real_card_results(self):
         temp = tempfile.TemporaryDirectory(prefix="pythia-card-update-")
         self.addCleanup(temp.cleanup)
-        env = mock.patch.dict("os.environ", {
-            "PYTHIA_DATA_DIR": temp.name,
-            "PYTHIA_DATADIR_OVERRIDE": str(Path(temp.name) / "datadir"),
-        })
+        env = mock.patch.dict(
+            "os.environ",
+            {
+                "PYTHIA_DATA_DIR": temp.name,
+                "PYTHIA_DATADIR_OVERRIDE": str(Path(temp.name) / "datadir"),
+            },
+        )
         env.start()
         self.addCleanup(env.stop)
         db = mock.patch.object(settings, "DB_PATH", str(Path(temp.name) / "cache.db"))
@@ -38,13 +42,15 @@ class UpdateEvidenceTest(TestCase):
             ([], None),
         ]
         for i, (updates, _) in enumerate(cases):
-            save_entry_and_sync_cache({
-                "game_id": f"update-fixture-{i}",
-                "system_uuid": get_system_uuid(),
-                "canonical_name": f"Fixture {i}",
-                "versions": [{"version": "1", "variants": [{"id": f"variant-{i}"}]}],
-                "available_updates": updates,
-            })
+            save_entry_and_sync_cache(
+                {
+                    "game_id": f"update-fixture-{i}",
+                    "system_uuid": get_system_uuid(),
+                    "canonical_name": f"Fixture {i}",
+                    "versions": [{"version": "1", "variants": [{"id": f"variant-{i}"}]}],
+                    "available_updates": updates,
+                }
+            )
         address = place.where
         backend = Backend()
         server = host.start(backend, where=address)
@@ -66,7 +72,8 @@ class UpdateEvidenceTest(TestCase):
 class SteamCardEvidenceTest(TestCase):
     def setUp(self):
         self.entry = {
-            "system_uuid": "local", "canonical_name": "Fixture",
+            "system_uuid": "local",
+            "canonical_name": "Fixture",
             "platform_ids": [{"platform": "steam", "id": 620}],
             "versions": [{"version": "100", "variants": [{"path": "/fixture/game"}]}],
             "available_updates": [

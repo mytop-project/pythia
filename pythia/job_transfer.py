@@ -16,8 +16,12 @@ def known_rate(speed) -> int | None:
 
 
 def _snapshot(job: dict) -> tuple:
-    return (job.get("transfer_active"), job.get("transfer_bytes_done"), job.get("transfer_bytes_total"),
-            job.get("transfer_bytes_per_second"))
+    return (
+        job.get("transfer_active"),
+        job.get("transfer_bytes_done"),
+        job.get("transfer_bytes_total"),
+        job.get("transfer_bytes_per_second"),
+    )
 
 
 def set_transfer_report(job: dict, active: bool, done=None, total=None, speed=None) -> bool:

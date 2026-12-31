@@ -68,10 +68,14 @@ class PackageArtifact:
     sha256: str
 
     def verify(self, *, executable: bool) -> bool:
-        return (_SHA256.fullmatch(self.sha256) is not None and self.path.is_absolute()
-                and _regular(self.path) and self.path.resolve() == self.path
-                and (not executable or os.access(self.path, os.X_OK))
-                and hmac.compare_digest(_sha256(self.path), self.sha256))
+        return (
+            _SHA256.fullmatch(self.sha256) is not None
+            and self.path.is_absolute()
+            and _regular(self.path)
+            and self.path.resolve() == self.path
+            and (not executable or os.access(self.path, os.X_OK))
+            and hmac.compare_digest(_sha256(self.path), self.sha256)
+        )
 
 
 @dataclass(frozen=True)
@@ -91,12 +95,16 @@ class AnikiExecutable:
 
     def verify(self) -> None:
         roles = {artifact.role for artifact in self.artifacts}
-        valid = (self.source_commit == ANIKI_SOURCE
-                 and self.fibrewall_source_manifest == FIBREWALL_SOURCE_MANIFEST
-                 and roles == _REQUIRED_ARTIFACTS and len(self.artifacts) == len(roles)
-                 and PackageArtifact("engine", self.path, self.sha256).verify(executable=True)
-                 and all(artifact.verify(executable=artifact.role in {"launcher", "sbx_exec"})
-                         for artifact in self.artifacts))
+        valid = (
+            self.source_commit == ANIKI_SOURCE
+            and self.fibrewall_source_manifest == FIBREWALL_SOURCE_MANIFEST
+            and roles == _REQUIRED_ARTIFACTS
+            and len(self.artifacts) == len(roles)
+            and PackageArtifact("engine", self.path, self.sha256).verify(executable=True)
+            and all(
+                artifact.verify(executable=artifact.role in {"launcher", "sbx_exec"}) for artifact in self.artifacts
+            )
+        )
         if not valid:
             raise TransferError("The qualified Aniki-DL package is missing or does not match its manifest.")
 
@@ -174,7 +182,7 @@ class NativeStatusPipe:
                 self._closed = True
                 return None
             done, total, speed = map(int, match.groups())
-            if not 0 <= done <= total <= 2**63-1 or not 0 <= speed <= 2**63-1 or total == 0:
+            if not 0 <= done <= total <= 2**63 - 1 or not 0 <= speed <= 2**63 - 1 or total == 0:
                 self._last = None
                 self._rate_at = None
             else:
@@ -221,16 +229,25 @@ class AnikiTransfer:
         try:
             parsed = urlsplit(uri)
             port = parsed.port if parsed.port is not None else 443
-            if (parsed.scheme != "https" or not parsed.hostname or parsed.username is not None
-                    or parsed.password is not None or parsed.fragment or not port):
+            if (
+                parsed.scheme != "https"
+                or not parsed.hostname
+                or parsed.username is not None
+                or parsed.password is not None
+                or parsed.fragment
+                or not port
+            ):
                 raise ValueError()
         except ValueError:
             raise TransferError("Aniki requires a plain HTTPS address without embedded credentials.") from None
         if not root.is_absolute() or not destination.is_absolute() or root != root.resolve():
             raise TransferError("Use absolute, canonical host transfer paths.")
         _private_directory(root)
-        if (not destination.parent.is_dir() or destination.parent != destination.parent.resolve()
-                or destination.is_relative_to(root)):
+        if (
+            not destination.parent.is_dir()
+            or destination.parent != destination.parent.resolve()
+            or destination.is_relative_to(root)
+        ):
             raise TransferError("The approved destination directory is unavailable or is a symlink.")
         self.root = root
         self.destination = destination
@@ -242,8 +259,12 @@ class AnikiTransfer:
         self.payload = self.directory / "payload"
         self.control = self.directory / "payload.aria2"
         self.marker = self.directory / "request.json"
-        self.identity = {"url_sha256": hashlib.sha256(uri.encode()).hexdigest(),
-                         "destination": str(destination), "sha256": sha256, "max_bytes": max_bytes}
+        self.identity = {
+            "url_sha256": hashlib.sha256(uri.encode()).hexdigest(),
+            "destination": str(destination),
+            "sha256": sha256,
+            "max_bytes": max_bytes,
+        }
         self._lock = None
 
     def __enter__(self) -> AnikiTransfer:
@@ -297,19 +318,45 @@ class AnikiTransfer:
             raise TransferError("A trusted CA bundle is required.")
         # Nothing user/plugin-supplied is parsed as an option. A URI on stdin
         # avoids leaking signed query strings in the process command line.
-        argv = (str(executable.path), "--no-conf=true", "--no-netrc=true", "--http-no-redirect=true", "--input-file=-",
-                f"--dir={self.directory}", "--continue=true",
-                "--auto-save-interval=1", "--file-allocation=none", "--auto-file-renaming=false",
-                "--allow-overwrite=false", "--split=1", "--max-connection-per-server=1",
-                "--max-concurrent-downloads=1", "--max-tries=3", "--retry-wait=2",
-                "--enable-rpc=false", "--enable-dht=false", "--enable-dht6=false",
-                "--enable-peer-exchange=false", "--bt-enable-lpd=false",
-                "--follow-torrent=false", "--follow-metalink=false", "--check-certificate=true",
-                f"--ca-certificate={ca_bundle}", "--check-integrity=true", f"--checksum=sha-256={self.sha256}")
+        argv = (
+            str(executable.path),
+            "--no-conf=true",
+            "--no-netrc=true",
+            "--http-no-redirect=true",
+            "--input-file=-",
+            f"--dir={self.directory}",
+            "--continue=true",
+            "--auto-save-interval=1",
+            "--file-allocation=none",
+            "--auto-file-renaming=false",
+            "--allow-overwrite=false",
+            "--split=1",
+            "--max-connection-per-server=1",
+            "--max-concurrent-downloads=1",
+            "--max-tries=3",
+            "--retry-wait=2",
+            "--enable-rpc=false",
+            "--enable-dht=false",
+            "--enable-dht6=false",
+            "--enable-peer-exchange=false",
+            "--bt-enable-lpd=false",
+            "--follow-torrent=false",
+            "--follow-metalink=false",
+            "--check-certificate=true",
+            f"--ca-certificate={ca_bundle}",
+            "--check-integrity=true",
+            f"--checksum=sha-256={self.sha256}",
+        )
         return LaunchRequest(argv, self.uri, self.directory, self.origin, ca_bundle, self.max_bytes, executable)
 
-    def run(self, executable: AnikiExecutable, ca_bundle: Path, launch: GuardedLauncher,
-            should_stop: Callable[[], bool], report_transfer: Callable[..., None] = lambda *_report: None) -> bool:
+    def run(
+        self,
+        executable: AnikiExecutable,
+        ca_bundle: Path,
+        launch: GuardedLauncher,
+        should_stop: Callable[[], bool],
+        report_transfer: Callable[..., None] = lambda *_report: None,
+    ) -> bool:
         """True only for verified publication; False for a graceful stop.
 
         The caller owns the job lifecycle and pauses/retries with the same ID.
@@ -372,8 +419,9 @@ class AnikiTransfer:
             report_transfer(False)
 
     def _verified(self, path: Path) -> bool:
-        return (_regular(path) and path.stat().st_size <= self.max_bytes
-                and hmac.compare_digest(_sha256(path), self.sha256))
+        return (
+            _regular(path) and path.stat().st_size <= self.max_bytes and hmac.compare_digest(_sha256(path), self.sha256)
+        )
 
     def publish_verified(self) -> None:
         self._held()

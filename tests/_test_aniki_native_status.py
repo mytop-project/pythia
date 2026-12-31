@@ -1,4 +1,5 @@
 """Typed status pipe bounds; no text/URL logging and no stale data after refusal."""
+
 import os
 from unittest import TestCase
 

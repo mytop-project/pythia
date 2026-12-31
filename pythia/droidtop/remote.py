@@ -65,7 +65,9 @@ def accept(device_id: str, key: str, title: str, progress: Path | None = None) -
     except AgentError as exc:
         raise CopyReceiptError(str(exc)) from exc
     if current_destination != destination:
-        raise CopyReceiptError("The selected game folder changed during copying. Review the copied files before importing.")
+        raise CopyReceiptError(
+            "The selected game folder changed during copying. Review the copied files before importing."
+        )
     folder = receipt.get("folder")
     if not isinstance(folder, str) or not folder:
         raise CopyReceiptError("The copy did not report a game folder.")
@@ -73,13 +75,17 @@ def accept(device_id: str, key: str, title: str, progress: Path | None = None) -
     try:
         root = destination[1]
         if (
-            not path.is_absolute() or not path.is_dir() or path.is_symlink()
+            not path.is_absolute()
+            or not path.is_dir()
+            or path.is_symlink()
             or path.parent.resolve(strict=True) != root
             or path.resolve(strict=True) != root / path.name
         ):
             raise ValueError("Not a direct child of the selected game folder")
     except (OSError, RuntimeError, ValueError) as exc:
-        raise CopyReceiptError("The copied game is not in the selected library folder. Review the copied files.") from exc
+        raise CopyReceiptError(
+            "The copied game is not in the selected library folder. Review the copied files."
+        ) from exc
     return receipt
 
 

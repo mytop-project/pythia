@@ -67,9 +67,7 @@ class SteamLibraryPluginTest(TestCase):
         ):
             opener.return_value.returncode = 3
             self.assertFalse(steam.SteamPlugin().open({"extra": {"steam_appid": "620"}}, None))
-            opener.assert_called_once_with(
-                ["xdg-open", "steam://rungameid/620"], env=mock.ANY, check=False, timeout=15
-            )
+            opener.assert_called_once_with(["xdg-open", "steam://rungameid/620"], env=mock.ANY, check=False, timeout=15)
             opener.return_value.returncode = 0
             self.assertTrue(steam.SteamPlugin().open({"extra": {"steam_appid": "0620"}}, None))
 

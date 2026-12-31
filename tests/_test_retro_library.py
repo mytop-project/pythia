@@ -249,8 +249,9 @@ class RecordTest(LibraryCase):
             ):
                 self.assertEqual(client.call("get_games")["games"], [])
                 result = client.call("rescan_library")
-                self.assertEqual((result["status"], result["scanned"], result["failed"], result["missing"]),
-                                 ("ok", 2, 0, 1))
+                self.assertEqual(
+                    (result["status"], result["scanned"], result["failed"], result["missing"]), ("ok", 2, 0, 1)
+                )
                 cards = client.call("get_games")["games"]
                 self.assertEqual({c["title"] for c in cards}, {"Chrono Trigger", "Plain Game"})
                 self.assertTrue(all(c["retro"] for c in cards))
@@ -267,10 +268,12 @@ class RecordTest(LibraryCase):
 
                 with mock.patch.object(scanning, "scan_library", side_effect=OSError("fixture failure")):
                     failed = client.call("rescan_library")
-                self.assertEqual((failed["status"], failed["scanned"], failed["failed"], failed["missing"]),
-                                 ("error", 1, 1, 1))
-                self.assertEqual({c["title"] for c in client.call("get_games")["games"]},
-                                 {"Chrono Trigger", "Plain Game"})
+                self.assertEqual(
+                    (failed["status"], failed["scanned"], failed["failed"], failed["missing"]), ("error", 1, 1, 1)
+                )
+                self.assertEqual(
+                    {c["title"] for c in client.call("get_games")["games"]}, {"Chrono Trigger", "Plain Game"}
+                )
                 self.assertTrue(any(j["state"] == "failed" for j in client.call("get_jobs")["jobs"]))
 
                 preview = {"path": str(games / "new fixture")}

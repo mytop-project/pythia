@@ -124,7 +124,6 @@ class LavenderProfileTest(TestCase):
                 self.assertFalse((root / "host").exists())
                 self.assertFalse((root / "lavender").exists())
 
-
     def test_older_resident_cannot_silently_open_on_an_unconfirmed_display(self):
         with TemporaryDirectory(prefix="pythia-profile-") as directory, socket.socket(socket.AF_UNIX) as display:
             root = Path(directory)
@@ -177,7 +176,11 @@ class LavenderProfileTest(TestCase):
                     for args in ((), ("--tray",), ("--ui", "desktop"), ("--ui=bigpicture",)):
                         result = subprocess.run(
                             [sys.executable, str(ROOT / "bin/pythia"), *args],
-                            cwd=ROOT, env=lavender, capture_output=True, text=True, timeout=15,
+                            cwd=ROOT,
+                            env=lavender,
+                            capture_output=True,
+                            text=True,
+                            timeout=15,
                         )
                         self.assertEqual(result.returncode, 0, result.stderr)
                     key = root / "host" / "DATA" / "pythia" / "instance.key"

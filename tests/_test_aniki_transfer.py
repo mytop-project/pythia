@@ -1,16 +1,24 @@
 """Pure staging/admission tests, not native engine qualification."""
+
 import hashlib
 import subprocess
 import sys
-import time
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from pythia.util.aniki_transfer import (
-    ANIKI_SOURCE, FIBREWALL_SOURCE_MANIFEST, AnikiExecutable, AnikiTransfer,
-    GuardedProcess, LaunchRequest, NativeStatusPipe, PackageArtifact, TransferError,
+    ANIKI_SOURCE,
+    FIBREWALL_SOURCE_MANIFEST,
+    AnikiExecutable,
+    AnikiTransfer,
+    GuardedProcess,
+    LaunchRequest,
+    NativeStatusPipe,
+    PackageArtifact,
+    TransferError,
 )
 
 BODY = b"synthetic download content"
@@ -126,7 +134,9 @@ class AnikiTransferTests(unittest.TestCase):
         with self.transfer() as slot:
             with self.assertRaisesRegex(TransferError, "qualified Aniki-DL"):
                 slot.launch_request(candidate, self.root / "absent-ca")
-        request = LaunchRequest(("aniki", "--input-file=-"), URI, self.root, ("example.invalid", 443), self.root, 1024, candidate)
+        request = LaunchRequest(
+            ("aniki", "--input-file=-"), URI, self.root, ("example.invalid", 443), self.root, 1024, candidate
+        )
         self.assertNotIn(URI, repr(request))
         self.assertNotIn(URI, request.argv)
         self.assertEqual((URI + "\n  out=payload\n").encode(), request.input_bytes)
@@ -138,12 +148,17 @@ class AnikiTransferTests(unittest.TestCase):
             path.write_bytes(role.encode())
             path.chmod(0o700)
             return PackageArtifact(role, path, hashlib.sha256(role.encode()).hexdigest())
+
         exe = artifact("engine")
         files = tuple(artifact(role) for role in ("libaria2", "launcher", "sbx_exec", "sbx_child"))
         package = AnikiExecutable(exe.path, exe.sha256, ANIKI_SOURCE, files, FIBREWALL_SOURCE_MANIFEST)
         package.verify()
         missing = AnikiExecutable(
-            exe.path, exe.sha256, ANIKI_SOURCE, files[:-1], FIBREWALL_SOURCE_MANIFEST,
+            exe.path,
+            exe.sha256,
+            ANIKI_SOURCE,
+            files[:-1],
+            FIBREWALL_SOURCE_MANIFEST,
         )
         with self.assertRaises(TransferError):
             missing.verify()
@@ -159,9 +174,13 @@ class AnikiTransferTests(unittest.TestCase):
             package.verify()
 
     def test_refuse_non_https_embedded_credentials_and_stdin_option_injection(self):
-        for uri in ("http://example.invalid/file", "https://user:secret@example.invalid/file",
-                    "https://@example.invalid/file", "https://example.invalid:0/file",
-                    "https://example.invalid/file\n  out=other"):
+        for uri in (
+            "http://example.invalid/file",
+            "https://user:secret@example.invalid/file",
+            "https://@example.invalid/file",
+            "https://example.invalid:0/file",
+            "https://example.invalid/file\n  out=other",
+        ):
             with self.assertRaises(TransferError):
                 self.transfer(uri=uri)
 
@@ -169,6 +188,7 @@ class AnikiTransferTests(unittest.TestCase):
         with self.transfer() as slot:
             slot.payload.write_bytes(BODY)
         with self.transfer() as slot:
+
             def never_launch(_request):
                 self.fail("native launch must not repeat completed transfer")
 
@@ -200,8 +220,10 @@ class AnikiTransferTests(unittest.TestCase):
 
         def launch(request):
             nonlocal child
-            child = subprocess.Popen([sys.executable, "-c", code], cwd=request.staging,
-                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+            child = subprocess.Popen(
+                [sys.executable, "-c", code], cwd=request.staging, stdin=subprocess.PIPE, stdout=subprocess.PIPE
+            )
+
             def clean_child():
                 if child.poll() is None:
                     child.terminate()
@@ -210,6 +232,7 @@ class AnikiTransferTests(unittest.TestCase):
                     child.stdin.close()
                 if child.stdout and not child.stdout.closed:
                     child.stdout.close()
+
             self.addCleanup(clean_child)
             return GuardedProcess(child, NativeStatusPipe(child.stdout.fileno()))
 
@@ -229,6 +252,7 @@ class AnikiTransferTests(unittest.TestCase):
         with self.transfer() as slot:
             slot.payload.write_bytes(BODY[:4])
             slot.control.write_bytes(b"control")
+
             def never_launch(_request):
                 self.fail("stopped transfer must not launch")
 

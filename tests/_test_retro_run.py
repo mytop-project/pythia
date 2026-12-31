@@ -282,15 +282,23 @@ class PlayRomTest(EmulatorCase):
             with Client(instance.channel_key(), where=place.where) as client:
                 choices = client.call("get_launch_choices", ["rom1"])
                 self.assertEqual(choices["status"], "ok")
-                self.assertEqual((choices["system"], choices["folder"], choices["emulator"]),
-                                 ("snes", str(self.rom), "libretro:snes9x"))
-                self.assertEqual([(c["id"], c["installed"]) for c in choices["emulators"]],
-                                 [("libretro:snes9x", True), ("standalone:snes9x", False)])
+                self.assertEqual(
+                    (choices["system"], choices["folder"], choices["emulator"]),
+                    ("snes", str(self.rom), "libretro:snes9x"),
+                )
+                self.assertEqual(
+                    [(c["id"], c["installed"]) for c in choices["emulators"]],
+                    [("libretro:snes9x", True), ("standalone:snes9x", False)],
+                )
                 self.assertTrue(choices["emulators"][1]["install_hint"])
                 refused = client.call("set_launch", ["rom1", "libretro:snes9x", "emulator", str(self.rom) + ".old"])
                 self.assertEqual(refused["code"], "launch_folder_changed")
-                self.assertEqual(client.call("set_launch", ["rom1", "unknown", "emulator", str(self.rom)])["status"], "error")
-                self.assertEqual(client.call("set_launch", ["rom1", "libretro:snes9x", "emulator", str(self.rom)])["status"], "ok")
+                self.assertEqual(
+                    client.call("set_launch", ["rom1", "unknown", "emulator", str(self.rom)])["status"], "error"
+                )
+                self.assertEqual(
+                    client.call("set_launch", ["rom1", "libretro:snes9x", "emulator", str(self.rom)])["status"], "ok"
+                )
                 self.assertTrue(client.call("get_launch_choices", ["rom1"])["chose"])
                 result = client.call("play_game", ["rom1", "play", "emulator", ""])
                 self.assertEqual((result["status"], result["via"]), ("ok", "emulator"))

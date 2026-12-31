@@ -1,4 +1,5 @@
 """Require evidence for each control on the same bound seat."""
+
 import re
 import sys
 from pathlib import Path

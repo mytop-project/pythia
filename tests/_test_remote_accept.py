@@ -20,6 +20,7 @@ class RemoteAcceptTest(unittest.TestCase):
         self.key = "title2:demo"
         self.native = Mock()
         self.accept = self.native.accept
+
         def start_patch(*args, **kwargs):
             patcher = patch(*args, **kwargs)
             self.addCleanup(patcher.stop)
@@ -29,13 +30,19 @@ class RemoteAcceptTest(unittest.TestCase):
         self.folders = start_patch(
             "pythia.droidtop.store.library_folders", return_value={"games": [str(self.games)], "roms": []}
         )
-        self.devices = start_patch(
-            "pythia.droidtop.store.devices", return_value=[{"id": self.peer, "trusted": True}]
-        )
+        self.devices = start_patch("pythia.droidtop.store.devices", return_value=[{"id": self.peer, "trusted": True}])
 
     def receipt(self, folder=None, **changes):
-        return {"from": self.peer, "key": self.key, "folder": str(folder or self.games / "Demo"),
-                "title": "Demo", "version": "1", "at_ms": 123, "keep_in_step": False, **changes}
+        return {
+            "from": self.peer,
+            "key": self.key,
+            "folder": str(folder or self.games / "Demo"),
+            "title": "Demo",
+            "version": "1",
+            "at_ms": 123,
+            "keep_in_step": False,
+            **changes,
+        }
 
     def call(self, peer=None):
         return remote.accept(peer or self.peer, self.key, "Demo")

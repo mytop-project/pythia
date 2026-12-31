@@ -1,4 +1,5 @@
 """Native Accepted receipt boundary; uses only disposable synthetic ROM files."""
+
 import tempfile
 import unittest
 from pathlib import Path
@@ -74,17 +75,22 @@ class RomCopyTest(unittest.TestCase):
 
     def test_import_records_only_the_receipt_file_and_is_idempotent(self):
         from unittest.mock import patch
+
         from pythia import datadir, settings
-        from pythia.database import schema, games
+        from pythia.database import games, schema
         from pythia.retro import library
 
         sibling = self.console / "Unrelated.sfc"
         sibling.write_bytes(b"unrelated")
         system = {"id": "snes", "name": "Nintendo SNES", "extensions": ["sfc"]}
         staged = received_file(self.receipt, self.peer, self.key, self.console, ["sfc"])
-        with patch.dict("os.environ", {"PYTHIA_DATA_DIR": str(self.root / "data"),
-                                       "PYTHIA_DATADIR_OVERRIDE": str(self.root / "records")}), \
-             patch.object(settings, "DB_PATH", str(self.root / "cache.db")):
+        with (
+            patch.dict(
+                "os.environ",
+                {"PYTHIA_DATA_DIR": str(self.root / "data"), "PYTHIA_DATADIR_OVERRIDE": str(self.root / "records")},
+            ),
+            patch.object(settings, "DB_PATH", str(self.root / "cache.db")),
+        ):
             schema.syncdb()
             first = library.import_copied_rom(staged, system, self.console)
             second = library.import_copied_rom(staged, system, self.console)

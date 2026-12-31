@@ -18,17 +18,28 @@ class SteamUpdatesTest(TestCase):
         self.folder.mkdir(parents=True)
         self.acf = self.apps / "appmanifest_620.acf"
         self.other = {"source": "f95checker", "version": "2"}
-        self.entry = {"game_id": "fixture", "system_uuid": "me", "canonical_name": "Demo",
-                      "platform_ids": [{"platform": "steam", "id": "620"}],
-                      "versions": [{"version": "100", "variants": [{"path": str(self.folder)}]}],
-                      "available_updates": [self.other]}
+        self.entry = {
+            "game_id": "fixture",
+            "system_uuid": "me",
+            "canonical_name": "Demo",
+            "platform_ids": [{"platform": "steam", "id": "620"}],
+            "versions": [{"version": "100", "variants": [{"path": str(self.folder)}]}],
+            "available_updates": [self.other],
+        }
         self.entries = [self.entry]
         self.saved = []
         self.folders = [str(self.apps)]
 
     def manifest(self, flags="6", target="101", build="100", path=None, **values):
-        state = {"appid": "620", "name": "Demo", "installdir": "Demo", "StateFlags": flags,
-                 "buildid": build, "TargetBuildID": target, **values}
+        state = {
+            "appid": "620",
+            "name": "Demo",
+            "installdir": "Demo",
+            "StateFlags": flags,
+            "buildid": build,
+            "TargetBuildID": target,
+            **values,
+        }
         (path or self.acf).write_text(to_vdf({"AppState": state}))
 
     def run_check(self, should_cancel=None):
@@ -46,8 +57,10 @@ class SteamUpdatesTest(TestCase):
         self.assertEqual((result["checked"], result["updated"], result["errors"]), (1, 1, []))
         self.assertEqual(self.entry["available_updates"][0], self.other)
         update = self.entry["available_updates"][1]
-        self.assertEqual((update["version"], update["source"], update["evidence"], update["appid"]),
-                         ("101", "steam", "local_manifest", "620"))
+        self.assertEqual(
+            (update["version"], update["source"], update["evidence"], update["appid"]),
+            ("101", "steam", "local_manifest", "620"),
+        )
         timestamp = update["detected_at"]
         self.saved.clear()
         self.run_check()
@@ -125,8 +138,10 @@ class SteamUpdatesTest(TestCase):
 
         self.manifest()
         with (
-            mock.patch.dict("os.environ", {"PYTHIA_DATA_DIR": str(self.root / "data"),
-                                          "PYTHIA_DATADIR_OVERRIDE": str(self.root / "records")}),
+            mock.patch.dict(
+                "os.environ",
+                {"PYTHIA_DATA_DIR": str(self.root / "data"), "PYTHIA_DATADIR_OVERRIDE": str(self.root / "records")},
+            ),
             mock.patch.object(settings, "DB_PATH", str(self.root / "cache.db")),
             mock.patch.object(steam_updates, "get_steamapps_dirs", return_value=self.folders),
         ):
@@ -155,16 +170,22 @@ class SteamUpdatesTest(TestCase):
         from pythia.database.games import save_entry_and_sync_cache
         from pythia.database.schema import syncdb
         from pythia.identity import get_system_uuid
-        from pythia.plugins.library import f95_updates, steam_plugin, f95_plugin
+        from pythia.plugins.library import f95_plugin, f95_updates, steam_plugin
         from pythia.ui.backend import Backend
 
         self.manifest()
         with (
-            mock.patch.dict("os.environ", {"PYTHIA_DATA_DIR": str(self.root / "data"),
-                                          "PYTHIA_DATADIR_OVERRIDE": str(self.root / "records")}),
+            mock.patch.dict(
+                "os.environ",
+                {"PYTHIA_DATA_DIR": str(self.root / "data"), "PYTHIA_DATADIR_OVERRIDE": str(self.root / "records")},
+            ),
             mock.patch.object(settings, "DB_PATH", str(self.root / "cache.db")),
             mock.patch.object(steam_updates, "get_steamapps_dirs", return_value=self.folders),
-            mock.patch.object(f95_updates, "run_update_check", return_value={"checked": 0, "updated": 0, "errors": [], "cancelled": False}) as f95,
+            mock.patch.object(
+                f95_updates,
+                "run_update_check",
+                return_value={"checked": 0, "updated": 0, "errors": [], "cancelled": False},
+            ) as f95,
             mock.patch("pythia.plugins.registry.get_enabled_plugin_ids", return_value=[steam_plugin.id]) as enabled,
         ):
             syncdb()
@@ -179,7 +200,10 @@ class SteamUpdatesTest(TestCase):
             self.assertEqual(before[-1]["source"], "steam")
             self.assertIn("steam_pending_update", backend.get_games()["games"][0])
             enabled.return_value = [f95_plugin.id]
-            with mock.patch.object(steam_updates, "run_update_check") as steam, mock.patch.object(steam_updates, "review_update") as review:
+            with (
+                mock.patch.object(steam_updates, "run_update_check") as steam,
+                mock.patch.object(steam_updates, "review_update") as review,
+            ):
                 job = backend._job_start("updates", "Check for updates", cancellable=True)
                 backend._run_update_check(job)
                 steam.assert_not_called()
@@ -270,9 +294,12 @@ class SteamUpdatesTest(TestCase):
         opener.assert_called_once_with("steam://nav/games/details/620")
         self.assertEqual((result["status"], result["via"], result["appid"]), ("ok", "steam", "620"))
         self.assertEqual(self.entry["available_updates"], previous)
-        for identity in ({"source": "steam", "source_record": "621"},
-                         {"source": "steam", "source_record": "620/../"},
-                         {"source": "steam"}, {"source_record": "620"}):
+        for identity in (
+            {"source": "steam", "source_record": "621"},
+            {"source": "steam", "source_record": "620/../"},
+            {"source": "steam"},
+            {"source_record": "620"},
+        ):
             result, opener = self.review(**identity)
             self.assertEqual(result["status"], "error")
             opener.assert_not_called()
@@ -294,8 +321,10 @@ class SteamUpdatesTest(TestCase):
         self.manifest()
         self.other["version"] = "101"
         with (
-            mock.patch.dict("os.environ", {"PYTHIA_DATA_DIR": str(self.root / "data"),
-                                          "PYTHIA_DATADIR_OVERRIDE": str(self.root / "records")}),
+            mock.patch.dict(
+                "os.environ",
+                {"PYTHIA_DATA_DIR": str(self.root / "data"), "PYTHIA_DATADIR_OVERRIDE": str(self.root / "records")},
+            ),
             mock.patch.object(settings, "DB_PATH", str(self.root / "cache.db")),
             mock.patch.object(steam_updates, "get_steamapps_dirs", return_value=self.folders),
             mock.patch.object(desktop_open, "_open_desktop_target", return_value=True) as opener,
@@ -323,7 +352,10 @@ class SteamUpdatesTest(TestCase):
                     self.assertEqual(client.call("apply_update", ["fixture", "101"])["status"], "error")
                     self.assertEqual(client.call("apply_update", ["fixture", "101", "steam", "621"])["status"], "error")
                     opener.assert_not_called()
-                    result = client.call("apply_update", {"game_id": "fixture", "version": "101", "source": "steam", "source_record": "620"})
+                    result = client.call(
+                        "apply_update",
+                        {"game_id": "fixture", "version": "101", "source": "steam", "source_record": "620"},
+                    )
                     self.assertEqual((result["status"], result["via"], result["appid"]), ("ok", "steam", "620"))
                     self.assertIn("not started or verified", result["message"])
                 opener.assert_called_once_with("steam://nav/games/details/620")

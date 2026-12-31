@@ -3,6 +3,7 @@
 The native engine/confinement has separate real qualification. These tests
 exercise only host identity, restart and UI API semantics, with no user data.
 """
+
 import hashlib
 import os
 import sqlite3
@@ -69,22 +70,30 @@ class DurableHostJobsTest(TestCase):
         self.temp = tempfile.TemporaryDirectory(prefix="pythia-aniki-host-")
         self.addCleanup(self.temp.cleanup)
         self.path = Path(self.temp.name)
-        env = mock.patch.dict(os.environ, {"PYTHIA_DATA_DIR": self.temp.name,
-                                          "PYTHIA_DATADIR_OVERRIDE": str(self.path / "dd")})
+        env = mock.patch.dict(
+            os.environ, {"PYTHIA_DATA_DIR": self.temp.name, "PYTHIA_DATADIR_OVERRIDE": str(self.path / "dd")}
+        )
         env.start()
         self.addCleanup(env.stop)
         identity.set_setting("existing_test_setting", "keep")
         self.request = AnikiJobRequest(
-            "fixture-source", "game1", str(self.path / "game.bin"), DIGEST, 1024, "opaque-id",
+            "fixture-source",
+            "game1",
+            str(self.path / "game.bin"),
+            DIGEST,
+            1024,
+            "opaque-id",
         )
 
     def make_backend(self, store, driver):
         # Real Backend and declared IPC surface, substitute only unrelated OS/game watchers.
-        with mock.patch.object(backend_module.Backend, "refresh_games"), \
-             mock.patch.object(backend_module.Backend, "_follow_agent_events"), \
-             mock.patch.object(backend_module.Backend, "_scan_library_folders_loop"), \
-             mock.patch.object(backend_module.running.TRACKER, "subscribe"), \
-             mock.patch.object(backend_module.running_external, "watch"):
+        with (
+            mock.patch.object(backend_module.Backend, "refresh_games"),
+            mock.patch.object(backend_module.Backend, "_follow_agent_events"),
+            mock.patch.object(backend_module.Backend, "_scan_library_folders_loop"),
+            mock.patch.object(backend_module.running.TRACKER, "subscribe"),
+            mock.patch.object(backend_module.running_external, "watch"),
+        ):
             backend = backend_module.Backend(aniki_jobs=store, aniki_driver=driver)
         self.addCleanup(backend_module.logger.removeHandler, backend._log_handler)
         return backend
@@ -218,7 +227,10 @@ s=AnikiJobs(); j,_=s.admit(AnikiJobRequest('fixture-source','game1',sys.argv[1],
 r=s.begin(j); print(j, r.attempt_id, flush=True)
 """
         result = subprocess.run(
-            [sys.executable, "-c", code, self.request.target, DIGEST], check=True, capture_output=True, text=True,
+            [sys.executable, "-c", code, self.request.target, DIGEST],
+            check=True,
+            capture_output=True,
+            text=True,
         )
         job_id, old_attempt = result.stdout.strip().split()
         store = AnikiJobs()

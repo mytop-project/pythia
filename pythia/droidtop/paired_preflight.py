@@ -25,7 +25,9 @@ def ledger_paths() -> tuple[Path, ...]:
     from pythia.util.xdg import get_user_data_dir
 
     local = Path(FOLDER) / "accepted.json"
-    other = Path(os.environ.get("DROIDTOP_AGENT_HOME") or Path(get_user_data_dir()) / "droidtop-agent") / "accepted.json"
+    other = (
+        Path(os.environ.get("DROIDTOP_AGENT_HOME") or Path(get_user_data_dir()) / "droidtop-agent") / "accepted.json"
+    )
     return tuple(dict.fromkeys((local, other)))
 
 
@@ -46,12 +48,24 @@ def read_receipts(paths: tuple[Path, ...]) -> list[dict]:
                 raise ValueError("Invalid paired-copy receipt.")
             managed = row.get("keep_in_step", False)
             key, peer, folder = row.get("key"), row.get("from"), row.get("folder")
-            if (not isinstance(managed, bool) or not isinstance(key, str) or not key
-                or not isinstance(peer, str) or re.fullmatch(r"[0-9a-f]{64}", peer) is None
-                or not isinstance(folder, str) or not Path(folder).is_absolute()):
+            if (
+                not isinstance(managed, bool)
+                or not isinstance(key, str)
+                or not key
+                or not isinstance(peer, str)
+                or re.fullmatch(r"[0-9a-f]{64}", peer) is None
+                or not isinstance(folder, str)
+                or not Path(folder).is_absolute()
+            ):
                 raise ValueError("Invalid paired-copy identity.")
-            normalized = {"key": key, "from": peer, "folder": folder, "keep_in_step": managed,
-                          "version": row.get("version"), "at_ms": row.get("at_ms")}
+            normalized = {
+                "key": key,
+                "from": peer,
+                "folder": folder,
+                "keep_in_step": managed,
+                "version": row.get("version"),
+                "at_ms": row.get("at_ms"),
+            }
             if normalized not in rows:
                 rows.append(normalized)
     return rows
@@ -71,9 +85,9 @@ def reason(receipts: list[dict], keys: set[str], folders: set[str], selected: st
     if selected:
         wanted.update(aliases(selected))
     matches = [
-        row for row in receipts
-        if not row["key"].startswith("rom:")
-        and (row["key"] in keys or aliases(row["folder"]) & wanted)
+        row
+        for row in receipts
+        if not row["key"].startswith("rom:") and (row["key"] in keys or aliases(row["folder"]) & wanted)
     ]
     managed = [row for row in matches if row["keep_in_step"]]
     if not managed:
@@ -84,8 +98,13 @@ def reason(receipts: list[dict], keys: set[str], folders: set[str], selected: st
         return INVALID_RECEIPT
     receipt = managed[0]
     folder = receipt["folder"]
-    if (receipt["key"] not in keys or not selected or path_key(folder) != path_key(selected)
-        or not Path(folder).is_dir() or Path(folder).resolve() != Path(folder)):
+    if (
+        receipt["key"] not in keys
+        or not selected
+        or path_key(folder) != path_key(selected)
+        or not Path(folder).is_dir()
+        or Path(folder).resolve() != Path(folder)
+    ):
         return INVALID_RECEIPT
     return NOT_READY
 
@@ -105,8 +124,11 @@ def _check(receipts: list[dict], entries: list[dict], selected: str | None, requ
     if requested_key:
         keys.add(requested_key)
     folders = {
-        v["path"] for e in local for group in e.get("versions") or []
-        for v in group.get("variants") or [] if v.get("path") and v.get("kind") != "rom"
+        v["path"]
+        for e in local
+        for group in e.get("versions") or []
+        for v in group.get("variants") or []
+        if v.get("path") and v.get("kind") != "rom"
     }
     return reason(receipts, keys, folders, selected)
 

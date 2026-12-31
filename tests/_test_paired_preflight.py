@@ -2,13 +2,15 @@
 
 No save files, real user paths, network or game launches.
 """
+
 import json
 import tempfile
 from pathlib import Path
 from unittest import TestCase, mock
 
 from pythia import datadir, play
-from pythia.droidtop import launch, paired_preflight as preflight
+from pythia.droidtop import launch
+from pythia.droidtop import paired_preflight as preflight
 from pythia.identity import get_system_uuid
 
 
@@ -22,22 +24,32 @@ class PairedPreflightTest(TestCase):
         self.other = self.root / "other"
         self.other.mkdir()
         self.ledgers = self.root / "accepted-local.json", self.root / "accepted-agent.json"
-        patch = mock.patch.dict("os.environ", {
-            "PYTHIA_DATA_DIR": str(self.root / "data"),
-            "PYTHIA_DATADIR_OVERRIDE": str(self.root / "records"),
-        })
+        patch = mock.patch.dict(
+            "os.environ",
+            {
+                "PYTHIA_DATA_DIR": str(self.root / "data"),
+                "PYTHIA_DATADIR_OVERRIDE": str(self.root / "records"),
+            },
+        )
         patch.start()
         self.addCleanup(patch.stop)
         patch = mock.patch.object(preflight, "ledger_paths", return_value=self.ledgers)
         patch.start()
         self.addCleanup(patch.stop)
         self.record = {
-            "key": "steam:480", "title": "Synthetic", "from": "a"*64,
-            "folder": str(self.folder), "version": "1", "at_ms": 123, "keep_in_step": True,
+            "key": "steam:480",
+            "title": "Synthetic",
+            "from": "a" * 64,
+            "folder": str(self.folder),
+            "version": "1",
+            "at_ms": 123,
+            "keep_in_step": True,
         }
         self.entry = {
-            "system_uuid": get_system_uuid(), "game_id": "fixture-id",
-            "canonical_name": "Synthetic", "platform_ids": [{"platform": "steam", "id": "480"}],
+            "system_uuid": get_system_uuid(),
+            "game_id": "fixture-id",
+            "canonical_name": "Synthetic",
+            "platform_ids": [{"platform": "steam", "id": "480"}],
             "versions": [{"version": "1", "variants": [{"kind": "base", "path": str(self.folder)}]}],
         }
 
@@ -83,7 +95,7 @@ class PairedPreflightTest(TestCase):
 
     def test_wrong_peer_and_duplicate_receipts_are_ambiguous(self):
         self.write(self.record)
-        self.write({**self.record, "from": "b"*64}, ledger=1)
+        self.write({**self.record, "from": "b" * 64}, ledger=1)
         self.assertEqual(preflight.check([self.entry], str(self.folder)), preflight.INVALID_RECEIPT)
 
     def test_receipt_title_is_not_a_lookup_wildcard(self):

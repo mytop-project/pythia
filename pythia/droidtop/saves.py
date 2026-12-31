@@ -65,6 +65,7 @@ def back_up_all(games: list[dict]) -> dict:
             out["no_saves"] += 1
     return out
 
+
 def configure_gba_profile(key: str, config: str, approved_root: str, confirmed: bool) -> dict:
     """Opt in to one exact native Linux GBA/mGBA battery save.
 
@@ -72,9 +73,9 @@ def configure_gba_profile(key: str, config: str, approved_root: str, confirmed: 
     RetroArch is closed. No automatic emulator or directory guessing.
     The service rechecks the exact same profile and process gate each request.
     """
-    from pathlib import Path
     import shutil
     import sys
+    from pathlib import Path
 
     from pythia.retro import emulators
 

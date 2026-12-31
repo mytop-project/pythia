@@ -1,9 +1,10 @@
 """Opt-in adapter from the host's authorized job to the guarded native engine.
 
 No generic URL admission, provider fallback, or production authority is created here.
-The host must inject an authoritative resolver and qualified launcher. The CLI reports activity only. An explicitly qualified native libaria2 worker
-can supply a separate bounded numeric status pipe.
+The host must inject an authoritative resolver and qualified launcher. The CLI reports activity only.
+An explicitly qualified native libaria2 worker can supply a separate bounded numeric status pipe.
 """
+
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -40,8 +41,14 @@ class GuardedAnikiDriver:
     @staticmethod
     def _slot(resolved, job_id):
         request = resolved.request
-        return AnikiTransfer(resolved.staging_root, job_id, resolved.uri, Path(request.target),
-                             request.sha256, max_bytes=request.max_bytes)
+        return AnikiTransfer(
+            resolved.staging_root,
+            job_id,
+            resolved.uri,
+            Path(request.target),
+            request.sha256,
+            max_bytes=request.max_bytes,
+        )
 
     def run(self, request, job_id, attempt_id, should_stop, report_transfer):
         resolved = self._approved(request)

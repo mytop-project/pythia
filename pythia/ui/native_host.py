@@ -411,6 +411,7 @@ def run(
         if stop.is_set():
             return 0
         try:
+
             def choose_path(title: str, folder: bool) -> str:
                 return _choose_path(title, folder, session_socket=resident_socket if lavender else None)
 

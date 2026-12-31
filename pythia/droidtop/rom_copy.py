@@ -4,6 +4,7 @@ The agent authenticates the peer and verifies the entire transfer before it
 returns Accepted. This layer validates its receipt and selects that one file,
 not a PC-game importer or a scan of unrelated ROMs.
 """
+
 import re
 from pathlib import Path
 
@@ -38,7 +39,9 @@ def received_file(receipt: dict, peer: str, key: str, console: Path, extensions:
         raise ValueError("The copy did not report a ROM folder.")
     path = Path(folder)
     if (
-        path.parent != console or not path.is_dir() or path.resolve(strict=True) != path
+        path.parent != console
+        or not path.is_dir()
+        or path.resolve(strict=True) != path
         or console.resolve(strict=True) != console
     ):
         raise ValueError("The copied ROM is not in the approved console folder.")
@@ -48,7 +51,9 @@ def received_file(receipt: dict, peer: str, key: str, console: Path, extensions:
     rom = files[0]
     # A descriptor is not a self-contained ROM even if its suffix is recognised.
     if (
-        rom.is_symlink() or not rom.is_file() or rom.resolve(strict=True) != rom
+        rom.is_symlink()
+        or not rom.is_file()
+        or rom.resolve(strict=True) != rom
         or rom.suffix.lower() in {".cue", ".m3u", ".gdi", ".ccd", ".toc"}
         or rom.suffix.lower().lstrip(".") not in extensions
     ):
