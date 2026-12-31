@@ -90,6 +90,10 @@ def identify(path: Path):
 
     def rank(item):
         plugin, _ = item
+        # The catch-all must also rank below third-party providers, not just
+        # below built-ins, or it silently masks every external source.
+        if plugin is generic_plugin:
+            return len(_DEFAULT_PRIORITY) + 1
         try:
             return _DEFAULT_PRIORITY.index(plugin.id)
         except ValueError:

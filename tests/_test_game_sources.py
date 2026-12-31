@@ -35,6 +35,7 @@ class SourceTest(TestCase):
             with (
                 mock.patch("pythia.plugins.library.enabled_plugins", return_value=[Broken(), Provider()]),
                 mock.patch.object(store_installs, "submodule") as native,
+                mock.patch("pythia.droidtop.store.library_folders", return_value={"games": [], "roms": []}),
             ):
                 native.return_value.scan_with.return_value = {"games": []}
                 games = store_installs.find()
@@ -127,3 +128,44 @@ class SourceTest(TestCase):
         self.assertEqual(row["categories"], ["library"])
         self.assertTrue(row["enabled"])
         self.assertEqual(row["source_capabilities"], {"local_discovery": True, "account": False})
+
+    def test_structural_plugin_scans_only_configured_game_roots(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, roms = Path(tmp) / "games", Path(tmp) / "roms"
+            game, rom = root / "Title", roms / "Not a game"
+            game.mkdir(parents=True)
+            rom.mkdir(parents=True)
+
+            class Structural(LibraryPlugin):
+                id = "example.structural"
+                display_name = "Structural"
+
+                def is_root(self, path):
+                    return path.name in ("Title", "Not a game")
+
+                def match(self, path):
+                    return {"kind": "example"} if self.is_root(path) else None
+
+            source = Structural()
+            with (
+                mock.patch("pythia.droidtop.store.library_folders",
+                           return_value={"games": [str(root)], "roms": [str(roms)]}),
+                mock.patch("pythia.plugins.library.enabled_plugins", return_value=[source]),
+            ):
+                found = store_installs._configured_installs()
+            self.assertEqual([row["folder"] for row in found], [str(game.resolve())])
+            self.assertEqual(found[0]["store"], "Structural")
+
+    def test_generic_catchall_does_not_mask_external_source(self):
+        from pythia.plugins import library
+
+        class External(LibraryPlugin):
+            id = "example.external"
+
+            def match(self, path):
+                return {"kind": "example"}
+
+        with mock.patch.object(library, "enabled_plugins", return_value=[library.generic_plugin, External()]):
+            with tempfile.TemporaryDirectory() as tmp:
+                (Path(tmp) / "game.dat").write_bytes(b"fixture")
+                self.assertEqual(library.identify(Path(tmp))["kind"], "example")

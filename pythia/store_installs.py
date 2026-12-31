@@ -80,6 +80,61 @@ def _plugin_installs() -> list[dict]:
     return found
 
 
+def _configured_installs() -> list[dict]:
+    """Use the same structural plugin rules as library-folder scans. Only
+    configured game roots are walked; ROM roots and arbitrary disks are not.
+    """
+    from pythia.droidtop import store
+    from pythia.plugins.library import enabled_plugins, identify_all
+    from pythia.scanning import _marker_roots
+
+    class SafeStructure:
+        """A failing structural provider must not hide the other sources."""
+        def __init__(self, plugin):
+            self.plugin = plugin
+            self.failed = False
+
+        def call(self, method, path, default):
+            if not self.failed:
+                try:
+                    return getattr(self.plugin, method)(path)
+                except Exception:  # noqa: BLE001 -- isolate third-party providers
+                    self.failed = True
+                    logger.warning("Could not inspect folders with %s", self.plugin.id)
+            return default
+
+        def is_root(self, path):
+            return self.call("is_root", path, False)
+
+        def shortcut_roots(self, path):
+            return self.call("shortcut_roots", path, None)
+
+    plugins = [SafeStructure(plugin) for plugin in enabled_plugins()]
+    found = []
+    for root in store.library_folders()["games"]:
+        path = Path(root).expanduser()
+        if not path.is_dir():
+            continue
+        try:
+            for folder in _marker_roots(path, plugins):
+                if not folder.is_dir():
+                    continue
+                matches = identify_all(folder)
+                provider = next((p for p, _ in matches if p.id != "pythia.library.generic"), None)
+                if provider is None:
+                    continue
+                folder = folder.resolve()
+                found.append({
+                    "key": f"plugin:{provider.id}:{folder}",
+                    "title": folder.name,
+                    "folder": str(folder),
+                    "store": provider.display_name,
+                })
+        except (OSError, ValueError, RuntimeError):
+            logger.warning("Could not discover games under a configured library folder")
+    return found
+
+
 def find() -> list[dict]:
     """Installed games from native store manifests and enabled library plugins.
 
@@ -103,11 +158,12 @@ def find() -> list[dict]:
             "folder": folder,
             "store": install.get("launcher"),
         }
-    for game in plugin_games:
+    for game in _configured_installs() + plugin_games:
         folder = str(Path(game["folder"]).resolve())
         if folder in found:
             # Retain the native key for existing launcher integrations.
-            found[folder]["discovery"] = game["discovery"]
+            if game.get("discovery"):
+                found[folder]["discovery"] = game["discovery"]
         else:
             found[folder] = game
     return list(found.values())

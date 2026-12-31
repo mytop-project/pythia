@@ -32,7 +32,10 @@ class FindTest(TestCase):
                 store_game("gog:1207658691", "Gone", str(Path(tmp) / "missing")),
                 store_game("steam:620", "Portal 2", tmp, installed=False),
             )
-            with mock.patch.object(native, "_module", fake):
+            with (
+                mock.patch.object(native, "_module", fake),
+                mock.patch("pythia.droidtop.store.library_folders", return_value={"games": [], "roms": []}),
+            ):
                 found = store_installs.find()
         self.assertEqual([g["key"] for g in found], ["epic:Fortnite"])
         kwargs = fake.scan.scan_with.call_args.kwargs
