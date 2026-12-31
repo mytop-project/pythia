@@ -84,6 +84,8 @@ class RunnerTest(unittest.TestCase):
             mock.patch.object(launch, "get_system_uuid", return_value="here"),
             mock.patch("pythia.game.Game"),
             mock.patch.object(running, "TRACKER", self.tracker),
+            # The game outlives this shorter settle, so the handheld is told it started.
+            mock.patch.object(launch, "REMOTE", launch.RemoteLaunches(lambda: self.tracker, settle_seconds=0.1)),
             mock.patch.object(
                 launch.selfcmd, "module_command", return_value=["/bin/sh", "-c", "sleep .5 & exit 9"]
             ) as cmd,
@@ -150,9 +152,11 @@ class RunnerTest(unittest.TestCase):
                 child.wait(timeout=5)
 
     def test_known_external_game_cannot_start_again(self):
-        self.tracker.set_external({
-            "exact": {"via": "steam", "pid": None, "quittable": False},
-        })
+        self.tracker.set_external(
+            {
+                "exact": {"via": "steam", "pid": None, "quittable": False},
+            }
+        )
         with self.tracker.reserve_folder_start("exact") as admitted:
             self.assertFalse(admitted)
         self.tracker.set_external({})
@@ -172,9 +176,7 @@ class RunnerTest(unittest.TestCase):
             mock.patch("pythia.game.Game"),
             mock.patch.object(running, "TRACKER", self.tracker),
             mock.patch.object(launch, "RunnerOwner", side_effect=spawn) as owner,
-            mock.patch.object(
-                launch.selfcmd, "module_command", return_value=["/bin/sh", "-c", "sleep .5 & exit 9"]
-            ),
+            mock.patch.object(launch.selfcmd, "module_command", return_value=["/bin/sh", "-c", "sleep .5 & exit 9"]),
             ThreadPoolExecutor(max_workers=1) as pool,
         ):
             launch_request = pool.submit(launch._run_in_pythia, "exact", "Test")

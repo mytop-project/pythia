@@ -3490,6 +3490,8 @@ class Backend:
                 "places": pair.places(),
                 "agent": takeover.status(),
                 "host_launch": launch.supported(),
+                # Each game started here for a handheld: starting, running, failed (with why), handed over or ended.
+                "remote_launches": launch.REMOTE.states(),
                 "remote_play": remote_play,
                 "desktop_watch": desktop_watch,
             }

@@ -7,7 +7,7 @@ import threading
 from pathlib import Path
 from unittest import TestCase, mock
 
-from pythia import instance
+from pythia import instance, running
 from pythia.droidtop import commands, launch, library, native, scan, service, store, takeover
 
 
@@ -566,9 +566,13 @@ class HandheldLaunchTest(TestCase):
         }
 
     def run_with(self, entries, key="title2:tiny-game"):
+        # Each start has its own running games and handheld starts, so no test sees another's.
+        tracker = running.Tracker()
         with (
             mock.patch.object(launch.datadir, "list_all_entries", return_value=entries),
             mock.patch.object(launch, "get_system_uuid", return_value="me"),
+            mock.patch.object(running, "TRACKER", tracker),
+            mock.patch.object(launch, "REMOTE", launch.RemoteLaunches(lambda: tracker, settle_seconds=0.2)),
         ):
             return launch.launch_for_handheld(key, "Tiny Game")
 
@@ -583,7 +587,9 @@ class HandheldLaunchTest(TestCase):
             mock.patch.object(launch.sys, "platform", "darwin"),
             mock.patch.object(launch.subprocess, "Popen") as popen,
         ):
+            popen.return_value.poll.return_value = None  # Still running when the start settles.
             result = self.run_with([self.entry("linux")])
+            popen.return_value.poll.return_value = 0
         self.assertEqual(result, {"result": "started"})
         game.assert_called_once_with("g1")
         command = popen.call_args.args[0]
