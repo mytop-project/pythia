@@ -223,7 +223,10 @@ jobs:
       # description, and installed from that package, as Pythia's deb and rpm take it from the system.
       - name: libonii-windowcast and its package
         run: |
-          bash packaging/stage-windowcast-lib.sh release
+          # The script also sets both for the later steps; this step needs them now.
+          ONII_WINDOWCAST_LIB_DIR=$(bash packaging/stage-windowcast-lib.sh release)
+          WINDOWCAST_SRC="$RUNNER_TEMP/windowcast-src"
+          export ONII_WINDOWCAST_LIB_DIR WINDOWCAST_SRC
           bash packaging/linux/libonii-windowcast-packages.sh "$RUNNER_TEMP/nfpm/nfpm" dist
           sudo apt-get install -y ./dist/libonii-windowcast*.deb
       - name: Standalone build
