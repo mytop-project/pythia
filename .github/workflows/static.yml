@@ -25,6 +25,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libudev-dev pkg-config
+      # libonii-windowcast, the shared library the module links (mytop-project/tracker#1035), at the windowcast
+      # commit native/Cargo.toml pins; the tests load it from the staged folder.
+      - name: Stage libonii-windowcast
+        run: |
+          dir=$(bash ../packaging/stage-windowcast-lib.sh debug)
+          echo "LD_LIBRARY_PATH=$dir" >> "$GITHUB_ENV"
       - name: Format, lint and test with the runner's Rust
         run: |
           cargo --version
@@ -170,6 +176,13 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      # pythia._native is compiled by the install below and links libonii-windowcast (mytop-project/tracker#1035):
+      # the DLL goes beside the module, as the Windows build carries it.
+      - name: Stage libonii-windowcast
+        shell: bash
+        run: |
+          dir=$(bash packaging/stage-windowcast-lib.sh release)
+          cp "$dir/onii_windowcast.dll" pythia/
       - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip

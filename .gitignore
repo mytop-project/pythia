@@ -52,3 +52,6 @@ CLAUDE.md
 /native/.cargo
 pythia/native-target/
 pythia/windowcast-secure-helper.exe
+# libonii-windowcast, put beside the module by the Windows and macOS builds (.github/workflows/build.yml)
+pythia/onii_windowcast.dll
+pythia/libonii_windowcast.dylib

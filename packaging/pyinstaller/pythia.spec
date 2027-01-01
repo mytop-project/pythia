@@ -51,6 +51,10 @@ a = Analysis(  # noqa: F821
     excludes=["gi", "dbus", "tkinter"] + (["PySide6", "PyQt6", "PyQt5", *LEGACY_UI] if QT_FREE else []),
     noarchive=False,
 )
+if not WINDOWS and not MAC:
+    # On Linux pythia._native takes libonii-windowcast from the system package the deb and rpm depend on
+    # (mytop-project/tracker#1035, 7.3), never a copy in the bundle. Windows and macOS carry it beside the module.
+    a.binaries = [entry for entry in a.binaries if not Path(entry[0]).name.startswith("libonii-windowcast.so")]
 pyz = PYZ(a.pure)  # noqa: F821
 
 

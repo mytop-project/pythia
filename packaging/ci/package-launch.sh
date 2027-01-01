@@ -32,6 +32,9 @@ rpm=$(find "$rpm_dir" -maxdepth 2 -name 'pythia-*.rpm' | head -n1)
 test -n "$rpm" || { echo "No pythia-*.rpm under $rpm_dir" >&2; exit 2; }
 rpm_name=$(basename "$rpm")
 rpm_dir=$(dirname "$rpm")
+# The shared library package Pythia's rpm depends on (libonii-windowcast, mytop-project/tracker#1035), made beside it.
+library=$(find "$rpm_dir" -maxdepth 1 -name 'libonii-windowcast*.rpm' | head -n1)
+library_name=${library:+$(basename "$library")}
 
 declare -a legs=()
 failed=0
@@ -56,7 +59,7 @@ summary() {
 echo "== Install $rpm_name in Fedora 45 (weak dependencies on, as on a desktop)"
 docker rm -f pythia-install >/dev/null 2>&1 || true
 if docker run --name pythia-install -v "$rpm_dir:/rpm:ro" "$image" sh -ec "
-  dnf -y --setopt=install_weak_deps=True install /rpm/$rpm_name vulkan-tools glx-utils grim ImageMagick
+  dnf -y --setopt=install_weak_deps=True install ${library_name:+/rpm/$library_name} /rpm/$rpm_name vulkan-tools glx-utils grim ImageMagick
 " >"$out/install.log" 2>&1; then
   record install pass "dnf installed $rpm_name"
 else

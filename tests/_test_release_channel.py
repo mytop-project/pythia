@@ -67,6 +67,20 @@ class ReleaseChannelTest(TestCase):
         notes = release_channel.notes_for(document, "unstable")
         self.assertIn("pythia-macos-arm64.dmg (Apple silicon) or pythia-macos-x86_64.dmg (Intel)", notes)
 
+    def test_info_lists_the_shared_library_packages_beside_the_linux_ones(self):
+        library = {
+            "pythia-linux-packages/libonii-windowcast0.41_0.41.0-0_amd64.deb": "linux-lib-deb",
+            "pythia-linux-packages/libonii-windowcast0.41-0.41.0-0.x86_64.rpm": "linux-lib-rpm",
+        }
+        self.put({**REQUIRED_FILES, **library})
+        release_channel.info(self.artifacts, self.out)
+        document = self.written()
+        self.assertEqual(set(REQUIRED_FILES.values()) | set(library.values()), set(document["assets"]))
+        self.assertEqual("pythia-linux-amd64.deb", document["assets"]["linux-deb"]["name"])
+        self.assertEqual("libonii-windowcast-linux-amd64.deb", document["assets"]["linux-lib-deb"]["name"])
+        self.assertEqual(document, release_channel.read_info(self.out))
+        self.assertIn("libonii-windowcast-linux-amd64.deb", release_channel.notes_for(document, "unstable"))
+
     def test_info_still_needs_every_windows_and_linux_installer(self):
         self.put({k: v for k, v in REQUIRED_FILES.items() if v != "linux-rpm"} | MACOS_FILES)
         with self.assertRaises(SystemExit):

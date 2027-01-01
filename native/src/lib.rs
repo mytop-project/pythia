@@ -75,7 +75,7 @@ fn env_dir(name: &str) -> Option<PathBuf> {
 fn computer_dir() -> PathBuf {
     match std::env::var_os("DROIDTOP_AGENT_HOME") {
         Some(home) => PathBuf::from(home),
-        None => windowcast_identity::computer_dir(),
+        None => onii_windowcast_rs::computer_dir(),
     }
 }
 
@@ -116,6 +116,10 @@ fn use_folder(py: Python<'_>, path: PathBuf) -> PyResult<PyObject> {
 
 #[pymodule]
 fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    // The shared library this module links must be new enough (mytop-project/tracker#1035, 7.4).
+    if let Some(problem) = onii_windowcast_rs::library_problem("Pythia") {
+        return Err(pyo3::exceptions::PyImportError::new_err(problem));
+    }
     droidtop_agent_python::configure(PYTHIA).map_err(AgentError::new_err)?;
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
     droidtop_agent_python::register(m)?;

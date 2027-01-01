@@ -61,6 +61,9 @@ overrides:
       - libgnutls30:i386
     depends:
       - libc6 (>= 2.35)
+      # The shared library pythia._native links (mytop-project/tracker#1035), a package of its own, published
+      # beside Pythia's and installed with it.
+      - libonii-windowcast0.41 (>= 0.41.0)
       - libcrypt1
       - libegl1
       - libgl1
@@ -87,6 +90,7 @@ overrides:
       - gnutls(x86-32)
     depends:
       - glibc >= 2.35
+      - libonii-windowcast0.41 >= 0.41.0
       - libxcrypt-compat
       - mesa-libEGL
       - mesa-libGL

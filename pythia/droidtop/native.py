@@ -14,6 +14,21 @@ from types import ModuleType
 from pythia import settings
 
 BUILD_HINT = "build it with `pip install -e .` (it needs a Rust toolchain, 1.91 or newer)"
+LIBRARY_HINT = "Pythia needs the Onii Rainbow Windowcast library 0.41 or newer. Update Onii Rainbow libraries."
+
+
+def _why_not_loaded(ex: ImportError) -> str:
+    """Why ``pythia._native`` did not load, in words a screen can show. The module links the shared library
+    libonii-windowcast (mytop-project/tracker#1035): the module itself says when that library is too old, and the
+    system's loader names the file when it is missing."""
+    text = str(ex)
+    if "Onii Rainbow" in text:
+        return text
+    if "onii-windowcast" in text or "onii_windowcast" in text:
+        return LIBRARY_HINT
+    return f"Pythia's droidtop module is not built ({ex}); {BUILD_HINT}"
+
+
 FOLDER = os.path.join(settings.DATA_DIR, "droidtop")
 
 try:  # built with Pythia; missing only in a source tree that was never built
@@ -22,7 +37,7 @@ try:  # built with Pythia; missing only in a source tree that was never built
     _missing: str | None = None
 except ImportError as ex:  # pragma: no cover - depends on the build
     _module = None
-    _missing = f"Pythia's droidtop module is not built ({ex}); {BUILD_HINT}"
+    _missing = _why_not_loaded(ex)
 
 if _module is not None:
     AgentError = _module.AgentError

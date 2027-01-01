@@ -47,6 +47,12 @@ INSTALLER_NAMES = {
     "linux-deb": "pythia-linux-amd64.deb",
     "linux-rpm": "pythia-linux-x86_64.rpm",
 }
+# The shared library Pythia's droidtop module links on Linux (libonii-windowcast, mytop-project/tracker#1035), a
+# package of its own published beside the Linux installers: an update installs it with Pythia in one step.
+LIBRARY_ASSETS = {
+    "linux-deb": ("linux-lib-deb", "libonii-windowcast-linux-amd64.deb"),
+    "linux-rpm": ("linux-lib-rpm", "libonii-windowcast-linux-x86_64.rpm"),
+}
 TIMEOUT = 30
 
 
@@ -207,19 +213,12 @@ class UpdateCancelled(Exception):
     """The user stopped the download before installer handoff."""
 
 
-def download(info: dict, progress=None, *, cancelled=None, bytes_progress=None) -> str:
-    """Downloads this system's installer from [info] and checks it; returns its path."""
-    kind = asset_kind()
-    assets = info.get("assets")
-    asset = assets.get(kind or "") if isinstance(assets, dict) else None
-    if not isinstance(asset, dict) or not asset:
-        raise ValueError("This release has no installer for this system")
-    tag = f"v{info.get('versionName', '')}"
-    name = INSTALLER_NAMES.get(kind or "")
-    checksum = asset.get("sha256")
-    size = asset.get("size")
+def _checked(asset: object, name: str | None) -> tuple[str, int | None]:
+    """The sha256 and size of a release-info.json asset named [name], or ValueError when it is not one."""
+    checksum = asset.get("sha256") if isinstance(asset, dict) else None
+    size = asset.get("size") if isinstance(asset, dict) else None
     if (
-        not BUILD_TAG.fullmatch(tag)
+        not isinstance(asset, dict)
         or name is None
         or asset.get("name") != name
         or not isinstance(checksum, str)
@@ -227,31 +226,68 @@ def download(info: dict, progress=None, *, cancelled=None, bytes_progress=None) 
         or (size is not None and (type(size) is not int or size <= 0))
     ):
         raise ValueError("The release has invalid installer information. Check for updates again.")
+    return checksum, size
+
+
+def _fetch(tag: str, name: str, checksum: str, size: int | None, path: str, progress, cancelled, bytes_progress):
     url = f"https://github.com/{REPO}/releases/download/{tag}/{name}"
     request = urllib.request.Request(url, headers={"User-Agent": "Pythia-updater"})
-    folder = tempfile.mkdtemp(prefix="pythia-update-")
-    path = os.path.join(folder, name)
     digest = hashlib.sha256()
+    with urllib.request.urlopen(request, timeout=TIMEOUT) as response, open(path, "wb") as out:  # noqa: S310
+        total = size or int(response.headers.get("Content-Length") or 0)
+        done = 0
+        for block in iter(lambda: response.read(1 << 20), b""):
+            if cancelled is not None and cancelled():
+                raise UpdateCancelled
+            done += len(block)
+            if size is not None and done > size:
+                raise ValueError("The download exceeds its release size; nothing was installed")
+            out.write(block)
+            digest.update(block)
+            if bytes_progress:
+                bytes_progress(done, total)
+            if progress and total > 0 and done <= total:
+                progress(done / total)
+    if cancelled is not None and cancelled():
+        raise UpdateCancelled
+    if (size is not None and done != size) or digest.hexdigest() != checksum.lower():
+        raise ValueError("The download does not match its release; nothing was installed")
+
+
+def download(info: dict, progress=None, *, cancelled=None, bytes_progress=None) -> str:
+    """Downloads this system's installer from [info] and checks it; returns its path. On Linux, the shared
+    library package the release carries beside it is downloaded and checked too, into the same folder, and
+    [apply] installs both together."""
+    kind = asset_kind()
+    assets = info.get("assets")
+    asset = assets.get(kind or "") if isinstance(assets, dict) else None
+    if not isinstance(asset, dict) or not asset:
+        raise ValueError("This release has no installer for this system")
+    tag = f"v{info.get('versionName', '')}"
+    if not BUILD_TAG.fullmatch(tag):
+        raise ValueError("The release has invalid installer information. Check for updates again.")
+    name = INSTALLER_NAMES.get(kind or "")
+    checksum, size = _checked(asset, name)
+    library = None
+    if kind in LIBRARY_ASSETS and isinstance(assets, dict) and LIBRARY_ASSETS[kind][0] in assets:
+        library_kind, library_name = LIBRARY_ASSETS[kind]
+        library = (library_name, *_checked(assets[library_kind], library_name))
+    folder = tempfile.mkdtemp(prefix="pythia-update-")
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT) as response, open(path, "wb") as out:  # noqa: S310
-            total = size or int(response.headers.get("Content-Length") or 0)
-            done = 0
-            for block in iter(lambda: response.read(1 << 20), b""):
-                if cancelled is not None and cancelled():
-                    raise UpdateCancelled
-                done += len(block)
-                if size is not None and done > size:
-                    raise ValueError("The download exceeds its release size; nothing was installed")
-                out.write(block)
-                digest.update(block)
-                if bytes_progress:
-                    bytes_progress(done, total)
-                if progress and total > 0 and done <= total:
-                    progress(done / total)
-        if cancelled is not None and cancelled():
-            raise UpdateCancelled
-        if (size is not None and done != size) or digest.hexdigest() != checksum.lower():
-            raise ValueError("The download does not match its release; nothing was installed")
+        if library is not None:
+            library_name, library_checksum, library_size = library
+            _fetch(
+                tag,
+                library_name,
+                library_checksum,
+                library_size,
+                os.path.join(folder, library_name),
+                None,
+                cancelled,
+                None,
+            )
+        path = os.path.join(folder, name or "")
+        _fetch(tag, name or "", checksum, size, path, progress, cancelled, bytes_progress)
     except BaseException:
         shutil.rmtree(folder, ignore_errors=True)
         raise
@@ -313,8 +349,14 @@ def apply(path: str) -> None:
         pkexec = shutil.which("pkexec")
         if pkexec is None or shutil.which(manager) is None:
             raise ValueError(f"Pythia needs pkexec and {manager} to install this update.")
-        options = ["install", "-y", "--allow-downgrades"] if kind == "linux-deb" else ["-U", "--oldpackage"]
-        install = shlex.join([pkexec, manager, *options, path])
+        # --replacepkgs: rpm refuses a transaction that holds a package already installed at that version, which
+        # the shared library usually is.
+        options = (
+            ["install", "-y", "--allow-downgrades"] if kind == "linux-deb" else ["-U", "--oldpackage", "--replacepkgs"]
+        )
+        library = os.path.join(os.path.dirname(path), LIBRARY_ASSETS[kind][1])
+        packages = [library, path] if os.path.isfile(library) else [path]
+        install = shlex.join([pkexec, manager, *options, *packages])
         _after_quit(
             f'{install} || printf "Pythia update installer exited with status %s\\n" "$?" >&2\n'
             "pythia >/dev/null 2>&1 &\n"

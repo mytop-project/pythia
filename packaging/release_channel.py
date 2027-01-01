@@ -52,6 +52,10 @@ ASSETS = [
     ("pythia-macos-x86_64.dmg", "macos-dmg-x86_64", "*/Pythia-*-macos-x86_64.dmg"),
     ("pythia-linux-amd64.deb", "linux-deb", "*/pythia_*_amd64.deb"),
     ("pythia-linux-x86_64.rpm", "linux-rpm", "*/pythia-*.x86_64.rpm"),
+    # The shared library the Linux packages depend on (libonii-windowcast, mytop-project/tracker#1035), published
+    # beside them so an update installs both (pythia.updater.LIBRARY_ASSETS). Builds before it carried none.
+    ("libonii-windowcast-linux-amd64.deb", "linux-lib-deb", "*/libonii-windowcast*_amd64.deb"),
+    ("libonii-windowcast-linux-x86_64.rpm", "linux-lib-rpm", "*/libonii-windowcast*.x86_64.rpm"),
 ]
 # Every build carries these; the others (macOS) are added when they are built and never hold a build back.
 REQUIRED = frozenset({"windows-installer", "linux-deb", "linux-rpm"})
@@ -184,12 +188,19 @@ def notes_for(document, lane):
         if kind in assets
     ]
     macos = f"- macOS: {' or '.join(macs)}\n" if macs else "- macOS: not built for this build yet\n"
+    library = (
+        "  Install libonii-windowcast-linux-amd64.deb or libonii-windowcast-linux-x86_64.rpm with it, "
+        "the shared library it needs (in the same command).\n"
+        if "linux-lib-deb" in assets or "linux-lib-rpm" in assets
+        else ""
+    )
     return (
         f"Pythia {document['versionName']} ({lane}), built from commit {document['commit']}. "
         "Standalone installers, each with its own Python runtime and desktop frontend:\n\n"
         "- Windows: pythia-windows-setup.exe\n"
         f"{macos}"
-        "- Linux: pythia-linux-amd64.deb (Debian, Ubuntu) or pythia-linux-x86_64.rpm (Fedora and others)\n\n"
+        "- Linux: pythia-linux-amd64.deb (Debian, Ubuntu) or pythia-linux-x86_64.rpm (Fedora and others)\n"
+        f"{library}\n"
         "An installed Pythia updates itself on the lane chosen in its settings."
     )
 

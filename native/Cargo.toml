@@ -22,13 +22,16 @@ linux-host = ["droidtop-agent-service/linux-host"]
 # crates/python: Embedder, configure, register; mytop-project/tracker#867), and what Pythia's own submodules use
 # directly: the shared libraries at the exact source revisions droidtop-agent pins, and droidtop-agent's service. Every pin
 # here must be droidtop-agent's at the same commit, so one copy of each crate is linked.
-droidtop-agent-python = { git = "https://github.com/mytop-project/droidtop-agent", rev = "6bff10d51f006d45cd0c4e2ca9ea1c7609e88fd1" }
-droidtop-agent-service = { git = "https://github.com/mytop-project/droidtop-agent", rev = "6bff10d51f006d45cd0c4e2ca9ea1c7609e88fd1" }
-droidtop-agent-core = { package = "sync-core", git = "https://github.com/mytop-project/mytop-sync", rev = "c7b12ac2c79bd91fb87ec264ce72278ff7213197" }
-droidtop-agent-store = { package = "sync-store", git = "https://github.com/mytop-project/mytop-sync", rev = "c7b12ac2c79bd91fb87ec264ce72278ff7213197" }
-# windowcast's host identity folder, the one droidtop-agent and windowcast share,
-# at the commit droidtop-agent pins.
-windowcast-identity = { git = "https://github.com/mytop-project/windowcast", rev = "bb77a93ecef49d50a333482ca961d6294b59d554" }
+droidtop-agent-python = { git = "https://github.com/mytop-project/droidtop-agent", rev = "e2db956697ab1075183d7b7ff9865644d366c8b4" }
+droidtop-agent-service = { git = "https://github.com/mytop-project/droidtop-agent", rev = "e2db956697ab1075183d7b7ff9865644d366c8b4" }
+droidtop-agent-core = { package = "sync-core", git = "https://github.com/mytop-project/mytop-sync", rev = "e6bb104f54f8e3b7d3ec60bded5a55793252b39b" }
+droidtop-agent-store = { package = "sync-store", git = "https://github.com/mytop-project/mytop-sync", rev = "e6bb104f54f8e3b7d3ec60bded5a55793252b39b" }
+# windowcast's host identity folder, the one droidtop-agent and windowcast share, called in the shared library
+# libonii-windowcast through its Rust wrapper (mytop-project/tracker#1035: dynamic linking, one C interface), at the
+# commit droidtop-agent pins. The wrapper links statically; the library is the one installed copy: the
+# libonii-windowcast0.41 package on Linux, beside the module in the Windows and macOS builds. Building or testing
+# this module needs the library staged first (ONII_WINDOWCAST_LIB_DIR; .github/workflows/build.yml).
+onii-windowcast-rs = { git = "https://github.com/mytop-project/windowcast", rev = "0bc11a42246c8f29c1dffeeea3914e56918f5cf8" }
 # KDE Connect, both ways (mytop-project/tracker#645): mytop-kdeconnect's device and its one
 # operation table, the same one droidtop's native library passes through, at its v0.1.0 release.
 kdeconnect-service = { git = "https://github.com/mytop-project/mytop-kdeconnect", tag = "v0.1.0" }

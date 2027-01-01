@@ -79,3 +79,83 @@ class UpdaterTest(TestCase):
                 self.assertIn("no installer for this system yet", result["line"])
             with mock.patch.object(updater, "asset_kind", return_value="linux-deb"):
                 self.assertEqual("newer", updater.check()["state"])
+
+
+class LinuxLibraryUpdateTest(TestCase):
+    """A Linux update brings the shared library package the release carries (mytop-project/tracker#1035)."""
+
+    def release(self, bodies):
+        import hashlib
+
+        assets = {
+            kind: {"name": name, "sha256": hashlib.sha256(bodies[name]).hexdigest(), "size": len(bodies[name])}
+            for kind, name in (
+                ("linux-deb", updater.INSTALLER_NAMES["linux-deb"]),
+                ("linux-lib-deb", updater.LIBRARY_ASSETS["linux-deb"][1]),
+            )
+            if name in bodies
+        }
+        return {"versionCode": 190, "versionName": "0.5.23-dev.190", "assets": assets}
+
+    def fake_urlopen(self, bodies):
+        import io
+
+        def urlopen(request, timeout=None):
+            body = bodies[request.full_url.rsplit("/", 1)[1]]
+            response = io.BytesIO(body)
+            response.headers = {"Content-Length": str(len(body))}
+            return mock.MagicMock(__enter__=lambda *_: response, __exit__=lambda *_: False)
+
+        return urlopen
+
+    def install_script(self, path):
+        scripts = []
+        with (
+            mock.patch.object(updater, "asset_kind", return_value="linux-deb"),
+            mock.patch.object(updater.shutil, "which", return_value="/usr/bin/x"),
+            mock.patch.object(updater, "_after_quit", side_effect=scripts.append),
+        ):
+            updater.apply(path)
+        return scripts[0]
+
+    def test_the_library_is_downloaded_and_installed_with_pythia(self):
+        import os
+        import shutil
+
+        bodies = {updater.INSTALLER_NAMES["linux-deb"]: b"pythia", updater.LIBRARY_ASSETS["linux-deb"][1]: b"lib"}
+        with (
+            mock.patch.object(updater, "asset_kind", return_value="linux-deb"),
+            mock.patch.object(updater.urllib.request, "urlopen", side_effect=self.fake_urlopen(bodies)),
+        ):
+            path = updater.download(self.release(bodies))
+        self.addCleanup(shutil.rmtree, os.path.dirname(path), True)
+        library = os.path.join(os.path.dirname(path), updater.LIBRARY_ASSETS["linux-deb"][1])
+        with open(library, "rb") as f:
+            self.assertEqual(b"lib", f.read())
+        script = self.install_script(path)
+        self.assertLess(script.index(library), script.index(path))
+
+    def test_an_older_release_without_the_library_installs_pythia_alone(self):
+        import os
+        import shutil
+
+        bodies = {updater.INSTALLER_NAMES["linux-deb"]: b"pythia"}
+        with (
+            mock.patch.object(updater, "asset_kind", return_value="linux-deb"),
+            mock.patch.object(updater.urllib.request, "urlopen", side_effect=self.fake_urlopen(bodies)),
+        ):
+            path = updater.download(self.release(bodies))
+        self.addCleanup(shutil.rmtree, os.path.dirname(path), True)
+        self.assertEqual(os.listdir(os.path.dirname(path)), [updater.INSTALLER_NAMES["linux-deb"]])
+        self.assertNotIn("libonii", self.install_script(path))
+
+    def test_a_library_that_does_not_match_its_release_installs_nothing(self):
+        bodies = {updater.INSTALLER_NAMES["linux-deb"]: b"pythia", updater.LIBRARY_ASSETS["linux-deb"][1]: b"lib"}
+        release = self.release(bodies)
+        bodies[updater.LIBRARY_ASSETS["linux-deb"][1]] = b"LIB"
+        with (
+            mock.patch.object(updater, "asset_kind", return_value="linux-deb"),
+            mock.patch.object(updater.urllib.request, "urlopen", side_effect=self.fake_urlopen(bodies)),
+            self.assertRaisesRegex(ValueError, "does not match"),
+        ):
+            updater.download(release)

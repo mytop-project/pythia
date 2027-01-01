@@ -489,16 +489,16 @@ mod tests {
         // The identity an older agent kept in its own folder, under its own name.
         let seed = fs::read({
             droidtop_agent_store::Store::open_in(old).unwrap();
-            agent_config.join(windowcast_identity::HOST_IDENTITY_FILE)
+            agent_config.join(onii_windowcast_rs::HOST_IDENTITY_FILE)
         })
         .unwrap();
-        fs::rename(agent_config.join(windowcast_identity::HOST_IDENTITY_FILE), agent_config.join("identity.key")).unwrap();
+        fs::rename(agent_config.join(onii_windowcast_rs::HOST_IDENTITY_FILE), agent_config.join("identity.key")).unwrap();
 
         assert_eq!(adopt_legacy_identity(&agent_config, &pythia, &computer).unwrap(), ["identity.key"]);
         fs::create_dir_all(&computer).unwrap();
         let dirs = droidtop_agent_store::Dirs { config: pythia.clone(), data: pythia.clone(), computer: computer.clone() };
         droidtop_agent_store::Store::open_in(dirs).unwrap();
-        assert_eq!(fs::read(computer.join(windowcast_identity::HOST_IDENTITY_FILE)).unwrap(), seed);
+        assert_eq!(fs::read(computer.join(onii_windowcast_rs::HOST_IDENTITY_FILE)).unwrap(), seed);
         assert!(agent_config.join("identity.key").is_file(), "the agent's folder is only read");
         assert!(adopt_legacy_identity(&agent_config, &pythia, &computer).unwrap().is_empty(), "taken once");
     }

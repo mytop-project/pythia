@@ -68,7 +68,7 @@ include = ["pythia", "pythia.*"]
 "pythia.ui.desktop" = ["web/*"]
 # Service mode's secure-screen helper (docs/SPEC.md 1.10), put here by the
 # Windows wheel build; absent elsewhere.
-"pythia" = ["windowcast-secure-helper.exe", "data/droidtop-platforms/platforms-database.json", "data/droidtop-platforms/legacy/bios-database.json"]
+"pythia" = ["windowcast-secure-helper.exe", "onii_windowcast.dll", "libonii_windowcast.dylib", "data/droidtop-platforms/platforms-database.json", "data/droidtop-platforms/legacy/bios-database.json"]
 
 # setup.py declares the Rust extension and selects the Linux host feature only for a requested package build.
 
