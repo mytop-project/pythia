@@ -202,6 +202,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      # libonii-windowcast, the shared library pythia._native links (mytop-project/tracker#1035), at the windowcast
+      # commit native/Cargo.toml pins, installed where the system's loader finds it, as the library package puts it.
+      - name: Stage libonii-windowcast
+        run: |
+          dir=$(bash packaging/stage-windowcast-lib.sh release)
+          sudo cp -a "$dir"/libonii-windowcast.so.* /usr/local/lib/
+          sudo ldconfig
       - name: Python dependencies
         run: |
           python -m pip install --upgrade pip
@@ -473,6 +480,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      # libonii-windowcast beside pythia._native, as the macOS app carries it (mytop-project/tracker#1035).
+      - name: Stage libonii-windowcast
+        run: |
+          dir=$(bash packaging/stage-windowcast-lib.sh release)
+          cp "$dir/libonii_windowcast.dylib" pythia/
       - name: Python dependencies
         run: |
           python -m pip install --upgrade pip
@@ -539,6 +551,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      # onii_windowcast.dll beside pythia._native, as the Windows app carries it (mytop-project/tracker#1035).
+      - name: Stage libonii-windowcast
+        shell: bash
+        run: |
+          dir=$(bash packaging/stage-windowcast-lib.sh release)
+          cp "$dir/onii_windowcast.dll" pythia/
       - name: Python dependencies
         run: |
           python -m pip install --upgrade pip
