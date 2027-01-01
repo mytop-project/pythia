@@ -218,7 +218,8 @@ def notes_for(document, lane):
         f"{macos}"
         "- Linux: pythia-linux-amd64.deb (Debian, Ubuntu) or pythia-linux-x86_64.rpm (Fedora and others)\n"
         f"{library}\n"
-        "An installed Pythia updates itself on the lane chosen in its settings."
+        "An installed Pythia updates itself on the lane chosen in its settings, except the rpm: on Fedora, Pythia and "
+        "its libraries come from the Onii Rainbow repository and dnf updates them."
     )
 
 

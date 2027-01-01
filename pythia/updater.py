@@ -12,7 +12,9 @@ installer's build, size and SHA-256.
 - The installer for this system is downloaded, checked against its SHA-256, and handed over: Windows runs it
   silently and it opens Pythia again (packaging/windows/pythia.iss, /RELAUNCH=1); on macOS the new app replaces
   this one once Pythia has quit, and opens; on Linux the deb or rpm goes in through the system's administrator
-  prompt (pkexec), then Pythia starts again. Pythia quits so its files can be replaced.
+  prompt (pkexec), then Pythia starts again. Pythia quits so its files can be replaced. An rpm install is the
+  exception: the Onii Rainbow repository carries Pythia and the shared libraries it depends on, so dnf updates it
+  like the rest of the system and the updater says so (owner, 2027-01-01, mytop-project/tracker#1035).
 
 Network and disk work run off the UI thread.
 """
@@ -47,20 +49,20 @@ INSTALLER_NAMES = {
     "linux-deb": "pythia-linux-amd64.deb",
     "linux-rpm": "pythia-linux-x86_64.rpm",
 }
-# The shared libraries Pythia's droidtop module links on Linux (libonii-windowcast, libonii-sync and libonii-net,
-# mytop-project/tracker#1035, #1041), each a package of its own published beside the Linux installers: an update
-# installs every one the release carries with Pythia, in one step. Older releases carry fewer (1153 and 1154 only
+# How an rpm install is updated: through the Onii Rainbow repository, which carries Pythia and its libraries.
+RPM_UPDATES = (
+    "Pythia is updated with your system's packages, from the Onii Rainbow repository "
+    "(sudo dnf --enable-repo=onii-rainbow-unstable upgrade pythia)."
+)
+# The shared libraries Pythia's droidtop module links on Debian and Ubuntu (libonii-windowcast, libonii-sync and
+# libonii-net, mytop-project/tracker#1035, #1041), each a package of its own published beside the Linux installers: an
+# update installs every one the release carries with Pythia, in one step. Older releases carry fewer (1153 and 1154 only
 # libonii-windowcast) or none.
 LIBRARY_ASSETS = {
     "linux-deb": (
         ("linux-lib-deb", "libonii-windowcast-linux-amd64.deb"),
         ("linux-lib-sync-deb", "libonii-sync-linux-amd64.deb"),
         ("linux-lib-net-deb", "libonii-net-linux-amd64.deb"),
-    ),
-    "linux-rpm": (
-        ("linux-lib-rpm", "libonii-windowcast-linux-x86_64.rpm"),
-        ("linux-lib-sync-rpm", "libonii-sync-linux-x86_64.rpm"),
-        ("linux-lib-net-rpm", "libonii-net-linux-x86_64.rpm"),
     ),
 }
 TIMEOUT = 30
@@ -74,8 +76,11 @@ def updatable() -> str | None:
     """None when this Pythia updates itself, else why it does not."""
     if not getattr(sys, "frozen", False) or installed_build() <= 0:
         return "This Pythia was not installed from a Pythia release, so it is updated the way it was installed"
-    if asset_kind() is None:
+    kind = asset_kind()
+    if kind is None:
         return "No Pythia release is made for this system"
+    if kind == "linux-rpm":
+        return RPM_UPDATES
     return None
 
 
@@ -354,19 +359,16 @@ def apply(path: str) -> None:
             f"open {current}\n"
         )
         return
-    if kind in ("linux-deb", "linux-rpm"):
-        manager = "apt-get" if kind == "linux-deb" else "rpm"
+    if kind == "linux-rpm":
+        raise ValueError(RPM_UPDATES)
+    if kind == "linux-deb":
         pkexec = shutil.which("pkexec")
-        if pkexec is None or shutil.which(manager) is None:
-            raise ValueError(f"Pythia needs pkexec and {manager} to install this update.")
-        # --replacepkgs: rpm refuses a transaction that holds a package already installed at that version, which
-        # the shared libraries usually are.
-        options = (
-            ["install", "-y", "--allow-downgrades"] if kind == "linux-deb" else ["-U", "--oldpackage", "--replacepkgs"]
-        )
+        if pkexec is None or shutil.which("apt-get") is None:
+            raise ValueError("Pythia needs pkexec and apt-get to install this update.")
+        options = ["install", "-y", "--allow-downgrades"]
         libraries = [os.path.join(os.path.dirname(path), name) for _, name in LIBRARY_ASSETS[kind]]
         packages = [library for library in libraries if os.path.isfile(library)] + [path]
-        install = shlex.join([pkexec, manager, *options, *packages])
+        install = shlex.join([pkexec, "apt-get", *options, *packages])
         _after_quit(
             f'{install} || printf "Pythia update installer exited with status %s\\n" "$?" >&2\n'
             "pythia >/dev/null 2>&1 &\n"

@@ -41,6 +41,24 @@ class UpdaterTest(TestCase):
         ):
             self.assertEqual("unstable", updater.installed_lane())
 
+    def test_an_rpm_install_is_updated_by_dnf_from_the_onii_rainbow_repository(self):
+        with (
+            mock.patch.object(updater.sys, "frozen", True, create=True),
+            mock.patch.object(updater, "installed_build", return_value=1156),
+            mock.patch.object(updater, "asset_kind", return_value="linux-rpm"),
+        ):
+            reason = updater.updatable()
+            self.assertEqual(updater.RPM_UPDATES, reason)
+            self.assertIn("dnf", reason)
+            with self.assertRaisesRegex(ValueError, "Onii Rainbow repository"):
+                updater.apply("/tmp/pythia-linux-x86_64.rpm")
+        with (
+            mock.patch.object(updater.sys, "frozen", True, create=True),
+            mock.patch.object(updater, "installed_build", return_value=1156),
+            mock.patch.object(updater, "asset_kind", return_value="linux-deb"),
+        ):
+            self.assertIsNone(updater.updatable())
+
     def test_a_lane_it_cannot_ask_decides_nothing(self):
         with mock.patch.object(updater, "release_info", side_effect=OSError("offline")):
             self.assertIsNone(updater.installed_lane())
