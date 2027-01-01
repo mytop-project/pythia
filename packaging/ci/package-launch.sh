@@ -187,7 +187,7 @@ set +e
   export XDG_RUNTIME_DIR=$runtime DBX_NON_INTERACTIVE=1
   distrobox create --yes --name pythia-f45 --image "$image" \
     --volume "$rpm_dir:/rpm:ro" --volume "$ci_dir:/ci:ro" --volume "$out/distrobox:/out"
-  distrobox enter pythia-f45 -- sudo dnf -y --setopt=install_weak_deps=True install "/rpm/$rpm_name" grim
+  distrobox enter pythia-f45 -- sudo dnf -y --setopt=install_weak_deps=True install ${library_name:+"/rpm/$library_name"} "/rpm/$rpm_name" grim
   distrobox enter pythia-f45 -- env -u WAYLAND_DISPLAY -u DISPLAY -u XAUTHORITY \
     PYTHIA_DATA_DIR=/tmp/pythia-data PYTHIA_DATADIR_OVERRIDE=/tmp/pythia-data/datadir \
     pythia --pythia-script /ci/package_launch.py --out /out window
