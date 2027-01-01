@@ -47,11 +47,21 @@ INSTALLER_NAMES = {
     "linux-deb": "pythia-linux-amd64.deb",
     "linux-rpm": "pythia-linux-x86_64.rpm",
 }
-# The shared library Pythia's droidtop module links on Linux (libonii-windowcast, mytop-project/tracker#1035), a
-# package of its own published beside the Linux installers: an update installs it with Pythia in one step.
+# The shared libraries Pythia's droidtop module links on Linux (libonii-windowcast, libonii-sync and libonii-net,
+# mytop-project/tracker#1035, #1041), each a package of its own published beside the Linux installers: an update
+# installs every one the release carries with Pythia, in one step. Older releases carry fewer (1153 and 1154 only
+# libonii-windowcast) or none.
 LIBRARY_ASSETS = {
-    "linux-deb": ("linux-lib-deb", "libonii-windowcast-linux-amd64.deb"),
-    "linux-rpm": ("linux-lib-rpm", "libonii-windowcast-linux-x86_64.rpm"),
+    "linux-deb": (
+        ("linux-lib-deb", "libonii-windowcast-linux-amd64.deb"),
+        ("linux-lib-sync-deb", "libonii-sync-linux-amd64.deb"),
+        ("linux-lib-net-deb", "libonii-net-linux-amd64.deb"),
+    ),
+    "linux-rpm": (
+        ("linux-lib-rpm", "libonii-windowcast-linux-x86_64.rpm"),
+        ("linux-lib-sync-rpm", "libonii-sync-linux-x86_64.rpm"),
+        ("linux-lib-net-rpm", "libonii-net-linux-x86_64.rpm"),
+    ),
 }
 TIMEOUT = 30
 
@@ -256,8 +266,8 @@ def _fetch(tag: str, name: str, checksum: str, size: int | None, path: str, prog
 
 def download(info: dict, progress=None, *, cancelled=None, bytes_progress=None) -> str:
     """Downloads this system's installer from [info] and checks it; returns its path. On Linux, the shared
-    library package the release carries beside it is downloaded and checked too, into the same folder, and
-    [apply] installs both together."""
+    library packages the release carries beside it are downloaded and checked too, into the same folder, and
+    [apply] installs them together."""
     kind = asset_kind()
     assets = info.get("assets")
     asset = assets.get(kind or "") if isinstance(assets, dict) else None
@@ -268,14 +278,14 @@ def download(info: dict, progress=None, *, cancelled=None, bytes_progress=None) 
         raise ValueError("The release has invalid installer information. Check for updates again.")
     name = INSTALLER_NAMES.get(kind or "")
     checksum, size = _checked(asset, name)
-    library = None
-    if kind in LIBRARY_ASSETS and isinstance(assets, dict) and LIBRARY_ASSETS[kind][0] in assets:
-        library_kind, library_name = LIBRARY_ASSETS[kind]
-        library = (library_name, *_checked(assets[library_kind], library_name))
+    libraries = [
+        (library_name, *_checked(assets[library_kind], library_name))
+        for library_kind, library_name in LIBRARY_ASSETS.get(kind or "", ())
+        if isinstance(assets, dict) and library_kind in assets
+    ]
     folder = tempfile.mkdtemp(prefix="pythia-update-")
     try:
-        if library is not None:
-            library_name, library_checksum, library_size = library
+        for library_name, library_checksum, library_size in libraries:
             _fetch(
                 tag,
                 library_name,
@@ -350,12 +360,12 @@ def apply(path: str) -> None:
         if pkexec is None or shutil.which(manager) is None:
             raise ValueError(f"Pythia needs pkexec and {manager} to install this update.")
         # --replacepkgs: rpm refuses a transaction that holds a package already installed at that version, which
-        # the shared library usually is.
+        # the shared libraries usually are.
         options = (
             ["install", "-y", "--allow-downgrades"] if kind == "linux-deb" else ["-U", "--oldpackage", "--replacepkgs"]
         )
-        library = os.path.join(os.path.dirname(path), LIBRARY_ASSETS[kind][1])
-        packages = [library, path] if os.path.isfile(library) else [path]
+        libraries = [os.path.join(os.path.dirname(path), name) for _, name in LIBRARY_ASSETS[kind]]
+        packages = [library for library in libraries if os.path.isfile(library)] + [path]
         install = shlex.join([pkexec, manager, *options, *packages])
         _after_quit(
             f'{install} || printf "Pythia update installer exited with status %s\\n" "$?" >&2\n'

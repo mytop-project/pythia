@@ -14,18 +14,26 @@ from types import ModuleType
 from pythia import settings
 
 BUILD_HINT = "build it with `pip install -e .` (it needs a Rust toolchain, 1.91 or newer)"
-LIBRARY_HINT = "Pythia needs the Onii Rainbow Windowcast library 0.41 or newer. Update Onii Rainbow libraries."
+# The shared libraries the module links (mytop-project/tracker#1035, #1041): the names the system's loader gives
+# when one is missing, and what a person is told then.
+LIBRARY_HINTS = {
+    "windowcast": "Pythia needs the Onii Rainbow Windowcast library 0.41 or newer. Update Onii Rainbow libraries.",
+    "sync": "Pythia needs the Onii Rainbow sync library 0.6 or newer. Update Onii Rainbow libraries.",
+    "net": "Pythia needs the Onii Rainbow net library 0.2 or newer. Update Onii Rainbow libraries.",
+}
+LIBRARY_HINT = LIBRARY_HINTS["windowcast"]
 
 
 def _why_not_loaded(ex: ImportError) -> str:
-    """Why ``pythia._native`` did not load, in words a screen can show. The module links the shared library
-    libonii-windowcast (mytop-project/tracker#1035): the module itself says when that library is too old, and the
-    system's loader names the file when it is missing."""
+    """Why ``pythia._native`` did not load, in words a screen can show. The module links the shared libraries
+    libonii-windowcast, libonii-sync and libonii-net (mytop-project/tracker#1035): the module itself says when one
+    is too old, and the system's loader names the file when one is missing."""
     text = str(ex)
     if "Onii Rainbow" in text:
         return text
-    if "onii-windowcast" in text or "onii_windowcast" in text:
-        return LIBRARY_HINT
+    for name, hint in LIBRARY_HINTS.items():
+        if f"onii-{name}" in text or f"onii_{name}" in text:
+            return hint
     return f"Pythia's droidtop module is not built ({ex}); {BUILD_HINT}"
 
 

@@ -1,9 +1,12 @@
-//! `pythia._native.tailscale`: the computer's own Tailscale node, read through tailscaled's LocalAPI with mytop-net's
-//! `net-tailscale` (mytop-project/tracker#645), the way ktailctl and the `tailscale` CLI read it. No account token and no
+//! `pythia._native.tailscale`: the computer's own Tailscale node, read through tailscaled's LocalAPI by mytop-net's
+//! `net-tailscale` in the shared library libonii-net (mytop-project/tracker#645, #1035), the way ktailctl and the
+//! `tailscale` CLI read it. No account token and no
 //! control server: when tailscaled is not running, there is no tailnet and nothing else changes.
 
 use pyo3::prelude::*;
 use serde_json::{json, Value};
+
+use onii_net_rs::tailscale;
 
 use crate::run;
 
@@ -12,7 +15,7 @@ pub fn fill(m: &Bound<'_, PyModule>) -> PyResult<()> {
     Ok(())
 }
 
-fn peer(p: &net_tailscale::Peer) -> Value {
+fn peer(p: &tailscale::Peer) -> Value {
     json!({
         "host_name": p.host_name,
         "dns_name": p.dns_name,
@@ -28,11 +31,11 @@ fn peer(p: &net_tailscale::Peer) -> Value {
 #[pyfunction]
 fn status(py: Python<'_>) -> PyResult<PyObject> {
     run(py, || {
-        let tailnet = net_tailscale::status().map_err(|e| e.to_string())?;
+        let tailnet = tailscale::status().map_err(|e| e.to_string())?;
         let running = tailnet.running();
         Ok(match tailnet {
-            net_tailscale::Tailnet::Absent => json!({"present": false}),
-            net_tailscale::Tailnet::Present { state, me, peers } => json!({
+            tailscale::Tailnet::Absent => json!({"present": false}),
+            tailscale::Tailnet::Present { state, me, peers } => json!({
                 "present": true,
                 "running": running,
                 "state": state,

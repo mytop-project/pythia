@@ -74,13 +74,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python packaging\release_channel.py stamp $env:GITHUB_SHA
-      # libonii-windowcast, the shared library pythia._native links (mytop-project/tracker#1035), at the windowcast
-      # commit native/Cargo.toml pins: onii_windowcast.dll goes beside the module, in the package and the app.
-      - name: Stage libonii-windowcast
+      # The shared libraries pythia._native links (mytop-project/tracker#1035, #1041): libonii-windowcast,
+      # libonii-sync and libonii-net, at the commits native/Cargo.toml and Cargo.lock pin. Their DLLs go beside the
+      # module, in the package and the app.
+      - name: Stage libonii-windowcast, libonii-sync and libonii-net
         shell: bash
-        run: |
-          dir=$(bash packaging/stage-windowcast-lib.sh release)
-          cp "$dir/onii_windowcast.dll" pythia/
+        run: bash packaging/stage-sync-lib.sh release copy-to pythia
       - name: Standalone build
         shell: pwsh
         run: |
@@ -218,17 +217,16 @@ jobs:
           echo "2afaa5ffb5e3493402e31e7c67a5a1fb42133e3f66fc315ca0051934125561c7  $RUNNER_TEMP/nfpm.tar.gz" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/nfpm"
           tar -xzf "$RUNNER_TEMP/nfpm.tar.gz" -C "$RUNNER_TEMP/nfpm" nfpm
-      # libonii-windowcast, the shared library pythia._native links (mytop-project/tracker#1035): built at the
-      # windowcast commit native/Cargo.toml pins, packaged as libonii-windowcast0.41 from windowcast's own package
-      # description, and installed from that package, as Pythia's deb and rpm take it from the system.
-      - name: libonii-windowcast and its package
+      # The shared libraries pythia._native links (mytop-project/tracker#1035, #1041): libonii-windowcast,
+      # libonii-sync and libonii-net, built at the commits native/Cargo.toml and Cargo.lock pin, packaged by
+      # mytop-sync's own packaging script (from each library's own package description), and installed from those
+      # packages, as Pythia's deb and rpm take them from the system.
+      - name: libonii-windowcast, libonii-sync, libonii-net and their packages
         run: |
-          # The script also sets both for the later steps; this step needs them now.
-          ONII_WINDOWCAST_LIB_DIR=$(bash packaging/stage-windowcast-lib.sh release)
-          WINDOWCAST_SRC="$RUNNER_TEMP/windowcast-src"
-          export ONII_WINDOWCAST_LIB_DIR WINDOWCAST_SRC
-          bash packaging/linux/libonii-windowcast-packages.sh "$RUNNER_TEMP/nfpm/nfpm" dist
-          sudo apt-get install -y ./dist/libonii-windowcast*.deb
+          staged=$(bash packaging/stage-sync-lib.sh release)
+          printf '%s\n' "$staged"
+          bash packaging/linux/library-packages.sh dist $staged
+          sudo apt-get install -y ./dist/libonii-*.deb
       - name: Standalone build
         run: |
           if [ "$PYTHIA_LINUX_HOST" = 1 ]; then export RUSTUP_TOOLCHAIN=1.99.1; fi
@@ -271,12 +269,17 @@ jobs:
           ls -la dist/*.deb dist/*.rpm
       - name: Install the deb and run it
         run: |
-          sudo apt-get install -y ./dist/libonii-windowcast*.deb ./dist/pythia_*.deb
-          # The module takes the shared library from the system package, and the bundle carries no copy.
+          # Only the installed packages: not the staged folders the build step before used.
+          unset LD_LIBRARY_PATH
+          sudo apt-get install -y ./dist/libonii-*.deb ./dist/pythia_*.deb
+          # The module takes the shared libraries from the system packages, and the bundle carries no copy.
           native=$(find /opt/pythia -name '_native*.so' | head -n1)
-          ldd "$native" | grep libonii-windowcast
+          ldd "$native"
+          for lib in libonii-windowcast libonii-sync libonii-net; do
+            ldd "$native" | grep -E "$lib\.so\.[0-9.]+ => /(usr/)?lib" || { echo "the module does not take $lib from the system"; exit 1; }
+            if find /opt/pythia -name "$lib*" | grep -q .; then echo "the bundle carries $lib"; exit 1; fi
+          done
           if ldd "$native" | grep -q "not found"; then exit 1; fi
-          if find /opt/pythia -name 'libonii-windowcast*' | grep -q .; then echo "the bundle carries libonii-windowcast"; exit 1; fi
           pythia --version
           pythia --pythia-script packaging/check_linux_host.py
           test -f /usr/share/applications/net.pythia.Pythia.desktop
@@ -287,7 +290,7 @@ jobs:
       - name: Install the rpm on Fedora and run it
         run: |
           docker run --rm -e PYTHIA_QT_FREE -e PYTHIA_LINUX_HOST -v "$PWD/dist:/dist:ro" -v "$PWD/packaging/check_linux_host.py:/check_linux_host.py:ro" fedora:41 sh -ec '
-            dnf install -y /dist/libonii-windowcast*.rpm /dist/pythia-*.rpm
+            dnf install -y /dist/libonii-*.rpm /dist/pythia-*.rpm
             native=$(find /opt/pythia -name "_native*.so" | head -n1)
             if ldd "$native" | grep -q "not found"; then ldd "$native"; exit 1; fi
             pythia --version
@@ -312,8 +315,8 @@ jobs:
           path: |
             dist/pythia_*.deb
             dist/pythia-*.rpm
-            dist/libonii-windowcast*.deb
-            dist/libonii-windowcast*.rpm
+            dist/libonii-*.deb
+            dist/libonii-*.rpm
             dist/REVIEW-KEYBOARD-SMOKE-NOT-GREEN.txt
 
   # The rpm this run made, installed in Fedora 45 and opened the ways a person's computer reaches it (tracker #1003).
@@ -383,12 +386,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python packaging/release_channel.py stamp "$GITHUB_SHA"
-      # libonii-windowcast, the shared library pythia._native links (mytop-project/tracker#1035): the dylib goes beside
-      # the module (its rpath is @loader_path), in the package and the app.
-      - name: Stage libonii-windowcast
-        run: |
-          dir=$(bash packaging/stage-windowcast-lib.sh release)
-          cp "$dir/libonii_windowcast.dylib" pythia/
+      # The shared libraries pythia._native links (mytop-project/tracker#1035, #1041): the dylibs of
+      # libonii-windowcast, libonii-sync and libonii-net go beside the module (its rpath is @loader_path, and
+      # libonii-sync's too), in the package and the app.
+      - name: Stage libonii-windowcast, libonii-sync and libonii-net
+        run: bash packaging/stage-sync-lib.sh release copy-to pythia
       - name: Standalone build
         run: |
           python packaging/freeze_requirements.py > "$RUNNER_TEMP/requirements.txt"

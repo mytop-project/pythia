@@ -691,7 +691,7 @@ internally". Library home, owner: "mytop-kdeconnect implements explicitly kde-co
   that just came); a pairing request (with its code), a received or failed file, a shared link or text, a
   notification, a ping and a ring (with a beep) go to the event log.
 - Over a tailnet: while KDE Connect runs, `pythia.droidtop.tailscale` asks this computer's own Tailscale node for
-  its peers every 30 seconds (`pythia._native.tailscale.status`, mytop-net's `net-tailscale`: tailscaled's LocalAPI
+  its peers every 30 seconds (`pythia._native.tailscale.status`, mytop-net's `net-tailscale` in the shared library libonii-net: tailscaled's LocalAPI
   `GET /localapi/v0/status` over its socket or Windows pipe, as ktailctl and the `tailscale` CLI do) and gives
   KDE Connect the addresses of the online ones (its `addresses` op), so a phone on the tailnet away from home is
   reachable. No account token and no control server. Owner, 2026-11-05: "Tailscale applications do it too. Look at

@@ -52,10 +52,22 @@ ASSETS = [
     ("pythia-macos-x86_64.dmg", "macos-dmg-x86_64", "*/Pythia-*-macos-x86_64.dmg"),
     ("pythia-linux-amd64.deb", "linux-deb", "*/pythia_*_amd64.deb"),
     ("pythia-linux-x86_64.rpm", "linux-rpm", "*/pythia-*.x86_64.rpm"),
-    # The shared library the Linux packages depend on (libonii-windowcast, mytop-project/tracker#1035), published
-    # beside them so an update installs both (pythia.updater.LIBRARY_ASSETS). Builds before it carried none.
+    # The shared libraries the Linux packages depend on (mytop-project/tracker#1035, #1041), published beside them so
+    # an update installs them together (pythia.updater.LIBRARY_ASSETS). libonii-windowcast keeps the kinds it had
+    # from 0.5.23-dev.1153 on, which older updaters fetch; libonii-sync and libonii-net come from the build after
+    # 0.5.23-dev.1154. Builds before 1153 carried none.
     ("libonii-windowcast-linux-amd64.deb", "linux-lib-deb", "*/libonii-windowcast*_amd64.deb"),
     ("libonii-windowcast-linux-x86_64.rpm", "linux-lib-rpm", "*/libonii-windowcast*.x86_64.rpm"),
+    ("libonii-sync-linux-amd64.deb", "linux-lib-sync-deb", "*/libonii-sync*_amd64.deb"),
+    ("libonii-sync-linux-x86_64.rpm", "linux-lib-sync-rpm", "*/libonii-sync*.x86_64.rpm"),
+    ("libonii-net-linux-amd64.deb", "linux-lib-net-deb", "*/libonii-net*_amd64.deb"),
+    ("libonii-net-linux-x86_64.rpm", "linux-lib-net-rpm", "*/libonii-net*.x86_64.rpm"),
+]
+# The library packages, in the order the notes name them: (deb kind, rpm kind, deb name, rpm name).
+LIBRARY_PACKAGES = [
+    ("linux-lib-deb", "linux-lib-rpm", "libonii-windowcast-linux-amd64.deb", "libonii-windowcast-linux-x86_64.rpm"),
+    ("linux-lib-sync-deb", "linux-lib-sync-rpm", "libonii-sync-linux-amd64.deb", "libonii-sync-linux-x86_64.rpm"),
+    ("linux-lib-net-deb", "linux-lib-net-rpm", "libonii-net-linux-amd64.deb", "libonii-net-linux-x86_64.rpm"),
 ]
 # Every build carries these; the others (macOS) are added when they are built and never hold a build back.
 REQUIRED = frozenset({"windows-installer", "linux-deb", "linux-rpm"})
@@ -188,12 +200,17 @@ def notes_for(document, lane):
         if kind in assets
     ]
     macos = f"- macOS: {' or '.join(macs)}\n" if macs else "- macOS: not built for this build yet\n"
-    library = (
-        "  Install libonii-windowcast-linux-amd64.deb or libonii-windowcast-linux-x86_64.rpm with it, "
-        "the shared library it needs (in the same command).\n"
-        if "linux-lib-deb" in assets or "linux-lib-rpm" in assets
-        else ""
-    )
+    debs = [deb for deb_kind, _, deb, _ in LIBRARY_PACKAGES if deb_kind in assets]
+    rpms = [rpm for _, rpm_kind, _, rpm in LIBRARY_PACKAGES if rpm_kind in assets]
+    if len(debs) + len(rpms) > 2:
+        library = (
+            f"  Install the shared libraries it needs in the same command: {', '.join(debs)} with the deb, "
+            f"or {', '.join(rpms)} with the rpm.\n"
+        )
+    elif debs or rpms:
+        library = f"  Install {' or '.join(debs + rpms)} with it, the shared library it needs (in the same command).\n"
+    else:
+        library = ""
     return (
         f"Pythia {document['versionName']} ({lane}), built from commit {document['commit']}. "
         "Standalone installers, each with its own Python runtime and desktop frontend:\n\n"

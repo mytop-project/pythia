@@ -52,9 +52,11 @@ a = Analysis(  # noqa: F821
     noarchive=False,
 )
 if not WINDOWS and not MAC:
-    # On Linux pythia._native takes libonii-windowcast from the system package the deb and rpm depend on
-    # (mytop-project/tracker#1035, 7.3), never a copy in the bundle. Windows and macOS carry it beside the module.
-    a.binaries = [entry for entry in a.binaries if not Path(entry[0]).name.startswith("libonii-windowcast.so")]
+    # On Linux pythia._native takes libonii-windowcast, libonii-sync and libonii-net from the system packages the deb
+    # and rpm depend on (mytop-project/tracker#1035, 7.3), never copies in the bundle. Windows and macOS carry them
+    # beside the module.
+    SYSTEM_LIBRARIES = ("libonii-windowcast.so", "libonii-sync.so", "libonii-net.so")
+    a.binaries = [entry for entry in a.binaries if not Path(entry[0]).name.startswith(SYSTEM_LIBRARIES)]
 pyz = PYZ(a.pure)  # noqa: F821
 
 

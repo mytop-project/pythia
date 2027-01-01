@@ -21,23 +21,29 @@ linux-host = ["droidtop-agent-service/linux-host"]
 # droidtop-agent's Python bindings, as a library this module is built over (droidtop-agent
 # crates/python: Embedder, configure, register; mytop-project/tracker#867), and what Pythia's own submodules use
 # directly: the shared libraries at the exact source revisions droidtop-agent pins, and droidtop-agent's service. Every pin
-# here must be droidtop-agent's at the same commit, so one copy of each crate is linked.
-droidtop-agent-python = { git = "https://github.com/mytop-project/droidtop-agent", rev = "e2db956697ab1075183d7b7ff9865644d366c8b4" }
-droidtop-agent-service = { git = "https://github.com/mytop-project/droidtop-agent", rev = "e2db956697ab1075183d7b7ff9865644d366c8b4" }
-droidtop-agent-core = { package = "sync-core", git = "https://github.com/mytop-project/mytop-sync", rev = "e6bb104f54f8e3b7d3ec60bded5a55793252b39b" }
-droidtop-agent-store = { package = "sync-store", git = "https://github.com/mytop-project/mytop-sync", rev = "e6bb104f54f8e3b7d3ec60bded5a55793252b39b" }
+# here must be droidtop-agent's at the same commit, so one copy of each crate is linked. At this commit droidtop-agent's
+# crates serve, pair and reach other devices through libonii-sync, mytop-sync's shared library (mytop-project/tracker#1041),
+# which links libonii-net and libonii-windowcast: building or testing this module needs all three staged first
+# (packaging/stage-sync-lib.sh, which stages windowcast's too). mytop-games, mytop-saves and mytop-plugins come in through
+# droidtop-agent's crates at its commits (cf4060d, 4b54d33, 3618073), on the same mytop-sync.
+droidtop-agent-python = { git = "https://github.com/mytop-project/droidtop-agent", rev = "cb9baf2911f890e8cc544d6d740c69740e68d69b" }
+droidtop-agent-service = { git = "https://github.com/mytop-project/droidtop-agent", rev = "cb9baf2911f890e8cc544d6d740c69740e68d69b" }
+droidtop-agent-core = { package = "sync-core", git = "https://github.com/mytop-project/mytop-sync", rev = "0d2f84234234d06edda1d6c40d1739692d2fbc0f" }
+droidtop-agent-store = { package = "sync-store", git = "https://github.com/mytop-project/mytop-sync", rev = "0d2f84234234d06edda1d6c40d1739692d2fbc0f" }
 # windowcast's host identity folder, the one droidtop-agent and windowcast share, called in the shared library
 # libonii-windowcast through its Rust wrapper (mytop-project/tracker#1035: dynamic linking, one C interface), at the
 # commit droidtop-agent pins. The wrapper links statically; the library is the one installed copy: the
 # libonii-windowcast0.41 package on Linux, beside the module in the Windows and macOS builds. Building or testing
-# this module needs the library staged first (ONII_WINDOWCAST_LIB_DIR; .github/workflows/build.yml).
+# this module needs the library staged first (packaging/stage-sync-lib.sh).
 onii-windowcast-rs = { git = "https://github.com/mytop-project/windowcast", rev = "0bc11a42246c8f29c1dffeeea3914e56918f5cf8" }
 # KDE Connect, both ways (mytop-project/tracker#645): mytop-kdeconnect's device and its one
 # operation table, the same one droidtop's native library passes through, at its v0.1.0 release.
 kdeconnect-service = { git = "https://github.com/mytop-project/mytop-kdeconnect", tag = "v0.1.0" }
-# The computer's own Tailscale node, read through tailscaled's LocalAPI (mytop-project/tracker#645):
-# its online peers become addresses KDE Connect reaches.
-net-tailscale = { git = "https://github.com/mytop-project/mytop-net", tag = "v0.2.6" }
+# The computer's own Tailscale node, read through tailscaled's LocalAPI (mytop-project/tracker#645): its online peers
+# become addresses KDE Connect reaches. Called in the shared library libonii-net through its Rust wrapper
+# (mytop-project/tracker#1035), at the mytop-net commit mytop-sync 0.6.3 pins (0.2.8), so libonii-sync and this module
+# use one installed copy: the libonii-net0.2 package on Linux, beside the module in the Windows and macOS builds.
+onii-net-rs = { git = "https://github.com/mytop-project/mytop-net", rev = "02b9fba55be208e49d901aa7065fb1880a485aa6" }
 # Where droidtop-agent keeps its files (as its Dirs::locate).
 dirs = "5"
 # Finding and stopping a running droidtop-agent, on every system.

@@ -32,9 +32,12 @@ rpm=$(find "$rpm_dir" -maxdepth 2 -name 'pythia-*.rpm' | head -n1)
 test -n "$rpm" || { echo "No pythia-*.rpm under $rpm_dir" >&2; exit 2; }
 rpm_name=$(basename "$rpm")
 rpm_dir=$(dirname "$rpm")
-# The shared library package Pythia's rpm depends on (libonii-windowcast, mytop-project/tracker#1035), made beside it.
-library=$(find "$rpm_dir" -maxdepth 1 -name 'libonii-windowcast*.rpm' | head -n1)
-library_name=${library:+$(basename "$library")}
+# The shared library packages Pythia's rpm depends on (libonii-windowcast, libonii-sync and libonii-net,
+# mytop-project/tracker#1035, #1041), made beside it. Builds before them carried only libonii-windowcast, or none.
+libraries=""
+while IFS= read -r library; do
+  libraries="$libraries /rpm/$(basename "$library")"
+done < <(find "$rpm_dir" -maxdepth 1 -name 'libonii-*.rpm' | sort)
 
 declare -a legs=()
 failed=0
@@ -59,7 +62,7 @@ summary() {
 echo "== Install $rpm_name in Fedora 45 (weak dependencies on, as on a desktop)"
 docker rm -f pythia-install >/dev/null 2>&1 || true
 if docker run --name pythia-install -v "$rpm_dir:/rpm:ro" "$image" sh -ec "
-  dnf -y --setopt=install_weak_deps=True install ${library_name:+/rpm/$library_name} /rpm/$rpm_name vulkan-tools glx-utils grim ImageMagick
+  dnf -y --setopt=install_weak_deps=True install$libraries /rpm/$rpm_name vulkan-tools glx-utils grim ImageMagick
 " >"$out/install.log" 2>&1; then
   record install pass "dnf installed $rpm_name"
 else
@@ -187,7 +190,7 @@ set +e
   export XDG_RUNTIME_DIR=$runtime DBX_NON_INTERACTIVE=1
   distrobox create --yes --name pythia-f45 --image "$image" \
     --volume "$rpm_dir:/rpm:ro" --volume "$ci_dir:/ci:ro" --volume "$out/distrobox:/out"
-  distrobox enter pythia-f45 -- sudo dnf -y --setopt=install_weak_deps=True install ${library_name:+"/rpm/$library_name"} "/rpm/$rpm_name" grim
+  distrobox enter pythia-f45 -- sudo dnf -y --setopt=install_weak_deps=True install $libraries "/rpm/$rpm_name" grim
   distrobox enter pythia-f45 -- env -u WAYLAND_DISPLAY -u DISPLAY -u XAUTHORITY \
     PYTHIA_DATA_DIR=/tmp/pythia-data PYTHIA_DATADIR_OVERRIDE=/tmp/pythia-data/datadir \
     pythia --pythia-script /ci/package_launch.py --out /out window

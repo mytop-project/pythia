@@ -71,6 +71,10 @@ class ReleaseChannelTest(TestCase):
         library = {
             "pythia-linux-packages/libonii-windowcast0.41_0.41.0-0_amd64.deb": "linux-lib-deb",
             "pythia-linux-packages/libonii-windowcast0.41-0.41.0-0.x86_64.rpm": "linux-lib-rpm",
+            "pythia-linux-packages/libonii-sync0.6_0.6.3-0_amd64.deb": "linux-lib-sync-deb",
+            "pythia-linux-packages/libonii-sync0.6-0.6.3-0.x86_64.rpm": "linux-lib-sync-rpm",
+            "pythia-linux-packages/libonii-net0.2_0.2.8-0_amd64.deb": "linux-lib-net-deb",
+            "pythia-linux-packages/libonii-net0.2-0.2.8-0.x86_64.rpm": "linux-lib-net-rpm",
         }
         self.put({**REQUIRED_FILES, **library})
         release_channel.info(self.artifacts, self.out)
@@ -79,7 +83,12 @@ class ReleaseChannelTest(TestCase):
         self.assertEqual("pythia-linux-amd64.deb", document["assets"]["linux-deb"]["name"])
         self.assertEqual("libonii-windowcast-linux-amd64.deb", document["assets"]["linux-lib-deb"]["name"])
         self.assertEqual(document, release_channel.read_info(self.out))
-        self.assertIn("libonii-windowcast-linux-amd64.deb", release_channel.notes_for(document, "unstable"))
+        self.assertEqual("libonii-sync-linux-x86_64.rpm", document["assets"]["linux-lib-sync-rpm"]["name"])
+        self.assertEqual("libonii-net-linux-amd64.deb", document["assets"]["linux-lib-net-deb"]["name"])
+        notes = release_channel.notes_for(document, "unstable")
+        for name in ("libonii-windowcast", "libonii-sync", "libonii-net"):
+            self.assertIn(f"{name}-linux-amd64.deb", notes)
+            self.assertIn(f"{name}-linux-x86_64.rpm", notes)
 
     def test_info_still_needs_every_windows_and_linux_installer(self):
         self.put({k: v for k, v in REQUIRED_FILES.items() if v != "linux-rpm"} | MACOS_FILES)

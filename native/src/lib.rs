@@ -116,8 +116,10 @@ fn use_folder(py: Python<'_>, path: PathBuf) -> PyResult<PyObject> {
 
 #[pymodule]
 fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    // The shared library this module links must be new enough (mytop-project/tracker#1035, 7.4).
-    if let Some(problem) = onii_windowcast_rs::library_problem("Pythia") {
+    // The shared libraries this module links must be new enough (mytop-project/tracker#1035, 7.4): libonii-windowcast
+    // and libonii-sync, which droidtop-agent's crates call, and libonii-net (the Tailscale node, and libonii-sync's
+    // shares).
+    if let Some(problem) = droidtop_agent_service::library_problem("Pythia").or_else(|| onii_net_rs::library_problem("Pythia")) {
         return Err(pyo3::exceptions::PyImportError::new_err(problem));
     }
     droidtop_agent_python::configure(PYTHIA).map_err(AgentError::new_err)?;

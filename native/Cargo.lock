@@ -1314,10 +1314,11 @@ checksum = "75b325c5dbd37f80359721ad39aca5a29fb04c89279657cffdda8736d0c0b9d2"
 [[package]]
 name = "droidtop-agent-python"
 version = "0.1.0"
-source = "git+https://github.com/mytop-project/droidtop-agent?rev=e2db956697ab1075183d7b7ff9865644d366c8b4#e2db956697ab1075183d7b7ff9865644d366c8b4"
+source = "git+https://github.com/mytop-project/droidtop-agent?rev=cb9baf2911f890e8cc544d6d740c69740e68d69b#cb9baf2911f890e8cc544d6d740c69740e68d69b"
 dependencies = [
  "droidtop-agent-service",
  "games-scan",
+ "onii-sync-rs",
  "onii-windowcast-rs",
  "pyo3",
  "pyo3-build-config",
@@ -1329,28 +1330,19 @@ dependencies = [
 ]
 
 [[package]]
-name = "droidtop-agent-relay"
-version = "0.1.0"
-source = "git+https://github.com/mytop-project/droidtop-agent?rev=e2db956697ab1075183d7b7ff9865644d366c8b4#e2db956697ab1075183d7b7ff9865644d366c8b4"
-dependencies = [
- "ed25519-dalek 2.2.0",
- "rand_core 0.6.4",
- "sync-core",
-]
-
-[[package]]
 name = "droidtop-agent-service"
 version = "0.1.0"
-source = "git+https://github.com/mytop-project/droidtop-agent?rev=e2db956697ab1075183d7b7ff9865644d366c8b4#e2db956697ab1075183d7b7ff9865644d366c8b4"
+source = "git+https://github.com/mytop-project/droidtop-agent?rev=cb9baf2911f890e8cc544d6d740c69740e68d69b#cb9baf2911f890e8cc544d6d740c69740e68d69b"
 dependencies = [
  "dirs",
- "droidtop-agent-relay",
  "droidtop-agent-stream",
  "games-scan",
  "if-addrs 0.13.4",
+ "onii-sync-rs",
  "onii-windowcast-rs",
  "plist",
  "plugins-contexts",
+ "rand_core 0.6.4",
  "roxmltree",
  "saves-locate",
  "serde",
@@ -1368,7 +1360,7 @@ dependencies = [
 [[package]]
 name = "droidtop-agent-stream"
 version = "0.1.0"
-source = "git+https://github.com/mytop-project/droidtop-agent?rev=e2db956697ab1075183d7b7ff9865644d366c8b4#e2db956697ab1075183d7b7ff9865644d366c8b4"
+source = "git+https://github.com/mytop-project/droidtop-agent?rev=cb9baf2911f890e8cc544d6d740c69740e68d69b#cb9baf2911f890e8cc544d6d740c69740e68d69b"
 dependencies = [
  "bytes",
  "onii-windowcast-rs",
@@ -1865,7 +1857,7 @@ dependencies = [
 [[package]]
 name = "games-scan"
 version = "0.7.0"
-source = "git+https://github.com/mytop-project/mytop-games?rev=16403e419e6784e719c3bf9f197e3e77a4dc2d69#16403e419e6784e719c3bf9f197e3e77a4dc2d69"
+source = "git+https://github.com/mytop-project/mytop-games?rev=cf4060d52057f2c8c31e425918c853029dffa209#cf4060d52057f2c8c31e425918c853029dffa209"
 dependencies = [
  "dirs",
  "engines-detect",
@@ -3514,15 +3506,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "net-tailscale"
-version = "0.2.6"
-source = "git+https://github.com/mytop-project/mytop-net?tag=v0.2.6#faae29765f469f4117a8cb49b7f209021f6a894c"
-dependencies = [
- "serde_json",
- "thiserror 1.0.69",
-]
-
-[[package]]
 name = "nix"
 version = "0.28.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3722,6 +3705,46 @@ name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
+
+[[package]]
+name = "onii-net-rs"
+version = "0.2.8"
+source = "git+https://github.com/mytop-project/mytop-net?rev=02b9fba55be208e49d901aa7065fb1880a485aa6#02b9fba55be208e49d901aa7065fb1880a485aa6"
+dependencies = [
+ "onii-net-sys",
+ "serde_json",
+]
+
+[[package]]
+name = "onii-net-sys"
+version = "0.2.8"
+source = "git+https://github.com/mytop-project/mytop-net?rev=02b9fba55be208e49d901aa7065fb1880a485aa6#02b9fba55be208e49d901aa7065fb1880a485aa6"
+
+[[package]]
+name = "onii-sync-rs"
+version = "0.6.3"
+source = "git+https://github.com/mytop-project/mytop-sync?rev=0d2f84234234d06edda1d6c40d1739692d2fbc0f#0d2f84234234d06edda1d6c40d1739692d2fbc0f"
+dependencies = [
+ "onii-sync-sys",
+ "onii-sync-types",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "onii-sync-sys"
+version = "0.6.3"
+source = "git+https://github.com/mytop-project/mytop-sync?rev=0d2f84234234d06edda1d6c40d1739692d2fbc0f#0d2f84234234d06edda1d6c40d1739692d2fbc0f"
+
+[[package]]
+name = "onii-sync-types"
+version = "0.6.3"
+source = "git+https://github.com/mytop-project/mytop-sync?rev=0d2f84234234d06edda1d6c40d1739692d2fbc0f#0d2f84234234d06edda1d6c40d1739692d2fbc0f"
+dependencies = [
+ "sync-apps",
+ "sync-core",
+ "sync-store",
+]
 
 [[package]]
 name = "onii-windowcast-rs"
@@ -4199,7 +4222,7 @@ dependencies = [
 [[package]]
 name = "plugins-contexts"
 version = "0.7.0"
-source = "git+https://github.com/mytop-project/mytop-plugins?rev=38810952e13f74e62549cc4b0a9b33208d7cad3c#38810952e13f74e62549cc4b0a9b33208d7cad3c"
+source = "git+https://github.com/mytop-project/mytop-plugins?rev=3618073928a8637c603f011c59e9b2da23646178#3618073928a8637c603f011c59e9b2da23646178"
 dependencies = [
  "serde_json",
  "sha2 0.10.9",
@@ -4473,7 +4496,7 @@ dependencies = [
  "droidtop-agent-service",
  "gilrs",
  "kdeconnect-service",
- "net-tailscale",
+ "onii-net-rs",
  "onii-windowcast-rs",
  "pyo3",
  "pyo3-build-config",
@@ -5349,7 +5372,7 @@ checksum = "c62751faa8bc286982334a082fe125184a29fc89d17775766e4f891b7d726980"
 [[package]]
 name = "saves-locate"
 version = "0.6.0"
-source = "git+https://github.com/mytop-project/mytop-saves?rev=a01a53d9f2f1ff18e323a122a4f1d091a9075632#a01a53d9f2f1ff18e323a122a4f1d091a9075632"
+source = "git+https://github.com/mytop-project/mytop-saves?rev=4b54d334efbe45c7f8e4e4c39bdb95ff8985eea4#4b54d334efbe45c7f8e4e4c39bdb95ff8985eea4"
 dependencies = [
  "dirs",
  "flate2",
@@ -5981,8 +6004,8 @@ dependencies = [
 
 [[package]]
 name = "sync-apps"
-version = "0.6.0"
-source = "git+https://github.com/mytop-project/mytop-sync?rev=e6bb104f54f8e3b7d3ec60bded5a55793252b39b#e6bb104f54f8e3b7d3ec60bded5a55793252b39b"
+version = "0.6.3"
+source = "git+https://github.com/mytop-project/mytop-sync?rev=0d2f84234234d06edda1d6c40d1739692d2fbc0f#0d2f84234234d06edda1d6c40d1739692d2fbc0f"
 dependencies = [
  "dirs",
  "serde",
@@ -5996,8 +6019,8 @@ dependencies = [
 
 [[package]]
 name = "sync-core"
-version = "0.6.0"
-source = "git+https://github.com/mytop-project/mytop-sync?rev=e6bb104f54f8e3b7d3ec60bded5a55793252b39b#e6bb104f54f8e3b7d3ec60bded5a55793252b39b"
+version = "0.6.3"
+source = "git+https://github.com/mytop-project/mytop-sync?rev=0d2f84234234d06edda1d6c40d1739692d2fbc0f#0d2f84234234d06edda1d6c40d1739692d2fbc0f"
 dependencies = [
  "age",
  "boringtun",
@@ -6024,8 +6047,8 @@ dependencies = [
 
 [[package]]
 name = "sync-pair"
-version = "0.6.0"
-source = "git+https://github.com/mytop-project/mytop-sync?rev=e6bb104f54f8e3b7d3ec60bded5a55793252b39b#e6bb104f54f8e3b7d3ec60bded5a55793252b39b"
+version = "0.6.3"
+source = "git+https://github.com/mytop-project/mytop-sync?rev=0d2f84234234d06edda1d6c40d1739692d2fbc0f#0d2f84234234d06edda1d6c40d1739692d2fbc0f"
 dependencies = [
  "if-addrs 0.13.4",
  "sync-core",
@@ -6034,8 +6057,8 @@ dependencies = [
 
 [[package]]
 name = "sync-store"
-version = "0.6.0"
-source = "git+https://github.com/mytop-project/mytop-sync?rev=e6bb104f54f8e3b7d3ec60bded5a55793252b39b#e6bb104f54f8e3b7d3ec60bded5a55793252b39b"
+version = "0.6.3"
+source = "git+https://github.com/mytop-project/mytop-sync?rev=0d2f84234234d06edda1d6c40d1739692d2fbc0f#0d2f84234234d06edda1d6c40d1739692d2fbc0f"
 dependencies = [
  "dirs",
  "gethostname",
